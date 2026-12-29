@@ -1,7 +1,7 @@
 import { contentWords } from "@dougbot/adapters";
 import { and, type Database, desc, eq, inArray, isNull, schema, sql } from "@dougbot/db";
-import { cachesEnabled, hasOrgResource } from "../cache";
 import { cutText } from "../format";
+import { mayHaveRows } from "../org-rows";
 import { normalSql, numberedNamePattern } from "../search-normalization";
 import { maskCredentials } from "../tool-detail";
 import { untrustedBlock } from "../untrusted";
@@ -217,26 +217,10 @@ export function probeSecondBrain(lex = qmdLex): "qmd" | "portable" | "unavailabl
 export async function matchingActions(db: Database, orgId: string, channels: string[], text: string) {
   const { refs, words } = memoryTerms(text);
   if (!channels.length || (!refs.length && words.length < 2)) return "";
-  const [hasTeam, hasAgent] = cachesEnabled()
-    ? await Promise.all([
-        hasOrgResource(orgId, "teamActions", async () => {
-          const [row] = await db
-            .select({ id: teamActions.id })
-            .from(teamActions)
-            .where(eq(teamActions.orgId, orgId))
-            .limit(1);
-          return Boolean(row);
-        }),
-        hasOrgResource(orgId, "agentActions", async () => {
-          const [row] = await db
-            .select({ id: agentActions.id })
-            .from(agentActions)
-            .where(eq(agentActions.orgId, orgId))
-            .limit(1);
-          return Boolean(row);
-        }),
-      ])
-    : [true, true];
+  const [hasTeam, hasAgent] = await Promise.all([
+    mayHaveRows(db, orgId, "teamActions"),
+    mayHaveRows(db, orgId, "agentActions"),
+  ]);
   if (!hasTeam && !hasAgent) return "";
   const [outside, inside] = await Promise.all([
     hasTeam

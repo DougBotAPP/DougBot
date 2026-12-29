@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { schema } from "@dougbot/db";
+import { filePath } from "@dougbot/tokens/message-links";
 import {
   addChannelMember,
   checkLinksAsRecipient,
@@ -15,19 +16,14 @@ import {
   PROMISE_CHECK,
   promiseVerdict,
 } from "../src";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, setupEach } from "./fixtures";
 
 /**
  * Two checks before a message leaves: its links opened as whoever reads it would ("Na pele do cliente"), and a deadline
  * being typed against the person's own commitments ("Antes de você prometer"). Neither sends nor stores anything.
  */
 
-let f: Fixture;
-afterEach(async () => {
-  const current = f;
-  f = undefined as unknown as Fixture;
-  await current?.close();
-});
+const setup = setupEach(afterEach);
 
 const PUBLIC = "https://app.example.test";
 
@@ -91,7 +87,7 @@ describe("na pele do cliente: links as the recipient opens them", () => {
   });
 
   test("a file of this Drive: checked by the app's rules for the others here, never fetched", async () => {
-    f = await setup();
+    const f = await setup();
     const bia = await addMember(f.db, f.org.id, "member", "bia");
     const client = await createChannel(f.db, f.owner.id, f.org.id, { name: "cliente", visibility: "private" });
     await addChannelMember(f.db, f.owner.id, f.org.id, client.id, { userId: bia.id });
@@ -113,14 +109,21 @@ describe("na pele do cliente: links as the recipient opens them", () => {
     expect(driveFileOf(`https://other.test/org/${f.org.id}/drive/${hidden.id}`, PUBLIC)).toBeNull();
 
     const web = fakeWeb({});
-    const checks = await checkLinksAsRecipient(
-      { db: f.db, publicUrl: PUBLIC, fetch: web.open },
-      { orgId: f.org.id, userId: f.owner.id, channelId: client.id, urls: [link(hidden.id), link(shared.id)] },
-    );
-    expect(checks).toEqual([
-      { url: link(hidden.id), verdict: "asks_access", blocked: 1 },
-      { url: link(shared.id), verdict: "open" },
-    ]);
+    for (const address of [
+      link,
+      (id: string) => PUBLIC + filePath(f.org.id, id),
+      (id: string) => filePath(f.org.id, id, 1),
+      (id: string) => `/api/app/organizations/${f.org.id}/artifacts/${id}/download`,
+    ]) {
+      const checks = await checkLinksAsRecipient(
+        { db: f.db, publicUrl: PUBLIC, fetch: web.open },
+        { orgId: f.org.id, userId: f.owner.id, channelId: client.id, urls: [address(hidden.id), address(shared.id)] },
+      );
+      expect(checks).toEqual([
+        { url: address(hidden.id), verdict: "asks_access", blocked: 1 },
+        { url: address(shared.id), verdict: "open" },
+      ]);
+    }
     expect(web.asked).toEqual([]);
 
     // Bia can't learn about a file she can't open by asking in her place: it comes back unchecked.
@@ -132,7 +135,7 @@ describe("na pele do cliente: links as the recipient opens them", () => {
   });
 
   test("only someone who reads the conversation may ask", async () => {
-    f = await setup();
+    const f = await setup();
     const caio = await addMember(f.db, f.org.id, "member", "caio");
     const secret = await createChannel(f.db, f.owner.id, f.org.id, { name: "secreto", visibility: "private" });
     await expect(
@@ -191,7 +194,7 @@ describe("antes de você prometer", () => {
   });
 
   test("the person's own tasks, cards and meetings, in their zone; nobody else's", async () => {
-    f = await setup();
+    const f = await setup();
     const bia = await addMember(f.db, f.org.id, "member", "bia");
     const [issue] = await f.db
       .insert(schema.issues)

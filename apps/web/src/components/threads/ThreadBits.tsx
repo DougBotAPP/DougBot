@@ -140,7 +140,7 @@ export function useThreadControls(options?: { onDone?: (action: ThreadAction, do
           : t(`threads.toast.${action}`, { title: threadTitle(one), channel: one.channelName })
         : t(`threads.toast.${action}Many`, { count: done.length }),
       "info",
-      back ? { label: t("threads.undo"), run: () => void run(done, back, { undo: false }) } : undefined,
+      back ? { label: t("common.undo"), run: () => void run(done, back, { undo: false }) } : undefined,
     );
     return done;
   };
@@ -245,7 +245,7 @@ export function useThreadFlows() {
     openThread(thread.id);
     toast.show(t("threads.toast.created", { count: thread.context?.count ?? 0 }), "info", [
       { label: t("threads.adjustAction"), run: () => adjust(thread) },
-      { label: t("threads.undo"), run: () => void undoCreate(thread) },
+      { label: t("common.undo"), run: () => void undoCreate(thread) },
     ]);
   };
   return { openThread, adjust, undoCreate, created };

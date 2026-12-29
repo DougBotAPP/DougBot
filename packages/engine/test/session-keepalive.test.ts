@@ -3,9 +3,6 @@ import { ACCOUNTS_PROTOCOL, MACHINE_PROTOCOL_VERSION, orgTopic } from "@dougbot/
 import { and, eq, schema } from "@dougbot/db";
 import { AUTO_MODEL } from "@dougbot/providers";
 import {
-  type Brain,
-  type BrainEvent,
-  type BrainTurn,
   clearPlanLimits,
   createAgent,
   createApiKeyConnection,
@@ -23,7 +20,7 @@ import {
   updateAgent,
 } from "../src";
 import { addMember, type Fixture, setup } from "./fixtures";
-import { pairMachine } from "./machine-fixtures";
+import { MAC_RUNNER, pairMachine, scriptedBrain } from "./machine-fixtures";
 
 /**
  * Stable CLI session keepalive (docs/adr/doug-0093-stable-cli-session.md):
@@ -40,14 +37,7 @@ afterEach(async () => {
   f = undefined;
 });
 
-const RUNNER = {
-  hostname: "mac",
-  os: "darwin" as const,
-  arch: "arm64",
-  version: "0.9.0",
-  protocol: MACHINE_PROTOCOL_VERSION,
-  workspace: "/Users/w/agentes",
-};
+const RUNNER = { ...MAC_RUNNER, version: "0.9.0" };
 
 const statusOf = (machineId: string, over: Partial<MachineStatus> = {}): MachineStatus => ({
   id: machineId,
@@ -64,19 +54,6 @@ const statusOf = (machineId: string, over: Partial<MachineStatus> = {}): Machine
   },
   ...over,
 });
-
-function scriptedBrain(kind: Brain["kind"], script: (turn: BrainTurn, n: number) => BrainEvent[]) {
-  const seen: BrainTurn[] = [];
-  const brain: Brain = {
-    kind,
-    async *run(turn) {
-      const idx = seen.length;
-      seen.push(turn);
-      for (const ev of script(turn, idx)) yield ev;
-    },
-  };
-  return { brain, seen };
-}
 
 async function setupClaudeAgent(fx: Fixture, extra: Partial<typeof schema.agents.$inferInsert> = {}) {
   const deps = { db: fx.db, pubsub: fx.pubsub, publicUrl: "https://agentes.chat" };

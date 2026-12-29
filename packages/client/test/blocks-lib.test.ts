@@ -1,10 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { compileBlock, formatBlockValue, parseBlockSpec, viewBlock } from "@dougbot/ui/blocks/spec";
+import { array, bool, forAll, int, pick, tuple } from "@dougbot/ui/testing/property";
 import type { Poll } from "../src/api/types";
 import { BLOCK_KIT_CSS, BLOCK_KIT_JS } from "../src/lib/block-kit";
 import {
   BLOCK_VIEWPORT,
+  blockEdits,
   blockEvent,
   blockPage,
   newerBlockState,
@@ -15,6 +18,7 @@ import {
   stateChanges,
   stateForPage,
 } from "../src/lib/blocks";
+import { slideEdits, studioPick } from "../src/lib/use-spec-block";
 
 const HOST = {
   theme: "dark" as const,
@@ -194,30 +198,166 @@ describe("one state for everyone (ADR 0113)", () => {
  * The kit run with just enough of a page to start: what it posts is what the app would hear. No parts on it, so no
  * DOM is needed.
  */
-function startKit() {
+function startKit(locale = "en", buttons: unknown[] = []) {
+  const frames: (() => void)[] = [];
+  const attributes = new Set<string>();
   const posts: { type: string; message?: string }[] = [];
   const window: Record<string, unknown> = {
-    __block: { state: {} },
+    __block: { state: {}, locale },
     ReactNativeWebView: { postMessage: (data: string) => posts.push(JSON.parse(data)) },
     localStorage: { length: 0 },
     sessionStorage: { length: 0 },
   };
-  const node = () => ({ dataset: {}, style: { setProperty() {} } });
+  const node = () => ({
+    dataset: {} as Record<string, string>,
+    style: { setProperty() {} },
+    setAttribute: (key: string) => attributes.add(key),
+    removeAttribute: (key: string) => attributes.delete(key),
+  });
   const document = {
     cookie: "",
     documentElement: node(),
     body: { getBoundingClientRect: () => ({ height: 10 }) },
-    querySelectorAll: () => [],
+    querySelectorAll: (selector: string) => (selector.startsWith("button:") ? buttons : []),
   };
-  const run = new Function("window", "document", "customElements", "HTMLElement", "addEventListener", BLOCK_KIT_JS);
-  run(window, document, { define() {} }, class {}, () => {});
+  const run = new Function(
+    "window",
+    "document",
+    "customElements",
+    "HTMLElement",
+    "addEventListener",
+    "requestAnimationFrame",
+    BLOCK_KIT_JS,
+  );
+  run(
+    window,
+    document,
+    { define() {} },
+    class {},
+    () => {},
+    (f: () => void) => frames.push(f),
+  );
   const agentes = window.agentes as {
+    fmt: (n: number, format: string) => string;
     set: (name: string, value: unknown) => void;
     on: (f: (s: Record<string, number | undefined>) => void) => void;
   };
   const settled = () => new Promise((done) => setTimeout(done, 20));
-  return { agentes, settled, of: (type: string) => posts.filter((p) => p.type === type) };
+  return {
+    agentes,
+    settled,
+    frames,
+    attributes,
+    root: document.documentElement,
+    host: window.__dougbotHost as (message: { theme: string }) => void,
+    of: (type: string) => posts.filter((p) => p.type === type),
+  };
 }
+
+test("0307ba4217: a live theme applies immediately and stays transition-free for the painted frame", () => {
+  forAll(array(pick(["light", "dark"]), { min: 1, max: 6 }), (themes) => {
+    const kit = startKit();
+    for (const theme of themes) {
+      kit.host({ theme });
+      expect(kit.root.dataset.theme).toBe(theme);
+      expect(kit.attributes.has("data-theme-switching")).toBe(true);
+      for (const paint of kit.frames.splice(0)) paint();
+      expect(kit.attributes.has("data-theme-switching")).toBe(true);
+    }
+    for (const paint of kit.frames.splice(0)) paint();
+    expect(kit.attributes.has("data-theme-switching")).toBe(false);
+  });
+});
+
+test("d28d92e77d, 2843279231: only a lone visible button leads, and a tight stack gets breathing room", async () => {
+  const runs: (() => void)[] = [];
+  forAll(array(tuple(bool, int(-4, 12)), { min: 1, max: 10 }), (rows) => {
+    const buttons = rows.map(([hidden, gap]) => {
+      const attrs = new Set<string>();
+      return {
+        attrs,
+        closest: () => hidden,
+        offsetParent: true,
+        previousElementSibling: { getBoundingClientRect: () => ({ bottom: 10 }) },
+        getBoundingClientRect: () => ({ top: 10 + gap }),
+        hasAttribute: (key: string) => attrs.has(key),
+        setAttribute: (key: string) => attrs.add(key),
+        toggleAttribute: (key: string, on: boolean) => (on ? attrs.add(key) : attrs.delete(key)),
+      };
+    });
+    const kit = startKit("en", buttons);
+    kit.agentes.set("test", 1);
+    runs.push(() => {
+      const count = rows.filter(([hidden]) => !hidden).length;
+      rows.forEach(([hidden, gap], i) => {
+        expect(buttons[i]?.attrs.has("data-lead")).toBe(!hidden && count === 1);
+        expect(buttons[i]?.attrs.has("data-air")).toBe(gap >= 0 && gap < 8);
+      });
+    });
+  });
+  await Promise.resolve();
+  for (const check of runs) check();
+});
+
+test("embedded and declarative numbers agree across locales, precisions and signs", () => {
+  forAll(
+    tuple(
+      pick(["pt-BR", "en", "tr", "fr"]),
+      array(tuple(int(-50000, 50000), pick(["int", "number", "brl", "mil", "pct"]))),
+    ),
+    ([locale, cells]) => {
+      const kit = startKit(locale);
+      for (const [n, f] of cells)
+        expect(kit.agentes.fmt(n / 10, f)).toBe(formatBlockValue(n / 10, f, undefined, { locale, thousand: "k" }));
+    },
+  );
+});
+
+test("receiving a fully superseded batch leaves the visible snapshot untouched", async () => {
+  const finish: (() => void)[] = [];
+  const queue = blockEdits(() => new Promise<void>((done) => finish.push(done)));
+  for (const x of [1, 2, 1]) {
+    queue.edit({ x }, {});
+    queue.flush();
+  }
+  const visible = queue.snapshot();
+  for (const done of finish.slice(0, 2)) {
+    done();
+    await Promise.resolve();
+    expect(queue.snapshot()).toBe(visible);
+  }
+  finish[2]?.();
+  await Promise.resolve();
+  expect(queue.snapshot()).toEqual({});
+});
+
+test("605ecd33e6: overlapping writes only release their own keys, including the same value written again", async () => {
+  for (const a of [0, 1, 2])
+    for (const b of [0, 1, 2])
+      for (const order of [
+        [0, 1, 2],
+        [0, 2, 1],
+        [1, 0, 2],
+        [1, 2, 0],
+        [2, 0, 1],
+        [2, 1, 0],
+      ]) {
+        const finish: (() => void)[] = [];
+        const queue = blockEdits(() => new Promise<void>((done) => finish.push(done)));
+        for (const [index, n] of [a, b, a].entries()) {
+          queue.edit({ x: n, [`key${index}`]: n }, {});
+          queue.flush();
+        }
+        const expected: Record<string, number> = { x: a, key0: a, key1: b, key2: a };
+        for (const i of order) {
+          finish[i]?.();
+          await Promise.resolve();
+          delete expected[`key${i}`];
+          if (i === (a === b ? 0 : 2)) delete expected.x;
+          expect(queue.snapshot()).toEqual(expected);
+        }
+      }
+});
 
 describe("a page can't hang on its own redraws", () => {
   test("setting what is already there changes nothing, so a handler that sets settles", async () => {
@@ -228,13 +368,18 @@ describe("a page can't hang on its own redraws", () => {
     expect(kit.of("error")).toEqual([]);
   });
 
-  test("a handler that keeps changing the state stops after a bounded chain and says why", async () => {
-    const kit = startKit();
-    kit.agentes.on((s) => kit.agentes.set("n", (s.n ?? 0) + 1));
-    await kit.settled();
-    expect(kit.of("error")).toHaveLength(1);
-    expect(kit.of("error")[0]?.message).toContain("agentes.on");
-    expect(kit.of("state").length).toBeLessThanOrEqual(52);
+  test("f34cdc846c: every chain settles or reports one error at the redraw limit", async () => {
+    const runs = [1, 2, 10, 49, 50, 51, 52, 100, Infinity].map((limit) => {
+      const kit = startKit();
+      kit.agentes.on((s) => kit.agentes.set("n", Math.min(limit, (s.n ?? 0) + 1)));
+      return { kit, limit };
+    });
+    await Promise.all(runs.map(({ kit }) => kit.settled()));
+    for (const { kit, limit } of runs) {
+      expect(kit.of("error")).toHaveLength(limit > 50 ? 1 : 0);
+      if (limit > 50) expect(kit.of("error")[0]?.message).toContain("agentes.on");
+      expect(kit.of("state")).toHaveLength(Math.min(51, limit));
+    }
   });
 
   test("the app hears the state only when it changed", async () => {
@@ -279,5 +424,65 @@ describe("polls", () => {
     expect(pollIsOpen(poll, Date.parse("2029-12-31T00:00:00.000Z"))).toBe(true);
     expect(pollIsOpen(poll, Date.parse("2030-01-02T00:00:00.000Z"))).toBe(false);
     expect(pollIsOpen({ ...poll, closedAt: "2029-01-01T00:00:00.000Z" }, 0)).toBe(false);
+  });
+});
+
+test("editing one slide field keeps other drafts intact, even beyond the preview limit", () => {
+  const item = { title: "T", text: "X", art: "A" };
+  const block = compileBlock(parseBlockSpec({ parts: [{ type: "slides", editable: true, items: [item, item] }] }));
+  const read = (state: Record<string, unknown>) => {
+    const p = viewBlock(block, state, { locale: "en", thousand: "k" }).parts[0];
+    if (p?.kind !== "slides") throw Error();
+    return p;
+  };
+  const key = read({}).stateKey;
+  forAll(tuple(int(0, 1), pick(["title", "text", "art"] as const), int(1, 450)), ([i, field, n]) => {
+    const other = 1 - i;
+    const drafts = {
+      [i]: { title: "t".repeat(n), text: "x".repeat(n), art: "a".repeat(n) },
+      [other]: { title: "draft" },
+    };
+    const state = { [key]: drafts };
+    const original = structuredClone(state);
+    let next: Record<string, unknown> = {};
+    const edits = slideEdits(read(state), {
+      state,
+      set: (s) => {
+        next = s;
+      },
+    });
+    edits.updateSlide(i, { [field]: item[field] });
+    const left: Partial<typeof item> = { ...original[key]?.[i] };
+    delete left[field];
+    expect(next).toEqual({ [key]: { ...original[key], [i]: left } });
+    edits.resetSlide(i);
+    expect(next).toEqual({ [key]: { [other]: { title: "draft" } } });
+    expect(state).toEqual(original);
+  });
+});
+
+test("idea votes follow the author's selection, preserving everyone else's choices", () => {
+  forAll(tuple(bool, bool, array(pick(["a", "b"]), { min: 1, max: 10 })), ([collaborative, signedIn, choices]) => {
+    const items = ["a", "b"].map((id) => ({ id, format: "Video", title: id }));
+    const block = compileBlock(parseBlockSpec({ parts: [{ type: "ideas", items, collaborative }] }));
+    const read = (state: Record<string, unknown>) => {
+      const p = viewBlock(block, state, { locale: "en", thousand: "k" }).parts[0];
+      if (p?.kind !== "ideas") throw Error();
+      return p;
+    };
+    const { stateKey, voteKey } = read({});
+    const prior = { bia: { name: "Bia", pick: ["a"] } };
+    const state: Record<string, unknown> = { [voteKey]: structuredClone(prior) };
+    const selected = new Set<string>();
+    for (const id of choices) {
+      if (!selected.delete(id)) selected.add(id);
+      const patch = studioPick(read(state), signedIn ? { id: "ana", name: "Ana" } : null, id);
+      const pick = [...selected];
+      expect(patch).toEqual({
+        [stateKey]: pick,
+        ...(collaborative && signedIn ? { [voteKey]: { ...prior, ana: { name: "Ana", pick } } } : {}),
+      });
+      Object.assign(state, patch);
+    }
   });
 });

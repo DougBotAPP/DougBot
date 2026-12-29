@@ -8,7 +8,6 @@ import { join } from "node:path";
 import { act, cleanup, fireEvent, render, within } from "@testing-library/react";
 import { MermaidDiagram, setMermaidRenderer } from "@/components/artifacts/Mermaid";
 import { ArtifactContentView } from "@/components/artifacts/views";
-import { createI18n } from "@/i18n";
 import { Markdown } from "@/lib/markdown";
 import {
   drawWithMermaid,
@@ -19,6 +18,7 @@ import {
   setMermaidFrame,
   svgDrawing,
 } from "@/lib/mermaid";
+import { createI18n } from "./i18n";
 import { settle } from "./render";
 
 const fence = (source: string) => `\`\`\`mermaid\n${source}\n\`\`\``;
@@ -99,6 +99,30 @@ beforeEach(() => {
   setMermaidRenderer(null);
 });
 afterEach(() => cleanup());
+
+test("switching renderer isolates pending drawings and their cache, even for the same source", async () => {
+  let finish!: (svg: string) => void;
+  setMermaidRenderer(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  );
+  const diagram = <MermaidDiagram source={FLOW} label="Diagrama" />;
+  const first = render(diagram);
+  await act(tick);
+  expect(finish).toBeFunction();
+  first.unmount();
+  setMermaidRenderer(async () => SVG);
+  const second = render(diagram);
+  expect(await within(second.container).findByRole("img", { name: "Fluxo" })).toBeTruthy();
+  second.unmount();
+  await act(async () => {
+    finish(SVG.replace("Fluxo", "Stale"));
+    await tick();
+  });
+  expect(within(render(diagram).container).getByRole("img", { name: "Fluxo" })).toBeTruthy();
+});
 
 describe("the frame mermaid draws in", () => {
   test("a drawing is sent once the frame has loaded and said it's ready, and comes back as its SVG", async () => {

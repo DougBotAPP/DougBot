@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { LOCALE_CODES } from "@dougbot/i18n/locale";
 import { countryLocale, locateLanguage } from "../src/lib/country-locale";
 
 test("country defaults, multilingual countries and unknown locations", () => {
@@ -34,5 +35,22 @@ test("offline, HTML fallbacks and errors preserve the device language", async ()
       return response;
     };
     expect(await locateLanguage("pt-BR", probe)).toBe("pt-BR");
+  }
+});
+
+test("country lookup is independent of case and device except for multilingual exceptions and unknown codes", () => {
+  const codes = Array.from({ length: 676 }, (_, i) => String.fromCharCode(65 + Math.floor(i / 26), 65 + (i % 26)));
+  for (const code of codes) {
+    const base = countryLocale(code, "en");
+    const unknown = base === "en" && countryLocale(code, "ja") === "ja";
+    for (const language of LOCALE_CODES) {
+      const local =
+        (code === "CA" && language === "fr") ||
+        (code === "BE" && ["fr", "de"].includes(language)) ||
+        (code === "CH" && ["fr", "it"].includes(language));
+      const expected = unknown || local ? language : base;
+      expect(countryLocale(code, language)).toBe(expected);
+      expect(countryLocale(`  ${code.toLowerCase()}\t`, language)).toBe(expected);
+    }
   }
 });

@@ -1,3 +1,4 @@
+import { utcMillis } from "@dougbot/ui/calendar-days";
 import { isValidCron, nextCronTime, zonedParts, zonedTime } from "./cron";
 import type { ErrorParams } from "./errors";
 import {
@@ -156,22 +157,14 @@ export async function parseSchedule(
   reader: ScheduleReader | null | undefined,
   input: { orgId: string; phrase: string; timezone: string; now?: Date },
 ): Promise<ScheduleParse> {
-  const reading = await readSchedule(reader, input);
-  if (!reading.ok) return reading;
-  if (reading.type === "once") {
-    return {
-      ok: false,
-      error: 'That is a single moment, not a schedule that repeats. Try "every Monday at 9am".',
-      code: "schedule.not_recurring",
-    };
-  }
-  return {
-    ok: true,
-    cron: reading.cron ?? "",
-    description: reading.description,
-    timezone: input.timezone,
-    rule: reading.type === "rule" ? reading.rule : null,
-  };
+  const answer = await parseScheduleOrOnce(reader, input);
+  return "once" in answer
+    ? {
+        ok: false,
+        error: 'That is a single moment, not a schedule that repeats. Try "every Monday at 9am".',
+        code: "schedule.not_recurring",
+      }
+    : answer;
 }
 
 /** `parseSchedule`, where a single moment is an answer too (`once`) instead of `schedule.not_recurring`. */
@@ -207,10 +200,10 @@ export type WhenParse =
   | { ok: false; error: string; code: string };
 
 const addDays = (y: number, mo: number, d: number, n: number) => {
-  const t = new Date(Date.UTC(y, mo - 1, d + n));
+  const t = new Date(utcMillis(y, mo - 1, d + n));
   return { year: t.getUTCFullYear(), month: t.getUTCMonth() + 1, day: t.getUTCDate() };
 };
-const weekdayOf = (y: number, mo: number, d: number) => new Date(Date.UTC(y, mo - 1, d)).getUTCDay();
+const weekdayOf = (y: number, mo: number, d: number) => new Date(utcMillis(y, mo - 1, d)).getUTCDay();
 
 /** "tomorrow, Oct 16, at 09:00 (Brasília time)"; other days by weekday ("Monday, Oct 19, …"). */
 export function describeWhen(at: Date, timezone: string, now = new Date()) {

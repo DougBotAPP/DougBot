@@ -1,15 +1,23 @@
 import type { PubSub } from "@dougbot/adapters";
-import { and, asc, type Database, type Executor, eq, inArray, ne, or, schema, sql } from "@dougbot/db";
+import { and, asc, type Database, type Executor, eq, inArray, or, schema, sql } from "@dougbot/db";
+import { transcriptKeys } from "./authority";
 import { effectiveBusyMessageModeInTx } from "./busy-mode";
 import { markOrgResource } from "./cache";
 import { publishChannelEvent } from "./events";
 import { cutText, cutTextEnd } from "./format";
 import type { Message, ReplyRef } from "./messages";
 import { holdsMessages } from "./run-hold";
-import { ACTIVE_RUN_STATUSES, queueOnRun, type SiblingHeader } from "./run-inbox";
-import { inChannelRun } from "./run-scope";
-import { type AgentRun, addRunStep, replyThreadOf } from "./runs";
-import { withoutSteerNote } from "./steer-framing";
+import {
+  ACTIVE_RUN_STATUSES,
+  othersHere,
+  queueOnRun,
+  removeUnread,
+  type SiblingHeader,
+  type SiblingRef,
+  sentSince,
+} from "./run-inbox";
+import { inChannelRun, inCurrentSession } from "./run-scope";
+import { type AgentRun, addRunStep, replyThreadOf, runStateColumns } from "./runs";
 import { redactCredentials, scrubSignIns } from "./tool-detail";
 import { untrustedBlock } from "./untrusted";
 
@@ -22,8 +30,7 @@ const { agentRuns, messages } = schema;
  * run's inbox, and `alongsideHere` keeps each session aware of its siblings so they don't collide.
  */
 
-/** At most this many active sibling runs inspected in one conversation. */
-export const MAX_PARALLEL_RUNS = 3;
+export { MAX_PARALLEL_RUNS } from "./run-inbox";
 
 /** SQL: an active run of the same agent in the same conversation as `run` (`heldHere` reads the conversation so). */
 function sameConversation(
@@ -51,49 +58,26 @@ export async function activeHere(
   return row?.n ?? 0;
 }
 
-/** What a run works on, as its judges read it: its request, grown with what the person added, else its trigger. */
-export async function taskOf(
-  db: Executor,
-  run: Pick<AgentRun, "orgId" | "triggerMessageId" | "transcript">,
-): Promise<string | null> {
-  const request = (run.transcript as { request?: unknown } | null)?.request;
-  if (typeof request === "string") {
-    const clean = withoutSteerNote(request);
-    if (clean) return clean;
-  }
-  const [trigger] = await db
-    .select({ body: messages.body })
-    .from(messages)
-    .where(and(eq(messages.orgId, run.orgId), eq(messages.id, run.triggerMessageId)))
-    .limit(1);
-  return trigger?.body.trim() || null;
-}
+/** Delivery only consults wait state. Never write this projection back to a run. */
+export const deliveryColumns = () => ({
+  ...runStateColumns,
+  transcript: sql<AgentRun["transcript"]>`case when ${agentRuns.status} in ('waiting_input','waiting_approval')
+    then ${transcriptKeys("waitingForBrain", "pending", "outage")} end`,
+});
 
-/**
- * The agent's other runs at work in this conversation that take messages (not held by a decision, `holdsMessages`),
- * oldest first, with what each works on. Quote routing needs the full run.
- */
-export async function siblingRuns(
-  db: Executor,
-  run: Pick<AgentRun, "id" | "orgId" | "agentId" | "channelId" | "threadRootId" | "triggerMessageId">,
-): Promise<{ run: AgentRun; task: string | null }[]> {
-  const rows = await db
-    .select()
-    .from(agentRuns)
-    .where(and(sameConversation(run), ne(agentRuns.id, run.id)))
-    .orderBy(asc(agentRuns.createdAt))
-    .limit(MAX_PARALLEL_RUNS);
-  return siblingTasks(db, rows);
-}
-
-async function siblingTasks<T extends SiblingHeader>(db: Executor, rows: T[]) {
-  const tasks = await Promise.all(
-    rows.map(async (run) => {
-      if (await holdsMessages(db, run)) return null;
-      return { run, task: await taskOf(db, run).catch(() => null) };
-    }),
+/** Selection and trigger text come from the same statement, even when the request is just a steering note. */
+export async function siblingRuns(db: Executor, run: SiblingRef, read?: SiblingHeader[]) {
+  const rows = read ?? (await othersHere(db, run, "tasks")).runs;
+  return rows.flatMap((row) =>
+    row.task !== undefined &&
+    row.id !== run.id &&
+    !row.background &&
+    row.orgId === run.orgId &&
+    row.agentId === run.agentId &&
+    row.channelId === run.channelId
+      ? [{ run: row, task: row.task }]
+      : [],
   );
-  return tasks.filter((t) => t !== null);
 }
 
 /** The run a quote reply points at: the run that wrote the quoted message, or the one it asked. Null for none. */
@@ -121,52 +105,44 @@ class NotMoved extends Error {}
 /**
  * A message that went into one run (`pending_message_ids` or `after_message_ids`) quotes another of the agent's runs
  * at work there: it moves to that run's inbox while still unread in the first, respecting the target run's
- * `busyMessageMode`. False: read already, or the other run no longer takes messages; it stays where it was.
+ * `busyMessageMode`. Null: read already, or the other run no longer takes messages; it stays where it was.
  */
 export async function moveToSibling(
   db: Database,
   pubsub: PubSub | undefined,
   from: AgentRun,
-  to: AgentRun,
+  targetId: string,
   message: Message,
-): Promise<boolean> {
-  const moved = await db
+): Promise<AgentRun | null> {
+  if (targetId === from.id || message.orgId !== from.orgId || message.channelId !== from.channelId) return null;
+  const to = await db
     .transaction(async (tx) => {
-      const taken = await tx
-        .update(agentRuns)
-        .set({
-          pendingMessageIds: sql`array_remove(${agentRuns.pendingMessageIds}, ${message.id}::uuid)`,
-          afterMessageIds: sql`array_remove(${agentRuns.afterMessageIds}, ${message.id}::uuid)`,
-          updatedAt: new Date(),
-        })
-        .where(
-          and(
-            eq(agentRuns.id, from.id),
-            inArray(agentRuns.status, [...ACTIVE_RUN_STATUSES]),
-            sql`(${message.id}::uuid = any(${agentRuns.pendingMessageIds}) or ${message.id}::uuid = any(${agentRuns.afterMessageIds}))`,
-          ),
-        )
-        .returning({ id: agentRuns.id });
-      if (taken.length === 0) return false;
-      const [target] = await tx
-        .select({ status: agentRuns.status })
+      // Lock both ends in the same order even when two simultaneous replies cross.
+      const pair = await tx
+        .select(deliveryColumns())
         .from(agentRuns)
-        .where(eq(agentRuns.id, to.id))
-        .limit(1);
+        .where(
+          and(sameConversation(from), inArray(agentRuns.id, [from.id, targetId]), inCurrentSession(sql`${agentRuns}`)),
+        )
+        .orderBy(asc(agentRuns.id))
+        .for("no key update");
+      const target = pair.find((r) => r.id === targetId);
+      if (pair.length !== 2 || !target || (await holdsMessages(tx, target))) return null;
+      if (!(await removeUnread(tx, from, message.id))) return null;
       const after =
-        target?.status === "running" &&
+        target.status === "running" &&
         message.meta?.steerNow !== true &&
         (message.meta?.queueAfter === true ||
-          (await effectiveBusyMessageModeInTx(tx, to.orgId, to.agentId)) === "queue");
-      if (!(await queueOnRun(tx, to.id, message.id, { after }))) throw new NotMoved();
-      await steeredInto(tx, message, from.id, to.id);
-      return true;
+          (await effectiveBusyMessageModeInTx(tx, target.orgId, target.agentId)) === "queue");
+      if (!(await queueOnRun(tx, target.id, message.id, { after }))) throw new NotMoved();
+      await steeredInto(tx, message, from.id, target.id);
+      return target;
     })
     .catch((e) => {
-      if (e instanceof NotMoved) return false;
+      if (e instanceof NotMoved) return null;
       throw e;
     });
-  if (!moved) return false;
+  if (!to) return null;
   await addRunStep(db, from, "context", {
     redispatchedMessageIds: [message.id],
     reason: "sibling",
@@ -181,7 +157,7 @@ export async function moveToSibling(
     newRunId: to.id,
     messageIds: [message.id],
   });
-  return true;
+  return to;
 }
 
 /** The message's `steeredRunIds` names the run that has it now, never the one it left (receipts, the router). */
@@ -195,13 +171,7 @@ async function steeredInto(
   await tx
     .update(messages)
     .set({ meta: sql`jsonb_set(${messages.meta}, '{steeredRunIds}', ${runs})` })
-    .where(
-      and(
-        eq(messages.orgId, message.orgId),
-        eq(messages.id, message.id),
-        sql`${messages.createdAt} >= ${new Date(new Date(message.createdAt).getTime() - 1000).toISOString()}::timestamptz`,
-      ),
-    );
+    .where(and(eq(messages.orgId, message.orgId), eq(messages.id, message.id), sentSince(message)));
   markOrgResource(message.orgId, "steeredMessages");
 }
 
@@ -216,17 +186,8 @@ function taskExcerpt(task: string | null) {
  * The context line of a run with siblings at work in the same conversation: what each other one works on, so the two
  * neither collide nor redo each other's work. Null when it works alone.
  */
-export async function alongsideHere(
-  db: Executor,
-  run: Pick<AgentRun, "id" | "orgId" | "agentId" | "channelId" | "threadRootId" | "triggerMessageId">,
-  read?: SiblingHeader[],
-): Promise<string | null> {
-  const others = read
-    ? await siblingTasks(
-        db,
-        read.filter((r) => r.id !== run.id && !r.background && r.agentId === run.agentId).slice(0, MAX_PARALLEL_RUNS),
-      )
-    : await siblingRuns(db, run);
+export async function alongsideHere(db: Executor, run: SiblingRef, read?: SiblingHeader[]): Promise<string | null> {
+  const others = await siblingRuns(db, run, read);
   if (others.length === 0) return null;
   return [
     "# Also at work here",

@@ -14,6 +14,7 @@ import {
 import type * as AppApi from "@dougbot/ui/app-api";
 import { caches, strategiesPresenceKey } from "../cache";
 import { cutText } from "../format";
+import { groupBy } from "../groups";
 import { injectableChannels } from "../search";
 import { untrustedBlock } from "../untrusted";
 import { type ContextItem, insertContextItem, type NewContextItem, normalizeSubject, supersede } from "./items";
@@ -36,29 +37,8 @@ const PROMPT_CHARS = 4000;
 /** Versions kept in a view, the newest first. */
 export const HISTORY_SHOWN = 6;
 
-/** One version, as the apps draw it. */
-export interface StrategyVersion {
-  id: string;
-  headline: string;
-  parts: StrategyPart[];
-  /** Why it took the last one's place. */
-  why: string;
-  /** Who decided it. */
-  by: string | null;
-  since: string;
-  /** When another took its place, and that one's reason. */
-  until: string | null;
-  endedBecause: string;
-}
-
-/** A client's (or subject's) strategy: the one in force and the ones before it, the newest first. */
-export interface StrategyView {
-  /** The subject, as compared (`normalizeSubject`), with the conversation it is kept in. */
-  key: string;
-  about: string;
-  current: StrategyVersion | null;
-  history: StrategyVersion[];
-}
+export type StrategyVersion = AppApi.StrategyVersion;
+export type StrategyView = AppApi.StrategyView;
 
 /** What a change did, for its receipt (`strategy.changed`). */
 export type StrategyChange = AppApi.StrategyChange;
@@ -294,11 +274,7 @@ export async function listStrategies(
     )
     .orderBy(desc(contextItems.createdAt))
     .limit(500);
-  const groups = new Map<string, typeof rows>();
-  for (const row of rows) {
-    const key = [row.item.subjectKey, ...row.item.channelIds].join("|");
-    groups.set(key, [...(groups.get(key) ?? []), row]);
-  }
+  const groups = groupBy(rows, (row) => [row.item.subjectKey, ...row.item.channelIds].join("|"));
   return [...groups].flatMap(([key, versions]) => {
     const views = versions.flatMap(({ item, name }): StrategyVersion[] => {
       const s = item.strategy;

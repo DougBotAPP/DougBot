@@ -1,7 +1,7 @@
 import type { Agent, Approval, Message } from "@dougbot/client";
-import { CardVia, useApproval, useApprovals, useDecideApprovals, useMembers } from "@dougbot/client";
+import { CardVia, useApprovals, useDecideApprovals, useListedApproval } from "@dougbot/client";
 import type { ApprovalsCard } from "@dougbot/client/lib/action-cards";
-import { digestCounts, digestGroups, digestRows } from "@dougbot/client/lib/approval-card";
+import { digestCounts, digestGroups, digestRows, listedApprovals } from "@dougbot/client/lib/approval-card";
 import { CODE_APPROVAL_TOOLS } from "@dougbot/client/lib/approval-lead";
 import { approvalDetail } from "@dougbot/client/lib/approval-review";
 import { approvalTitle, digestLine } from "@dougbot/client/lib/approval-words";
@@ -51,7 +51,7 @@ function Digest({ id, author, approvalIds }: { id: string; author: Agent | undef
   const list = useApprovals(org.id).data;
   // The person asked to read them one by one: the group is gone for as long as the card stays on screen.
   const [each, setEach] = useState(false);
-  const items = approvalIds.flatMap((approvalId) => list?.find((a) => a.id === approvalId) ?? []);
+  const items = listedApprovals(list, approvalIds);
   const routine = each ? [] : digestGroups(items).routine;
   const grouped = new Set(routine.map((a) => a.id));
   const counted = digestLine(t, digestCounts(items));
@@ -170,14 +170,9 @@ function RoutineGroup({
 export function CardApproval({ id, summary = false }: { id: string; summary?: boolean }) {
   const { org } = useOrg();
   const dir = useDirectory(org.id);
-  const list = useApprovals(org.id);
-  const listed = list.data?.find((a) => a.id === id);
-  const one = useApproval(org.id, id, !listed && list.isSuccess);
-  const people = useMembers(org.id).data;
-  const members = new Map((people ?? []).map((m) => [m.userId, m]));
-  const approval = listed ?? one.data;
+  const { approval } = useListedApproval(org.id, id);
   if (!approval) return null;
   const agent = dir.anyAgent(approval.agentId);
   // A digest's card stays whole under its line; one by itself in the conversation is the mock's card.
-  return <ApprovalAsk approval={approval} agent={agent} members={members} summary={summary} />;
+  return <ApprovalAsk approval={approval} agent={agent} members={dir.memberById} summary={summary} />;
 }

@@ -94,11 +94,20 @@ export function migrationMismatch(applied: AppliedMigration[], known: KnownMigra
 
 /** This build's migrations, with drizzle's own hashing (sha256 of the SQL file). */
 export function knownMigrations(migrationsFolder: string): KnownMigration[] {
-  const journal = JSON.parse(readFileSync(`${migrationsFolder}/meta/_journal.json`, "utf8")) as {
-    entries: { tag: string; when: number }[];
-  };
+  return readJournal(migrationsFolder).known;
+}
+
+function readJournal(migrationsFolder: string) {
   const files = readMigrationFiles({ migrationsFolder });
-  return journal.entries.map((e, i) => ({ tag: e.tag, when: e.when, hash: files[i]?.hash ?? "" }));
+  const { entries } = JSON.parse(readFileSync(`${migrationsFolder}/meta/_journal.json`, "utf8")) as {
+    entries: { tag: string }[];
+  };
+  const known = files.map(({ folderMillis, hash }, i) => ({
+    tag: entries[i]?.tag ?? String(i),
+    when: folderMillis,
+    hash,
+  }));
+  return { files, known };
 }
 
 /** Migrations recorded in `drizzle.__drizzle_migrations` (none on a fresh database). */
@@ -118,6 +127,13 @@ export async function appliedMigrations(db: Database): Promise<AppliedMigration[
 
 /** Boot guard: throws (before anything is migrated) when the database and this build disagree. */
 export async function assertMigrationsMatch(db: Database, migrationsFolder: string) {
-  const problem = migrationMismatch(await appliedMigrations(db), knownMigrations(migrationsFolder));
+  await checkedMigrations(db, migrationsFolder);
+}
+
+export async function checkedMigrations(db: Database, migrationsFolder: string) {
+  const applied = await appliedMigrations(db);
+  const { files, known } = readJournal(migrationsFolder);
+  const problem = migrationMismatch(applied, known);
   if (problem) throw new MigrationMismatchError(problem.message, problem.kind);
+  return { files, applied: applied.length };
 }

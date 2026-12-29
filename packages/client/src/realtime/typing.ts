@@ -61,8 +61,15 @@ export function applyTypingEvent(state: TypingState, event: ChannelEvent, now: n
 export function expireTyping(state: TypingState, now: number): TypingState {
   let next = state;
   for (const [channelId, users] of Object.entries(state)) {
-    const live = Object.entries(users).filter(([, at]) => at.until > now);
-    if (live.length < Object.keys(users).length) next = { ...next, [channelId]: Object.fromEntries(live) };
+    let kept = users;
+    for (const id of Object.keys(users)) {
+      if ((users[id]?.until ?? 0) > now) continue;
+      if (kept === users) kept = { ...users };
+      delete kept[id];
+    }
+    if (kept === users) continue;
+    if (next === state) next = { ...state };
+    next[channelId] = kept;
   }
   return next;
 }

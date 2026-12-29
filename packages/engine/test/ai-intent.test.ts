@@ -15,7 +15,7 @@ import {
   type RouterStrategy,
 } from "../src";
 import { addMember, type Fixture, setup } from "./fixtures";
-import { pairMachine } from "./machine-fixtures";
+import { macStatus, pairMachine } from "./machine-fixtures";
 
 /**
  * ADR 0061 §3–4: a message that meets no AI is read by Jev (calibrated) for the Connect step it asks for;
@@ -268,16 +268,7 @@ test("only a plan on a computer and the LLM router: mention an agent (mention_ne
     .set({ brain: "claude_code", machineId: paired.machineId })
     .where(eq(schema.agents.id, fx.agent.id));
   await fx.db.update(schema.providerCredentials).set({ revokedAt: new Date() });
-  const status: MachineStatus = {
-    id: paired.machineId,
-    orgId: fx.org.id,
-    name: "MacBook",
-    online: true,
-    execAllowed: true,
-    os: "darwin",
-    protocol: 8,
-    executors: { claude: { version: "2.1.300", loggedIn: true }, detectedAt: new Date().toISOString() },
-  };
+  const status: MachineStatus = macStatus(paired.machineId, { orgId: fx.org.id });
   const handlers = createJobHandlers({
     ...fx.jobDeps,
     machines: { status: async () => status },

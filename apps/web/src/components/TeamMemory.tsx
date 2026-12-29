@@ -103,7 +103,7 @@ export function TeamMemoryCard() {
                 setNewRule("");
               }}
             >
-              {t("agentPage.memory.cancel")}
+              {t("common.cancel")}
             </Button>
           </span>
         </div>
@@ -120,7 +120,7 @@ export function TeamMemoryCard() {
             <li key={m.id} className="agp-mem">
               {draft?.id === m.id ? (
                 <Locked when={act.isPending}>
-                  <Field label={t("agentPage.memory.edit")} id={`team-${m.id}`}>
+                  <Field label={t("common.edit")} id={`team-${m.id}`}>
                     <Textarea
                       rows={3}
                       limit={limit}
@@ -144,16 +144,16 @@ export function TeamMemoryCard() {
                         loading={act.isPending}
                         onClick={save}
                       >
-                        {t("agentPage.memory.save")}
+                        {t("common.save")}
                       </Button>
                       <Button size="sm" variant="ghost" onClick={() => setDraft(null)}>
-                        {t("agentPage.memory.cancel")}
+                        {t("common.cancel")}
                       </Button>
                     </>
                   ) : (
                     <>
                       <Button variant="link" onClick={() => setDraft({ id: m.id, text: m.text })}>
-                        {t("agentPage.memory.edit")}
+                        {t("common.edit")}
                       </Button>
                       <Button
                         variant="link"

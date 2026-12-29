@@ -39,9 +39,10 @@ import {
   useTasksUnread,
 } from "@dougbot/client";
 import { agentSections, groupOf } from "@dougbot/client/lib/agent-groups";
-import { conversationWork, WORK_TICK_MS, workLine } from "@dougbot/client/lib/agent-work";
+import { conversationWork, WORK_TICK_MS, workLine, workPlaceNames } from "@dougbot/client/lib/agent-work";
 import { canTalk, hiddenAgentIds, listsAllAgents, managesAgent } from "@dougbot/client/lib/audience";
 import { channelTitle } from "@dougbot/client/lib/channel-name";
+import { clientRooms } from "@dougbot/client/lib/client-rooms";
 import { workspaceNotes } from "@dougbot/client/lib/deletion";
 import { frontRow } from "@dougbot/client/lib/dm-tabs";
 import { ErrorBoundary } from "@dougbot/client/lib/error-boundary";
@@ -52,14 +53,13 @@ import { aiStateOf } from "@dougbot/client/lib/no-ai";
 import { waitingAgents } from "@dougbot/client/lib/outages";
 import { can, makesAgents, managesChannel } from "@dougbot/client/lib/permissions";
 import { settingsSectionNameKey } from "@dougbot/client/lib/personal-view";
-import { clientRoomOf, groupsAreClients } from "@dougbot/client/lib/portal";
 import { agentFaceWord, isOutOfOffice } from "@dougbot/client/lib/presence";
 import { recentDms } from "@dougbot/client/lib/recent";
-import { isRightHand, rightHandSeenKey } from "@dougbot/client/lib/right-hand";
+import { isRightHand, rightHandSeenKey, teamWithoutRightHand } from "@dougbot/client/lib/right-hand";
 import { SERVER_PLACE_ICON } from "@dougbot/client/lib/server";
 import { shownName } from "@dougbot/client/lib/shown-name";
 import { inSidebarList, sidebarItemOrder, sidebarPlace } from "@dougbot/client/lib/sidebar-items";
-import { AGENT_SORTS, sortAgents, splitPinned } from "@dougbot/client/lib/sidebar-view";
+import { AGENT_SORTS, channelSections, sortAgents, splitPinned } from "@dougbot/client/lib/sidebar-view";
 import { showsAdvanced } from "@dougbot/client/lib/simple-mode";
 import { badgeCount, looksUnread } from "@dougbot/client/lib/unread";
 import { isPersonal, modeKey } from "@dougbot/client/lib/workspace-mode";
@@ -120,13 +120,14 @@ import { useServerPlace } from "@/hooks/useServerPlace";
 import { useSidebarPins } from "@/hooks/useSidebarPins";
 import { type SectionId, useSidebarSections } from "@/hooks/useSidebarSections";
 import { useUnreadTitle } from "@/hooks/useUnreadTitle";
+import { useWarmDesktopDmRoutes } from "@/hooks/useWarmDesktopDmRoutes";
 import { useWorkspaceGroups } from "@/hooks/useWorkspaceGroups";
 import { switchAccount } from "@/lib/accounts";
 import { useAfterBoot } from "@/lib/after-boot";
 import { requestAgentPanel } from "@/lib/agent-panel-ask";
 import { requestChannelDetails } from "@/lib/channel-details";
 import type { MenuEntry } from "@/lib/context-menu";
-import { thisMac, useWarmDesktopDmRoutes } from "@/lib/desktop";
+import { thisMac } from "@/lib/desktop";
 import { entityMenu } from "@/lib/entity-menu";
 import { markOpen } from "@/lib/perf";
 import { useKeepWithNext, useScrollEdges } from "@/lib/scroll-edges";
@@ -421,7 +422,7 @@ export function Sidebar() {
   // AGENTES (ADR 0083 and its addendum): the agents that talk to me (every agent, where my roles talk to agents),
   // the ones in no group, then each group of agents, each with my pinned ones on top and the rest in my order.
   const manages = can(org, "manage_agents");
-  const team = dir.agents.filter((a) => !isRightHand(a));
+  const team = teamWithoutRightHand(dir.agents);
   // Hidden from my AGENTES (my sidebar view, every device); Ctrl+K still finds them. "Mostrar ocultos" lists them again.
   const hiddenIds = new Set(view.hiddenAgents ?? []);
   const [showHidden, setShowHidden] = useState(false);
@@ -456,19 +457,15 @@ export function Sidebar() {
   const groups = useAgentGroups(orgId).data ?? [];
   const byGroup = agentSections(shownAgents, groups, (a) => a.id);
   const ordered = (items: Agent[]) => sortAgents(items, view.agentSort, me.user.id, busy, lastActive);
-  // Pinned hero: up to four agents pinned on top leave the list for a row of big faces under the
-  // search. The rail keeps them as rows.
-  // DougBot: the right hand (the Doug, the team's chief) always first in the row, fixed; then the pinned ones.
-  const pinnedLoose = splitPinned(byGroup.ungrouped, pins.agents, (a) => a.id).top;
-  // The redesign (docs/adr/doug-0055-redesign-vidro.md): no row of big faces. "Fixado" leads the list: the Doug, then up
-  // to four agents the person pinned, as rows. The rail keeps them as rows of its own list.
-  const hero: Agent[] = [];
-  const fixed = rail || personal ? [] : pinnedLoose.slice(0, HERO_MAX);
+  // Fixado leads with the Doug, then up to four pinned rows. The rail and personal workspaces keep one list.
+  const fixed = rail || personal ? [] : splitPinned(byGroup.ungrouped, pins.agents, (a) => a.id).top.slice(0, 4);
   // The list: every agent not under Fixado, in the person's order (the latest message first by default). A pin past
   // Fixado's four only marks its row: it doesn't move it.
   const loose = ordered(byGroup.ungrouped.filter((a) => !fixed.includes(a)));
   // Members never see an empty group; who arranges the agents keeps them, to drop agents in.
-  const agentGroups = byGroup.groups.filter((g) => g.items.length > 0 || (manages && g.group.agentIds.length === 0));
+  const agentGroups = byGroup.groups.flatMap(({ group, items }, index) =>
+    items.length || (manages && !group.agentIds.length) ? [{ group, items, index }] : [],
+  );
   const groupIds = agentGroups.map((g) => `group:${g.group.id}` as SectionId);
   // A long team starts with its groups closed. Closed, a group still shows who works, waits or wrote to me.
   const groupsOpen = shownAgents.length <= 12;
@@ -478,9 +475,9 @@ export function Sidebar() {
   const [groupDialog, setGroupDialog] = useState<GroupDialogFor | null>(null);
   const [deletingGroup, setDeletingGroup] = useState<AgentGroup | null>(null);
   const groupMenuEntries = useGroupEntries();
-  const groupChoices = (group: AgentGroup) => ({
+  const groupChoices = (group: AgentGroup, index: number) => ({
     group,
-    index: groups.findIndex((g) => g.id === group.id),
+    index,
     count: groups.length,
     onRename: () => setGroupDialog({ mode: "rename", group }),
     onDelete: () => setDeletingGroup(group),
@@ -517,6 +514,8 @@ export function Sidebar() {
   };
   // Who has no AI yet (a new workspace's whole team, before one is connected): still listed, its line says so.
   const aiStatus = useAiStatus(orgId);
+  const names = workPlaceNames(dir.agentById, channels.data);
+  const agentEntries = useAgentMenu();
   const agentRow = (a: Agent) => {
     const dm = dmOf.get(a.id);
     const unread = dm?.unread ?? 0;
@@ -535,6 +534,7 @@ export function Sidebar() {
         )}
       >
         <AgentRow
+          names={names}
           agent={a}
           unread={unread}
           waitingFor={waitingFor.get(a.id)}
@@ -543,7 +543,7 @@ export function Sidebar() {
           onPrefetch={() => dm && prefetch(dm.channelId)}
           onOpen={() => markOpen(dm?.channelId ?? a.id)}
           drag={organize && arranges ? drag.row(a.id) : undefined}
-          menuExtra={[...hideEntry(a), ...(arranges ? groupEntries(a) : [])]}
+          menu={() => agentEntries(a, [...hideEntry(a), ...(arranges ? groupEntries(a) : [])])}
           noAi={aiStateOf(aiStatus.data, a.id) === "no_ai"}
         />
       </ErrorBoundary>
@@ -626,7 +626,7 @@ export function Sidebar() {
   // biome-ignore lint/correctness/useExhaustiveDependencies: retry when the lists load
   useLayoutEffect(() => {
     const nav = navRef.current;
-    const active = nav?.querySelector<HTMLElement>(':is(.sidebar__item, .sidebar__hero-link)[data-status="active"]');
+    const active = nav?.querySelector<HTMLElement>('.sidebar__item[data-status="active"]');
     if (!nav || !active || shownFor.current === pathname) return;
     shownFor.current = pathname;
     const n = nav.getBoundingClientRect();
@@ -704,18 +704,19 @@ export function Sidebar() {
     sectionOrder.restore,
   ]);
   // The agents' rows, under the Agentes header in a team's workspace and with none in a personal one (ADR 0159).
+  const rightHandRow = rightHand && (
+    <RightHandRow
+      names={names}
+      rail={rail}
+      agent={rightHand}
+      unread={rightHandDm?.unread ?? 0}
+      onPrefetch={() => rightHandDm && prefetch(rightHandDm.channelId)}
+      onOpen={() => rightHandDm && markOpen(rightHandDm.channelId)}
+    />
+  );
   const agentRows = (
     <>
-      {/* DougBot: the right hand heads the faces on top, so the list doesn't name it twice. */}
-      {rightHand && (rail || personal) && (
-        <RightHandRow
-          rail={rail}
-          agent={rightHand}
-          unread={rightHandDm?.unread ?? 0}
-          onPrefetch={() => rightHandDm && prefetch(rightHandDm.channelId)}
-          onOpen={() => rightHandDm && markOpen(rightHandDm.channelId)}
-        />
-      )}
+      {(rail || personal) && rightHandRow}
       {dir.loading && team.length === 0 && <SidebarSkeleton count={2} avatar label={t("common.loadingList")} />}
       {loose.map(agentRow)}
     </>
@@ -764,15 +765,7 @@ export function Sidebar() {
       // No "Fixado" title (the owner, 24 November 2026): the Doug leads the list on its own, the one to talk to first.
       aria-label={t("places.fixed")}
     >
-      {rightHand && (
-        <RightHandRow
-          rail={rail}
-          agent={rightHand}
-          unread={rightHandDm?.unread ?? 0}
-          onPrefetch={() => rightHandDm && prefetch(rightHandDm.channelId)}
-          onOpen={() => rightHandDm && markOpen(rightHandDm.channelId)}
-        />
-      )}
+      {rightHandRow}
       {fixed.map(agentRow)}
     </section>
   );
@@ -910,11 +903,11 @@ export function Sidebar() {
               ))}
           </SidebarSection>
         )}
-        {agentGroups.map(({ group, items }) => {
+        {agentGroups.map(({ group, items, index }) => {
           const list = ordered(items);
           // Where a dragged row would land: a line before the row at that place among the others.
-          const others = list.filter((a) => a.id !== drag.dragging);
           const lineAt = drag.over?.groupId === group.id ? drag.over.index : null;
+          const before = lineAt === null ? undefined : list.filter((a) => a.id !== drag.dragging)[lineAt];
           const line = <span className="sidebar__drop-line" aria-hidden="true" />;
           const workingHere = list.filter((a) => busy.has(a.id)).length;
           return (
@@ -928,7 +921,10 @@ export function Sidebar() {
               className="sidebar__section--category sidebar__section--group"
               headProps={
                 manages
-                  ? entityMenu(() => [{ kind: "header", label: group.name }, ...groupMenuEntries(groupChoices(group))])
+                  ? entityMenu(() => [
+                      { kind: "header", label: group.name },
+                      ...groupMenuEntries(groupChoices(group, index)),
+                    ])
                   : undefined
               }
               summary={
@@ -938,7 +934,7 @@ export function Sidebar() {
               }
               action={
                 <>
-                  {manages && <GroupMenu {...groupChoices(group)} className="sidebar__section-add" />}
+                  {manages && <GroupMenu {...groupChoices(group, index)} className="sidebar__section-add" />}
                   <span className="sidebar__section-count" title={t("sidebarAgents.count", { count: list.length })}>
                     {list.length}
                   </span>
@@ -948,11 +944,11 @@ export function Sidebar() {
             >
               {list.map((a) => (
                 <Fragment key={a.id}>
-                  {lineAt === others.indexOf(a) && line}
+                  {a === before && line}
                   {agentRow(a)}
                 </Fragment>
               ))}
-              {lineAt !== null && lineAt >= others.length && line}
+              {lineAt !== null && !before && line}
               {manages && group.agentIds.length === 0 && (
                 <span className="sidebar__drop-hint">{t("agentGroups.dropHere")}</span>
               )}
@@ -999,17 +995,7 @@ export function Sidebar() {
           />
         }
       >
-        {directs.map(({ dm, member }) => (
-          <ErrorBoundary key={dm.channelId} resetKey={member} fallback={unshownRow}>
-            <PersonRow
-              member={member}
-              unread={dm.unread}
-              pinned={pins.people.includes(member.userId)}
-              onPrefetch={() => prefetch(dm.channelId)}
-              onOpen={() => markOpen(dm.channelId)}
-            />
-          </ErrorBoundary>
-        ))}
+        {personRows}
         {!rail && directs.length === 0 && !dms.isLoading && (
           <p className="sidebar__empty">
             {t("sidebarAgents.dmsEmpty")}{" "}
@@ -1058,21 +1044,6 @@ export function Sidebar() {
       ]
     : [];
   const summary = headCounts.length > 0 ? headCounts.join(" · ") : null;
-
-  const heroRow =
-    hero.length > 0 ? (
-      <PinnedHero
-        agents={hero}
-        unreadOf={(id) => dmOf.get(id)?.unread ?? 0}
-        onPrefetch={(id) => {
-          const dm = dmOf.get(id);
-          if (dm) prefetch(dm.channelId);
-        }}
-        onOpen={(id) => markOpen(dmOf.get(id)?.channelId ?? id)}
-        drag={organize ? (id) => (id === rightHand?.id ? undefined : drag.row(id)) : undefined}
-        menuExtra={(a) => (isRightHand(a) ? [] : [...hideEntry(a), ...(manages ? groupEntries(a) : [])])}
-      />
-    ) : null;
 
   return (
     <nav
@@ -1143,7 +1114,6 @@ export function Sidebar() {
       >
         {/* DougBot: the pinned faces lead the list and scroll away with it (like a chat app's pinned chats), so the
             list below gets the room. */}
-        {heroRow}
         {fixedBlock}
         {/* The rail leads with the faces (the owner, 24 November 2026): the agents, the Doug first, then the groups. */}
         {(rail
@@ -1466,8 +1436,12 @@ function SidebarChannels({
   const navigate = useNavigate();
   const categories = useChannelCategories(orgId);
   const sectionUsage = useSectionUsage(orgId);
+  const usageByCategory = useMemo(
+    () => new Map(sectionUsage.data?.sections.map((s) => [s.categoryId, s.usage] as const).reverse()),
+    [sectionUsage.data],
+  );
   const usageOf = (categoryId: string | null) => {
-    const usage = sectionUsage.data?.sections.find((s) => s.categoryId === categoryId)?.usage;
+    const usage = usageByCategory.get(categoryId);
     return usage && usage.tokens > 0 ? (
       <UsageLine usage={usage} compact period="today" className="sidebar__section-usage" />
     ) : undefined;
@@ -1479,8 +1453,9 @@ function SidebarChannels({
   const manages = can(org, "manage_channels");
   // An administrator reads every channel (ADR 0151): the ones they aren't in wait under one row, not in the list.
   const path = useRouterState({ select: (s) => s.location.pathname });
-  const channels = all.filter((c) => !c.seenAsAdmin || path.endsWith(`/c/${c.id}`));
-  const others = all.filter((c) => !channels.includes(c));
+  const channels: Channel[] = [],
+    others: Channel[] = [];
+  for (const c of all) (c.seenAsAdmin && !path.endsWith(`/c/${c.id}`) ? others : channels).push(c);
   const mayCreate = can(org, "create_channels");
   const mayChange = (c: Channel) => managesChannel(c, me.user.id, org);
   const [renaming, setRenaming] = useState<ChannelCategory | null>(null);
@@ -1497,28 +1472,22 @@ function SidebarChannels({
   };
 
   const list = categories.data ?? [];
-  const known = new Set(list.map((c) => c.id));
-  // A channel whose category isn't loaded yet (or is gone) shows with the ones with none. So nothing drags until
-  // the categories load: a drop would take the channel out of its category.
-  const categoryOf = (c: Channel) => (c.categoryId && known.has(c.categoryId) ? c.categoryId : null);
-  const pinnedChannels = pinned.flatMap((id) => channels.filter((c) => c.id === id && c.isMember));
-  const unpinned = channels.filter((c) => !pinnedChannels.includes(c));
-  const loose = unpinned.filter((c) => categoryOf(c) === null);
-  // "Clientes" holds the clients' rooms only (docs/adr/doug-0055-redesign-vidro.md): a group matched to one of this
-  // workspace's portal clients (`clientRoomOf`). With none the section is the team's "Grupos" (#general, its HQs); with
-  // both, the other groups follow the clients' under a "Grupos" line. While the clients load, nothing moves.
+  const {
+    top: pinnedChannels,
+    loose,
+    categoryOf,
+    inCategory,
+  } = channelSections(channels, list, pinned, (c) => (c.isMember ? c.id : null));
   const portalOn = usePortalOn();
   const team = !isPersonal(org);
   const overview = usePortalOverview(orgId, team && portalOn);
-  const clients = overview.data?.clients;
-  // A read that failed is known too: the groups show as "Grupos" until a later read (every minute, unless the portal
-  // is off) brings the clients; the bar never stays.
-  const clientsKnown = !team || !portalOn || clients !== undefined || overview.isError;
-  const isClientRoom = (c: Channel) => Boolean(clients && clientRoomOf(c, clients));
-  const hasClients = groupsAreClients(channels, { team, portalOn, clients, failed: overview.isError });
-  const looseClients = clientsKnown && hasClients ? loose.filter(isClientRoom) : loose;
-  const looseGroups = clientsKnown && hasClients ? loose.filter((c) => !isClientRoom(c)) : [];
-  const inCategory = (id: string) => unpinned.filter((c) => categoryOf(c) === id);
+  const {
+    known: clientsKnown,
+    isClientRoom,
+    split,
+    any,
+  } = clientRooms(channels, { team, portalOn, clients: overview.data?.clients, failed: overview.isError });
+  const [looseClients, looseGroups] = any ? split(loose) : [loose, []];
   // A category shows while it holds a channel I can see; who manages channels keeps the empty ones to drop channels in.
   const shown = manages ? list : list.filter((c) => inCategory(c.id).length > 0);
   const categoryIds = shown.map((c) => `${CATEGORY_KEY}${c.id}` as SectionId);
@@ -1635,7 +1604,8 @@ function SidebarChannels({
       ]),
     );
   const deleteCategory = (category: ChannelCategory) => {
-    const taken = inCategory(category.id).map((c) => c.id);
+    // Pins change where a row appears, never its membership when undoing deletion.
+    const taken = all.filter((c) => c.categoryId === category.id).map((c) => c.id);
     const next = list[list.findIndex((c) => c.id === category.id) + 1]?.id ?? null;
     removeCategory.mutate(category.id, {
       onError: failed,
@@ -1646,7 +1616,7 @@ function SidebarChannels({
             : t("channelCategories.deletedEmpty", { name: category.name }),
           "info",
           {
-            label: t("channelCategories.undo"),
+            label: t("common.undo"),
             // Undo: the same name and channels, back in its place.
             run: () =>
               recreate.mutate(
@@ -2094,105 +2064,10 @@ function PinnedMark() {
  * An agent in AGENTES (its row is its DM); while it works, a light sweep in its color runs behind the row (a pulse in
  * the rail) and the line under its name says for whom or where and how long, workspace-wide (its work for me, ADR 0084
  * addendum of 2026-11-13). For who manages agents it drags to another group (`drag`) and its right click has Mudar de
- * grupo (`menuExtra`). `live`: it works, waits or wrote to me, so a closed group still shows it.
+ * grupo (`menu`). `live`: it works, waits or wrote to me, so a closed group still shows it.
  */
-/** Doug: how many pinned agents the hero row shows; past it, a pinned agent stays in the list in its place, marked. */
-const HERO_MAX = 4;
-
-/**
- * Doug's pinned hero: the agents pinned on top as a row of big glass faces under the search,
- * each with its name under it. Each is its DM's link, with the row's own right-click menu (pin, hide, group, settings),
- * its unread count on the face and its drag into a group, so nothing the row did is lost.
- */
-function PinnedHero({
-  agents,
-  unreadOf,
-  onPrefetch,
-  onOpen,
-  drag,
-  menuExtra,
-}: {
-  agents: Agent[];
-  unreadOf: (agentId: string) => number;
-  onPrefetch: (agentId: string) => void;
-  onOpen: (agentId: string) => void;
-  drag?: (agentId: string) => ReturnType<ReturnType<typeof useAgentDrag>["row"]> | undefined;
-  menuExtra: (a: Agent) => MenuEntry[];
-}) {
-  const { t } = useTranslation();
-  return (
-    <ul className="sidebar__hero" aria-label={t("sidebarPins.pinned")} data-count={agents.length}>
-      {agents.map((a) => (
-        <HeroAgent
-          key={a.id}
-          agent={a}
-          unread={unreadOf(a.id)}
-          onPrefetch={() => onPrefetch(a.id)}
-          onOpen={() => onOpen(a.id)}
-          drag={drag?.(a.id)}
-          menuExtra={menuExtra(a)}
-        />
-      ))}
-    </ul>
-  );
-}
-
-function HeroAgent({
-  agent: a,
-  unread,
-  onPrefetch,
-  onOpen,
-  drag,
-  menuExtra,
-}: {
-  agent: Agent;
-  unread: number;
-  onPrefetch: () => void;
-  onOpen: () => void;
-  drag?: ReturnType<ReturnType<typeof useAgentDrag>["row"]>;
-  menuExtra: MenuEntry[];
-}) {
-  const { t } = useTranslation();
-  const { org } = useOrg();
-  const state = useStreamsStructural((st) => agentStateIn(st, a.id));
-  const busy = state !== "idle";
-  const shown = useAgentPresence(a.id);
-  const word = shown ? t(`presence.${shown.presence}`) : null;
-  const agentEntries = useAgentMenu();
-  const rowMenu = entityMenu(() => agentEntries(a, menuExtra));
-  return (
-    <li className="sidebar__hero-item" data-hero-agent={a.id}>
-      <Link
-        {...rowMenu}
-        to="/org/$orgId/dm/agent/$agentId"
-        params={{ orgId: org.id, agentId: a.id }}
-        className="sidebar__hero-link"
-        title={[a.name, a.role, busy ? t(`sky.busy.${state}`) : word].filter(Boolean).join(" · ")}
-        onMouseEnter={onPrefetch}
-        onFocus={onPrefetch}
-        onClick={onOpen}
-        data-unread={unread > 0}
-        data-busy={busy}
-        {...drag}
-      >
-        <span className="sidebar__hero-face">
-          <AgentAvatar
-            agentId={a.id}
-            name={a.name}
-            size="lg"
-            presence={shown?.presence ?? null}
-            presenceLabel={word ?? undefined}
-            asleep={isOutOfOffice(shown?.line)}
-          />
-          {unread > 0 && <UnreadCount count={unread} />}
-        </span>
-        <span className="sidebar__hero-name">{a.name}</span>
-      </Link>
-    </li>
-  );
-}
-
 function AgentRow({
+  names,
   agent: a,
   unread,
   waitingFor,
@@ -2201,9 +2076,10 @@ function AgentRow({
   onPrefetch,
   onOpen,
   drag,
-  menuExtra,
+  menu,
   noAi,
 }: {
+  names: ReturnType<typeof workPlaceNames>;
   agent: Agent;
   unread: number;
   /** No AI to think with yet (`aiStatus` says `no_ai`): the row says so, quietly, before its role. */
@@ -2215,7 +2091,7 @@ function AgentRow({
   onPrefetch: () => void;
   onOpen: () => void;
   drag?: ReturnType<ReturnType<typeof useAgentDrag>["row"]>;
-  menuExtra?: MenuEntry[];
+  menu: () => MenuEntry[];
 }) {
   const { t, i18n } = useTranslation();
   const { org, me } = useOrg();
@@ -2233,20 +2109,13 @@ function AgentRow({
   const clock = useNow(shown?.line?.kind === "work" || rowWork !== null, rowWork ? WORK_TICK_MS : 30_000);
   const word = shown ? agentFaceWord(t, shown.presence) : null;
   const line = agentLine(t, shown?.line ?? null, i18n.language);
-  const dir = useDirectory(org.id);
-  const channelList = useChannels(org.id).data;
-  const here = workingIn ? channelList?.find((c) => c.id === workingIn)?.name : undefined;
-  const channelName = (id: string) => channelList?.find((c) => c.id === id)?.name;
+  const here = workingIn ? names.channelName(workingIn) : undefined;
   const out = shown?.presence === "out" && line ? line.text : null;
   // Under its name: for whom or where it works, what it waits on, and for how long; a return it set comes after why it
   // is out. A routine at work keeps the row's normal subtitle (only the working face shows).
-  const doing =
-    rowWork?.state === "later" && out
-      ? null
-      : workLine(t, i18n.language, rowWork, { agentName: (id) => dir.agentById.get(id)?.name, channelName }, clock);
+  const doing = rowWork?.state === "later" && out ? null : workLine(t, i18n.language, rowWork, names, clock);
   const navigate = useNavigate();
-  const agentEntries = useAgentMenu();
-  const rowMenu = entityMenu(() => agentEntries(a, menuExtra));
+  const rowMenu = entityMenu(menu);
   // Its owner and who manages it (ADR 0085 addendum of 2026-11-17): its settings on hover, like a channel's.
   const edits = managesAgent(a) || a.ownerUserId === me.user.id;
   // Working: the pixel orbit in its color beside its name (what it is on in its label and the row's title), so the
@@ -2267,7 +2136,7 @@ function AgentRow({
   // Its title: who it is over what it does, whole ("Ajudando a Ada · #vendas · 22 min", "Retorno às 00:32 · #vendas").
   const place =
     (work?.forAgentId || work?.state === "later") && work.channelId
-      ? (work.channelName ?? channelName(work.channelId))
+      ? (work.channelName ?? names.channelName(work.channelId))
       : undefined;
   const doingTitle = doing
     ? [upperFirst(doing.text, i18n.language), place && `#${place}`, doing.time].filter(Boolean).join(" · ")
@@ -2367,12 +2236,14 @@ function AgentRow({
  * person's DM with it. Never sorted, pinned, dragged or hidden; a closed AGENTES still shows it.
  */
 function RightHandRow({
+  names,
   agent: a,
   unread,
   onPrefetch,
   onOpen,
   rail = false,
 }: {
+  names: ReturnType<typeof workPlaceNames>;
   agent: Agent;
   unread: number;
   onPrefetch: () => void;
@@ -2389,17 +2260,9 @@ function RightHandRow({
   const statusesIn = useAgentStatuses(org.id).data !== undefined;
   const fresh = seenFresh && statusesIn;
   const label = t("rightHand.label");
-  const dir = useDirectory(org.id);
-  const channelList = useChannels(org.id).data;
   // At work, its line says what it does, in lime and without the time (the mock's "··· relatório da semana").
   const work = shown?.work ?? null;
-  const doing =
-    work?.state === "working"
-      ? workLine(t, i18n.language, work, {
-          agentName: (id) => dir.agentById.get(id)?.name,
-          channelName: (id) => channelList?.find((c) => c.id === id)?.name,
-        })
-      : null;
+  const doing = work?.state === "working" ? workLine(t, i18n.language, work, names) : null;
   return (
     <Link
       to="/org/$orgId/dm/agent/$agentId"

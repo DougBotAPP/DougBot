@@ -9,26 +9,33 @@ import {
 } from "@dougbot/engine";
 import { createRoute, z } from "@hono/zod-openapi";
 import { apiError, errorResponse } from "../../http/errors";
-import { type AppDeps, body, createAppRouter, errors, json, requireSession, security } from "./context";
+import {
+  type AppDeps,
+  body,
+  createAppRouter,
+  described,
+  errors,
+  json,
+  requireSession,
+  scalar,
+  security,
+} from "./context";
 
 const tags = ["System"];
 
 const Trial = z
   .object({
-    startedAt: z.string(),
-    endsAt: z.string(),
-    ended: z.boolean(),
-    origin: z
-      .string()
-      .nullable()
-      .openapi({ description: "The installation using it now, as its owner saw it on the consent page." }),
+    startedAt: scalar.text,
+    endsAt: scalar.text,
+    ended: scalar.boolean,
+    origin: described.nullableText("The installation using it now, as its owner saw it on the consent page."),
   })
   .openapi("JevCourtesyTrial");
 
 const TrialOfMe = z
   .object({
     trial: Trial.nullable().openapi({ description: "This account's courtesy week; null when it never started one." }),
-    days: z.number().int().openapi({ description: "How long a week lasts, in days." }),
+    days: described.integer("How long a week lasts, in days."),
   })
   .openapi("JevCourtesy");
 
@@ -43,9 +50,7 @@ const Grant = z.object({
 
 const Granted = z
   .object({
-    redirect: z
-      .string()
-      .openapi({ description: "Where the browser goes now: the installation's callback, with a ticket." }),
+    redirect: described.text("Where the browser goes now: the installation's callback, with a ticket."),
     trial: Trial,
   })
   .openapi("JevCourtesyGranted");

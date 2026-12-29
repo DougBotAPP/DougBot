@@ -11,6 +11,7 @@ import type { OnboardingStepId } from "../lib/onboarding";
 import { lodiPrefsOf } from "../lib/right-hand-prefs";
 import { CLOUD_SERVER } from "../lib/server";
 import { type UnreadThreads, unreadThreadsOf } from "../lib/unread-threads";
+import { voiceFields } from "../lib/voice";
 import { createLiveApi } from "../live/api";
 import { createLocalAppsApi } from "../local-apps/api";
 import { createMarketplaceApi } from "../marketplace/api";
@@ -19,64 +20,27 @@ import { createScrollTestsApi } from "../scroll-tests/api";
 import { createSendChecksApi } from "../send-checks/api";
 import type { VideoReviewNote } from "../video-reviews/types";
 import type { WhatsAppFileSent, WhatsAppInstructionsDraft } from "../whatsapp/types";
+import { auditFilters } from "./audit-query";
 import type { HttpApi, OpenedWorkspace } from "./client";
 import { createRequester, enc, type RequestOptions } from "./http";
 import type { FeatureApiDeps } from "./http-client";
-import type {
-  AccountPolicyInput,
-  Agenda,
-  AgentInboxItem,
-  AgentPicture,
-  AgentSetupResult,
-  ArtifactDetail,
-  ArtifactFilters,
-  ArtifactPage,
-  BrandInput,
-  BugReportDesk,
-  ChannelOverride,
-  CliInstall,
-  CompanyRequestPage,
-  ConsultationConversation,
-  DesktopRelease,
-  DougTeamTemplate,
-  DougTeamUnavailable,
-  FeedbackFile,
-  GifKey,
-  HostComputer,
-  ImportedFile,
-  JevCourtesy,
-  JevKey,
-  JoinClaim,
-  MachineAccess,
-  MissionParticipants,
-  PageTarget,
-  PendingReturn,
-  PortalBrandSettings,
-  PortalClientsList,
-  PortalNoticeNumber,
-  RunConsultation,
-  SearchFilterInput,
-  SidebarSection,
-  SpeechKey,
-  TeamTemplate,
-  TrashedArtifact,
-} from "./types";
+import type * as Api from "./types";
 
 /** Search filters as query parameters (lists comma-separated). */
-const filterQuery = (f: SearchFilterInput | undefined) =>
+const filterQuery = (f: Api.SearchFilterInput | undefined) =>
   f
     ? Object.fromEntries(
         Object.entries(f).map(([k, v]) => [k, Array.isArray(v) ? v.join(",") || undefined : v === true ? "true" : v]),
       )
     : {};
 
-const pageBody = (to: PageTarget) => (typeof to === "string" ? { url: to } : to);
+const pageBody = (to: Api.PageTarget) => (typeof to === "string" ? { url: to } : to);
 const org = (orgId: string) => `/api/app/organizations/${enc(orgId)}`;
 const SETUP_AGENTS_PER_CALL = 200;
 const othersQuery = (options?: { others?: boolean }) => (options?.others ? "?others=1" : "");
 const csv = (list: readonly string[] | undefined) => (list?.length ? list.join(",") : undefined);
 
-const artifactQuery = (f: ArtifactFilters) => ({
+const artifactQuery = (f: Api.ArtifactFilters) => ({
   q: f.q,
   kind: f.kind,
   kinds: csv(f.kinds),
@@ -93,17 +57,60 @@ const artifactQuery = (f: ArtifactFilters) => ({
   sort: f.sort && f.sort !== "recent" ? f.sort : undefined,
 });
 
-/** Lazily loaded non-boot feature namespaces for `createHttpApi` (`http-client.ts`). */
-export function createFeatureApis({ request, files, base, nullOn, fetch: fetchImpl }: FeatureApiDeps) {
+/** Factories for individual non-boot feature namespaces for `createHttpApi` (`http-client.ts`). */
+export function featureFactories({ request, files, base, nullOn, fetch: fetchImpl }: FeatureApiDeps) {
   const field = async <K extends string, T>(key: K, path: string, options?: RequestOptions): Promise<T> =>
     (await request<Record<K, T>>(path, options))[key];
+  // Simple workspace requests. Item routes insert one encoded identifier between two static path segments.
+  const item = (orgId: string, collection: string, id: string, suffix: string) =>
+    org(orgId) + collection + enc(id) + suffix;
+  const get =
+    <T>(path: string) =>
+    (orgId: string) =>
+      request<T>(org(orgId) + path);
+  const getField =
+    <T>(key: string, path: string) =>
+    (orgId: string) =>
+      field<string, T>(key, org(orgId) + path);
+  const getItem =
+    <T>(collection: string, suffix = "") =>
+    (orgId: string, id: string) =>
+      request<T>(item(orgId, collection, id, suffix));
+  const getItemField =
+    <T>(key: string, collection: string, suffix = "") =>
+    (orgId: string, id: string) =>
+      field<string, T>(key, item(orgId, collection, id, suffix));
+  const remove =
+    <T>(path: string) =>
+    (orgId: string) =>
+      request<T>(org(orgId) + path, { method: "DELETE" });
+  const deleteItem =
+    <T>(collection: string, suffix = "") =>
+    (orgId: string, id: string) =>
+      request<T>(item(orgId, collection, id, suffix), { method: "DELETE" });
+  const post =
+    <T>(path: string) =>
+    (orgId: string) =>
+      request<T>(org(orgId) + path, { json: {} });
+  const postItem =
+    <T>(collection: string, suffix = "") =>
+    (orgId: string, id: string) =>
+      request<T>(item(orgId, collection, id, suffix), { json: {} });
+  const send =
+    <I, T>(path: string, method?: "PUT" | "PATCH") =>
+    (orgId: string, json: I) =>
+      request<T>(org(orgId) + path, method ? { method, json } : { json });
+  const sendItem =
+    <I, T>(collection: string, suffix = "", method?: "PUT" | "PATCH") =>
+    (orgId: string, id: string, json: I) =>
+      request<T>(item(orgId, collection, id, suffix), method ? { method, json } : { json });
   const cloud = createRequester({ baseUrl: CLOUD_SERVER, ...(fetchImpl ? { fetch: fetchImpl } : {}) });
   return {
-    system: {
+    system: () => ({
       setTelemetry: (enabled) => request("/api/app/telemetry", { method: "PUT", json: { enabled } }),
       requestServerUpdate: () => request("/api/app/server-update", { method: "POST", json: {} }),
       sendFeedback: (input) => request("/api/app/feedback", { json: input }),
-      bugReportDesk: () => nullOn(404, () => request<BugReportDesk>("/api/app/bug-reports")),
+      bugReportDesk: () => nullOn(404, () => request<Api.BugReportDesk>("/api/app/bug-reports")),
       openBugReport: () => request("/api/app/bug-reports", { json: {} }),
       bugReportPulls: () => request("/api/app/bug-reports/pulls"),
       enterBugDesk: () => request("/api/app/bug-reports/enter", { method: "POST", json: {} }),
@@ -112,33 +119,33 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
       uploadFeedbackFile: (file) => {
         const form = new FormData();
         form.append("file", file, file.name);
-        return files.upload<FeedbackFile>("/api/app/feedback/files", form);
+        return files.upload<Api.FeedbackFile>("/api/app/feedback/files", form);
       },
       dropFeedbackFile: (id) => request(`/api/app/feedback/files/${enc(id)}`, { method: "DELETE" }),
       decideFeedbackOffer: (orgId, messageId, decision) =>
         field("offer", `/api/app/feedback/offers/${enc(messageId)}`, {
           json: { orgId, decision },
         }),
-      jev: () => nullOn(404, () => request<JevKey>("/api/app/jev")),
+      jev: () => nullOn(404, () => request<Api.JevKey>("/api/app/jev")),
       saveJev: (input) =>
         request("/api/app/jev", { method: "PUT", json: typeof input === "string" ? { apiKey: input } : input }),
       checkJev: () => request("/api/app/jev/check", { method: "POST" }),
       removeJev: () => request("/api/app/jev", { method: "DELETE" }),
       startJevTrial: (redirect) => request("/api/app/jev/trial/start", { json: { redirect } }),
       stopJevTrial: () => request("/api/app/jev/trial", { method: "DELETE" }),
-      jevCourtesy: () => nullOn(404, () => request<JevCourtesy>("/api/app/jev-relay/trial")),
+      jevCourtesy: () => nullOn(404, () => request<Api.JevCourtesy>("/api/app/jev-relay/trial")),
       grantJevCourtesy: (input) => request("/api/app/jev-relay/grant", { json: input }),
-      gifKey: () => nullOn(404, () => request<GifKey>("/api/app/gif-key")),
+      gifKey: () => nullOn(404, () => request<Api.GifKey>("/api/app/gif-key")),
       saveGifKey: (apiKey) => request("/api/app/gif-key", { method: "PUT", json: { apiKey } }),
       removeGifKey: () => request("/api/app/gif-key", { method: "DELETE" }),
-      speechKey: () => nullOn(404, () => request<SpeechKey>("/api/app/speech-key")),
+      speechKey: () => nullOn(404, () => request<Api.SpeechKey>("/api/app/speech-key")),
       saveSpeechKey: (input) => request("/api/app/speech-key", { method: "PUT", json: input }),
       removeSpeechKey: () => request("/api/app/speech-key", { method: "DELETE" }),
       companyRequests: (query = {}) => {
         const params = new URLSearchParams();
         for (const [k, v] of Object.entries(query)) if (v !== undefined && v !== "") params.set(k, String(v));
         const qs = params.toString();
-        return nullOn(404, () => request<CompanyRequestPage>(`/api/app/companies${qs ? `?${qs}` : ""}`));
+        return nullOn(404, () => request<Api.CompanyRequestPage>(`/api/app/companies${qs ? `?${qs}` : ""}`));
       },
       companyRequest: (id) => request(`/api/app/companies/${id}`),
       setCompanyStatus: (id, status) => request(`/api/app/companies/${id}/status`, { method: "PUT", json: { status } }),
@@ -147,8 +154,8 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         request(`/api/app/companies/${id}/client-code`, { method: "PUT", json: { clientCode } }),
       deleteCompanyRequest: (id) => request(`/api/app/companies/${id}`, { method: "DELETE" }),
       inviteCompany: (id) => request(`/api/app/companies/${id}/invite`, { method: "POST", json: {} }),
-    },
-    account: {
+    }),
+    account: () => ({
       reserveTunnelAlias: (label) => request("/api/app/account/tunnel-alias", { json: { label } }),
       phoneSignIn: () => request("/api/app/phone-sign-in", { json: {} }),
       addPassword: (password) => request("/api/app/me/password", { json: { password } }),
@@ -158,18 +165,18 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
       restore: () => request("/api/app/account/deletion", { method: "DELETE" }),
       changeEmail: (input) => request("/api/app/account/email", { json: input }),
       undoEmailChange: (token) => request("/api/app/email-undo", { json: { token } }),
-    },
-    push: {
+    }),
+    push: () => ({
       liveActivityStart: (orgId, messageId, locale) =>
         request(`${org(orgId)}/live-activities/start`, { query: { messageId, locale } }),
       liveActivityState: (orgId, since, locale) =>
         request(`${org(orgId)}/live-activities/state`, { query: { since: String(since), locale } }),
-      registerLiveActivity: (orgId, input) => request(`${org(orgId)}/live-activities`, { method: "PUT", json: input }),
+      registerLiveActivity: send("/live-activities", "PUT"),
       liveActivityPresence: (token, present) =>
         request("/api/app/push/live-activities/presence", { json: { token, present } }),
       endLiveActivity: (token) => request("/api/app/push/live-activities/end", { json: { token } }),
-    },
-    orgs: {
+    }),
+    orgs: () => ({
       create: (input) =>
         request("/api/app/organizations", {
           json: input,
@@ -182,27 +189,27 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
           }),
         ),
       brand: (orgId, locale) => request(`${org(orgId)}/brand`, { ...(locale ? { query: { locale } } : {}) }),
-      saveBrand: (orgId, input: BrandInput) =>
+      saveBrand: (orgId, input: Api.BrandInput) =>
         request(`${org(orgId)}/brand`, {
           method: "PUT",
           json: input,
         }),
-      deletionCode: (orgId) => request(`${org(orgId)}/deletion/code`, { json: {} }),
+      deletionCode: post("/deletion/code"),
       deleteWorkspace: (orgId, input = {}) => field("deletion", `${org(orgId)}/deletion`, { json: input }),
-      restore: (orgId) => request(`${org(orgId)}/deletion`, { method: "DELETE" }),
-      resetCode: (orgId) => request(`${org(orgId)}/reset/code`, { json: {} }),
+      restore: remove("/deletion"),
+      resetCode: post("/reset/code"),
       reset: (orgId, input = {}) => field("reset", `${org(orgId)}/reset`, { json: input }),
-      setAvatar: (orgId, input) => request(`${org(orgId)}/me/avatar`, { method: "PUT", json: input }),
-      removeAvatar: (orgId) => request(`${org(orgId)}/me/avatar`, { method: "DELETE" }),
-      setLogo: (orgId, input) => request(`${org(orgId)}/logo`, { method: "PUT", json: input }),
-      removeLogo: (orgId) => request(`${org(orgId)}/logo`, { method: "DELETE" }),
-      sidebarItems: (orgId) => field("items", `${org(orgId)}/me/sidebar`),
+      setAvatar: send("/me/avatar", "PUT"),
+      removeAvatar: remove("/me/avatar"),
+      setLogo: send("/logo", "PUT"),
+      removeLogo: remove("/logo"),
+      sidebarItems: getField("items", "/me/sidebar"),
       setSidebarItem: (orgId, item, place) =>
         field("items", `${org(orgId)}/me/sidebar`, { method: "PATCH", json: { item, place } }),
       setSidebarItems: (orgId, items) => field("items", `${org(orgId)}/me/sidebar`, { method: "PUT", json: { items } }),
-      sidebarOrder: (orgId) => field("order", `${org(orgId)}/me/sidebar/order`),
+      sidebarOrder: getField("order", "/me/sidebar/order"),
       sidebarOrderState: async (orgId) => {
-        const got = await request<{ order: SidebarSection[]; saved?: boolean }>(`${org(orgId)}/me/sidebar/order`);
+        const got = await request<{ order: Api.SidebarSection[]; saved?: boolean }>(`${org(orgId)}/me/sidebar/order`);
         return { order: got.order, saved: got.saved ?? null };
       },
       setSidebarOrder: (orgId, order) =>
@@ -210,9 +217,9 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
           method: "PUT",
           json: { order },
         }),
-      issuesView: (orgId) => field("view", `${org(orgId)}/me/issues-view`),
+      issuesView: getField("view", "/me/issues-view"),
       setIssuesView: (orgId, view) => field("view", `${org(orgId)}/me/issues-view`, { method: "PUT", json: { view } }),
-      sidebarToolOrder: (orgId) => field("order", `${org(orgId)}/me/sidebar/tools`),
+      sidebarToolOrder: getField("order", "/me/sidebar/tools"),
       setSidebarToolOrder: (orgId, order) =>
         field("order", `${org(orgId)}/me/sidebar/tools`, { method: "PUT", json: { order } }),
       update: (orgId, input) => request(org(orgId), { method: "PATCH", json: input }),
@@ -222,7 +229,7 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
           json: { role },
           query: via ? { via } : {},
         }),
-      removal: (orgId, userId) => request(`${org(orgId)}/members/${enc(userId)}/removal`),
+      removal: getItem("/members/", "/removal"),
       removeMember: (orgId, userId, via) =>
         request(`${org(orgId)}/members/${enc(userId)}`, { method: "DELETE", query: via ? { via } : {} }),
       passwordLink: (orgId, userId) =>
@@ -230,88 +237,66 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
           method: "POST",
           json: {},
         }),
-      invitations: (orgId) => field("invitations", `${org(orgId)}/invitations`),
-      invite: (orgId, input) => request(`${org(orgId)}/invitations`, { json: input }),
-      revokeInvitation: (orgId, id) => request(`${org(orgId)}/invitations/${enc(id)}`, { method: "DELETE" }),
-      settings: (orgId) => request(`${org(orgId)}/settings`),
-      updateSettings: (orgId, input) => request(`${org(orgId)}/settings`, { method: "PATCH", json: input }),
-      setApprovalsLevel: (orgId, input) =>
-        request(`${org(orgId)}/approvals-level`, {
-          method: "PUT",
-          json: input,
-        }),
-      setBusyMessageMode: (orgId, input) =>
-        request(`${org(orgId)}/busy-message-mode`, {
-          method: "PUT",
-          json: input,
-        }),
-      instinct: (orgId) => request(`${org(orgId)}/instinct`),
-      setInstinct: (orgId, input) => request(`${org(orgId)}/instinct`, { method: "PUT", json: input }),
-      xReplies: (orgId) => request(`${org(orgId)}/x-replies`),
+      invitations: getField("invitations", "/invitations"),
+      invite: send("/invitations"),
+      revokeInvitation: deleteItem("/invitations/"),
+      settings: get("/settings"),
+      updateSettings: send("/settings", "PATCH"),
+      setApprovalsLevel: send("/approvals-level", "PUT"),
+      setBusyMessageMode: send("/busy-message-mode", "PUT"),
+      instinct: get("/instinct"),
+      setInstinct: send("/instinct", "PUT"),
+      xReplies: get("/x-replies"),
       setUpXReplies: (orgId) => request(`${org(orgId)}/x-replies`, { method: "POST" }),
-      turnOffXReplies: (orgId) => request(`${org(orgId)}/x-replies`, { method: "DELETE" }),
-      commonInstructions: (orgId) => request(`${org(orgId)}/common-instructions`),
+      turnOffXReplies: remove("/x-replies"),
+      commonInstructions: get("/common-instructions"),
       setCommonInstructions: (orgId, instructions) =>
         request(`${org(orgId)}/common-instructions`, { method: "PUT", json: { instructions } }),
-      memoryReview: (orgId) => request(`${org(orgId)}/memory-review`),
-      setMemoryReview: (orgId, input) => request(`${org(orgId)}/memory-review`, { method: "PUT", json: input }),
-      channelLead: (orgId) => request(`${org(orgId)}/channel-lead`),
+      memoryReview: get("/memory-review"),
+      setMemoryReview: send("/memory-review", "PUT"),
+      channelLead: get("/channel-lead"),
       setChannelLead: (orgId, mode) => request(`${org(orgId)}/channel-lead`, { method: "PUT", json: { mode } }),
-      overview: (orgId) => request(`${org(orgId)}/overview`),
-      allInvitations: (orgId) => field("invitations", `${org(orgId)}/invitations/all`),
+      overview: get("/overview"),
+      allInvitations: getField("invitations", "/invitations/all"),
       inviteMany: (orgId, input) => field("results", `${org(orgId)}/invitations/batch`, { json: input }),
-      resendInvitation: (orgId, id) => request(`${org(orgId)}/invitations/${enc(id)}/resend`, { json: {} }),
-      updateInvitation: (orgId, id, change) =>
-        request(`${org(orgId)}/invitations/${enc(id)}`, {
-          method: "PATCH",
-          json: change,
-        }),
+      resendInvitation: postItem("/invitations/", "/resend"),
+      updateInvitation: sendItem("/invitations/", "", "PATCH"),
       usageReport: (orgId, since) => request(`${org(orgId)}/usage/report`, { query: { since } }),
-      planUsage: (orgId) => request(`${org(orgId)}/usage/plans`),
-      workResults: (orgId) => request(`${org(orgId)}/usage/results`),
-      setReturnRates: (orgId, rates) => request(`${org(orgId)}/usage/results`, { method: "PUT", json: rates }),
-      usageCaps: (orgId) => request(`${org(orgId)}/usage/caps`),
+      planUsage: get("/usage/plans"),
+      workResults: get("/usage/results"),
+      setReturnRates: send("/usage/results", "PUT"),
+      usageCaps: get("/usage/caps"),
       usageConversation: (orgId, channelId, threadId) =>
         request(`${org(orgId)}/usage/conversation`, {
           query: { channelId, threadId: threadId || undefined },
         }),
       usageBots: (orgId, channelId) => request(`${org(orgId)}/usage/bots`, { query: { channelId } }),
-      usageSections: (orgId) => request(`${org(orgId)}/usage/sections`),
+      usageSections: get("/usage/sections"),
       usageSidebar: (orgId, sections) =>
         request(`${org(orgId)}/usage/sidebar`, {
           method: "POST",
           json: { sections },
         }),
-      setUsageCaps: (orgId, input) => request(`${org(orgId)}/usage/caps`, { method: "PUT", json: input }),
+      setUsageCaps: send("/usage/caps", "PUT"),
       usageRuns: (orgId, query) => request(`${org(orgId)}/usage/runs`, { query: { ...query } }),
-      usageRun: (orgId, runId) => request(`${org(orgId)}/usage/runs/${enc(runId)}`),
+      usageRun: getItem("/usage/runs/"),
       peopleUsage: (orgId, period = {}) => request(`${org(orgId)}/usage/people`, { query: period }),
       personUsage: (orgId, userId, period = {}) =>
         request(`${org(orgId)}/usage/people/${enc(userId)}`, { query: period }),
-      personLimits: (orgId) => request(`${org(orgId)}/usage/limits`),
-      setPersonLimits: (orgId, limits) => request(`${org(orgId)}/usage/limits`, { method: "PUT", json: limits }),
-      requestMoreUsage: (orgId) => request(`${org(orgId)}/usage/limits/request`, { json: {} }),
+      personLimits: get("/usage/limits"),
+      setPersonLimits: send("/usage/limits", "PUT"),
+      requestMoreUsage: post("/usage/limits/request"),
       raisePersonLimit: (orgId, userId, limitUsd) =>
         request(`${org(orgId)}/usage/people/${enc(userId)}/raise`, { json: { limitUsd } }),
-      refuseMoreUsage: (orgId, userId) => request(`${org(orgId)}/usage/people/${enc(userId)}/refuse`, { json: {} }),
+      refuseMoreUsage: postItem("/usage/people/", "/refuse"),
       teamWeek: (orgId) => request(`${org(orgId)}/team-week`).then(lodiPrefsOf),
       setTeamWeek: (orgId, patch) =>
         request(`${org(orgId)}/team-week`, { method: "PUT", json: patch }).then(lodiPrefsOf),
-      actOnTeamWeek: (orgId, messageId, act) => request(`${org(orgId)}/team-week/${enc(messageId)}`, { json: act }),
+      actOnTeamWeek: sendItem("/team-week/"),
       audit: (orgId, query = {}) =>
         request(`${org(orgId)}/audit`, {
           query: {
-            actorType: query.actorType,
-            actorId: query.actorId,
-            via: query.via,
-            outcome: query.outcome?.length ? query.outcome.join(",") : undefined,
-            waiting: query.waiting ? "true" : undefined,
-            kind: query.kind,
-            q: query.q?.trim() || undefined,
-            from: query.from,
-            to: query.to,
-            guardrailsOnly: query.guardrailsOnly ? "true" : undefined,
-            configOnly: query.configOnly ? "true" : undefined,
+            ...auditFilters(query),
             operation: query.operation,
             before: query.before,
             limit: query.limit,
@@ -322,38 +307,29 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
           query: { full: options?.full ? "true" : undefined },
         }),
       auditEvidence: (orgId, locale) => request(`${org(orgId)}/audit/evidence`, { query: { locale } }),
-      governance: (orgId) => request(`${org(orgId)}/governance`),
-      updateGuardrailPolicies: (orgId, patch) =>
-        request(`${org(orgId)}/governance/policies`, { method: "PUT", json: patch }),
-      setWorkspacePause: (orgId, input) => request(`${org(orgId)}/governance/pause`, { method: "PUT", json: input }),
-      setAgentPause: (orgId, agentId, input) =>
-        request(`${org(orgId)}/governance/agents/${enc(agentId)}/pause`, { method: "PUT", json: input }),
-      orgApprovalRules: (orgId) => request(`${org(orgId)}/governance/approval-rules`),
-      removeOrgApprovalRule: (orgId, ruleId) =>
-        request(`${org(orgId)}/governance/approval-rules/${enc(ruleId)}`, {
-          method: "DELETE",
-        }),
-      testDlp: (orgId, input) => request(`${org(orgId)}/governance/dlp/test`, { json: input }),
-      dataFoundation: (orgId) => request(`${org(orgId)}/governance/data-foundation`),
-      dataCatalog: (orgId) => request(`${org(orgId)}/governance/data-catalog`),
+      governance: get("/governance"),
+      updateGuardrailPolicies: send("/governance/policies", "PUT"),
+      setWorkspacePause: send("/governance/pause", "PUT"),
+      setAgentPause: sendItem("/governance/agents/", "/pause", "PUT"),
+      orgApprovalRules: get("/governance/approval-rules"),
+      removeOrgApprovalRule: deleteItem("/governance/approval-rules/"),
+      testDlp: send("/governance/dlp/test"),
+      dataFoundation: get("/governance/data-foundation"),
+      dataCatalog: get("/governance/data-catalog"),
       setDataCatalogEntry: (orgId, kind, sourceId, patch) =>
         request(`${org(orgId)}/governance/data-catalog/${enc(kind)}/${enc(sourceId)}`, {
           method: "PUT",
           json: patch,
         }),
-    },
-    agents: {
-      planUsage: (orgId, agentId) => request(`${org(orgId)}/agents/${enc(agentId)}/usage`),
-      usageCaps: (orgId, agentId) => request(`${org(orgId)}/agents/${enc(agentId)}/usage/caps`),
-      setUsageCaps: (orgId, agentId, limits) =>
-        request(`${org(orgId)}/agents/${enc(agentId)}/usage/caps`, {
-          method: "PUT",
-          json: limits,
-        }),
-      team: (orgId) => request(`${org(orgId)}/team`),
+    }),
+    agents: () => ({
+      planUsage: getItem("/agents/", "/usage"),
+      usageCaps: getItem("/agents/", "/usage/caps"),
+      setUsageCaps: sendItem("/agents/", "/usage/caps", "PUT"),
+      team: get("/team"),
       setLines: (orgId, changes) => request(`${org(orgId)}/agent-lines`, { method: "PUT", json: { changes } }),
-      proposeChannelMove: (orgId, input) => request(`${org(orgId)}/team/channel-move`, { json: input }),
-      create: (orgId, input) => request(`${org(orgId)}/agents`, { json: input }),
+      proposeChannelMove: send("/team/channel-move"),
+      create: send("/agents"),
       setAgentPhoto: (orgId, agentId, body) =>
         files.upload<{ photo: string }>(
           `/api/app/organizations/${enc(orgId)}/agents/${enc(agentId)}/photo`,
@@ -362,36 +338,30 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         ),
       removeAgentPhoto: (orgId, agentId) =>
         request(`/api/app/organizations/${enc(orgId)}/agents/${enc(agentId)}/photo`, { method: "DELETE" }),
-      pictures: (orgId, agentId) => request(`${org(orgId)}/agents/${enc(agentId)}/pictures`),
-      drawPortrait: (orgId, agentId, input) =>
-        request(`${org(orgId)}/agents/${enc(agentId)}/pictures/portrait`, { json: input }),
+      pictures: getItem("/agents/", "/pictures"),
+      drawPortrait: sendItem("/agents/", "/pictures/portrait"),
       choosePortrait: (orgId, agentId, pictureId) =>
         request(`${org(orgId)}/agents/${enc(agentId)}/pictures/${enc(pictureId)}/use`, {
           json: {},
         }),
-      animatePhoto: (orgId, agentId, input) =>
-        request(`${org(orgId)}/agents/${enc(agentId)}/pictures/moods`, { json: input }),
-      clearPhotoMoods: (orgId, agentId) =>
-        request(`${org(orgId)}/agents/${enc(agentId)}/pictures/moods`, { method: "DELETE" }),
+      animatePhoto: sendItem("/agents/", "/pictures/moods"),
+      clearPhotoMoods: deleteItem("/agents/", "/pictures/moods"),
       setMoodFile: (orgId, agentId, mood, body) =>
-        files.upload<AgentPicture>(
+        files.upload<Api.AgentPicture>(
           `/api/app/organizations/${enc(orgId)}/agents/${enc(agentId)}/pictures/moods/${enc(mood)}`,
           body,
           "PUT",
         ),
-      proposal: (orgId, messageId) => request(`${org(orgId)}/agent-proposals/${enc(messageId)}`),
-      denyProposal: (orgId, messageId) => request(`${org(orgId)}/agent-proposals/${enc(messageId)}/deny`, { json: {} }),
+      proposal: getItem("/agent-proposals/"),
+      denyProposal: postItem("/agent-proposals/", "/deny"),
       createProposed: (orgId, messageId, options) =>
         request(`${org(orgId)}/agent-proposals/${enc(messageId)}/create`, {
           json: { ...(options?.test ? { test: true } : {}), ...(options?.edits ? { edits: options.edits } : {}) },
         }),
-      askProposal: (orgId, messageId) => request(`${org(orgId)}/agent-proposals/${enc(messageId)}/ask`, { json: {} }),
-      createTeam: (orgId, messageId) =>
-        request(`${org(orgId)}/team-proposals/${enc(messageId)}/create`, {
-          json: {},
-        }),
-      denyTeam: (orgId, messageId) => request(`${org(orgId)}/team-proposals/${enc(messageId)}/deny`, { json: {} }),
-      undoTeam: (orgId, messageId) => request(`${org(orgId)}/team-proposals/${enc(messageId)}/undo`, { json: {} }),
+      askProposal: postItem("/agent-proposals/", "/ask"),
+      createTeam: postItem("/team-proposals/", "/create"),
+      denyTeam: postItem("/team-proposals/", "/deny"),
+      undoTeam: postItem("/team-proposals/", "/undo"),
       adjustTeamAgent: (orgId, messageId, handle, patch) =>
         request(`${org(orgId)}/team-proposals/${enc(messageId)}/agents/${enc(handle)}`, {
           method: "PATCH",
@@ -399,17 +369,20 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         }),
       teamTemplates: async (orgId, locale, withDoug) =>
         (
-          await request<{ templates: TeamTemplate[]; doug?: DougTeamTemplate }>(`${org(orgId)}/team-templates`, {
-            ...(locale || withDoug
-              ? { query: { ...(locale ? { locale } : {}), ...(withDoug ? { with: "doug" } : {}) } }
-              : {}),
-          })
+          await request<{ templates: Api.TeamTemplate[]; doug?: Api.DougTeamTemplate }>(
+            `${org(orgId)}/team-templates`,
+            {
+              ...(locale || withDoug
+                ? { query: { ...(locale ? { locale } : {}), ...(withDoug ? { with: "doug" } : {}) } }
+                : {}),
+            },
+          )
         ).templates,
       dougTemplate: async (orgId, locale) => {
         const { doug, dougUnavailable } = await request<{
-          templates: TeamTemplate[];
-          doug?: DougTeamTemplate;
-          dougUnavailable?: DougTeamUnavailable;
+          templates: Api.TeamTemplate[];
+          doug?: Api.DougTeamTemplate;
+          dougUnavailable?: Api.DougTeamUnavailable;
         }>(`${org(orgId)}/team-templates`, { query: { with: "doug", ...(locale ? { locale } : {}) } });
         return { ...(doug ? { doug } : {}), ...(dougUnavailable ? { unavailable: dougUnavailable } : {}) };
       },
@@ -426,42 +399,39 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         request(`${org(orgId)}/autonomy-proposals/${enc(signalId)}`, {
           json: { decision },
         }),
-      proposalRoutine: (orgId, messageId) =>
-        request(`${org(orgId)}/agent-proposals/${enc(messageId)}/routine`, { json: {} }),
-      update: (orgId, agentId, input) =>
-        request(`${org(orgId)}/agents/${enc(agentId)}`, { method: "PATCH", json: input }),
+      proposalRoutine: postItem("/agent-proposals/", "/routine"),
+      update: sendItem("/agents/", "", "PATCH"),
       confirmSetup: (orgId, agentId, step) =>
         request(`${org(orgId)}/agents/${enc(agentId)}/setup/${enc(step)}`, { json: {} }),
-      closeSetup: (orgId, agentId) => request(`${org(orgId)}/agents/${enc(agentId)}/setup`, { method: "DELETE" }),
-      archive: (orgId, agentId) => request(`${org(orgId)}/agents/${enc(agentId)}`, { method: "DELETE" }),
-      unarchive: (orgId, agentId) => request(`${org(orgId)}/agents/${enc(agentId)}/unarchive`, { json: {} }),
+      closeSetup: deleteItem("/agents/", "/setup"),
+      archive: deleteItem("/agents/"),
+      unarchive: postItem("/agents/", "/unarchive"),
       purge: (orgId, agentId) =>
         request(`${org(orgId)}/agents/${enc(agentId)}`, { method: "DELETE", query: { purge: "true" } }),
-      addCredential: (orgId, input) => request(`${org(orgId)}/credentials`, { json: input }),
-      endpointModels: (orgId, input) => request(`${org(orgId)}/credentials/endpoint-models`, { json: input }),
+      addCredential: send("/credentials"),
+      endpointModels: send("/credentials/endpoint-models"),
       setEndpointModels: (orgId, id, models) =>
         request(`${org(orgId)}/credentials/${enc(id)}/models`, {
           method: "PUT",
           json: { models },
         }),
-      rotateCredential: (orgId, id, input) => request(`${org(orgId)}/credentials/${enc(id)}/rotate`, { json: input }),
+      rotateCredential: sendItem("/credentials/", "/rotate"),
       removeCredential: (orgId, id, purge, release) =>
         request(`${org(orgId)}/credentials/${enc(id)}`, {
           method: "DELETE",
           query: { purge: purge ? "true" : undefined, release: release ? "true" : undefined },
         }),
-      makeDefaultCredential: (orgId, id) => request(`${org(orgId)}/credentials/${enc(id)}/make-default`, { json: {} }),
-      removeCredentialCopies: (orgId, id) =>
-        request(`${org(orgId)}/credentials/${enc(id)}/remove-copies`, { json: {} }),
-      checkCredential: (orgId, id) => request(`${org(orgId)}/credentials/${enc(id)}/check`, { json: {} }),
-      platformKeyAvailable: (orgId) => field("available", `${org(orgId)}/credentials/platform`),
-      usageQueue: (orgId, agentId) => request(`${org(orgId)}/agents/${enc(agentId)}/usage-queue`),
+      makeDefaultCredential: postItem("/credentials/", "/make-default"),
+      removeCredentialCopies: postItem("/credentials/", "/remove-copies"),
+      checkCredential: postItem("/credentials/", "/check"),
+      platformKeyAvailable: getField("available", "/credentials/platform"),
+      usageQueue: getItem("/agents/", "/usage-queue"),
       cancelUsageQueue: (orgId, agentId) =>
         request(`${org(orgId)}/agents/${enc(agentId)}/usage-queue/cancel`, {
           method: "POST",
         }),
-      ronda: (orgId, agentId) => request(`${org(orgId)}/agents/${enc(agentId)}/ronda`),
-      sectorPills: (orgId, agentId) => field("pills", `${org(orgId)}/agents/${enc(agentId)}/sector-pills`),
+      ronda: getItem("/agents/", "/ronda"),
+      sectorPills: getItemField("pills", "/agents/", "/sector-pills"),
       showSectorCard: (orgId, agentId, sector) =>
         request(`${org(orgId)}/agents/${enc(agentId)}/sector-cards/${enc(sector)}`, { method: "POST" }),
       setRonda: (orgId, agentId, schedule, timezone, model, options) =>
@@ -485,75 +455,70 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
           method: "PUT",
           json: { channels },
         }),
-      setBrain: (orgId, agentId, input) =>
-        request(`${org(orgId)}/agents/${enc(agentId)}/brain`, { method: "PUT", json: input }),
-      aiCockpit: (orgId) => request(`${org(orgId)}/ai-cockpit`),
-      batchAiCockpit: (orgId, input) => request(`${org(orgId)}/ai-cockpit/batch`, { json: input }),
-      simulateAiCockpit: (orgId, input) => request(`${org(orgId)}/ai-cockpit/simulate`, { json: input }),
-      brainMachines: (orgId) => field("machines", `${org(orgId)}/brain-machines`),
+      setBrain: sendItem("/agents/", "/brain", "PUT"),
+      aiCockpit: get("/ai-cockpit"),
+      batchAiCockpit: send("/ai-cockpit/batch"),
+      simulateAiCockpit: send("/ai-cockpit/simulate"),
+      brainMachines: getField("machines", "/brain-machines"),
       applySetup: async (orgId, input) => {
-        const results: AgentSetupResult[] = [];
+        const results: Api.AgentSetupResult[] = [];
         for (let i = 0; i < input.agentIds.length; i += SETUP_AGENTS_PER_CALL) {
           const agentIds = input.agentIds.slice(i, i + SETUP_AGENTS_PER_CALL);
-          const page = await request<{ results: AgentSetupResult[] }>(`${org(orgId)}/agent-setup`, {
+          const page = await request<{ results: Api.AgentSetupResult[] }>(`${org(orgId)}/agent-setup`, {
             json: { ...input, agentIds },
           });
           results.push(...page.results);
         }
         return results;
       },
-      newAgentSetup: (orgId) => field("setup", `${org(orgId)}/agent-setup`),
+      newAgentSetup: getField("setup", "/agent-setup"),
       runs: (orgId, filter = {}) => field("runs", `${org(orgId)}/runs`, { query: filter }),
-      run: (orgId, runId) => request(`${org(orgId)}/runs/${enc(runId)}`),
+      run: getItem("/runs/"),
       cancelRun: (orgId, runId, reason, chain) =>
         request(`${org(orgId)}/runs/${enc(runId)}/cancel`, {
           json: { ...(reason ? { reason } : {}), ...(chain ? { chain } : {}) },
         }),
       stopReason: (orgId, runId, reason) =>
         request(`${org(orgId)}/runs/${enc(runId)}/stop-reason`, { json: { reason } }),
-      continueRun: (orgId, runId) => request(`${org(orgId)}/runs/${enc(runId)}/continue`, { json: {} }),
+      continueRun: postItem("/runs/", "/continue"),
       retryRun: (orgId, runId, choice) => request(`${org(orgId)}/runs/${enc(runId)}/retry`, { json: choice ?? {} }),
       consultations: async (orgId, channelId) =>
         (
           (await nullOn(404, () =>
-            request<{ consultations: RunConsultation[] }>(`${org(orgId)}/channels/${enc(channelId)}/consultations`),
+            request<{ consultations: Api.RunConsultation[] }>(`${org(orgId)}/channels/${enc(channelId)}/consultations`),
           )) ?? { consultations: [] }
         ).consultations,
       consultation: (orgId, channelId, consultationId) =>
         nullOn(404, () =>
-          request<ConsultationConversation>(
+          request<Api.ConsultationConversation>(
             `${org(orgId)}/channels/${enc(channelId)}/consultations/${enc(consultationId)}`,
           ),
         ),
-    },
-    chat: {
-      createChannel: (orgId, input) => request(`${org(orgId)}/channels`, { json: input }),
-      createCategory: (orgId, input) => request(`${org(orgId)}/channel-categories`, { json: input }),
+    }),
+    chat: () => ({
+      createChannel: send("/channels"),
+      createCategory: send("/channel-categories"),
       renameCategory: (orgId, categoryId, name) =>
         request(`${org(orgId)}/channel-categories/${enc(categoryId)}`, {
           method: "PATCH",
           json: { name },
         }),
-      deleteCategory: (orgId, categoryId) =>
-        request(`${org(orgId)}/channel-categories/${enc(categoryId)}`, { method: "DELETE" }),
+      deleteCategory: deleteItem("/channel-categories/"),
       placeCategory: (orgId, categoryId, beforeCategoryId) =>
         request(`${org(orgId)}/channel-categories/${enc(categoryId)}/place`, {
           method: "PUT",
           json: { beforeCategoryId },
         }),
-      place: (orgId, channelId, input) =>
-        request(`${org(orgId)}/channels/${enc(channelId)}/place`, { method: "PUT", json: input }),
-      join: (orgId, channelId) => request(`${org(orgId)}/channels/${enc(channelId)}/join`, { json: {} }),
-      leave: (orgId, channelId) => request(`${org(orgId)}/channels/${enc(channelId)}/leave`, { json: {} }),
-      card: (orgId, channelId) => request(`${org(orgId)}/channels/${enc(channelId)}/card`),
-      messageCard: (orgId, messageId) => request(`${org(orgId)}/messages/${enc(messageId)}/card`),
-      idRef: (orgId, id) => request(`${org(orgId)}/refs/${enc(id)}`),
-      update: (orgId, channelId, input) =>
-        request(`${org(orgId)}/channels/${enc(channelId)}`, { method: "PATCH", json: input }),
-      setIcon: (orgId, channelId, input) =>
-        request(`${org(orgId)}/channels/${enc(channelId)}/icon`, { method: "PUT", json: input }),
-      removeIcon: (orgId, channelId) => request(`${org(orgId)}/channels/${enc(channelId)}/icon`, { method: "DELETE" }),
-      reactions: (orgId, messageId) => field("reactions", `${org(orgId)}/messages/${enc(messageId)}/reactions`),
+      place: sendItem("/channels/", "/place", "PUT"),
+      join: postItem("/channels/", "/join"),
+      leave: postItem("/channels/", "/leave"),
+      card: getItem("/channels/", "/card"),
+      messageCard: getItem("/messages/", "/card"),
+      idRef: getItem("/refs/"),
+      update: sendItem("/channels/", "", "PATCH"),
+      setIcon: sendItem("/channels/", "/icon", "PUT"),
+      removeIcon: deleteItem("/channels/", "/icon"),
+      reactions: getItemField("reactions", "/messages/", "/reactions"),
       react: (orgId, messageId, reaction) =>
         field("reactions", `${org(orgId)}/messages/${enc(messageId)}/reactions`, {
           json: { reaction },
@@ -566,31 +531,24 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
       correct: async (orgId, messageId, body) => {
         await request<unknown>(`${org(orgId)}/messages/${enc(messageId)}/correction`, { json: { body } });
       },
-      keepCorrection: (orgId, messageId, input) =>
-        request(`${org(orgId)}/messages/${enc(messageId)}/standing-correction`, { json: input }),
-      answerNow: (orgId, messageId) =>
-        request(`${org(orgId)}/messages/${enc(messageId)}/answer-now`, {
-          json: {},
-        }),
+      keepCorrection: sendItem("/messages/", "/standing-correction"),
+      answerNow: postItem("/messages/", "/answer-now"),
       setComment: (orgId, messageId, state) =>
         request(`${org(orgId)}/messages/${enc(messageId)}/comment`, { method: "PUT", json: { state } }),
       followUps: async (orgId, channelId) =>
         (
           (await nullOn(404, () =>
-            request<{ followUps: PendingReturn[] }>(`${org(orgId)}/channels/${enc(channelId)}/follow-ups`),
+            request<{ followUps: Api.PendingReturn[] }>(`${org(orgId)}/channels/${enc(channelId)}/follow-ups`),
           )) ?? { followUps: [] }
         ).followUps,
-      cancelFollowUp: (orgId, messageId) =>
-        request(`${org(orgId)}/messages/${enc(messageId)}/cancel-follow-up`, { json: {} }),
-      answerGitHub: (orgId, messageId) =>
-        request(`${org(orgId)}/messages/${enc(messageId)}/github-answer`, { json: {} }),
-      archive: (orgId, channelId) => request(`${org(orgId)}/channels/${enc(channelId)}`, { method: "DELETE" }),
-      unarchive: (orgId, channelId) => request(`${org(orgId)}/channels/${enc(channelId)}/unarchive`, { json: {} }),
-      archived: (orgId) => field("channels", `${org(orgId)}/archived-channels`),
+      cancelFollowUp: postItem("/messages/", "/cancel-follow-up"),
+      answerGitHub: postItem("/messages/", "/github-answer"),
+      archive: deleteItem("/channels/"),
+      unarchive: postItem("/channels/", "/unarchive"),
+      archived: getField("channels", "/archived-channels"),
       deleteChannel: (orgId, channelId, name) =>
         request(`${org(orgId)}/channels/${enc(channelId)}/delete`, { json: { name } }),
-      addMember: (orgId, channelId, member) =>
-        request(`${org(orgId)}/channels/${enc(channelId)}/members`, { json: member }),
+      addMember: sendItem("/channels/", "/members"),
       removeMember: (orgId, channelId, member) =>
         request(
           "agentId" in member
@@ -603,91 +561,90 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
           method: "PATCH",
           json: { autoReply },
         }),
-      permissions: (orgId, channelId) => field("overrides", `${org(orgId)}/channels/${enc(channelId)}/permissions`),
+      permissions: getItemField("overrides", "/channels/", "/permissions"),
       setPermission: async (orgId, channelId, override) =>
-        (await request<ChannelOverride | undefined>(`${org(orgId)}/channels/${enc(channelId)}/permissions`, {
+        (await request<Api.ChannelOverride | undefined>(`${org(orgId)}/channels/${enc(channelId)}/permissions`, {
           method: "PUT",
           json: override,
         })) ?? null,
-    },
-    threads: {
-      create: (orgId, input) => request(`${org(orgId)}/threads`, { json: input }),
-      update: (orgId, threadId, patch) =>
-        request(`${org(orgId)}/threads/${enc(threadId)}`, { method: "PATCH", json: patch }),
-      remove: (orgId, threadId) => request(`${org(orgId)}/threads/${enc(threadId)}`, { method: "DELETE" }),
+    }),
+    threads: () => ({
+      context: getItemField<Api.Message[]>("messages", "/threads/", "/context"),
+      create: send("/threads"),
+      update: sendItem("/threads/", "", "PATCH"),
+      remove: deleteItem("/threads/"),
       act: (orgId, threadId, action) => request(`${org(orgId)}/threads/${enc(threadId)}/${action}`, { json: {} }),
-    },
-    notifications: {
+    }),
+    notifications: () => ({
       readAll: (orgId, filter) => request(`${org(orgId)}/notifications/read-all`, { json: filter ? { filter } : {} }),
       doneAll: (orgId, filter) => request(`${org(orgId)}/notifications/done-all`, { json: filter ? { filter } : {} }),
-      prefs: (orgId) => request(`${org(orgId)}/notification-prefs`),
+      prefs: get("/notification-prefs"),
       setPref: (orgId, category, on) =>
         request(`${org(orgId)}/notification-prefs`, { method: "PUT", json: { category, on } }),
-      askAdmins: (orgId, ask) => request(`${org(orgId)}/admin-asks`, { json: ask }),
-    },
-    actions: {
-      undo: (orgId, actionId) => request(`${org(orgId)}/actions/${enc(actionId)}/undo`, { json: {} }),
-      redo: (orgId, actionId) => request(`${org(orgId)}/actions/${enc(actionId)}/redo`, { json: {} }),
-      undoMessage: (orgId, messageId) => request(`${org(orgId)}/messages/${enc(messageId)}/actions/undo`, { json: {} }),
-    },
-    actionCards: {
-      get: (orgId, messageId) => request(`${org(orgId)}/action-cards/${enc(messageId)}`),
+      askAdmins: send("/admin-asks"),
+    }),
+    actions: () => ({
+      undo: postItem("/actions/", "/undo"),
+      redo: postItem("/actions/", "/redo"),
+      undoMessage: postItem("/messages/", "/actions/undo"),
+    }),
+    actionCards: () => ({
+      get: getItem("/action-cards/"),
       decide: (orgId, messageId, decision, knows) =>
         request(`${org(orgId)}/action-cards/${enc(messageId)}/${decision}`, {
           json: knows ? { knows } : {},
         }),
-    },
-    agentForYou: {
+    }),
+    agentForYou: () => ({
       get: (orgId, agentId, limit) => request(`${org(orgId)}/agents/${enc(agentId)}/for-you`, { query: { limit } }),
-    },
-    pins: {
-      list: (orgId, channelId) => field("pins", `${org(orgId)}/channels/${enc(channelId)}/pins`),
+    }),
+    pins: () => ({
+      list: getItemField("pins", "/channels/", "/pins"),
       pin: (orgId, channelId, messageId) =>
         request(`${org(orgId)}/channels/${enc(channelId)}/pins/${enc(messageId)}`, { json: {} }),
       unpin: (orgId, channelId, messageId) =>
         request(`${org(orgId)}/channels/${enc(channelId)}/pins/${enc(messageId)}`, { method: "DELETE" }),
-    },
-    safety: {
+    }),
+    safety: () => ({
       report: (orgId, { channelId, messageId, reason, note }) =>
         request(`${org(orgId)}/channels/${enc(channelId)}/messages/${enc(messageId)}/report`, {
           json: { reason, ...(note ? { note } : {}) },
         }),
-      blocks: (orgId) => field("blocks", `${org(orgId)}/blocks`),
+      blocks: getField("blocks", "/blocks"),
       block: (orgId, userId) => request(`${org(orgId)}/blocks/${enc(userId)}`, { method: "PUT", json: {} }),
-      unblock: (orgId, userId) => request(`${org(orgId)}/blocks/${enc(userId)}`, { method: "DELETE" }),
-    },
-    threadFollows: {
+      unblock: deleteItem("/blocks/"),
+    }),
+    threadFollows: () => ({
       follow: (orgId, threadId) =>
         request(`${org(orgId)}/threads/${enc(threadId)}/follow`, { method: "PUT", json: {} }),
-      unfollow: (orgId, threadId) => request(`${org(orgId)}/threads/${enc(threadId)}/follow`, { method: "DELETE" }),
-    },
-    reads: {
+      unfollow: deleteItem("/threads/", "/follow"),
+    }),
+    reads: () => ({
       mute: (orgId, channelId, muted) =>
         request(
           `${org(orgId)}/channels/${enc(channelId)}/mute`,
           muted ? { method: "PUT", json: {} } : { method: "DELETE" },
         ),
-      markThreadRead: (orgId, threadId) => request(`${org(orgId)}/threads/${enc(threadId)}/read`, { json: {} }),
-      markChannelThreadsRead: (orgId, channelId, input) =>
-        request(`${org(orgId)}/channels/${enc(channelId)}/threads/read`, { json: input }),
+      markThreadRead: postItem("/threads/", "/read"),
+      markChannelThreadsRead: sendItem("/channels/", "/threads/read"),
       unreadThreads: async (orgId) => unreadThreadsOf(await request<UnreadThreads>(`${org(orgId)}/unread-threads`)),
-      unreadTasks: (orgId) => field("tasks", `${org(orgId)}/unread-tasks`),
-      unreadFiles: (orgId) => field("files", `${org(orgId)}/unread-files`),
-    },
-    working: {
-      list: (orgId) => field("runs", `${org(orgId)}/active-runs`),
+      unreadTasks: getField("tasks", "/unread-tasks"),
+      unreadFiles: getField("files", "/unread-files"),
+    }),
+    working: () => ({
+      list: getField("runs", "/active-runs"),
       taskManager: (orgId, since, doneToday) =>
         request(`${org(orgId)}/task-manager`, {
           query: { since: since || undefined, doneToday: doneToday ? "true" : undefined },
         }),
-      taskSteps: (orgId, runId) => request(`${org(orgId)}/task-manager/${enc(runId)}/steps`),
+      taskSteps: getItem("/task-manager/", "/steps"),
       continueTasks: (orgId, runIds) => request(`${org(orgId)}/task-manager/continue`, { json: { runIds } }),
-    },
-    mail: {
-      providers: (orgId) => request(`${org(orgId)}/mail/providers`),
+    }),
+    mail: () => ({
+      providers: get("/mail/providers"),
       accounts: (orgId, options) => field("accounts", `${org(orgId)}/mail/accounts${othersQuery(options)}`),
       connectImap: (orgId, input) => field("account", `${org(orgId)}/mail/accounts/imap`, { json: input }),
-      connectComposio: (orgId, input) => request(`${org(orgId)}/mail/accounts/composio`, { json: input }),
+      connectComposio: send("/mail/accounts/composio"),
       startGoogle: (orgId, input = {}) => request(`${org(orgId)}/mail/accounts/google`, { json: input }),
       migrateGoogle: (orgId, accountId, connectionId) =>
         field("account", `${org(orgId)}/mail/accounts/${enc(accountId)}/migrate-google`, {
@@ -698,17 +655,16 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
           method: "PATCH",
           json: input,
         }),
-      disconnect: (orgId, accountId) => request(`${org(orgId)}/mail/accounts/${enc(accountId)}`, { method: "DELETE" }),
-      suggestedAddresses: (orgId, accountId) =>
-        field("addresses", `${org(orgId)}/mail/accounts/${enc(accountId)}/suggested-addresses`),
-      folders: (orgId, accountId) => field("folders", `${org(orgId)}/mail/accounts/${enc(accountId)}/folders`),
-      agent: (orgId, agentId) => field("mailboxes", `${org(orgId)}/agents/${enc(agentId)}/mail`),
+      disconnect: deleteItem("/mail/accounts/"),
+      suggestedAddresses: getItemField("addresses", "/mail/accounts/", "/suggested-addresses"),
+      folders: getItemField("folders", "/mail/accounts/", "/folders"),
+      agent: getItemField("mailboxes", "/agents/", "/mail"),
       setAgent: (orgId, agentId, accountId, input) =>
         request(`${org(orgId)}/agents/${enc(agentId)}/mail/${enc(accountId)}`, {
           method: "PUT",
           json: input,
         }),
-      inbox: (orgId, agentId) => request(`${org(orgId)}/agents/${enc(agentId)}/mailbox`),
+      inbox: getItem("/agents/", "/mailbox"),
       createInbox: (orgId, agentId, input) =>
         request(`${org(orgId)}/agents/${enc(agentId)}/mailbox`, { method: "POST", json: input }),
       restoreInboxRoutine: (orgId, agentId, routine) =>
@@ -716,29 +672,30 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
           method: "POST",
           json: routine ? { routine } : {},
         }),
-      removeInbox: (orgId, agentId) => request(`${org(orgId)}/agents/${enc(agentId)}/mailbox`, { method: "DELETE" }),
+      removeInbox: deleteItem("/agents/", "/mailbox"),
       inboxMessages: async (orgId, agentId, query) => {
         const params = new URLSearchParams();
         if (query?.folder) params.set("folder", query.folder);
         if (query?.q) params.set("q", query.q);
         const qs = params.size ? `?${params.toString()}` : "";
         return (
-          await request<{ messages: AgentInboxItem[] }>(`${org(orgId)}/agents/${enc(agentId)}/mailbox/messages${qs}`)
+          await request<{ messages: Api.AgentInboxItem[] }>(
+            `${org(orgId)}/agents/${enc(agentId)}/mailbox/messages${qs}`,
+          )
         ).messages;
       },
       inboxMessage: (orgId, agentId, messageId) =>
         request(`${org(orgId)}/agents/${enc(agentId)}/mailbox/messages/${enc(messageId)}`),
-    },
-    databases: {
-      list: (orgId) => field("connections", `${org(orgId)}/databases`),
+    }),
+    databases: () => ({
+      list: getField("connections", "/databases"),
       connect: (orgId, input) => field("connection", `${org(orgId)}/databases`, { json: input }),
       update: (orgId, connectionId, input) =>
         field("connection", `${org(orgId)}/databases/${enc(connectionId)}`, {
           method: "PATCH",
           json: input,
         }),
-      disconnect: (orgId, connectionId) =>
-        request(`${org(orgId)}/databases/${enc(connectionId)}`, { method: "DELETE" }),
+      disconnect: deleteItem("/databases/"),
       tables: (orgId, connectionId, database) =>
         field(
           "tables",
@@ -746,15 +703,15 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         ),
       serverDatabases: (orgId, connectionId, refresh) =>
         field("databases", `${org(orgId)}/databases/${enc(connectionId)}/databases${refresh ? "?refresh=1" : ""}`),
-      agent: (orgId, agentId) => field("databases", `${org(orgId)}/agents/${enc(agentId)}/databases`),
+      agent: getItemField("databases", "/agents/", "/databases"),
       setAgent: (orgId, agentId, connectionId, input) =>
         request(`${org(orgId)}/agents/${enc(agentId)}/databases/${enc(connectionId)}`, {
           method: "PUT",
           json: input,
         }),
-    },
-    browser: {
-      settings: (orgId, agentId) => request(`${org(orgId)}/agents/${enc(agentId)}/browser`),
+    }),
+    browser: () => ({
+      settings: getItem("/agents/", "/browser"),
       setDomains: (orgId, agentId, allowedDomains) =>
         request(`${org(orgId)}/agents/${enc(agentId)}/browser`, {
           method: "PUT",
@@ -768,9 +725,8 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         field("canControl", `${org(orgId)}/agents/${enc(agentId)}/${screen}/control`, {
           query: seat ? { seat } : {},
         }),
-      handoff: (orgId, handoffId) => request(`${org(orgId)}/browser/handoffs/${enc(handoffId)}`),
-      takeControl: (orgId, handoffId) =>
-        request(`${org(orgId)}/browser/handoffs/${enc(handoffId)}/control`, { json: {} }),
+      handoff: getItem("/browser/handoffs/"),
+      takeControl: postItem("/browser/handoffs/", "/control"),
       done: (orgId, handoffId, note) =>
         request(`${org(orgId)}/browser/handoffs/${enc(handoffId)}/done`, {
           json: note ? { note } : {},
@@ -779,7 +735,7 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         request(`${org(orgId)}/browser/handoffs/${enc(handoffId)}/failed`, {
           json: note ? { note } : {},
         }),
-      cancel: (orgId, handoffId) => request(`${org(orgId)}/browser/handoffs/${enc(handoffId)}/cancel`, { json: {} }),
+      cancel: postItem("/browser/handoffs/", "/cancel"),
       takeover: (orgId, agentId, runId, screen = "browser", seat) =>
         request(`${org(orgId)}/agents/${enc(agentId)}/${screen}/takeover`, {
           json: { ...(runId ? { runId } : {}), ...(seat ? { seat } : {}) },
@@ -788,34 +744,30 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         request(`${org(orgId)}/agents/${enc(agentId)}/browser/open`, { json: pageBody(to) }),
       stop: (orgId, agentId, seat) =>
         request(`${org(orgId)}/agents/${enc(agentId)}/browser/stop`, { json: {}, query: seat ? { seat } : {} }),
-      restart: (orgId, agentId) => request(`${org(orgId)}/agents/${enc(agentId)}/browser/restart`, { json: {} }),
+      restart: postItem("/agents/", "/browser/restart"),
       inspect: (orgId, agentId, point, seat) =>
         request(`${org(orgId)}/agents/${enc(agentId)}/browser/inspect`, {
           json: point,
           query: seat ? { seat } : {},
         }),
-    },
-    browserProfiles: {
+    }),
+    browserProfiles: () => ({
       list: (orgId, machineId) =>
         field("profiles", `${org(orgId)}/browser-profiles`, {
           query: machineId ? { machineId } : {},
         }),
-      create: (orgId, input) => request(`${org(orgId)}/browser-profiles`, { json: input }),
-      update: (orgId, profileId, input) =>
-        request(`${org(orgId)}/browser-profiles/${enc(profileId)}`, { method: "PATCH", json: input }),
-      remove: (orgId, profileId) => request(`${org(orgId)}/browser-profiles/${enc(profileId)}`, { method: "DELETE" }),
-      takeover: (orgId, profileId) =>
-        request(`${org(orgId)}/browser-profiles/${enc(profileId)}/takeover`, { json: {} }),
-      handback: (orgId, profileId) =>
-        request(`${org(orgId)}/browser-profiles/${enc(profileId)}/handback`, { json: {} }),
+      create: send("/browser-profiles"),
+      update: sendItem("/browser-profiles/", "", "PATCH"),
+      remove: deleteItem("/browser-profiles/"),
+      takeover: postItem("/browser-profiles/", "/takeover"),
+      handback: postItem("/browser-profiles/", "/handback"),
       open: (orgId, profileId, to) =>
         request(`${org(orgId)}/browser-profiles/${enc(profileId)}/open`, { json: pageBody(to) }),
       setDefault: (orgId, agentId, profileId) =>
         request(`${org(orgId)}/agents/${enc(agentId)}/browser-profile`, { method: "PUT", json: { profileId } }),
-      request: (orgId, agentId) =>
-        request(`${org(orgId)}/agents/${enc(agentId)}/browser-profile/request`, { json: {} }),
-    },
-    desktop: {
+      request: postItem("/agents/", "/browser-profile/request"),
+    }),
+    desktop: () => ({
       status: (orgId, agentId, seat, peek) =>
         request(`${org(orgId)}/agents/${enc(agentId)}/desktop`, {
           query: { ...(seat ? { seat } : {}), ...(peek ? { peek: "1" } : {}) },
@@ -824,37 +776,27 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         request(`${org(orgId)}/agents/${enc(agentId)}/desktop/picture`, {
           query: seat ? { seat } : {},
         }),
-      holds: (orgId, agentId) => request(`${org(orgId)}/agents/${enc(agentId)}/holds`),
+      holds: getItem("/agents/", "/holds"),
       stopHold: (orgId, agentId, holdId) =>
         request(`${org(orgId)}/agents/${enc(agentId)}/holds/${enc(holdId)}`, { method: "DELETE" }),
-    },
-    vault: {
-      overview: (orgId) => request(`${org(orgId)}/vault`),
-      item: (orgId, itemId) => request(`${org(orgId)}/vault/items/${enc(itemId)}`),
-      create: (orgId, input) => request(`${org(orgId)}/vault/items`, { json: input }),
-      update: (orgId, itemId, patch) =>
-        request(`${org(orgId)}/vault/items/${enc(itemId)}`, { method: "PATCH", json: patch }),
-      remove: (orgId, itemId) => request(`${org(orgId)}/vault/items/${enc(itemId)}`, { method: "DELETE" }),
-      importCsv: (orgId, input) => request(`${org(orgId)}/vault/import`, { json: input }),
-      importKeys: (orgId, input) => request(`${org(orgId)}/vault/keys`, { json: input }),
+    }),
+    vault: () => ({
+      overview: get("/vault"),
+      item: getItem("/vault/items/"),
+      create: send("/vault/items"),
+      update: sendItem("/vault/items/", "", "PATCH"),
+      remove: deleteItem("/vault/items/"),
+      importCsv: send("/vault/import"),
+      importKeys: send("/vault/keys"),
       move: (orgId, itemId, scope) => request(`${org(orgId)}/vault/items/${enc(itemId)}/move`, { json: { scope } }),
-      connect: (orgId, input) => request(`${org(orgId)}/vault/connections`, { json: input }),
-      updateConnection: (orgId, connectionId, patch) =>
-        request(`${org(orgId)}/vault/connections/${enc(connectionId)}`, {
-          method: "PATCH",
-          json: patch,
-        }),
-      syncConnection: (orgId, connectionId) =>
-        request(`${org(orgId)}/vault/connections/${enc(connectionId)}/sync`, { json: {} }),
-      removeConnection: (orgId, connectionId) =>
-        request(`${org(orgId)}/vault/connections/${enc(connectionId)}`, { method: "DELETE" }),
-    },
-    sessions: {
-      list: (orgId, channelId) => request(`${org(orgId)}/channels/${enc(channelId)}/sessions`),
-      start: (orgId, channelId) =>
-        request(`${org(orgId)}/channels/${enc(channelId)}/sessions`, {
-          json: {},
-        }),
+      connect: send("/vault/connections"),
+      updateConnection: sendItem("/vault/connections/", "", "PATCH"),
+      syncConnection: postItem("/vault/connections/", "/sync"),
+      removeConnection: deleteItem("/vault/connections/"),
+    }),
+    sessions: () => ({
+      list: getItem("/channels/", "/sessions"),
+      start: postItem("/channels/", "/sessions"),
       messages: (orgId, channelId, sessionId) =>
         request(`${org(orgId)}/channels/${enc(channelId)}/sessions/${enc(sessionId)}/messages`),
       reopen: (orgId, channelId, sessionId) =>
@@ -877,29 +819,26 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         request(`${org(orgId)}/channels/${enc(channelId)}/compact`, {
           json: input ?? {},
         }),
-    },
-    phoneCalls: {
-      ready: (orgId) => request(`${org(orgId)}/phone-calls/ready`),
-      request: (orgId, input) =>
-        request(`${org(orgId)}/phone-calls`, {
-          json: input,
-        }),
-      get: (orgId, callId) => request(`${org(orgId)}/phone-calls/${enc(callId)}`),
-      end: (orgId, callId) => request(`${org(orgId)}/phone-calls/${enc(callId)}/end`, { json: {} }),
+    }),
+    phoneCalls: () => ({
+      ready: get("/phone-calls/ready"),
+      request: send("/phone-calls"),
+      get: getItem("/phone-calls/"),
+      end: postItem("/phone-calls/", "/end"),
       takeOver: (orgId, callId, input) =>
         request(`${org(orgId)}/phone-calls/${enc(callId)}/takeover`, {
           json: input ?? {},
         }),
 
-      callerId: (orgId) => request(`${org(orgId)}/phone-caller-id`),
+      callerId: get("/phone-caller-id"),
       verifyCallerId: (orgId, number) => request(`${org(orgId)}/phone-caller-id/verify`, { json: { number } }),
       setUseCallerId: (enabled) => request("/api/app/account/phone/caller-id", { method: "PUT", json: { enabled } }),
       myNumber: () => request("/api/app/account/phone"),
       saveMyNumber: (number) => request("/api/app/account/phone", { method: "PUT", json: { number } }),
-    },
-    meetings: {
-      status: (orgId) => request(`${org(orgId)}/meetings/status`),
-      updateSettings: (orgId, patch) => request(`${org(orgId)}/meetings/settings`, { method: "PUT", json: patch }),
+    }),
+    meetings: () => ({
+      status: get("/meetings/status"),
+      updateSettings: send("/meetings/settings", "PUT"),
       list: (orgId, options) => {
         const qs = new URLSearchParams();
         if (options?.channelId) qs.set("channelId", options.channelId);
@@ -907,31 +846,28 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         const suffix = qs.toString() ? `?${qs}` : "";
         return request(`${org(orgId)}/meetings${suffix}`);
       },
-      join: (orgId, input) => request(`${org(orgId)}/meetings/join`, { json: input }),
-      capture: (orgId, input) => request(`${org(orgId)}/meetings/capture`, { json: input }),
-      capturePiece: (orgId, sessionId, input) =>
-        request(`${org(orgId)}/meetings/${enc(sessionId)}/capture`, { json: input }),
+      join: send("/meetings/join"),
+      capture: send("/meetings/capture"),
+      capturePiece: sendItem("/meetings/", "/capture"),
       get: (orgId, sessionId, limit) =>
         request(`${org(orgId)}/meetings/${enc(sessionId)}${limit ? `?limit=${limit}` : ""}`),
-      leave: (orgId, sessionId) => request(`${org(orgId)}/meetings/${enc(sessionId)}/leave`, { json: {} }),
-      speak: (orgId, sessionId, input) => request(`${org(orgId)}/meetings/${enc(sessionId)}/speak`, { json: input }),
-      silence: (orgId, sessionId) => request(`${org(orgId)}/meetings/${enc(sessionId)}/silence`, { json: {} }),
-      share: (orgId, sessionId, input) => request(`${org(orgId)}/meetings/${enc(sessionId)}/share`, { json: input }),
-      stopShare: (orgId, sessionId) => request(`${org(orgId)}/meetings/${enc(sessionId)}/share`, { method: "DELETE" }),
+      leave: postItem("/meetings/", "/leave"),
+      speak: sendItem("/meetings/", "/speak"),
+      silence: postItem("/meetings/", "/silence"),
+      share: sendItem("/meetings/", "/share"),
+      stopShare: deleteItem("/meetings/", "/share"),
       upcoming: (orgId, options) =>
         request(`${org(orgId)}/meetings/upcoming${options?.days ? `?days=${options.days}` : ""}`),
       syncUpcoming: (orgId, options) =>
         request(`${org(orgId)}/meetings/upcoming/sync`, { json: options?.days ? { days: options.days } : {} }),
-      schedule: (orgId, input) => request(`${org(orgId)}/meetings/schedule`, { json: input }),
-      updateUpcoming: (orgId, eventId, patch) =>
-        request(`${org(orgId)}/meetings/upcoming/${enc(eventId)}`, { method: "PATCH", json: patch }),
-      cancelUpcoming: (orgId, eventId) =>
-        request(`${org(orgId)}/meetings/upcoming/${enc(eventId)}`, { method: "DELETE" }),
+      schedule: send("/meetings/schedule"),
+      updateUpcoming: sendItem("/meetings/upcoming/", "", "PATCH"),
+      cancelUpcoming: deleteItem("/meetings/upcoming/"),
       setAutoJoin: (orgId, eventId, override) =>
         request(`${org(orgId)}/meetings/upcoming/${enc(eventId)}/auto-join`, { method: "PUT", json: { override } }),
-      joinUpcoming: (orgId, eventId) => request(`${org(orgId)}/meetings/upcoming/${enc(eventId)}/join`, { json: {} }),
-      hubRules: (orgId) => request(`${org(orgId)}/meetings/hub-rules`),
-      updateHubRules: (orgId, patch) => request(`${org(orgId)}/meetings/hub-rules`, { method: "PUT", json: patch }),
+      joinUpcoming: postItem("/meetings/upcoming/", "/join"),
+      hubRules: get("/meetings/hub-rules"),
+      updateHubRules: send("/meetings/hub-rules", "PUT"),
       library: (orgId, options) => {
         const qs = new URLSearchParams();
         if (options?.q) qs.set("q", options.q);
@@ -946,9 +882,8 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         request(`${org(orgId)}/meetings/${enc(sessionId)}/action-items/${enc(itemId)}/send-to-project`, {
           json: options?.projectId !== undefined ? { projectId: options.projectId } : {},
         }),
-      followUp: (orgId, sessionId, input) =>
-        request(`${org(orgId)}/meetings/${enc(sessionId)}/follow-up`, { json: input }),
-      progress: (orgId, sessionId) => request(`${org(orgId)}/meetings/${enc(sessionId)}/progress`),
+      followUp: sendItem("/meetings/", "/follow-up"),
+      progress: getItem("/meetings/", "/progress"),
       briefing: (orgId, eventId, options) =>
         request(`${org(orgId)}/meetings/upcoming/${enc(eventId)}/briefing${options?.refresh ? "?refresh=true" : ""}`),
       search: (orgId, options) => {
@@ -959,23 +894,22 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         if (options.limit) qs.set("limit", String(options.limit));
         return request(`${org(orgId)}/meetings/search?${qs}`);
       },
-      ask: (orgId, input) => request(`${org(orgId)}/meetings/ask`, { json: input }),
+      ask: send("/meetings/ask"),
       insights: (orgId, options) =>
         request(`${org(orgId)}/meetings/insights${options?.range ? `?range=${options.range}` : ""}`),
-    },
-    studio: {
-      list: (orgId) => request(`${org(orgId)}/video-studio`),
-      get: (orgId, id) => request(`${org(orgId)}/video-studio/${enc(id)}`),
-      create: (orgId, input) => request(`${org(orgId)}/video-studio`, { json: input }),
+    }),
+    studio: () => ({
+      list: get("/video-studio"),
+      get: getItem("/video-studio/"),
+      create: send("/video-studio"),
       act: (orgId, id, revision, action) =>
-        request(`${org(orgId)}/video-studio/${enc(id)}`, { json: { revision, action } }),
-    },
-    videoReviews: {
-      list: (orgId) => request(`${org(orgId)}/video-reviews`),
-      get: (orgId, reviewId) => request(`${org(orgId)}/video-reviews/${enc(reviewId)}`),
+        request(item(orgId, "/video-studio/", id, ""), { json: { revision, action } }),
+    }),
+    videoReviews: () => ({
+      list: get("/video-reviews"),
+      get: getItem("/video-reviews/"),
 
-      addNote: (orgId, reviewId, input) =>
-        request(`${org(orgId)}/video-reviews/${enc(reviewId)}/notes`, { json: input }),
+      addNote: sendItem("/video-reviews/", "/notes"),
       addVoiceNote: (orgId, reviewId, input) => {
         // `append`, never `set`: React Native's FormData has only `append`, and the phone records notes too.
         const form = new FormData();
@@ -999,35 +933,25 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
       },
       deleteNote: (orgId, reviewId, noteId) =>
         request(`${org(orgId)}/video-reviews/${enc(reviewId)}/notes/${enc(noteId)}`, { method: "DELETE" }),
-      dismiss: (orgId, reviewId, input) =>
-        request(`${org(orgId)}/video-reviews/${enc(reviewId)}/dismissal`, { json: input }),
+      dismiss: sendItem("/video-reviews/", "/dismissal"),
       updateScenes: (orgId, reviewId, { version, ...input }) =>
         request(`${org(orgId)}/video-reviews/${enc(reviewId)}/versions/${version}/scenes`, {
           method: "PUT",
           json: input,
         }),
-      decide: (orgId, reviewId, input) =>
-        request(`${org(orgId)}/video-reviews/${enc(reviewId)}/decision`, { json: input }),
+      decide: sendItem("/video-reviews/", "/decision"),
 
       source: async (orgId, reviewId, version) =>
         (await files.blob(`${org(orgId)}/video-reviews/${enc(reviewId)}/versions/${version}/source`)).text(),
-      saveDesign: (orgId, reviewId, input) =>
-        request(`${org(orgId)}/video-reviews/${enc(reviewId)}/design`, { json: input }),
-      taskVideo: (orgId, issueId) => request(`${org(orgId)}/issues/${enc(issueId)}/video-delivery`),
-      sendTaskVideo: (orgId, issueId, input) =>
-        request(`${org(orgId)}/issues/${enc(issueId)}/video-delivery`, { json: input }),
-      sendWork: (orgId, input) => request(`${org(orgId)}/video-reviews`, { json: input }),
-      setPost: (orgId, reviewId, patch) =>
-        request(`${org(orgId)}/video-reviews/${enc(reviewId)}/post`, { method: "PATCH", json: patch }),
-      sendToClient: (orgId, reviewId) => request(`${org(orgId)}/video-reviews/${enc(reviewId)}/send`, { json: {} }),
-      whatsappTargets: (orgId) => request(`${org(orgId)}/review-whatsapp`),
-      setWhatsappTarget: (orgId, userId, target) =>
-        request(`${org(orgId)}/review-whatsapp/${enc(userId)}`, {
-          method: "PUT",
-          json: target,
-        }),
-      retryFinal: (orgId, reviewId) =>
-        request(`${org(orgId)}/video-reviews/${enc(reviewId)}/final/retry`, { json: {} }),
+      saveDesign: sendItem("/video-reviews/", "/design"),
+      taskVideo: getItem("/issues/", "/video-delivery"),
+      sendTaskVideo: sendItem("/issues/", "/video-delivery"),
+      sendWork: send("/video-reviews"),
+      setPost: sendItem("/video-reviews/", "/post", "PATCH"),
+      sendToClient: postItem("/video-reviews/", "/send"),
+      whatsappTargets: get("/review-whatsapp"),
+      setWhatsappTarget: sendItem("/review-whatsapp/", "", "PUT"),
+      retryFinal: postItem("/video-reviews/", "/final/retry"),
       timeline: (orgId, reviewId, version) =>
         request(`${org(orgId)}/video-reviews/${enc(reviewId)}/versions/${version}/timeline`),
       updateTimeline: (orgId, reviewId, version, timeline) =>
@@ -1035,19 +959,14 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
           method: "PUT",
           json: { timeline },
         }),
-      templates: (orgId) => request(`${org(orgId)}/video-templates`),
-    },
-    whatsapp: {
-      overview: (orgId) => request(`${org(orgId)}/whatsapp`),
+      templates: get("/video-templates"),
+    }),
+    whatsapp: () => ({
+      overview: get("/whatsapp"),
       connect: (orgId, label) => request(`${org(orgId)}/whatsapp/accounts`, { json: { label } }),
-      reconnect: (orgId, accountId) =>
-        request(`${org(orgId)}/whatsapp/accounts/${enc(accountId)}/reconnect`, { json: {} }),
-      update: (orgId, accountId, patch) =>
-        request(`${org(orgId)}/whatsapp/accounts/${enc(accountId)}`, { method: "PATCH", json: patch }),
-      remove: (orgId, accountId) =>
-        request(`${org(orgId)}/whatsapp/accounts/${enc(accountId)}`, {
-          method: "DELETE",
-        }),
+      reconnect: postItem("/whatsapp/accounts/", "/reconnect"),
+      update: sendItem("/whatsapp/accounts/", "", "PATCH"),
+      remove: deleteItem("/whatsapp/accounts/"),
       chats: (orgId, accountId, before, options) =>
         request(`${org(orgId)}/whatsapp/accounts/${enc(accountId)}/chats`, {
           query: {
@@ -1060,8 +979,7 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         request(
           `${org(orgId)}/whatsapp/accounts/${enc(accountId)}/chats/${enc(chatId)}/messages${before ? `?before=${enc(before)}` : ""}`,
         ),
-      send: (orgId, accountId, input) =>
-        request(`${org(orgId)}/whatsapp/accounts/${enc(accountId)}/messages`, { json: input }),
+      send: sendItem("/whatsapp/accounts/", "/messages"),
       read: (orgId, accountId, chatId) =>
         request(`${org(orgId)}/whatsapp/accounts/${enc(accountId)}/chats/${enc(chatId)}/read`, {
           json: {},
@@ -1099,9 +1017,8 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         request(`${org(orgId)}/whatsapp/accounts/${enc(accountId)}/messages/${enc(messageId)}/forward`, {
           json: { chatIds },
         }),
-      stickers: (orgId, accountId) => request(`${org(orgId)}/whatsapp/accounts/${enc(accountId)}/stickers`),
-      sendSticker: (orgId, accountId, input) =>
-        request(`${org(orgId)}/whatsapp/accounts/${enc(accountId)}/stickers`, { json: input }),
+      stickers: getItem("/whatsapp/accounts/", "/stickers"),
+      sendSticker: sendItem("/whatsapp/accounts/", "/stickers"),
       olderHistory: (orgId, accountId, chatId) =>
         request(`${org(orgId)}/whatsapp/accounts/${enc(accountId)}/chats/${enc(chatId)}/history`, {
           json: {},
@@ -1115,14 +1032,10 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
           method: "PUT",
           json: input,
         }),
-      groupConfig: (orgId, chatId) => request(`${org(orgId)}/whatsapp/chats/${enc(chatId)}/group-config`),
-      setGroupConfig: (orgId, chatId, input) =>
-        request(`${org(orgId)}/whatsapp/chats/${enc(chatId)}/group-config`, {
-          method: "PUT",
-          json: input,
-        }),
-      groupInfo: (orgId, chatId) => request(`${org(orgId)}/whatsapp/chats/${enc(chatId)}/group-info`),
-      shares: (orgId, accountId) => request(`${org(orgId)}/whatsapp/accounts/${enc(accountId)}/shares`),
+      groupConfig: getItem("/whatsapp/chats/", "/group-config"),
+      setGroupConfig: sendItem("/whatsapp/chats/", "/group-config", "PUT"),
+      groupInfo: getItem("/whatsapp/chats/", "/group-info"),
+      shares: getItem("/whatsapp/accounts/", "/shares"),
       shareAccount: (orgId, accountId, targetOrgId) =>
         request(`${org(orgId)}/whatsapp/accounts/${enc(accountId)}/shares`, {
           json: { targetOrgId },
@@ -1136,17 +1049,12 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
           method: "PUT",
           json: { targetOrgId },
         }),
-      linkCode: (orgId) => request(`${org(orgId)}/whatsapp/link-code`, { json: {} }),
-      clients: (orgId) => request(`${org(orgId)}/whatsapp/clients`),
-      voices: (orgId) => request(`${org(orgId)}/whatsapp/voices`),
-      brain: (orgId, accountId) => request(`${org(orgId)}/whatsapp/accounts/${enc(accountId)}/brain`),
-      setBrain: (orgId, accountId, input) =>
-        request(`${org(orgId)}/whatsapp/accounts/${enc(accountId)}/brain`, {
-          method: "PUT",
-          json: input,
-        }),
-      clearBrain: (orgId, accountId) =>
-        request(`${org(orgId)}/whatsapp/accounts/${enc(accountId)}/brain`, { method: "DELETE" }),
+      linkCode: post("/whatsapp/link-code"),
+      clients: get("/whatsapp/clients"),
+      voices: get("/whatsapp/voices"),
+      brain: getItem("/whatsapp/accounts/", "/brain"),
+      setBrain: sendItem("/whatsapp/accounts/", "/brain", "PUT"),
+      clearBrain: deleteItem("/whatsapp/accounts/", "/brain"),
       draftInstructions: (orgId, accountId, input) => {
         const form = new FormData();
         if (input.text) form.set("text", input.text);
@@ -1160,7 +1068,7 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
           form,
         );
       },
-      connectMeta: (orgId, input) => request(`${org(orgId)}/whatsapp/accounts/meta`, { json: input }),
+      connectMeta: send("/whatsapp/accounts/meta"),
       funnel: (orgId, accountId, query) =>
         request(`${org(orgId)}/whatsapp/accounts/${enc(accountId)}/funnel`, { query }),
       saveFunnelStages: (orgId, accountId, json) =>
@@ -1213,24 +1121,16 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         request(`${org(orgId)}/whatsapp/accounts/${enc(accountId)}/messages/${enc(messageId)}/transcribe`, {
           json: {},
         }),
-      simulate: (orgId, accountId, input) =>
-        request(`${org(orgId)}/whatsapp/accounts/${enc(accountId)}/simulate`, {
-          json: input,
-        }),
+      simulate: sendItem("/whatsapp/accounts/", "/simulate"),
       quickReplies: (orgId, accountId) =>
         request(`${org(orgId)}/whatsapp/quick-replies`, {
           query: accountId ? { accountId } : {},
         }),
-      createQuickReply: (orgId, input) => request(`${org(orgId)}/whatsapp/quick-replies`, { json: input }),
-      updateQuickReply: (orgId, replyId, patch) =>
-        request(`${org(orgId)}/whatsapp/quick-replies/${enc(replyId)}`, {
-          method: "PATCH",
-          json: patch,
-        }),
-      deleteQuickReply: (orgId, replyId) =>
-        request(`${org(orgId)}/whatsapp/quick-replies/${enc(replyId)}`, { method: "DELETE" }),
-    },
-    gifs: {
+      createQuickReply: send("/whatsapp/quick-replies"),
+      updateQuickReply: sendItem("/whatsapp/quick-replies/", "", "PATCH"),
+      deleteQuickReply: deleteItem("/whatsapp/quick-replies/"),
+    }),
+    gifs: () => ({
       search: (orgId, query) =>
         request(`${org(orgId)}/gifs`, {
           query: {
@@ -1241,17 +1141,17 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
             lang: query.lang,
           },
         }),
-    },
-    reminders: {
-      create: (orgId, input) => request(`${org(orgId)}/reminders`, { json: input }),
-      list: (orgId) => field("reminders", `${org(orgId)}/reminders`),
-      cancel: (orgId, reminderId) => request(`${org(orgId)}/reminders/${enc(reminderId)}`, { method: "DELETE" }),
-    },
-    roles: {
-      list: (orgId) => request(`${org(orgId)}/roles`),
-      create: (orgId, input) => request(`${org(orgId)}/roles`, { json: input }),
-      update: (orgId, roleId, patch) => request(`${org(orgId)}/roles/${enc(roleId)}`, { method: "PATCH", json: patch }),
-      remove: (orgId, roleId) => request(`${org(orgId)}/roles/${enc(roleId)}`, { method: "DELETE" }),
+    }),
+    reminders: () => ({
+      create: send("/reminders"),
+      list: getField("reminders", "/reminders"),
+      cancel: deleteItem("/reminders/"),
+    }),
+    roles: () => ({
+      list: get("/roles"),
+      create: send("/roles"),
+      update: sendItem("/roles/", "", "PATCH"),
+      remove: deleteItem("/roles/"),
       reorder: (orgId, ids) => request(`${org(orgId)}/roles/order`, { method: "PUT", json: { ids } }),
       setFor: (orgId, userId, roleIds, via, mailLossSeen) =>
         request(`${org(orgId)}/members/${enc(userId)}/roles`, {
@@ -1259,15 +1159,14 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
           json: { roleIds, ...(mailLossSeen ? { mailLossSeen } : {}) },
           query: via ? { via } : {},
         }),
-      setRow: (orgId, row, holders) =>
-        request(`${org(orgId)}/permissions/${enc(row)}`, { method: "PUT", json: holders }),
+      setRow: sendItem("/permissions/", "", "PUT"),
       mailLoss: (orgId, roleId, userIds) =>
         field("mailboxes", `${org(orgId)}/roles/${enc(roleId)}/members/preview`, {
           json: { userIds },
         }),
-    },
-    agentGroups: {
-      list: (orgId) => field("groups", `${org(orgId)}/agent-groups`),
+    }),
+    agentGroups: () => ({
+      list: getField("groups", "/agent-groups"),
       create: (orgId, input) => field("groups", `${org(orgId)}/agent-groups`, { json: input }),
       update: (orgId, groupId, patch) =>
         field("groups", `${org(orgId)}/agent-groups/${enc(groupId)}`, {
@@ -1280,48 +1179,47 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
           method: "PUT",
           json: input,
         }),
-    },
-    imports: {
-      apply: (orgId, input) => request(`${org(orgId)}/imports`, { json: input }),
-      sources: (orgId) => field("sources", `${org(orgId)}/imports`),
+    }),
+    imports: () => ({
+      apply: send("/imports"),
+      sources: getField("sources", "/imports"),
       copyFile: (orgId, input) => {
         const form = new FormData();
         form.append("file", input.file, input.name);
         form.append("agentId", input.agentId);
         form.append("path", input.path);
         if (input.note) form.append("note", input.note);
-        return files.upload<ImportedFile>(`${org(orgId)}/imports/files`, form);
+        return files.upload<Api.ImportedFile>(`${org(orgId)}/imports/files`, form);
       },
-    },
-    fixedIp: {
-      get: (orgId) => request(`${org(orgId)}/fixed-ip`),
+    }),
+    fixedIp: () => ({
+      get: get("/fixed-ip"),
       set: (orgId, on, monthlyCredits) =>
         request(`${org(orgId)}/fixed-ip`, on ? { method: "PUT", json: { monthlyCredits } } : { method: "DELETE" }),
-    },
-    houseAi: {
-      get: (orgId) => request(`${org(orgId)}/house-ai`),
-      set: (orgId, change) => request(`${org(orgId)}/house-ai`, { method: "PUT", json: change }),
-    },
-    liveVoice: {
-      get: (orgId) => request(`${org(orgId)}/live-voice`),
+    }),
+    houseAi: () => ({
+      get: get("/house-ai"),
+      set: send("/house-ai", "PUT"),
+    }),
+    liveVoice: () => ({
+      get: get("/live-voice"),
       saveKey: (orgId, apiKey) => request(`${org(orgId)}/live-voice`, { method: "PUT", json: { apiKey } }),
-      removeKey: (orgId) => request(`${org(orgId)}/live-voice`, { method: "DELETE" }),
-      startSession: (orgId, input) => request(`${org(orgId)}/live-voice/sessions`, { json: input }),
-      startVoice: (orgId, input) => request(`${org(orgId)}/live-voice/sessions`, { json: input }),
+      removeKey: remove("/live-voice"),
+      startSession: send("/live-voice/sessions"),
+      startVoice: send("/live-voice/sessions"),
       setEngine: (orgId, engine) => request(`${org(orgId)}/live-voice/engine`, { method: "PUT", json: { engine } }),
       setMonthlyLimit: (orgId, credits) =>
         request(`${org(orgId)}/live-voice/monthly-limit`, { method: "PUT", json: { credits } }),
-      endSession: (orgId, sessionId) =>
-        request(`${org(orgId)}/live-voice/sessions/${enc(sessionId)}/end`, { json: {} }),
-      channelRoom: (orgId, channelId) => request(`${org(orgId)}/channels/${enc(channelId)}/live-room`),
+      endSession: postItem("/live-voice/sessions/", "/end"),
+      channelRoom: getItem("/channels/", "/live-room"),
       joinRoom: (orgId, channelId, agentIds, options) =>
         request(`${org(orgId)}/channels/${enc(channelId)}/live-room`, {
           json: { agentIds, ...options },
         }),
       saveCallNotes: (orgId, notes) => request(`${org(orgId)}/live-voice/notes`, { method: "PUT", json: { notes } }),
-      phoneLine: (orgId) => request(`${org(orgId)}/phone-line`),
-      savePhoneLine: (orgId, input) => request(`${org(orgId)}/phone-line`, { method: "PUT", json: input }),
-      removePhoneLine: (orgId) => request(`${org(orgId)}/phone-line`, { method: "DELETE" }),
+      phoneLine: get("/phone-line"),
+      savePhoneLine: send("/phone-line", "PUT"),
+      removePhoneLine: remove("/phone-line"),
       setPhoneEngine: (orgId, engine) =>
         request(`${org(orgId)}/phone-line/engine`, { method: "PUT", json: { engine } }),
       invite: (orgId, roomId, userIds, language) =>
@@ -1336,37 +1234,29 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         }),
       setRoomScreen: (orgId, roomId, agentId, on) =>
         request(`${org(orgId)}/live-rooms/${enc(roomId)}/screen`, { json: { agentId, on } }),
-      clearRoomStage: (orgId, roomId) => request(`${org(orgId)}/live-rooms/${enc(roomId)}/stage`, { method: "DELETE" }),
+      clearRoomStage: deleteItem("/live-rooms/", "/stage"),
       setSessionScreen: (orgId, sessionId, on) =>
         request(`${org(orgId)}/live-voice/sessions/${enc(sessionId)}/screen`, { json: { on } }),
-      clearSessionStage: (orgId, sessionId) =>
-        request(`${org(orgId)}/live-voice/sessions/${enc(sessionId)}/stage`, { method: "DELETE" }),
-      ping: (orgId, roomId) => request(`${org(orgId)}/live-rooms/${enc(roomId)}/ping`, { json: {} }),
-      leave: (orgId, roomId) => request(`${org(orgId)}/live-rooms/${enc(roomId)}/leave`, { json: {} }),
-      end: (orgId, roomId) => request(`${org(orgId)}/live-rooms/${enc(roomId)}/end`, { json: {} }),
+      clearSessionStage: deleteItem("/live-voice/sessions/", "/stage"),
+      ping: postItem("/live-rooms/", "/ping"),
+      leave: postItem("/live-rooms/", "/leave"),
+      end: postItem("/live-rooms/", "/end"),
       signal: (orgId, roomId, to, data) =>
         request(`${org(orgId)}/live-rooms/${enc(roomId)}/signal`, { json: { to, data } }),
       lines: (orgId, roomId, lines) => request(`${org(orgId)}/live-rooms/${enc(roomId)}/lines`, { json: { lines } }),
       floor: (orgId, roomId, holder, reason) =>
         request(`${org(orgId)}/live-rooms/${enc(roomId)}/floor`, { json: { holder, reason } }),
-      ask: (orgId, roomId, input) => request(`${org(orgId)}/live-rooms/${enc(roomId)}/ask`, { json: input }),
+      ask: sendItem("/live-rooms/", "/ask"),
       next: (orgId, roomId, ask) => request(`${org(orgId)}/live-rooms/${enc(roomId)}/next`, { json: ask ?? {} }),
-    },
-    voice: {
-      allowed: (orgId) => request(`${org(orgId)}/voice/allowed`),
+    }),
+    voice: () => ({
+      allowed: get("/voice/allowed"),
       send: (orgId, channelId, input) => {
         const form = new FormData();
         const name = input.blob.type.startsWith("audio/webm") ? "voice.webm" : "voice.m4a";
         form.set("file", input.blob, name);
-        form.set("durationMs", String(Math.round(input.durationMs)));
-        form.set("peaks", JSON.stringify(input.peaks));
-        form.set("clientId", input.clientId);
-        if (input.threadId) form.set("threadId", input.threadId);
-        if (input.replyTo) form.set("replyTo", input.replyTo);
-        if (input.language) form.set("language", input.language);
-        if (input.text?.trim()) form.set("text", input.text);
-        if (input.attachments?.length) form.set("attachments", JSON.stringify(input.attachments));
-        if (input.review) form.set("review", JSON.stringify(input.review));
+        for (const [field, value] of voiceFields({ ...input, durationMs: Math.round(input.durationMs) }))
+          form.set(field, value);
         return files.upload<{ clipId: string }>(`${org(orgId)}/channels/${enc(channelId)}/voice`, form);
       },
       dictate: (orgId, channelId, input) => {
@@ -1376,10 +1266,10 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         if (input.language) form.set("language", input.language);
         return files.upload<{ text: string }>(`${org(orgId)}/channels/${enc(channelId)}/voice/dictate`, form);
       },
-    },
-    approvals: {
+    }),
+    approvals: () => ({
       list: (orgId, filter = {}) => field("approvals", `${org(orgId)}/approvals`, { query: filter }),
-      get: (orgId, id) => request(`${org(orgId)}/approvals/${enc(id)}`),
+      get: getItem("/approvals/"),
       approve: (orgId, id, reason, always, via, edits) =>
         request(`${org(orgId)}/approvals/${enc(id)}/approve`, {
           json: {
@@ -1393,17 +1283,15 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         request(`${org(orgId)}/approvals/${enc(id)}/refuse`, {
           json: { ...(reason ? { reason } : {}), ...(via ? { via } : {}) },
         }),
-      cancel: (orgId, id) => request(`${org(orgId)}/approvals/${enc(id)}/cancel`, { json: {} }),
-      googleDoc: (orgId, id) => request(`${org(orgId)}/approvals/${enc(id)}/google-doc`),
-      googleDocPictureUrl: (orgId, id, artifactId) =>
-        `${base}${org(orgId)}/approvals/${enc(id)}/google-doc/pictures/${enc(artifactId)}`,
+      cancel: postItem("/approvals/", "/cancel"),
+      googleDoc: getItem("/approvals/", "/google-doc"),
       googleDocsAvailable: (orgId) => request<{ available: boolean }>(`${org(orgId)}/google-docs`),
       googleDocByLink: (orgId, documentId, tabId, channelId) =>
         request(
           `${org(orgId)}/google-docs/${enc(documentId)}?channel=${enc(channelId)}${tabId ? `&tab=${enc(tabId)}` : ""}`,
         ),
-      googleDocUndoPreview: (orgId, id) => request(`${org(orgId)}/approvals/${enc(id)}/google-doc/undo`),
-      undoGoogleDoc: (orgId, id) => request(`${org(orgId)}/approvals/${enc(id)}/google-doc/undo`, { json: {} }),
+      googleDocUndoPreview: getItem("/approvals/", "/google-doc/undo"),
+      undoGoogleDoc: postItem("/approvals/", "/google-doc/undo"),
       googleFileEditRule: (orgId, fileId, channel, kind, enabled, connectionId) =>
         request<{ enabled: boolean; canChange: boolean; accounts?: { id: string; label: string }[] }>(
           `${org(orgId)}/google-docs/${enc(fileId)}/edit-rule?channel=${enc(channel)}&kind=${kind}${connectionId ? `&connectionId=${enc(connectionId)}` : ""}`,
@@ -1425,31 +1313,28 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         request(`${org(orgId)}/google-docs/${enc(documentId)}/requests/withdraw`, {
           json: { channel, ...withdrawn },
         }),
-      decideMany: (orgId, input) => request(`${org(orgId)}/approvals/decide`, { json: input }),
-      rules: (orgId, agentId) => field("rules", `${org(orgId)}/agents/${enc(agentId)}/approval-rules`),
+      decideMany: send("/approvals/decide"),
+      rules: getItemField("rules", "/agents/", "/approval-rules"),
       removeRule: (orgId, agentId, ruleId) =>
         request(`${org(orgId)}/agents/${enc(agentId)}/approval-rules/${enc(ruleId)}`, { method: "DELETE" }),
-      covers: (orgId) => request(`${org(orgId)}/me/approval-cover`),
-      setCover: (orgId, input) => request(`${org(orgId)}/me/approval-cover`, { method: "PUT", json: input }),
-      endCover: (orgId, userId) => request(`${org(orgId)}/approval-covers/${enc(userId)}`, { method: "DELETE" }),
-      rightHand: (orgId) => request(`${org(orgId)}/me/right-hand-approvals`),
-      setRightHand: (orgId, input) => request(`${org(orgId)}/me/right-hand-approvals`, { method: "PUT", json: input }),
+      covers: get("/me/approval-cover"),
+      setCover: send("/me/approval-cover", "PUT"),
+      endCover: deleteItem("/approval-covers/"),
+      rightHand: get("/me/right-hand-approvals"),
+      setRightHand: send("/me/right-hand-approvals", "PUT"),
       undoRightHand: (orgId, decisionId) =>
         request(`${org(orgId)}/right-hand-decisions/${enc(decisionId)}/undo`, { method: "POST", json: {} }),
-    },
-    connectors: {
+    }),
+    connectors: () => ({
       catalog: () => request("/api/app/connectors/catalog"),
       list: (orgId, options) => field("connections", `${org(orgId)}/connectors${othersQuery(options)}`),
-      connectWithKey: (orgId, input) => request(`${org(orgId)}/connectors`, { json: input }),
+      connectWithKey: send("/connectors"),
       startOAuth: (orgId, connector, input) =>
         field("authorizeUrl", `${org(orgId)}/connectors/${enc(connector)}/oauth/start`, {
           json: input,
         }),
-      composioUsage: (orgId) => request(`${org(orgId)}/usage/composio`),
-      completeOAuth: (orgId, input) =>
-        request(`${org(orgId)}/connectors/oauth/complete`, {
-          json: input,
-        }),
+      composioUsage: get("/usage/composio"),
+      completeOAuth: send("/connectors/oauth/complete"),
       rename: (orgId, connectionId, label) =>
         request(`${org(orgId)}/connectors/${enc(connectionId)}`, { method: "PATCH", json: { label } }),
       takeOffAgent: (orgId, connectionId, agentId) =>
@@ -1459,45 +1344,43 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
           method: "PATCH",
           json: { personal: false },
         }),
-      disconnect: (orgId, connectionId) =>
-        request(`${org(orgId)}/connectors/${enc(connectionId)}`, { method: "DELETE" }),
-    },
-    carry: {
-      sources: (orgId) => field("sources", `${org(orgId)}/carry`),
-      bring: (orgId, input) => request(`${org(orgId)}/carry`, { json: input }),
-      twins: (orgId, agentId) => request(`${org(orgId)}/agents/${enc(agentId)}/twins`),
+      disconnect: deleteItem("/connectors/"),
+    }),
+    carry: () => ({
+      sources: getField("sources", "/carry"),
+      bring: send("/carry"),
+      twins: getItem("/agents/", "/twins"),
       joinTwin: (orgId, agentId, otherAgentId) =>
         request(`${org(orgId)}/agents/${enc(agentId)}/twins`, { json: { agentId: otherAgentId } }),
-      leaveTwin: (orgId, agentId) => request(`${org(orgId)}/agents/${enc(agentId)}/twins`, { method: "DELETE" }),
-      separateOperation: (orgId) => request(`${org(orgId)}/separate-operation`),
-      setSeparateOperation: (orgId, input) =>
-        request(`${org(orgId)}/separate-operation`, { method: "PUT", json: input }),
-    },
-    githubApp: {
-      info: (orgId) => request(`${org(orgId)}/github-app`),
+      leaveTwin: deleteItem("/agents/", "/twins"),
+      separateOperation: get("/separate-operation"),
+      setSeparateOperation: send("/separate-operation", "PUT"),
+    }),
+    githubApp: () => ({
+      info: get("/github-app"),
       install: (orgId, returnTo) => field("installUrl", `${org(orgId)}/github-app/install`, { json: { returnTo } }),
-      complete: (orgId, input) => request(`${org(orgId)}/github-app/complete`, { json: input }),
-      remove: (orgId, id) => request(`${org(orgId)}/github-app/installations/${enc(id)}`, { method: "DELETE" }),
+      complete: send("/github-app/complete"),
+      remove: deleteItem("/github-app/installations/"),
       startManifest: (returnTo) => field("startUrl", "/api/app/github-app/manifest", { json: { returnTo } }),
       removeSettings: () => request("/api/app/github-app/settings", { method: "DELETE" }),
-      repositories: (orgId) => request(`${org(orgId)}/github/repositories`),
-      access: (orgId) => request(`${org(orgId)}/github/access`),
-    },
-    search: {
+      repositories: get("/github/repositories"),
+      access: get("/github/access"),
+    }),
+    search: () => ({
       query: (orgId, input, signal) =>
         field("hits", `${org(orgId)}/search`, {
           signal,
           query: { q: input.q, kinds: input.kinds?.join(","), limit: input.limit, ...filterQuery(input.filters) },
         }),
-    },
-    memory: {
+    }),
+    memory: () => ({
       source: (orgId, messageId, id) => request(`${org(orgId)}/messages/${enc(messageId)}/memories/${enc(id)}`),
       suggest: (orgId, messageId, id, json) =>
         request(`${org(orgId)}/messages/${enc(messageId)}/memories/${enc(id)}`, { json }),
-      listAll: (orgId) => field("memories", `${org(orgId)}/memories`),
-      listTeam: (orgId) => field("memories", `${org(orgId)}/team-memories`),
-      strategies: (orgId) => field("strategies", `${org(orgId)}/strategies`),
-      makeTeam: (orgId, id) => request(`${org(orgId)}/memories/${enc(id)}/team`, { json: {} }),
+      listAll: getField("memories", "/memories"),
+      listTeam: getField("memories", "/team-memories"),
+      strategies: getField("strategies", "/strategies"),
+      makeTeam: postItem("/memories/", "/team"),
       addTeam: async (orgId, content) => {
         await request<unknown>(`${org(orgId)}/context-items`, {
           json: { kind: "preference", content },
@@ -1525,11 +1408,11 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
       revert: async (orgId, id) => {
         await request<unknown>(`${org(orgId)}/memories/${enc(id)}/revert`, { json: {} });
       },
-    },
-    sandbox: {
-      settings: (orgId) => request(`${org(orgId)}/sandbox-settings`),
-      saveSettings: (orgId, input) => request(`${org(orgId)}/sandbox-settings`, { method: "PUT", json: input }),
-      computer: (orgId, agentId) => request(`${org(orgId)}/agents/${enc(agentId)}/computer`),
+    }),
+    sandbox: () => ({
+      settings: get("/sandbox-settings"),
+      saveSettings: send("/sandbox-settings", "PUT"),
+      computer: getItem("/agents/", "/computer"),
       setTarget: (orgId, agentId, machineId) =>
         request(`${org(orgId)}/agents/${enc(agentId)}/computer/target`, {
           method: "PUT",
@@ -1540,37 +1423,31 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
           method: "PUT",
           json: agentIds ? { machineId, agentIds } : { machineId },
         }),
-    },
-    devices: {
-      list: (orgId) => request(`${org(orgId)}/devices`),
-      updateComputer: (orgId, machineId, input) =>
-        request(`${org(orgId)}/devices/computers/${enc(machineId)}`, { method: "PATCH", json: input }),
-      removeComputer: (orgId, machineId) =>
-        request(`${org(orgId)}/devices/computers/${enc(machineId)}`, { method: "DELETE" }),
-      updatePhone: (orgId, phoneId, input) =>
-        request(`${org(orgId)}/devices/phones/${enc(phoneId)}`, { method: "PATCH", json: input }),
-      forgetPhone: (orgId, phoneId) => request(`${org(orgId)}/devices/phones/${enc(phoneId)}`, { method: "DELETE" }),
-      stopPhone: (orgId, phoneId) => request(`${org(orgId)}/devices/phones/${enc(phoneId)}/stop`, { json: {} }),
+    }),
+    devices: () => ({
+      list: get("/devices"),
+      updateComputer: sendItem("/devices/computers/", "", "PATCH"),
+      removeComputer: deleteItem("/devices/computers/"),
+      updatePhone: sendItem("/devices/phones/", "", "PATCH"),
+      forgetPhone: deleteItem("/devices/phones/"),
+      stopPhone: postItem("/devices/phones/", "/stop"),
       createLink: (orgId, kind) => request(`${org(orgId)}/devices/connect-links`, { json: { kind } }),
-      link: (orgId, linkId) => request(`${org(orgId)}/devices/connect-links/${enc(linkId)}`),
-      approveRequest: (orgId, requestId, input) =>
-        request(`${org(orgId)}/devices/requests/${enc(requestId)}/approve`, { json: input }),
-      denyRequest: (orgId, requestId) => request(`${org(orgId)}/devices/requests/${enc(requestId)}/deny`, { json: {} }),
+      link: getItem("/devices/connect-links/"),
+      approveRequest: sendItem("/devices/requests/", "/approve"),
+      denyRequest: postItem("/devices/requests/", "/deny"),
       decideAccess: (orgId, requestId, decision) =>
         request(`${org(orgId)}/devices/access-requests/${enc(requestId)}/decide`, { json: { decision } }),
       deviceWait: (orgId, runId, action) =>
         request(`${org(orgId)}/runs/${enc(runId)}/device-wait`, { json: { action } }),
-      startWifiPairing: (orgId, machineId, input) =>
-        request(`${org(orgId)}/devices/computers/${enc(machineId)}/wifi-pairings`, { json: input }),
+      startWifiPairing: sendItem("/devices/computers/", "/wifi-pairings"),
       wifiPairing: (orgId, machineId, pairingId) =>
         request(`${org(orgId)}/devices/computers/${enc(machineId)}/wifi-pairings/${enc(pairingId)}`),
       cancelWifiPairing: (orgId, machineId, pairingId) =>
         request(`${org(orgId)}/devices/computers/${enc(machineId)}/wifi-pairings/${enc(pairingId)}`, {
           method: "DELETE",
         }),
-      lookForPhones: (orgId, machineId) =>
-        request(`${org(orgId)}/devices/computers/${enc(machineId)}/phone-looks`, { json: {} }),
-      wifiIphones: (orgId, machineId) => request(`${org(orgId)}/devices/computers/${enc(machineId)}/wifi-iphones`),
+      lookForPhones: postItem("/devices/computers/", "/phone-looks"),
+      wifiIphones: getItem("/devices/computers/", "/wifi-iphones"),
       pickIphoneOverWifi: (orgId, machineId, serial) =>
         request(`${org(orgId)}/devices/computers/${enc(machineId)}/wifi-iphones/${enc(serial)}`, {
           method: "PUT",
@@ -1578,30 +1455,27 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         }),
       startXcodeFix: (orgId, machineId, kind) =>
         request(`${org(orgId)}/devices/computers/${enc(machineId)}/xcode-fix`, { json: { kind } }),
-      xcodeFix: (orgId, machineId) => request(`${org(orgId)}/devices/computers/${enc(machineId)}/xcode-fix`),
-      cancelXcodeFix: (orgId, machineId) =>
-        request(`${org(orgId)}/devices/computers/${enc(machineId)}/xcode-fix`, { method: "DELETE" }),
-      openXcode: (orgId, machineId) =>
-        request(`${org(orgId)}/devices/computers/${enc(machineId)}/xcode-open`, { json: {} }),
-    },
-    machines: {
-      list: (orgId) => field("machines", `${org(orgId)}/machines`),
-      tabLinkStatus: (orgId) => request(`${org(orgId)}/tab-link`),
+      xcodeFix: getItem("/devices/computers/", "/xcode-fix"),
+      cancelXcodeFix: deleteItem("/devices/computers/", "/xcode-fix"),
+      openXcode: postItem("/devices/computers/", "/xcode-open"),
+    }),
+    machines: () => ({
+      list: getField("machines", "/machines"),
+      tabLinkStatus: get("/tab-link"),
       rename: (orgId, machineId, name) =>
         request(`${org(orgId)}/machines/${enc(machineId)}`, {
           method: "PATCH",
           json: { name },
         }),
-      remove: (orgId, machineId) => request(`${org(orgId)}/machines/${enc(machineId)}`, { method: "DELETE" }),
-      host: (orgId) => nullOn(404, () => request<HostComputer>(`${org(orgId)}/machines/host`)),
-      hostOn: (orgId) => request(`${org(orgId)}/machines/host`, { json: {} }),
-      computerSetup: (orgId) => request(`${org(orgId)}/computer-setup`),
+      remove: deleteItem("/machines/"),
+      host: (orgId) => nullOn(404, () => request<Api.HostComputer>(`${org(orgId)}/machines/host`)),
+      hostOn: post("/machines/host"),
+      computerSetup: get("/computer-setup"),
       device: (userCode) => request(`/api/app/machines/device/${enc(userCode)}`),
-      confirmDevice: (orgId, userCode, input) =>
-        request(`${org(orgId)}/machines/device/${enc(userCode)}/confirm`, { json: input }),
+      confirmDevice: sendItem("/machines/device/", "/confirm"),
       denyDevice: (userCode) => request(`/api/app/machines/device/${enc(userCode)}/deny`, { json: {} }),
       reduceAccess: async (orgId, machineId, input) => {
-        const out = await request<MachineAccess | { access: MachineAccess }>(
+        const out = await request<Api.MachineAccess | { access: Api.MachineAccess }>(
           `${org(orgId)}/machines/${enc(machineId)}/access/reduce`,
           { json: input },
         );
@@ -1620,8 +1494,8 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
       },
       cliInstall: (orgId, machineId, tool, action) => {
         const path = `${org(orgId)}/machines/${enc(machineId)}/cli-install`;
-        if (action === "start") return request<{ install: CliInstall | null }>(path, { json: { tool } });
-        return request<{ install: CliInstall | null }>(`${path}?tool=${enc(tool)}`, {
+        if (action === "start") return request<{ install: Api.CliInstall | null }>(path, { json: { tool } });
+        return request<{ install: Api.CliInstall | null }>(`${path}?tool=${enc(tool)}`, {
           ...(action === "cancel" ? { method: "DELETE" } : {}),
         });
       },
@@ -1634,16 +1508,15 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         }),
       // A self-hosted server has no builds of its own (no `DESKTOP_RELEASES_TOKEN`): the cloud server's, then (DougBot's own site; none yet is `null`).
       desktopLatest: async (target, arch) =>
-        (await nullOn(404, () => request<DesktopRelease>("/api/desktop/latest", { query: { target, arch } }))) ??
-        (await nullOn(404, () => cloud<DesktopRelease>("/api/desktop/latest", { query: { target, arch } }))),
-      outages: (orgId) => request(`${org(orgId)}/machines/outages`),
+        (await nullOn(404, () => request<Api.DesktopRelease>("/api/desktop/latest", { query: { target, arch } }))) ??
+        (await nullOn(404, () => cloud<Api.DesktopRelease>("/api/desktop/latest", { query: { target, arch } }))),
+      outages: get("/machines/outages"),
       accountMachines: (orgId) => field("machines", "/api/app/account/machines", { query: { orgId } }),
-      links: (orgId) => field("links", `${org(orgId)}/machine-links`),
+      links: getField("links", "/machine-links"),
       link: (orgId, machineId) => field("link", `${org(orgId)}/machine-links`, { json: { machineId } }),
-      unlink: (orgId, machineId) => request(`${org(orgId)}/machine-links/${enc(machineId)}`, { method: "DELETE" }),
-      queue: (orgId, machineId) => request(`${org(orgId)}/machines/${enc(machineId)}/queue`),
-      moveAgents: (orgId, machineId, input) =>
-        request(`${org(orgId)}/machines/${enc(machineId)}/move-agents`, { json: input }),
+      unlink: deleteItem("/machine-links/"),
+      queue: getItem("/machines/", "/queue"),
+      moveAgents: sendItem("/machines/", "/move-agents"),
       beginAccountLogin: (orgId, machineId, kind, options = {}) =>
         request(`${org(orgId)}/machines/${enc(machineId)}/account-logins`, {
           json: {
@@ -1663,10 +1536,9 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         request(`${org(orgId)}/machines/${enc(machineId)}/account-logins/${enc(loginId)}`, {
           method: "DELETE",
         }),
-      refreshAccountUsage: (orgId) => request(`${org(orgId)}/ai-accounts/refresh`, { json: {} }),
-      aiAccounts: (orgId) => request(`${org(orgId)}/ai-accounts`),
-      recheckAccount: (orgId, accountId) =>
-        request(`${org(orgId)}/ai-accounts/${enc(accountId)}/recheck`, { json: {} }),
+      refreshAccountUsage: post("/ai-accounts/refresh"),
+      aiAccounts: get("/ai-accounts"),
+      recheckAccount: postItem("/ai-accounts/", "/recheck"),
       takeBackPlan: (orgId, accountId, agentId) =>
         request(`${org(orgId)}/ai-accounts/${enc(accountId)}/take-back`, {
           json: agentId ? { agentId } : {},
@@ -1681,9 +1553,8 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
           method: "PUT",
           json: { accountIds, ...(efforts ? { efforts } : {}), ...(models ? { models } : {}) },
         }),
-      setAccountPolicy: (orgId, accountId, input: AccountPolicyInput) =>
-        request(`${org(orgId)}/ai-accounts/${enc(accountId)}/policy`, { method: "PUT", json: input }),
-      aiLimits: (orgId) => request(`${org(orgId)}/ai-limits`),
+      setAccountPolicy: sendItem("/ai-accounts/", "/policy", "PUT"),
+      aiLimits: get("/ai-limits"),
       chooseBackup: (orgId, accountId, backupId) =>
         request(`${org(orgId)}/ai-limits/${enc(accountId)}/backup`, {
           json: { backupId },
@@ -1695,38 +1566,34 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         }),
       removeAccount: (orgId, machineId, accountId) =>
         request(`${org(orgId)}/machines/${enc(machineId)}/accounts/${enc(accountId)}`, { method: "DELETE" }),
-    },
-    apps: {
+    }),
+    apps: () => ({
       consent: (requestId) => request(`/api/app/authorize/${enc(requestId)}`),
       decide: (requestId, input) => request(`/api/app/authorize/${enc(requestId)}`, { json: input }),
       list: (orgId, all = false) => request(`${org(orgId)}/apps`, { query: all ? { all: "1" } : {} }),
-      disconnect: (orgId, grantId) => request(`${org(orgId)}/apps/${enc(grantId)}`, { method: "DELETE" }),
-      createToken: (orgId, input) => request(`${org(orgId)}/tokens`, { json: input }),
-      revokeToken: (orgId, grantId) => request(`${org(orgId)}/tokens/${enc(grantId)}`, { method: "DELETE" }),
-    },
-    integrationApps: {
-      list: (orgId) => field("apps", `${org(orgId)}/integration-apps`),
-      create: (orgId, input) => request(`${org(orgId)}/integration-apps`, { json: input }),
-      update: (orgId, appId, input) =>
-        request(`${org(orgId)}/integration-apps/${enc(appId)}`, {
-          method: "PATCH",
-          json: input,
-        }),
-      newToken: (orgId, appId) => request(`${org(orgId)}/integration-apps/${enc(appId)}/token`, { json: {} }),
+      disconnect: deleteItem("/apps/"),
+      createToken: send("/tokens"),
+      revokeToken: deleteItem("/tokens/"),
+    }),
+    integrationApps: () => ({
+      list: getField("apps", "/integration-apps"),
+      create: send("/integration-apps"),
+      update: sendItem("/integration-apps/", "", "PATCH"),
+      newToken: postItem("/integration-apps/", "/token"),
       revokeToken: (orgId, appId) =>
         field("app", `${org(orgId)}/integration-apps/${enc(appId)}/token`, {
           method: "DELETE",
         }),
-      newWebhookSecret: (orgId, appId) =>
-        request(`${org(orgId)}/integration-apps/${enc(appId)}/webhook-secret`, { json: {} }),
-      remove: (orgId, appId) => request(`${org(orgId)}/integration-apps/${enc(appId)}`, { method: "DELETE" }),
-    },
-    skills: {
-      list: (orgId) => field("skills", `${org(orgId)}/skills`),
-      get: (orgId, id) => request(`${org(orgId)}/skills/${enc(id)}`),
-      create: (orgId, input) => request(`${org(orgId)}/skills`, { json: input }),
+      newWebhookSecret: postItem("/integration-apps/", "/webhook-secret"),
+      remove: deleteItem("/integration-apps/"),
+    }),
+    skills: () => ({
+      usage: (orgId) => nullOn(404, () => field("usage", `${org(orgId)}/skill-usage`)),
+      list: getField("skills", "/skills"),
+      get: getItem("/skills/"),
+      create: send("/skills"),
       draftTaught: (orgId, input, signal) => request(`${org(orgId)}/skills/teach/draft`, { json: input, signal }),
-      saveTaught: (orgId, input) => request(`${org(orgId)}/skills/teach`, { json: input }),
+      saveTaught: send("/skills/teach"),
       import: (orgId, input, upload) =>
         request(`${org(orgId)}/skills/import`, {
           json: input,
@@ -1742,43 +1609,42 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         field("skills", `${org(orgId)}/computer-skills`, {
           json: { machineId, folders, ...(personal ? { personal } : {}) },
         }),
-      update: (orgId, id, patch) => request(`${org(orgId)}/skills/${enc(id)}`, { method: "PATCH", json: patch }),
-      reimport: (orgId, id) => request(`${org(orgId)}/skills/${enc(id)}/reimport`, { json: {} }),
-      remove: (orgId, id) => request(`${org(orgId)}/skills/${enc(id)}`, { method: "DELETE" }),
-      forAgent: (orgId, agentId) => field("skills", `${org(orgId)}/agents/${enc(agentId)}/skills`),
+      update: sendItem("/skills/", "", "PATCH"),
+      reimport: postItem("/skills/", "/reimport"),
+      remove: deleteItem("/skills/"),
+      forAgent: getItemField("skills", "/agents/", "/skills"),
       setForAgent: (orgId, agentId, skills) =>
         field("skills", `${org(orgId)}/agents/${enc(agentId)}/skills`, {
           method: "PUT",
           json: { skills },
         }),
-      learned: (orgId, agentId) => field("skills", `${org(orgId)}/agents/${enc(agentId)}/learned-skills`),
-      revert: (orgId, id) => request(`${org(orgId)}/skills/${enc(id)}/revert`, { json: {} }),
-      restore: (orgId, id) => request(`${org(orgId)}/skills/${enc(id)}/restore`, { json: {} }),
-      updateFromSource: (orgId, id) => request(`${org(orgId)}/skills/${enc(id)}/update`, { json: {} }),
-      approveUpdate: (orgId, id) => request(`${org(orgId)}/skills/${enc(id)}/update/approve`, { json: {} }),
-      dismissUpdate: (orgId, id) => request(`${org(orgId)}/skills/${enc(id)}/update/dismiss`, { json: {} }),
-      reopenUpdate: (orgId, id) => request(`${org(orgId)}/skills/${enc(id)}/update/reopen`, { json: {} }),
-      undoUpdate: (orgId, id) => request(`${org(orgId)}/skills/${enc(id)}/update/undo`, { json: {} }),
-      settings: (orgId) => request(`${org(orgId)}/skill-settings`),
-      saveSettings: (orgId, input) => request(`${org(orgId)}/skill-settings`, { method: "PUT", json: input }),
-      draftFromRun: (orgId, runId) => request(`${org(orgId)}/runs/${enc(runId)}/skill-draft`),
+      learned: getItemField("skills", "/agents/", "/learned-skills"),
+      revert: postItem("/skills/", "/revert"),
+      restore: postItem("/skills/", "/restore"),
+      updateFromSource: postItem("/skills/", "/update"),
+      approveUpdate: postItem("/skills/", "/update/approve"),
+      dismissUpdate: postItem("/skills/", "/update/dismiss"),
+      reopenUpdate: postItem("/skills/", "/update/reopen"),
+      undoUpdate: postItem("/skills/", "/update/undo"),
+      settings: get("/skill-settings"),
+      saveSettings: send("/skill-settings", "PUT"),
+      draftFromRun: getItem("/runs/", "/skill-draft"),
       saveFromRun: (orgId, runId, input) => request(`${org(orgId)}/runs/${enc(runId)}/skill`, { json: input ?? {} }),
-    },
-    access: {
+    }),
+    access: () => ({
       get: (orgId, agentId, options) => request(`${org(orgId)}/agents/${enc(agentId)}/access${othersQuery(options)}`),
       set: (orgId, agentId, input, options) =>
         request(`${org(orgId)}/agents/${enc(agentId)}/access${othersQuery(options)}`, {
           method: "PUT",
           json: input,
         }),
-    },
-    invites: {
+    }),
+    invites: () => ({
       createLink: (orgId, choices) => request(`${org(orgId)}/invite-links`, { json: choices ?? {} }),
-      editLink: (orgId, linkId, choices) =>
-        request(`${org(orgId)}/invite-links/${enc(linkId)}`, { method: "PATCH", json: choices }),
-      links: (orgId) => field("links", `${org(orgId)}/invite-links`),
-      turnOff: (orgId, linkId) => request(`${org(orgId)}/invite-links/${enc(linkId)}`, { method: "DELETE" }),
-      renewLink: (orgId, linkId) => request(`${org(orgId)}/invite-links/${enc(linkId)}/renew`, { json: {} }),
+      editLink: sendItem("/invite-links/", "", "PATCH"),
+      links: getField("links", "/invite-links"),
+      turnOff: deleteItem("/invite-links/"),
+      renewLink: postItem("/invite-links/", "/renew"),
       sendCode: (token, input, humanCheck) =>
         request(`/api/app/invitations/${enc(token)}/code`, {
           json: input,
@@ -1788,30 +1654,32 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
       ask: (token, input) => request(`/api/app/invitations/${enc(token)}/requests`, { json: input }),
       requestNew: (token) => request(`/api/app/invitations/${enc(token)}/request-new`, { json: {} }),
       claim: (token, key) =>
-        nullOn(404, () => request<JoinClaim>(`/api/app/invitations/${enc(token)}/requests/claim`, { json: { key } })),
-    },
-    joinRequests: {
-      list: (orgId) => field("requests", `${org(orgId)}/join-requests`),
+        nullOn(404, () =>
+          request<Api.JoinClaim>(`/api/app/invitations/${enc(token)}/requests/claim`, { json: { key } }),
+        ),
+    }),
+    joinRequests: () => ({
+      list: getField("requests", "/join-requests"),
       approve: (orgId, id, roleIds, start) =>
         request(`${org(orgId)}/join-requests/${enc(id)}/approve`, {
           json: { roleIds: roleIds ?? [], ...start },
         }),
       deny: (orgId, id, reason) =>
         request(`${org(orgId)}/join-requests/${enc(id)}/deny`, { json: reason ? { reason } : {} }),
-      suggest: (orgId, input) => request(`${org(orgId)}/join-requests/suggest`, { json: input }),
-      mine: (orgId) => field("suggestions", `${org(orgId)}/join-requests/mine`),
-      cancel: (orgId, id) => request(`${org(orgId)}/join-requests/${enc(id)}`, { method: "DELETE" }),
-    },
-    storage: {
-      get: (orgId) => request(`${org(orgId)}/storage`),
-      test: (orgId, input) => request(`${org(orgId)}/storage/test`, { json: input }),
-      save: (orgId, input) => request(`${org(orgId)}/storage`, { method: "PUT", json: input }),
-      migrate: (orgId) => request(`${org(orgId)}/storage/migrate`, { json: {} }),
-      migration: (orgId) => request(`${org(orgId)}/storage/migration`),
-    },
-    artifacts: {
+      suggest: send("/join-requests/suggest"),
+      mine: getField("suggestions", "/join-requests/mine"),
+      cancel: deleteItem("/join-requests/"),
+    }),
+    storage: () => ({
+      get: get("/storage"),
+      test: send("/storage/test"),
+      save: send("/storage", "PUT"),
+      migrate: post("/storage/migrate"),
+      migration: get("/storage/migration"),
+    }),
+    artifacts: () => ({
       list: async (orgId, filters = {}) =>
-        (await request<ArtifactPage>(`${org(orgId)}/artifacts`, { query: artifactQuery(filters) })).artifacts,
+        (await request<Api.ArtifactPage>(`${org(orgId)}/artifacts`, { query: artifactQuery(filters) })).artifacts,
       page: (orgId, filters = {}, cursor) =>
         request(`${org(orgId)}/artifacts`, { query: { ...artifactQuery(filters), cursor } }),
       week: (orgId, who, tz) => field("days", `${org(orgId)}/artifacts/week`, { query: { who, tz } }),
@@ -1825,10 +1693,8 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
       blockState: (orgId, id, version) => request(`${org(orgId)}/blocks/${enc(id)}/state`, { query: { version } }),
       blockPipelinePlan: (orgId, id, input) =>
         request(`${org(orgId)}/blocks/${enc(id)}/pipeline/plan`, { json: input ?? {} }),
-      blockPipelineApprove: (orgId, id, input) =>
-        request(`${org(orgId)}/blocks/${enc(id)}/pipeline/approve`, { json: input }),
-      blockPipelineExecute: (orgId, id, input) =>
-        request(`${org(orgId)}/blocks/${enc(id)}/pipeline/execute`, { json: input }),
+      blockPipelineApprove: sendItem("/blocks/", "/pipeline/approve"),
+      blockPipelineExecute: sendItem("/blocks/", "/pipeline/execute"),
       blockAct: (orgId, id, act) => request(`${org(orgId)}/blocks/${enc(id)}/acts/${enc(act)}`, { method: "POST" }),
       setBlockState: (orgId, id, version, values) =>
         request(`${org(orgId)}/blocks/${enc(id)}/state`, { method: "PUT", json: { version, values } }),
@@ -1836,19 +1702,16 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         request(`${org(orgId)}/blocks/${enc(id)}/draw`, { json: { version, name, options } }),
       exportPanorama: (orgId, id, version, name) =>
         request(`${org(orgId)}/blocks/${enc(id)}/panorama`, { json: { version, name } }),
-      pressBlock: (orgId, id, input) =>
-        request(`${org(orgId)}/blocks/${enc(id)}/press`, {
-          json: input,
-        }),
-      poll: (orgId, id) => request(`${org(orgId)}/polls/${enc(id)}`),
+      pressBlock: sendItem("/blocks/", "/press"),
+      poll: getItem("/polls/"),
       vote: (orgId, id, options) =>
         request(`${org(orgId)}/polls/${enc(id)}/vote`, { method: "PUT", json: { options } }),
-      choices: (orgId, id) => request(`${org(orgId)}/choices/${enc(id)}`),
+      choices: getItem("/choices/"),
       answerChoices: (orgId, id, picks, clientId, others) =>
         request(`${org(orgId)}/choices/${enc(id)}/answer`, {
           json: { picks, clientId, ...(others ? { others } : {}) },
         }),
-      versions: (orgId, id) => field("versions", `${org(orgId)}/artifacts/${enc(id)}/versions`),
+      versions: getItemField("versions", "/artifacts/", "/versions"),
       download: (orgId, id, version) =>
         request(`${org(orgId)}/artifacts/${enc(id)}/download`, {
           query: { version },
@@ -1861,7 +1724,7 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         if (options.channelId) form.append("channelId", options.channelId);
         if (options.threadId) form.append("threadId", options.threadId);
         if (options.reviewId) form.append("reviewId", options.reviewId);
-        return files.upload<ArtifactDetail>(`${org(orgId)}/artifacts/files`, form, "POST", options);
+        return files.upload<Api.ArtifactDetail>(`${org(orgId)}/artifacts/files`, form, "POST", options);
       },
       uploadBatch: (orgId, list, options = {}) => {
         const form = new FormData();
@@ -1869,7 +1732,7 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         if (options.channelId) form.append("channelId", options.channelId);
         if (options.threadId) form.append("threadId", options.threadId);
         if (options.reviewId) form.append("reviewId", options.reviewId);
-        return files.upload<{ artifacts: ArtifactDetail[] }>(
+        return files.upload<{ artifacts: Api.ArtifactDetail[] }>(
           `${org(orgId)}/artifacts/files/batch`,
           form,
           "POST",
@@ -1883,44 +1746,42 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         );
         return res.file ?? null;
       },
-      approvals: (orgId, id) => field("approvals", `${org(orgId)}/artifacts/${enc(id)}/approvals`),
+      approvals: getItemField("approvals", "/artifacts/", "/approvals"),
       approve: (orgId, id, version, approved) =>
         field("approvals", `${org(orgId)}/artifacts/${enc(id)}/approvals/${enc(String(version))}`, {
           method: approved ? "PUT" : "DELETE",
           json: {},
         }),
-      approvedDeliveries: (orgId, channelId) => request(`${org(orgId)}/channels/${enc(channelId)}/approved-deliveries`),
+      approvedDeliveries: getItem("/channels/", "/approved-deliveries"),
       uploadVersion: (orgId, id, file, options = {}) => {
         const form = new FormData();
         form.append("file", file, file.name);
         if (options.note) form.append("note", options.note);
-        return files.upload<ArtifactDetail>(`${org(orgId)}/artifacts/${enc(id)}/files`, form);
+        return files.upload<Api.ArtifactDetail>(`${org(orgId)}/artifacts/${enc(id)}/files`, form);
       },
       fileBlob: (orgId, id, version) =>
         files.blob(`${org(orgId)}/artifacts/${enc(id)}/file${version ? `?version=${version}` : ""}`),
-      create: (orgId, input) => request(`${org(orgId)}/artifacts`, { json: input }),
-      update: (orgId, id, input) => request(`${org(orgId)}/artifacts/${enc(id)}/versions`, { json: input }),
-      setSharing: (orgId, id, sharing) =>
-        request(`${org(orgId)}/artifacts/${enc(id)}/sharing`, { method: "PUT", json: sharing }),
-      remove: (orgId, id) => request(`${org(orgId)}/artifacts/${enc(id)}`, { method: "DELETE" }),
+      create: send("/artifacts"),
+      update: sendItem("/artifacts/", "/versions"),
+      setSharing: sendItem("/artifacts/", "/sharing", "PUT"),
+      remove: deleteItem("/artifacts/"),
       trash: async (orgId) => {
         // The server answers `{ files }`.
-        const res = await request<{ files?: TrashedArtifact[]; artifacts?: TrashedArtifact[] } | TrashedArtifact[]>(
-          `${org(orgId)}/artifacts-trash`,
-        );
+        const res = await request<
+          { files?: Api.TrashedArtifact[]; artifacts?: Api.TrashedArtifact[] } | Api.TrashedArtifact[]
+        >(`${org(orgId)}/artifacts-trash`);
         return Array.isArray(res) ? res : (res.files ?? res.artifacts ?? []);
       },
-      restore: (orgId, id) => request(`${org(orgId)}/artifacts/${enc(id)}/restore`, { json: {} }),
-      purge: (orgId, id) => request(`${org(orgId)}/artifacts-trash/${enc(id)}`, { method: "DELETE" }),
-      folders: (orgId) => request(`${org(orgId)}/drive-folders`),
-      createFolder: (orgId, input) => request(`${org(orgId)}/drive-folders`, { json: input }),
-      updateFolder: (orgId, id, patch) =>
-        request(`${org(orgId)}/drive-folders/${enc(id)}`, { method: "PATCH", json: patch }),
-      removeFolder: (orgId, id) => request(`${org(orgId)}/drive-folders/${enc(id)}`, { method: "DELETE" }),
+      restore: postItem("/artifacts/", "/restore"),
+      purge: deleteItem("/artifacts-trash/"),
+      folders: get("/drive-folders"),
+      createFolder: send("/drive-folders"),
+      updateFolder: sendItem("/drive-folders/", "", "PATCH"),
+      removeFolder: deleteItem("/drive-folders/"),
       file: (orgId, ids, folderId) => field("artifacts", `${org(orgId)}/drive/file`, { json: { ids, folderId } }),
-      keepDraft: (orgId, id) => request(`${org(orgId)}/artifacts/${enc(id)}/draft`, { method: "DELETE" }),
-    },
-    issues: {
+      keepDraft: deleteItem("/artifacts/", "/draft"),
+    }),
+    issues: () => ({
       agenda: (orgId, query) => request(`${org(orgId)}/team-agenda`, { query: { from: query.from, days: query.days } }),
       moveInQueue: (orgId, move) =>
         request(`${org(orgId)}/queues/${enc(move.assignee.type)}/${enc(move.assignee.id)}`, {
@@ -1932,19 +1793,18 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
           query: { q: filters.q, projectId: filters.projectId },
         }),
       get: (orgId, number) => request(`${org(orgId)}/issues/by-number/${number}`),
-      create: (orgId, input) => request(`${org(orgId)}/issues`, { json: input }),
+      create: send("/issues"),
       update: (orgId, id, patch) => request(`${org(orgId)}/issues/${enc(id)}`, { method: "PATCH", json: patch }),
-      delete: (orgId, id) => request(`${org(orgId)}/issues/${enc(id)}`, { method: "DELETE" }),
+      delete: deleteItem("/issues/"),
       share: (orgId, id) => request(`${org(orgId)}/issues/${enc(id)}/share`, { method: "POST" }),
-      setAudience: (orgId, id, audience) =>
-        request(`${org(orgId)}/issues/${enc(id)}/audience`, { method: "PUT", json: audience }),
+      setAudience: sendItem("/issues/", "/audience", "PUT"),
       setCriterion: (orgId, id, criterionId, done) =>
         request(`${org(orgId)}/issues/${enc(id)}/criteria/${enc(criterionId)}`, {
           method: "PUT",
           json: { done },
         }),
-      activity: (orgId, id) => field("activity", `${org(orgId)}/issues/${enc(id)}/activity`),
-      consultations: (orgId, id) => field("consultations", `${org(orgId)}/issues/${enc(id)}/consultations`),
+      activity: getItemField("activity", "/issues/", "/activity"),
+      consultations: getItemField("consultations", "/issues/", "/consultations"),
       comment: (orgId, id, text, attachmentIds) =>
         request(`${org(orgId)}/issues/${enc(id)}/comments`, {
           json: { text, ...(attachmentIds?.length ? { attachmentIds } : {}) },
@@ -1953,8 +1813,8 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
       clearStalled: (orgId, issueIds, cleared) =>
         field("issues", `${org(orgId)}/issues/clear-stalled`, { json: { issueIds, cleared } }),
       conversation: (orgId, id) => request(`${org(orgId)}/issues/${enc(id)}/conversation`, { method: "POST" }),
-      fromMessage: (orgId, messageId) => request(`${org(orgId)}/messages/${enc(messageId)}/issue`, { json: {} }),
-      columns: (orgId) => field("columns", `${org(orgId)}/issue-columns`),
+      fromMessage: postItem("/messages/", "/issue"),
+      columns: getField("columns", "/issue-columns"),
       addColumn: (orgId, input) => field("columns", `${org(orgId)}/issue-columns`, { json: input }),
       updateColumn: (orgId, columnId, patch) =>
         field("columns", `${org(orgId)}/issue-columns/${enc(columnId)}`, {
@@ -1966,29 +1826,27 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
           method: "DELETE",
           query: { moveTo },
         }),
-      projects: (orgId) => request(`${org(orgId)}/issue-projects`),
-      createProject: (orgId, input) => request(`${org(orgId)}/issue-projects`, { json: input }),
-      updateProject: (orgId, projectId, patch) =>
-        request(`${org(orgId)}/issue-projects/${enc(projectId)}`, { method: "PATCH", json: patch }),
-      deleteProject: (orgId, projectId) =>
-        request(`${org(orgId)}/issue-projects/${enc(projectId)}`, { method: "DELETE" }),
-    },
-    dashboards: createDashboardsApi(request),
-    kanban: createKanbanApi(request, files),
-    marketplace: createMarketplaceApi(request),
-    localApps: createLocalAppsApi(request),
-    crm: createCrmApi(request, files),
-    calibration: createCalibrationApi(request),
-    sendChecks: createSendChecksApi(request),
-    scrollTests: createScrollTestsApi(request),
-    cliMcps: createCliMcpsApi(request),
-    media: {
-      overview: (orgId) => request(`${org(orgId)}/media`),
+      projects: get("/issue-projects"),
+      createProject: send("/issue-projects"),
+      updateProject: sendItem("/issue-projects/", "", "PATCH"),
+      deleteProject: deleteItem("/issue-projects/"),
+    }),
+    dashboards: () => createDashboardsApi(request),
+    kanban: () => createKanbanApi(request, files),
+    marketplace: () => createMarketplaceApi(request),
+    localApps: () => createLocalAppsApi(request),
+    crm: () => createCrmApi(request, files),
+    calibration: () => createCalibrationApi(request),
+    sendChecks: () => createSendChecksApi(request),
+    scrollTests: () => createScrollTestsApi(request),
+    cliMcps: () => createCliMcpsApi(request),
+    media: () => ({
+      overview: get("/media"),
       generations: (orgId, mine) =>
         field("generations", `${org(orgId)}/media/generations`, {
           query: mine ? { mine: "1" } : {},
         }),
-      generation: (orgId, id) => field("generation", `${org(orgId)}/media/generations/${enc(id)}`),
+      generation: getItemField("generation", "/media/generations/"),
       uploadRef: async (orgId, file) => {
         const form = new FormData();
         form.append("file", file, file instanceof File ? file.name : "ref");
@@ -1996,23 +1854,20 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
       },
       driveRef: (orgId, artifactId) => request(`${org(orgId)}/media/refs/drive`, { json: { artifactId } }),
       quote: (orgId, input) => field("credits", `${org(orgId)}/media/quote`, { json: input }),
-      generate: (orgId, input) =>
-        request(`${org(orgId)}/media/generations`, {
-          json: input,
-        }),
+      generate: send("/media/generations"),
       topup: (orgId, pack, returnTo) =>
         request(`${org(orgId)}/media/topups`, {
           json: { pack, ...(returnTo ? { returnTo } : {}) },
         }),
-      topupStatus: (orgId, id) => request(`${org(orgId)}/media/topups/${enc(id)}`),
-    },
-    proactivity: {
+      topupStatus: getItem("/media/topups/"),
+    }),
+    proactivity: () => ({
       get: (orgId) => request<ProactivityView>(`${org(orgId)}/me/proactivity`),
       update: (orgId, patch) =>
         request<ProactivityView>(`${org(orgId)}/me/proactivity`, { method: "PATCH", json: patch }),
       act: (orgId, input) => request<ProactivityView>(`${org(orgId)}/me/proactivity/actions`, { json: input }),
-    },
-    dougCentral: {
+    }),
+    dougCentral: () => ({
       overview: () => request("/api/app/doug-central"),
       activity: () => request("/api/app/doug-central/activity"),
       briefing: () => request("/api/app/doug-central/briefing"),
@@ -2032,14 +1887,14 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
               json: { color },
             })
           : request<{ color: DougColor | null }>(`/api/app/doug-central/colors/${enc(orgId)}`, { method: "DELETE" }),
-    },
-    wallet: {
-      view: (orgId) => request(`${org(orgId)}/wallet`),
+    }),
+    wallet: () => ({
+      view: get("/wallet"),
       setService: (orgId, serviceId, on) =>
         request(`${org(orgId)}/wallet/services/${enc(serviceId)}`, { method: "PUT", json: { on } }),
-      history: (orgId) => request(`${org(orgId)}/wallet/history`),
-    },
-    dev: ((): NonNullable<HttpApi["dev"]> => {
+      history: get("/wallet/history"),
+    }),
+    dev: (): NonNullable<HttpApi["dev"]> => {
       const one = (orgId: string, missionId: string) => `${org(orgId)}/dev/missions/${enc(missionId)}`;
       return {
         changes: (orgId, missionId) => request(`${one(orgId, missionId)}/changes`),
@@ -2091,72 +1946,52 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
             json: note ? { note } : {},
           }),
       };
-    })(),
-    aiGovernance: {
-      inventory: (orgId) => request(`${org(orgId)}/ai-governance/inventory`),
-      system: (orgId, agentId) => request(`${org(orgId)}/ai-governance/agents/${enc(agentId)}`),
-      questionnaire: (orgId) => request(`${org(orgId)}/ai-governance/questionnaire`),
-      assessments: (orgId, agentId) => request(`${org(orgId)}/ai-governance/agents/${enc(agentId)}/assessments`),
-      assess: (orgId, agentId, input) =>
-        request(`${org(orgId)}/ai-governance/agents/${enc(agentId)}/assessments`, {
-          json: input,
-        }),
+    },
+    aiGovernance: () => ({
+      inventory: get("/ai-governance/inventory"),
+      system: getItem("/ai-governance/agents/"),
+      questionnaire: get("/ai-governance/questionnaire"),
+      assessments: getItem("/ai-governance/agents/", "/assessments"),
+      assess: sendItem("/ai-governance/agents/", "/assessments"),
       oversight: (orgId, months) =>
         request(`${org(orgId)}/ai-governance/oversight${months ? `?months=${months}` : ""}`),
       dataFlows: (orgId, months) =>
         request(`${org(orgId)}/ai-governance/data-flows${months ? `?months=${months}` : ""}`),
-      reviews: (orgId) => request(`${org(orgId)}/ai-governance/access-reviews`),
-      openReview: (orgId) => request(`${org(orgId)}/ai-governance/access-reviews`, { json: {} }),
-      review: (orgId, reviewId) => request(`${org(orgId)}/ai-governance/access-reviews/${enc(reviewId)}`),
-      refreshReview: (orgId, reviewId) =>
-        request(`${org(orgId)}/ai-governance/access-reviews/${enc(reviewId)}/refresh`, {
-          json: {},
-        }),
-      cancelReview: (orgId, reviewId) =>
-        request(`${org(orgId)}/ai-governance/access-reviews/${enc(reviewId)}/cancel`, {
-          json: {},
-        }),
-      closeReview: (orgId, reviewId) =>
-        request(`${org(orgId)}/ai-governance/access-reviews/${enc(reviewId)}/close`, {
-          json: {},
-        }),
+      reviews: get("/ai-governance/access-reviews"),
+      openReview: post("/ai-governance/access-reviews"),
+      review: getItem("/ai-governance/access-reviews/"),
+      refreshReview: postItem("/ai-governance/access-reviews/", "/refresh"),
+      cancelReview: postItem("/ai-governance/access-reviews/", "/cancel"),
+      closeReview: postItem("/ai-governance/access-reviews/", "/close"),
       decide: (orgId, itemId, decision) =>
         request(`${org(orgId)}/ai-governance/access-review-items/${enc(itemId)}`, {
           method: "PUT",
           json: { decision },
         }),
-      decideBatch: (orgId, reviewId, input) =>
-        request(`${org(orgId)}/ai-governance/access-reviews/${enc(reviewId)}/decide-batch`, {
-          json: input,
-        }),
+      decideBatch: sendItem("/ai-governance/access-reviews/", "/decide-batch"),
       setCadence: (orgId, everyMonths) =>
         request(`${org(orgId)}/ai-governance/access-review-cadence`, {
           method: "PUT",
           json: { everyMonths },
         }),
-      incidents: (orgId) => request(`${org(orgId)}/ai-governance/incidents`),
-      fileIncident: (orgId, input) => request(`${org(orgId)}/ai-governance/incidents`, { json: input }),
-      updateIncident: (orgId, incidentId, input) =>
-        request(`${org(orgId)}/ai-governance/incidents/${enc(incidentId)}`, {
-          method: "PATCH",
-          json: input,
-        }),
-    },
-    portal: {
-      overview: (orgId) => request(`${org(orgId)}/portal`),
-      board: (orgId, client) => request(`${org(orgId)}/portal/clients/${enc(client)}`),
+      incidents: get("/ai-governance/incidents"),
+      fileIncident: send("/ai-governance/incidents"),
+      updateIncident: sendItem("/ai-governance/incidents/", "", "PATCH"),
+    }),
+    portal: () => ({
+      overview: get("/portal"),
+      board: getItem("/portal/clients/"),
       createCard: (orgId, input) => field("card", `${org(orgId)}/portal/cards`, { json: input }),
       updateCard: (orgId, cardId, input) =>
         field("card", `${org(orgId)}/portal/cards/${enc(cardId)}`, {
           method: "PATCH",
           json: input,
         }),
-      moveCardStage: (orgId, cardId, input) =>
-        request(`${org(orgId)}/portal/cards/${enc(cardId)}/stage`, { json: input }),
-      cardHistory: (orgId, cardId) => request(`${org(orgId)}/portal/cards/${enc(cardId)}/history`),
-      deleteCard: (orgId, cardId) => request(`${org(orgId)}/portal/cards/${enc(cardId)}`, { method: "DELETE" }),
+      moveCardStage: sendItem("/portal/cards/", "/stage"),
+      cardHistory: getItem("/portal/cards/", "/history"),
+      deleteCard: deleteItem("/portal/cards/"),
       send: (orgId, input) => field("job", `${org(orgId)}/portal/send`, { json: input }),
-      job: (orgId, jobId) => field("job", `${org(orgId)}/portal/jobs/${enc(jobId)}`),
+      job: getItemField("job", "/portal/jobs/"),
       deleteItem: (orgId, client, itemId) =>
         request(`${org(orgId)}/portal/clients/${enc(client)}/items/${enc(itemId)}`, { method: "DELETE" }),
       archiveItem: (orgId, client, itemId, reason) =>
@@ -2165,7 +2000,7 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         }),
       restoreItem: (orgId, client, itemId) =>
         request(`${org(orgId)}/portal/clients/${enc(client)}/items/${enc(itemId)}/restore`, { json: {} }),
-      archived: (orgId, client) => request(`${org(orgId)}/portal/clients/${enc(client)}/archived`),
+      archived: getItem("/portal/clients/", "/archived"),
       editItem: (orgId, client, itemId, edit) =>
         request(`${org(orgId)}/portal/clients/${enc(client)}/items/${enc(itemId)}`, {
           method: "PATCH",
@@ -2179,15 +2014,15 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         request(`${org(orgId)}/portal/clients/${enc(client)}/items/${enc(itemId)}/approve`, {
           json: { ...(note ? { note } : {}), ...(channel ? { channel } : {}) },
         }),
-      plan: (orgId, client) => request(`${org(orgId)}/portal/clients/${enc(client)}/plan`),
-      mine: (orgId) => request(`${org(orgId)}/portal/mine`),
-      pipeline: (orgId) => request(`${org(orgId)}/portal/pipeline`),
+      plan: getItem("/portal/clients/", "/plan"),
+      mine: get("/portal/mine"),
+      pipeline: get("/portal/pipeline"),
 
       history: (orgId, client, itemId) =>
         request(`${org(orgId)}/portal/clients/${enc(client)}/items/${enc(itemId)}/history`),
 
-      toSchedule: (orgId) => request(`${org(orgId)}/portal/to-schedule`),
-      tasks: (orgId) => field("tasks", `${org(orgId)}/portal/tasks`),
+      toSchedule: get("/portal/to-schedule"),
+      tasks: getField("tasks", "/portal/tasks"),
       createList: (orgId, client, name, kind, week) =>
         field("list", `${org(orgId)}/portal/clients/${enc(client)}/lists`, {
           json: { name, ...(kind ? { kind } : {}), ...(week ? { week } : {}) },
@@ -2212,18 +2047,18 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
           method: "PATCH",
           json: { kind },
         }),
-      deleteList: (orgId, listId) => request(`${org(orgId)}/portal/lists/${enc(listId)}`, { method: "DELETE" }),
-      labels: (orgId) => field("labels", `${org(orgId)}/portal/labels`),
+      deleteList: deleteItem("/portal/lists/"),
+      labels: getField("labels", "/portal/labels"),
       createLabel: (orgId, input) => field("label", `${org(orgId)}/portal/labels`, { json: input }),
       updateLabel: (orgId, labelId, change) =>
         field("label", `${org(orgId)}/portal/labels/${enc(labelId)}`, {
           method: "PATCH",
           json: change,
         }),
-      deleteLabel: (orgId, labelId) => request(`${org(orgId)}/portal/labels/${enc(labelId)}`, { method: "DELETE" }),
+      deleteLabel: deleteItem("/portal/labels/"),
       setClientColor: (orgId, client, color) =>
         request(`${org(orgId)}/portal/clients/${enc(client)}/color`, { method: "PUT", json: { color } }),
-      clientSettings: (orgId) => request(`${org(orgId)}/portal/client-settings`),
+      clientSettings: get("/portal/client-settings"),
       setAfterApprove: (orgId, client, afterApprove) =>
         request(`${org(orgId)}/portal/clients/${enc(client)}/after-approve`, {
           method: "PUT",
@@ -2262,7 +2097,7 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         field("card", `${org(orgId)}/portal/cards/${enc(cardId)}/comments/${enc(commentId)}`, {
           method: "DELETE",
         }),
-      clients: async (orgId) => request<PortalClientsList>(`${org(orgId)}/portal-clients`),
+      clients: async (orgId) => request<Api.PortalClientsList>(`${org(orgId)}/portal-clients`),
       saveClient: (orgId, client, input) =>
         field("client", `${org(orgId)}/portal-clients/${enc(client)}`, {
           method: "PUT",
@@ -2279,12 +2114,12 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
       revokeClientLink: async (orgId, client) => {
         await request(`${org(orgId)}/portal-clients/${enc(client)}/link`, { method: "DELETE" });
       },
-      brandSettings: (orgId) => request<PortalBrandSettings>(`${org(orgId)}/portal-brand`),
+      brandSettings: (orgId) => request<Api.PortalBrandSettings>(`${org(orgId)}/portal-brand`),
       saveBrand: async (orgId, brand) => {
         await request(`${org(orgId)}/portal-brand`, { method: "PUT", json: brand });
       },
       noticeSettings: async (orgId) =>
-        request<{ number: string | null; numbers: PortalNoticeNumber[] }>(`${org(orgId)}/portal-notices`),
+        request<{ number: string | null; numbers: Api.PortalNoticeNumber[] }>(`${org(orgId)}/portal-notices`),
       setNoticeNumber: async (orgId, number) => {
         await request(`${org(orgId)}/portal-notices`, { method: "PUT", json: { number } });
       },
@@ -2294,9 +2129,9 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
           json: input,
         });
       },
-    },
-    live: createLiveApi(request, { upload: files.upload, base }),
-    missions: ((): HttpApi["missions"] => {
+    }),
+    live: () => createLiveApi(request, { upload: files.upload, base }),
+    missions: (): HttpApi["missions"] => {
       const one = (orgId: string, missionId: string) => `${org(orgId)}/missions/${enc(missionId)}`;
       return {
         list: (orgId, query = {}) =>
@@ -2309,7 +2144,7 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
               limit: query.limit === undefined ? undefined : String(query.limit),
             },
           }),
-        eligibleAgents: (orgId) => field("agents", `${org(orgId)}/missions/eligible-agents`),
+        eligibleAgents: getField("agents", "/missions/eligible-agents"),
         ai: (orgId, agentId, missionId) => request(`${org(orgId)}/missions/ai`, { query: { agentId, missionId } }),
         taskOutput: (orgId, taskId, tail) =>
           request(`${org(orgId)}/tasks/${enc(taskId)}/output`, {
@@ -2321,10 +2156,10 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
           request(`${one(orgId, missionId)}/join-requests/${enc(userId)}/${outcome}`, {
             json: outcome === "accept" ? { role: role ?? "comment" } : {},
           }),
-        create: (orgId, input) => request(`${org(orgId)}/missions`, { json: input }),
+        create: send("/missions"),
         get: (orgId, missionId) => request(one(orgId, missionId)),
-        ofThread: (orgId, threadId) => request(`${org(orgId)}/threads/${enc(threadId)}/mission`),
-        threadTasks: (orgId, threadId) => field("tasks", `${org(orgId)}/threads/${enc(threadId)}/tasks`),
+        ofThread: getItem("/threads/", "/mission"),
+        threadTasks: getItemField("tasks", "/threads/", "/tasks"),
         control: (orgId, missionId, action) => request(`${one(orgId, missionId)}/${action}`, { json: {} }),
         close: (orgId, missionId, input) => request(`${one(orgId, missionId)}/close`, { json: input }),
         retryWorktree: (orgId, missionId) => request(`${one(orgId, missionId)}/worktree/retry`, { json: {} }),
@@ -2332,11 +2167,11 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         participants: (orgId, missionId) => request(`${one(orgId, missionId)}/participants`),
         setParticipant: (orgId, missionId, userId, role, existing) =>
           existing
-            ? request<MissionParticipants>(`${one(orgId, missionId)}/participants/${enc(userId)}`, {
+            ? request<Api.MissionParticipants>(`${one(orgId, missionId)}/participants/${enc(userId)}`, {
                 method: "PATCH",
                 json: { role },
               })
-            : request<MissionParticipants>(`${one(orgId, missionId)}/participants`, { json: { userId, role } }),
+            : request<Api.MissionParticipants>(`${one(orgId, missionId)}/participants`, { json: { userId, role } }),
         removeParticipant: (orgId, missionId, userId) =>
           request(`${one(orgId, missionId)}/participants/${enc(userId)}`, { method: "DELETE" }),
         transfer: (orgId, missionId, input) => request(`${one(orgId, missionId)}/transfer`, { json: input }),
@@ -2410,34 +2245,34 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         summary: (orgId, missionId) => request(`${one(orgId, missionId)}/summary`),
         plan: (orgId, missionId) => request(`${one(orgId, missionId)}/plan`),
       };
-    })(),
-    routines: {
-      list: (orgId) => field("routines", `${org(orgId)}/routines`),
+    },
+    routines: () => ({
+      list: getField("routines", "/routines"),
       parseSchedule: (orgId, phrase, timezone, options) =>
         request(`${org(orgId)}/routines/parse-schedule`, {
           json: { phrase, timezone, ...(options?.allowOnce ? { allowOnce: true } : {}) },
         }),
-      create: (orgId, input) => request(`${org(orgId)}/routines`, { json: input }),
+      create: send("/routines"),
       setActive: (orgId, id, active) =>
         request(`${org(orgId)}/routines/${enc(id)}`, { method: "PATCH", json: { active } }),
-      runNow: (orgId, id) => request(`${org(orgId)}/routines/${enc(id)}/run`, { json: {} }),
-      stop: (orgId, id) => request(`${org(orgId)}/routines/${enc(id)}/stop`, { json: {} }),
-      takeOver: (orgId, id) => request(`${org(orgId)}/routines/${enc(id)}/take-over`, { json: {} }),
-      continueUsage: (orgId, id) => request(`${org(orgId)}/routines/${enc(id)}/continue`, { json: {} }),
-      runs: (orgId, id) => field("runs", `${org(orgId)}/routines/${enc(id)}/runs`),
+      runNow: postItem("/routines/", "/run"),
+      stop: postItem("/routines/", "/stop"),
+      takeOver: postItem("/routines/", "/take-over"),
+      continueUsage: postItem("/routines/", "/continue"),
+      runs: getItemField("runs", "/routines/", "/runs"),
       parseRule: (orgId, phrase, timezone) =>
         request(`${org(orgId)}/routines/parse-rule`, { json: { phrase, ...(timezone ? { timezone } : {}) } }),
       describeRule: (orgId, rule) => request(`${org(orgId)}/routines/describe-rule`, { json: { rule } }),
       update: (orgId, id, patch) => request(`${org(orgId)}/routines/${enc(id)}`, { method: "PATCH", json: patch }),
-      remove: (orgId, id) => request(`${org(orgId)}/routines/${enc(id)}`, { method: "DELETE" }),
+      remove: deleteItem("/routines/"),
       duplicate: (orgId, id, name) =>
         request(`${org(orgId)}/routines/${enc(id)}/duplicate`, { json: name ? { name } : {} }),
-      hook: (orgId, id) => request(`${org(orgId)}/routines/${enc(id)}/hook`),
-      newHookAddress: (orgId, id) => request(`${org(orgId)}/routines/${enc(id)}/hook/address`, { json: {} }),
-      newHookSecret: (orgId, id) => request(`${org(orgId)}/routines/${enc(id)}/hook/secret`, { json: {} }),
-      removeHookSecret: (orgId, id) => request(`${org(orgId)}/routines/${enc(id)}/hook/secret`, { method: "DELETE" }),
-      mcpEvents: (orgId, id) => field("subscriptions", `${org(orgId)}/routines/${enc(id)}/mcp-events`),
-      addMcpEvent: (orgId, id, input) => request(`${org(orgId)}/routines/${enc(id)}/mcp-events`, { json: input }),
+      hook: getItem("/routines/", "/hook"),
+      newHookAddress: postItem("/routines/", "/hook/address"),
+      newHookSecret: postItem("/routines/", "/hook/secret"),
+      removeHookSecret: deleteItem("/routines/", "/hook/secret"),
+      mcpEvents: getItemField("subscriptions", "/routines/", "/mcp-events"),
+      addMcpEvent: sendItem("/routines/", "/mcp-events"),
       updateMcpEvent: (orgId, id, subscriptionId, patch) =>
         request(`${org(orgId)}/routines/${enc(id)}/mcp-events/${enc(subscriptionId)}`, {
           method: "PATCH",
@@ -2449,67 +2284,62 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         request(`${org(orgId)}/routines/${enc(id)}/mcp-events/${enc(subscriptionId)}/reconnect`, {
           json: {},
         }),
-      testHook: (orgId, id) =>
-        request(`${org(orgId)}/routines/${enc(id)}/hook/test`, {
-          json: {},
-        }),
+      testHook: postItem("/routines/", "/hook/test"),
       webhookSetup: (orgId, provider) => request(`${org(orgId)}/webhooks/${enc(provider)}`),
       ensureWebhook: (orgId, provider) =>
         request(`${org(orgId)}/webhooks/${enc(provider)}`, { method: "PUT", json: {} }),
       setWebhookSecret: (orgId, provider, secret) =>
         request(`${org(orgId)}/webhooks/${enc(provider)}/secret`, { method: "PUT", json: { secret } }),
       addWebhookToRepo: (orgId, repo) => request(`${org(orgId)}/webhooks/github/repository`, { json: { repo } }),
-      brain: (orgId, id) => request(`${org(orgId)}/routines/${enc(id)}/brain`),
-      setBrain: (orgId, id, input) =>
-        request(`${org(orgId)}/routines/${enc(id)}/brain`, { method: "PUT", json: input }),
-      clearBrain: (orgId, id) => request(`${org(orgId)}/routines/${enc(id)}/brain`, { method: "DELETE" }),
-    },
-    wiki: {
-      tree: (orgId) => field("pages", `${org(orgId)}/wiki/pages`),
-      get: (orgId, slug) => request(`${org(orgId)}/wiki/pages/${enc(slug)}`),
+      brain: getItem("/routines/", "/brain"),
+      setBrain: sendItem("/routines/", "/brain", "PUT"),
+      clearBrain: deleteItem("/routines/", "/brain"),
+    }),
+    wiki: () => ({
+      tree: getField("pages", "/wiki/pages"),
+      get: getItem("/wiki/pages/"),
       search: (orgId, q) => field("pages", `${org(orgId)}/wiki/search`, { query: { q } }),
-      create: (orgId, input) => request(`${org(orgId)}/wiki/pages`, { json: input }),
-      update: (orgId, slug, input) => request(`${org(orgId)}/wiki/pages/${enc(slug)}`, { method: "PUT", json: input }),
+      create: send("/wiki/pages"),
+      update: sendItem("/wiki/pages/", "", "PUT"),
       rename: (orgId, slug, title) => request(`${org(orgId)}/wiki/pages/${enc(slug)}/rename`, { json: { title } }),
-      history: (orgId, slug) => field("versions", `${org(orgId)}/wiki/pages/${enc(slug)}/history`),
+      history: getItemField("versions", "/wiki/pages/", "/history"),
       version: (orgId, slug, version) => request(`${org(orgId)}/wiki/pages/${enc(slug)}/versions/${version}`),
-      graph: (orgId) => request(`${org(orgId)}/wiki/graph`),
+      graph: get("/wiki/graph"),
       move: (orgId, slug, folder) => request(`${org(orgId)}/wiki/pages/${enc(slug)}/move`, { json: { folder } }),
       lock: (orgId, slug, locked) => request(`${org(orgId)}/wiki/pages/${enc(slug)}/lock`, { json: { locked } }),
       pin: (orgId, slug, pinned) => request(`${org(orgId)}/wiki/pages/${enc(slug)}/pin`, { json: { pinned } }),
-      audience: (orgId, slug, access) =>
-        request(`${org(orgId)}/wiki/pages/${enc(slug)}/audience`, { method: "PUT", json: access }),
+      audience: sendItem("/wiki/pages/", "/audience", "PUT"),
       folderAudience: (orgId, folder) => request(`${org(orgId)}/wiki/folder-audience?folder=${enc(folder)}`),
       setFolderAudience: (orgId, folder, access) =>
         request(`${org(orgId)}/wiki/folder-audience`, { method: "PUT", json: { folder, ...access } }),
       remove: async (orgId, slug) => {
         await request<void>(`${org(orgId)}/wiki/pages/${enc(slug)}`, { method: "DELETE" });
       },
-      removeMany: (orgId, target) => request(`${org(orgId)}/wiki/bulk/delete`, { json: target }),
+      removeMany: send("/wiki/bulk/delete"),
       trash: (orgId) => field("pages", `${org(orgId)}/wiki/pages`, { query: { deleted: "true" } }),
       restoreMany: (orgId, ids) => request(`${org(orgId)}/wiki/trash/restore`, { json: { ids } }),
       purge: (orgId, ids) => request(`${org(orgId)}/wiki/trash/purge`, { json: ids ? { ids } : {} }),
       setAgents: (orgId, ids, agentIds) =>
         request(`${org(orgId)}/wiki/bulk/agents`, { method: "PUT", json: { ids, agentIds } }),
       context: (orgId, slug, on) => request(`${org(orgId)}/wiki/pages/${enc(slug)}/context`, { json: { on } }),
-      reads: (orgId) => request(`${org(orgId)}/wiki/reads`),
-      import: (orgId, input) => request(`${org(orgId)}/wiki/import`, { json: input }),
+      reads: get("/wiki/reads"),
+      import: send("/wiki/import"),
       githubNotes: (orgId, url) => files.blob(`${org(orgId)}/wiki/import/github?url=${enc(url)}`),
-      append: (orgId, slug, input) => request(`${org(orgId)}/wiki/pages/${enc(slug)}/append`, { json: input }),
-    },
-    agenda: {
-      get: (orgId, range) => request<Agenda>(`${org(orgId)}/agenda`, { query: range }),
+      append: sendItem("/wiki/pages/", "/append"),
+    }),
+    agenda: () => ({
+      get: (orgId, range) => request<Api.Agenda>(`${org(orgId)}/agenda`, { query: range }),
       plan: (orgId, moves) => request<void>(`${org(orgId)}/agenda/plan`, { method: "PUT", json: { moves } }),
       create: (orgId, input) => request<{ id: string; number: number }>(`${org(orgId)}/agenda/tasks`, { json: input }),
       stopRepeat: (orgId, issueId) =>
         request<void>(`${org(orgId)}/agenda/tasks/${enc(issueId)}/repeat`, { method: "DELETE" }),
       link: (orgId, eventId) => request<{ url: string }>(`${org(orgId)}/agenda/events/${enc(eventId)}/link`),
-    },
-    calendar: {
+    }),
+    calendar: () => ({
       range: (orgId, from, to) => request(`${org(orgId)}/calendar`, { query: { from, to } }),
-      create: (orgId, input) => request(`${org(orgId)}/calendar/events`, { json: input }),
-      confirmProposal: (orgId, id) => request(`${org(orgId)}/calendar/proposals/${enc(id)}/confirm`, { json: {} }),
-      dismissProposal: (orgId, id) => request(`${org(orgId)}/calendar/proposals/${enc(id)}/dismiss`, { json: {} }),
+      create: send("/calendar/events"),
+      confirmProposal: postItem("/calendar/proposals/", "/confirm"),
+      dismissProposal: postItem("/calendar/proposals/", "/dismiss"),
       respond: (orgId, id, status) => request(`${org(orgId)}/calendar/events/${enc(id)}/rsvp`, { json: { status } }),
       update: (orgId, id, patch, series) =>
         request(`${org(orgId)}/calendar/events/${enc(id)}`, {
@@ -2521,47 +2351,38 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
           method: "DELETE",
           ...(series ? { query: series } : {}),
         }),
-    },
-    customConnectors: {
+    }),
+    customConnectors: () => ({
       list: (orgId, options) => field("servers", `${org(orgId)}/connectors/custom${othersQuery(options)}`),
-      connect: (orgId, input) => request(`${org(orgId)}/connectors/custom`, { json: input }),
-      refresh: (orgId, serverId) => request(`${org(orgId)}/connectors/custom/${enc(serverId)}/refresh`, { json: {} }),
-      saveTools: (orgId, serverId, input) =>
-        request(`${org(orgId)}/connectors/custom/${enc(serverId)}/tools`, {
-          method: "PUT",
-          json: input,
-        }),
-      disconnect: (orgId, serverId) =>
-        request(`${org(orgId)}/connectors/custom/${enc(serverId)}`, { method: "DELETE" }),
-    },
-    questions: {
-      answer: (orgId, questionId, input) =>
-        request(`${org(orgId)}/questions/${enc(questionId)}/answer`, { json: input }),
-      dismiss: (orgId, questionId) => request(`${org(orgId)}/questions/${enc(questionId)}/dismiss`, { json: {} }),
-    },
-    signatures: {
-      sign: (orgId, requestId, input) =>
-        request(`${org(orgId)}/signature-requests/${enc(requestId)}/sign`, { json: input }),
-      decline: (orgId, requestId) =>
-        request(`${org(orgId)}/signature-requests/${enc(requestId)}/decline`, { json: {} }),
-    },
-    secrets: {
-      get: (orgId, requestId) => request(`${org(orgId)}/secret-requests/${enc(requestId)}`),
+      connect: send("/connectors/custom"),
+      refresh: postItem("/connectors/custom/", "/refresh"),
+      saveTools: sendItem("/connectors/custom/", "/tools", "PUT"),
+      disconnect: deleteItem("/connectors/custom/"),
+    }),
+    questions: () => ({
+      answer: sendItem("/questions/", "/answer"),
+      dismiss: postItem("/questions/", "/dismiss"),
+    }),
+    signatures: () => ({
+      sign: sendItem("/signature-requests/", "/sign"),
+      decline: postItem("/signature-requests/", "/decline"),
+    }),
+    secrets: () => ({
+      get: getItem("/secret-requests/"),
       deliver: (orgId, requestId, box, vault) =>
         request(`${org(orgId)}/secret-requests/${enc(requestId)}/deliver`, {
           json: { box, ...(vault ? { vault } : {}) },
         }),
-      decline: (orgId, requestId) => request(`${org(orgId)}/secret-requests/${enc(requestId)}/decline`, { json: {} }),
-      list: (orgId, agentId) => field("secrets", `${org(orgId)}/agents/${enc(agentId)}/secrets`),
+      decline: postItem("/secret-requests/", "/decline"),
+      list: getItemField("secrets", "/agents/", "/secrets"),
       remove: (orgId, agentId, name, machineId) =>
         request(
           `${org(orgId)}/agents/${enc(agentId)}/secrets/${enc(name)}${machineId ? `?machineId=${enc(machineId)}` : ""}`,
           { method: "DELETE" },
         ),
-      saveToVault: (orgId, requestId, input) =>
-        request(`${org(orgId)}/secret-requests/${enc(requestId)}/vault`, { json: input }),
-    },
-    proposals: {
+      saveToVault: sendItem("/secret-requests/", "/vault"),
+    }),
+    proposals: () => ({
       list: (orgId, filter) => {
         const params = new URLSearchParams();
         if (filter?.ids) params.set("ids", filter.ids.join(","));
@@ -2571,32 +2392,32 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
       },
       accept: (orgId, id, text) =>
         request(`${org(orgId)}/proposals/${enc(id)}/accept`, { json: text === undefined ? {} : { text } }),
-      refuse: (orgId, id) => request(`${org(orgId)}/proposals/${enc(id)}/refuse`, { json: {} }),
-      ask: (orgId, id) => request(`${org(orgId)}/proposals/${enc(id)}/ask`, { json: {} }),
-    },
-    repositories: {
-      get: (orgId, agentId) => field("repositories", `${org(orgId)}/agents/${enc(agentId)}/repositories`),
+      refuse: postItem("/proposals/", "/refuse"),
+      ask: postItem("/proposals/", "/ask"),
+    }),
+    repositories: () => ({
+      get: getItemField("repositories", "/agents/", "/repositories"),
       set: (orgId, agentId, repositories) =>
         field("repositories", `${org(orgId)}/agents/${enc(agentId)}/repositories`, {
           method: "PUT",
           json: { repositories },
         }),
-      merge: (orgId, agentId) => field("repositories", `${org(orgId)}/agents/${enc(agentId)}/merge-repositories`),
+      merge: getItemField("repositories", "/agents/", "/merge-repositories"),
       setMerge: (orgId, agentId, repositories) =>
         field("repositories", `${org(orgId)}/agents/${enc(agentId)}/merge-repositories`, {
           method: "PUT",
           json: { repositories },
         }),
-    },
-    scopes: {
-      get: (orgId, agentId) => field("scopes", `${org(orgId)}/agents/${enc(agentId)}/scopes`),
+    }),
+    scopes: () => ({
+      get: getItemField("scopes", "/agents/", "/scopes"),
       set: (orgId, agentId, grants) =>
         field("scopes", `${org(orgId)}/agents/${enc(agentId)}/scopes`, {
           method: "PUT",
           json: { scopes: grants },
         }),
-    },
+    }),
   } satisfies FeatureApiContract;
 }
 
-type FeatureApiContract = { [K in keyof HttpApi]?: Partial<NonNullable<HttpApi[K]>> };
+type FeatureApiContract = { [K in keyof HttpApi]?: () => Partial<NonNullable<HttpApi[K]>> };

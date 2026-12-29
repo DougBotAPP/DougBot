@@ -2,13 +2,12 @@ import { afterEach, expect, test } from "bun:test";
 import { eq, schema } from "@dougbot/db";
 import { createApiKeyConnection, createArtifact, STARTER_APPS } from "@dougbot/engine";
 import { fakeGithubMcp } from "../../../packages/engine/test/fake-mcp";
-import { browser, createTestServer, joinByInvitation, seedOrg, signUp, type TestServer } from "./harness";
+import { browser, joinByInvitation, seedOrg, serverEach, signUp } from "./harness";
 
-let t: TestServer;
-afterEach(() => t?.close());
+const createTestServer = serverEach(afterEach);
 
 test("enabled by default; disabled when LOCAL_APPS=false reports localApps=false and local-apps routes return 404", async () => {
-  t = await createTestServer({ env: { ALLOW_SIGNUP: "true", LOCAL_APPS: "false" } });
+  const t = await createTestServer({ env: { ALLOW_SIGNUP: "true", LOCAL_APPS: "false" } });
 
   const owner = browser(t);
   await signUp(owner, "owner-off@example.com");
@@ -48,7 +47,7 @@ test("enabled by default; disabled when LOCAL_APPS=false reports localApps=false
 
 test("HTTP CRUD, auth/CSRF, Cache-Control on /document, starter restore, and RPC state & connectors", async () => {
   const fakeMcp = fakeGithubMcp();
-  t = await createTestServer({ env: { ALLOW_SIGNUP: "true" }, mcpConnect: fakeMcp.connect });
+  const t = await createTestServer({ env: { ALLOW_SIGNUP: "true" }, mcpConnect: fakeMcp.connect });
 
   const owner = browser(t);
   await signUp(owner, "owner@example.com");
@@ -183,7 +182,7 @@ test("HTTP CRUD, auth/CSRF, Cache-Control on /document, starter restore, and RPC
 });
 
 test("private OpenAPI routes: slug-check, scan, publish authority & hash verification, rollback, access, pause, preview DB, users/invites/sessions, errors, and bindings", async () => {
-  t = await createTestServer({ env: { ALLOW_SIGNUP: "true", LOCAL_APPS: "true" } });
+  const t = await createTestServer({ env: { ALLOW_SIGNUP: "true", LOCAL_APPS: "true" } });
 
   const owner = browser(t);
   await signUp(owner, "publisher@example.com");

@@ -15,7 +15,7 @@ import {
   type ToolSource,
   toolsForRun,
 } from "../src";
-import { type Fixture, setup } from "./fixtures";
+import { type Fixture, setupEach } from "./fixtures";
 import { ALL_GITHUB_SCOPES, fakeGithub } from "./tool-fixtures";
 
 /**
@@ -24,8 +24,7 @@ import { ALL_GITHUB_SCOPES, fakeGithub } from "./tool-fixtures";
  * through the Tool Gateway, approvals, usage and failures.
  */
 
-let f: Fixture;
-afterEach(() => f?.close());
+const setup = setupEach(afterEach);
 
 /** A brain that replays a script per turn and keeps what each turn received. */
 function scriptedBrain(script: (n: number, turn: BrainTurn) => BrainEvent[]) {
@@ -79,7 +78,7 @@ const stepsOf = async (fx: Fixture, runId: string) =>
   );
 
 test("a fake brain's text deltas become the agent's message, posted whole; usage lands on the model_call step", async () => {
-  f = await setup();
+  const f = await setup();
   const { brain, seen } = scriptedBrain(() => [
     { type: "text_delta", text: "Olá, " },
     { type: "text_delta", text: "tudo certo." },
@@ -116,7 +115,7 @@ test("a fake brain's text deltas become the agent's message, posted whole; usage
 });
 
 test("a computer brain's text before its own tool call is only its step line; the text that ends the turn is the message", async () => {
-  f = await setup();
+  const f = await setup();
   const { brain } = scriptedBrain(() => [
     { type: "text_delta", text: "I need the inbox id first." },
     { type: "tool_call", id: "t1", name: "Bash", input: { command: "ls" }, executed: { content: "ok" } },
@@ -139,7 +138,7 @@ test("a computer brain's text before its own tool call is only its step line; th
 
 test("a tool_call runs through the Tool Gateway and its result is fed back on the next turn", async () => {
   const env = envTool();
-  f = await setup({ toolSources: [env.source] });
+  const f = await setup({ toolSources: [env.source] });
   const { brain, seen } = scriptedBrain((n) =>
     n === 0
       ? [
@@ -182,7 +181,7 @@ test("a tool_call runs through the Tool Gateway and its result is fed back on th
 
 test("a gated tool call from a fake brain pauses the run; approving resumes it on the same brain", async () => {
   const gh = fakeGithub();
-  f = await setup({ toolSources: [gh.source] });
+  const f = await setup({ toolSources: [gh.source] });
   await grantScopes(f.db, f.org.id, f.agent.id, ALL_GITHUB_SCOPES);
   const { brain, seen } = scriptedBrain((n) =>
     n === 0
@@ -242,7 +241,7 @@ test("a gated tool call from a fake brain pauses the run; approving resumes it o
 });
 
 test("a brain's error event fails the run with its code", async () => {
-  f = await setup();
+  const f = await setup();
   const { brain } = scriptedBrain(() => [
     { type: "text_delta", text: "Pensando" },
     { type: "error", code: "executor_offline", message: "The computer is offline" },

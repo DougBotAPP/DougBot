@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { channelHandoff } from "../shared/handoff";
 
 /**
  * Text another screen hands to a conversation's composer: "Falar com o Theo" in two agents' conversation goes
@@ -8,6 +8,7 @@ import { useSyncExternalStore } from "react";
  */
 export interface ComposerRequest {
   channelId: string;
+  threadId?: string;
   text: string;
   /** When it was asked: tells two requests with the same text apart. */
   at: number;
@@ -15,35 +16,22 @@ export interface ComposerRequest {
   join?: boolean;
 }
 
-let pending: ComposerRequest | null = null;
-const listeners = new Set<() => void>();
-const changed = () => {
-  for (const listener of listeners) listener();
-};
+const request = channelHandoff<Omit<ComposerRequest, "at">>();
+export const takeComposerRequest = request.take;
+export const currentComposerRequest = request.current;
 
-export function requestComposerText(channelId: string, text: string, options: { join?: boolean } = {}): void {
-  pending = { channelId, text, at: Date.now(), ...(options.join ? { join: true } : {}) };
-  changed();
+export function requestComposerText(
+  channelId: string,
+  text: string,
+  options: { join?: boolean; threadId?: string } = {},
+) {
+  request.put({ channelId, text, ...options });
 }
 
-/** The composer put it in its field: no other screen takes it again. */
-export function takeComposerRequest(at: number): void {
-  if (pending?.at !== at) return;
-  pending = null;
-  changed();
-}
+export const composerRequestFor = (pending: ComposerRequest | null, channelId: string, threadId?: string | null) =>
+  pending?.channelId === channelId && (pending.threadId === undefined || pending.threadId === threadId)
+    ? pending
+    : null;
 
-/** The request waiting, for any conversation. */
-export const currentComposerRequest = (): ComposerRequest | null => pending;
-
-/** The request waiting for this conversation, if any. */
-export const composerRequestFor = (request: ComposerRequest | null, channelId: string): ComposerRequest | null =>
-  request?.channelId === channelId ? request : null;
-
-const subscribe = (listener: () => void) => {
-  listeners.add(listener);
-  return () => void listeners.delete(listener);
-};
-
-export const useComposerRequest = (channelId: string): ComposerRequest | null =>
-  useSyncExternalStore(subscribe, () => composerRequestFor(currentComposerRequest(), channelId));
+export const useComposerRequest = (channelId: string, threadId?: string | null) =>
+  composerRequestFor(request.usePending(channelId), channelId, threadId);

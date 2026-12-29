@@ -54,30 +54,22 @@ export interface MarketplaceBotReference {
 
 export type MarketplaceSyncStatus = "up_to_date" | "update_available" | "source_removed";
 
-export interface MarketplaceBotView {
+interface MarketplaceItemView {
   id: string;
   slug: string;
   name: string;
-  handle: string;
-  role: string;
   summary: string;
   description: string;
   category: string;
   tags: string[];
-  appearance: MarketplaceAppearance | null;
-  instructions: string;
-  knowledge: MarketplaceKnowledgeItem[];
-  skills: MarketplaceBundledSkill[];
   authorName: string;
   source: "builtin" | "listing" | "feed";
   visibility: "curated" | "org" | "public";
   version: number;
   installed: boolean;
-  installedAgentId: string | null;
   installedVersion: number | null;
   updateAvailable: boolean;
   canPublishVersion: boolean;
-  sourceAgentId?: string | null;
   /** This workspace's own listing's submission to the Marketplace feed (docs/adr/doug-0151-marketplace-feed.md). */
   feed?: MarketplaceFeedSubmission | null;
   /** This workspace's own listing's public link id, when it has one (doug-0114 addendum 2026-12-10). */
@@ -87,33 +79,23 @@ export interface MarketplaceBotView {
   createdAt: string | null;
 }
 
-export interface MarketplaceSkillView {
-  id: string;
-  slug: string;
-  name: string;
-  summary: string;
-  description: string;
+export interface MarketplaceBotView extends MarketplaceItemView {
+  handle: string;
+  role: string;
+  appearance: MarketplaceAppearance | null;
+  instructions: string;
+  knowledge: MarketplaceKnowledgeItem[];
+  skills: MarketplaceBundledSkill[];
+  installedAgentId: string | null;
+  sourceAgentId?: string | null;
+}
+
+export interface MarketplaceSkillView extends MarketplaceItemView {
   body: string;
-  category: string;
-  tags: string[];
-  authorName: string;
-  source: "builtin" | "listing" | "feed";
-  visibility: "curated" | "org" | "public";
-  version: number;
-  installed: boolean;
   installedSkillId: string | null;
-  installedVersion: number | null;
-  updateAvailable: boolean;
-  canPublishVersion: boolean;
   sourceSkillId?: string | null;
-  feed?: MarketplaceFeedSubmission | null;
-  /** This workspace's own listing's public link id, when it has one (doug-0114 addendum 2026-12-10). */
-  shareId?: string | null;
   assignedAgentIds: string[];
-  installCount: number;
   usedByBots: MarketplaceBotReference[];
-  canDelete: boolean;
-  createdAt: string | null;
 }
 
 /** Where a listing stands on its way to every DougBot server, through the feed's review. */
@@ -175,3 +157,114 @@ export interface MarketplaceBotPublishPreview {
   skippedSecretItems: number;
   skippedSkills: number;
 }
+
+export interface MarketplaceOriginView<SyncTime extends string | null = string | null> {
+  itemKey: string;
+  listingId: string | null;
+  source: "builtin" | "listing" | "feed";
+  sourceName: string;
+  authorName: string;
+  visibility: "curated" | "org" | "public";
+  installedVersion: number;
+  latestVersion: number | null;
+  status: MarketplaceSyncStatus;
+  customizedParts: string[];
+  pendingUpdateParts: string[];
+  conflictingParts: string[];
+  autoUpdate: boolean;
+  installedAt: string;
+  syncedAt: SyncTime;
+  lastSync: {
+    at: string;
+    fromVersion: number;
+    toVersion: number;
+    updatedParts: string[];
+    keptCustomParts: string[];
+    addedSkills?: string[];
+    preservedDisabledSkills?: string[];
+  } | null;
+}
+
+/** A whole team for one project, installed in one click (doug-0114, addendum 2026-12-07). */
+export interface MarketplaceOperationView<Rule> {
+  guide?: MarketplaceOperationGuide;
+  installedLeadId?: string;
+  id: string;
+  slug: string;
+  name: string;
+  summary: string;
+  description: string;
+  category: string;
+  tags: string[];
+  authorName: string;
+  /** Connector presets the team works best with, in order. */
+  connectors: string[];
+  members: MarketplaceOperationMember<Rule>[];
+}
+
+export interface MarketplaceOperationMember<Rule> {
+  key: string;
+  title: string;
+  lead: boolean;
+  role: string;
+  summary: string;
+  appearance: MarketplaceAppearance | null;
+  skills: { slug: string; name: string }[];
+  /** `rule`: the cron as a rule, said by `ruleSentence`; null where none says it. */
+  routines: { name: string; cron: string; rule: Rule | null }[];
+}
+
+export interface InstallMarketplaceOperationResult {
+  project: string;
+  agents: { id: string; name: string; handle: string; key: string; lead: boolean }[];
+  routineIds: string[];
+  /** Left paused though asked to start: the workspace's routine cap. */
+  pausedRoutines: number;
+  folderId: string | null;
+  connectors: string[];
+}
+
+/** A shared bot or skill, as its public page shows it. */
+export interface SharedMarketplaceItem {
+  shareId: string;
+  kind: "bot" | "skill";
+  name: string;
+  summary: string;
+  description: string;
+  category: string;
+  tags: string[];
+  authorName: string;
+  version: number;
+  installCount: number;
+  updatedAt: string;
+  bot: {
+    handle: string;
+    role: string;
+    instructions: string;
+    appearance: MarketplaceAppearance | null;
+    skills: { slug: string; name: string; description: string }[];
+    knowledgeCount: number;
+  } | null;
+  skill: { slug: string; description: string; body: string } | null;
+  /** Only the start of its texts: read without signing in. */
+  preview: boolean;
+}
+
+/** One item of the public Marketplace's grid (doug-0114 addendum 2026-12-10): read without a session. */
+export interface PublicMarketplaceCard {
+  id: string;
+  kind: "bot" | "skill";
+  name: string;
+  summary: string;
+  category: string;
+  tags: string[];
+  authorName: string;
+  installCount: number;
+  bot: { handle: string; role: string; appearance: MarketplaceAppearance | null } | null;
+}
+
+/**
+ * One public Marketplace item's page: a link's page with the Marketplace's id in place of the link. `shareId`: a
+ * listing's public link, the address another server opens it by; null for an item every server has.
+ */
+export type PublicMarketplaceItem = Omit<SharedMarketplaceItem, "shareId"> & { id: string; shareId: string | null };

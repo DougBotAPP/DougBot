@@ -8,7 +8,7 @@ setupDom();
 import { cleanup, render } from "@testing-library/react";
 import { I18nextProvider } from "react-i18next";
 import { DesktopDragStrip } from "@/components/DesktopWindow";
-import { createI18n } from "@/i18n";
+import { createI18n } from "./i18n";
 
 const desktopCss = readFileSync(path.join(import.meta.dir, "../src/desktop.css"), "utf8");
 const authCss = readFileSync(path.join(import.meta.dir, "../src/components/auth.css"), "utf8");

@@ -1,13 +1,4 @@
-import type {
-  Connection,
-  SkillAgentChange,
-  SkillChoice,
-  SkillDetail,
-  SkillFile,
-  SkillSkipped,
-  SkillSourceUpdate,
-  SkillVia,
-} from "@dougbot/client";
+import type { Connection, SkillAgentChange, SkillDetail, SkillFile, SkillSourceUpdate } from "@dougbot/client";
 import {
   keys,
   useAgents,
@@ -25,15 +16,15 @@ import {
 } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
 import { formatBytes, SKILL_ASSET_MB, SKILL_TEXT_MB, SKILL_ZIP_BYTES, SKILL_ZIP_MB } from "@dougbot/client/lib/files";
-import { formatPercent, relativeTime } from "@dougbot/client/lib/format";
+import { relativeTime } from "@dougbot/client/lib/format";
 import { can } from "@dougbot/client/lib/permissions";
+import { useSkillInstall } from "@dougbot/client/lib/skill-install";
 import {
   changedByText,
   changesSinceLink,
   computerSkillProblemText,
   computerStateText,
   githubRepoLink,
-  hiddenRepoOf,
   hiddenRepoText,
   newComputerSkills,
   pickSkills,
@@ -43,7 +34,6 @@ import {
   type SkillText,
   searchRepos,
   skillPendingViews,
-  skillPickOf,
   skillRefusalText,
   skillRemovalText,
   skillScopes,
@@ -59,7 +49,7 @@ import { diffLines } from "@dougbot/ui/diff";
 import { useQueryClient } from "@tanstack/react-query";
 import * as DocumentPicker from "expo-document-picker";
 import { File } from "expo-file-system";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
@@ -89,7 +79,6 @@ import { goBack, successHaptic } from "../shared/parts";
 import { SheetHostProvider, useSheet } from "../shared/SheetHost";
 import { RetryLine } from "../shared/TeamSkyEmpty";
 import { TextArea } from "../shared/TextArea";
-import { useStepText } from "./hooks";
 import { isGithubSkillLink, SKILLS_INLINE, searchSkills, skillLine, skillSourceKey } from "./logic";
 import { confirmAction, Gap, SettingsPage } from "./parts";
 
@@ -845,91 +834,44 @@ function InstallSkill({
   const { split } = useSkillScopes(orgId);
   const [scope, setScope] = useState<SkillScope>(startScope ?? (admin ? "team" : "personal"));
   // Who doesn't manage agents is in a workspace of more than one person: theirs is always personal.
-  const mine = scope === "personal" && (split || !admin) ? { personal: true } : {};
+  const personal = scope === "personal" && (split || !admin);
   const repos = useGitHubRepos(orgId);
   const catalog = useCatalog();
   const github = catalog.data?.connectors.find((d) => d.id === "github");
-  const [hidden, setHidden] = useState<ReturnType<typeof hiddenRepoOf>>(null);
-  const [via, setVia] = useState<SkillVia | null>(null);
+
   const [q, setQ] = useState("");
   const [tab, setTab] = useState<InstallTab>("github");
   // The skills the person's own computers have (docs/adr/doug-0153-skills-from-the-computer.md): a row over the tabs
   // opens them in a sheet, unless the screen opened for an agent's link.
-  const personal = Boolean(mine.personal);
+
   const computers = useComputerSkills(orgId, personal, !initialUrl).data?.computers ?? [];
   const firstComputer = computers.find((k) => k.state === "ready" && k.skills.length > 0) ?? computers[0];
-  const [url, setUrl] = useState("");
   const [zip, setZip] = useState<{ uri: string; name: string; size: number | undefined } | null>(null);
   const tooBig = (zip?.size ?? 0) > SKILL_ZIP_BYTES;
-  /** A .zip on its way: the share of it sent, from the moment it's read for sending until the server answers. */
-  const [sending, setSending] = useState<number | null>(null);
-  /** Stops the .zip on its way: Cancelar in the bar, or leaving the screen. */
-  const stop = useRef<AbortController | null>(null);
-  useEffect(() => () => stop.current?.abort(), []);
   const [form, setForm] = useState({ name: "", description: "", body: "" });
-  const [error, setError] = useState<string | null>(null);
-  const [choices, setChoices] = useState<SkillChoice[] | null>(null);
-  const [skipped, setSkipped] = useState<SkillSkipped[]>([]);
-  const [picked, setPicked] = useState<Set<string>>(new Set());
-  const [turnOn, setTurnOn] = useState(true);
   const dir = useDirectory();
   // Only a live agent the server would turn it on for: not one archived or gone since its card.
   const forName = forAgentId ? dir.agentById.get(forAgentId)?.name : undefined;
-  const cardLink = forAgentId && forName ? initialUrl?.trim() : undefined;
-  const forCard = cardLink !== undefined && url.trim() === cardLink;
-  /** The agent what installs from `link` goes on for, when the row shows it and is checked. */
-  const sendFor = (link: string) =>
-    turnOn && cardLink !== undefined && link.trim() === cardLink ? forAgentId : undefined;
-  const busy = action.isPending || sending !== null;
-  const timerStep = useStepText(busy && sending === null, [
-    t("skills.installStep.fetching"),
-    t("skills.installStep.reading"),
-    t("skills.installStep.saving"),
-  ]);
-  const step =
-    sending === null
-      ? timerStep
-      : sending < 1
-        ? t("skills.zipSending", { percent: formatPercent(i18n.language, sending * 100) })
-        : t("skills.installStep.saving");
-
   const done = (skill: unknown) => {
     const s = skill as SkillDetail;
     successHaptic();
     toast({ title: t("skills.installed", { name: s.name }), icon: "check" });
     router.replace(`/settings/skills/${s.id}`);
   };
-  const onError = (e: unknown) => setError(errorText(t, e));
-  const togglePick = (paths: string[], on: boolean) => setPicked(pickSkills(picked, paths, on));
-  /** Reads a GitHub link: one skill installs at once, unless `list`; several (or `list`) are listed to pick. */
-  const read = (link: string, list = false) => {
-    setError(null);
-    setHidden(null);
-    const forAgent = sendFor(link);
-    action.mutate(
-      {
-        type: "import",
-        input: list
-          ? { url: link, list, ...mine }
-          : { url: link, ...(forAgent ? { forAgentId: forAgent } : {}), ...mine },
-      },
-      {
-        onSuccess: (result) => {
-          const found = skillPickOf(result);
-          if (!found) return done(result);
-          setChoices(found.choices);
-          setSkipped(found.skipped);
-          setVia(found.via);
-          setPicked(new Set());
-        },
-        onError: (e) => {
-          const missing = hiddenRepoOf(e);
-          if (missing) setHidden(missing);
-          else onError(e);
-        },
-      },
-    );
-  };
+  const install = useSkillInstall(action, t, i18n.language, {
+    personal,
+    initialUrl,
+    agentId: forName ? forAgentId : undefined,
+    done,
+    many(count) {
+      successHaptic();
+      toast({ title: t("skills.installedMany", { count }), icon: "check" });
+      goBack();
+    },
+  });
+  const { choices, skipped = [], via } = install.selection ?? {};
+  const { turnOn, setTurnOn, forCard, url, setUrl, busy, error, setError, hidden, picked, read } = install;
+  const { step, pick: togglePick } = install;
   // An agent's card: its link read once, its skills listed to pick.
   // biome-ignore lint/correctness/useExhaustiveDependencies: on opening only
   useEffect(() => {
@@ -940,7 +882,6 @@ function InstallSkill({
   const pickRepo = (fullName: string) => {
     const link = githubRepoLink(fullName);
     setUrl(link);
-    setChoices(null);
     read(link, true);
   };
   const mayConnect = can(org, "manage_connectors") && Boolean(github);
@@ -970,88 +911,19 @@ function InstallSkill({
     setZip({ uri: a.uri, name: a.name, size: a.size });
     setError(null);
   };
-  const submit = async () => {
+  const submit = () => {
     if (busy) return;
     setError(null);
-    if (tab === "github") {
-      if (!isGithubSkillLink(url)) {
-        setError(t("skills.githubInvalid"));
-        return;
-      }
-      if (!choices) {
-        read(url.trim());
-        return;
-      }
-      if (picked.size === 0) {
-        setError(t("skills.pickMissing"));
-        return;
-      }
-      const paths = choices.map((c) => c.path).filter((p) => picked.has(p));
-      const onSuccess = (installed: unknown) => {
-        const list = installed as SkillDetail[];
-        if (list.length === 1) return done(list[0]);
-        successHaptic();
-        toast({ title: t("skills.installedMany", { count: list.length }), icon: "check" });
-        goBack();
-      };
-      action.mutate(
-        { type: "importPicked", url: url.trim(), paths, forAgentId: sendFor(url), ...mine },
-        { onSuccess, onError },
-      );
-      return;
-    }
-    if (tab === "zip") {
-      if (!zip) {
-        setError(t("skills.zipMissing"));
-        return;
-      }
-      if (tooBig) return;
-      const stopper = new AbortController();
-      stop.current = stopper;
-      setSending(0);
-      let zipBase64: string;
-      try {
-        zipBase64 = await new File(zip.uri).base64();
-      } catch {
-        setSending(null);
-        setError(t("common.unknownError"));
-        return;
-      }
-      if (stopper.signal.aborted) {
-        setSending(null);
-        return;
-      }
-      action.mutate(
-        { type: "import", input: { zipBase64, ...mine }, upload: { signal: stopper.signal, onProgress: setSending } },
-        {
-          onSuccess: done,
-          onError: (e) => {
-            if (!stopper.signal.aborted) setError(errorText(t, e, i18n.language, { maxMb: SKILL_ZIP_MB }));
-          },
-          onSettled: () => setSending(null),
-        },
-      );
-      return;
-    }
-    if (!(form.name.trim() && form.description.trim() && form.body.trim())) {
-      setError(t("skills.writeMissing"));
-      return;
-    }
-    action.mutate(
-      {
-        type: "create",
-        input: { name: form.name.trim(), description: form.description.trim(), body: form.body, ...mine },
-      },
-      { onSuccess: done, onError },
-    );
+    if (tab === "github") return install.github();
+    if (tab === "zip") return install.zip(zip?.size, zip ? () => new File(zip.uri).base64() : undefined);
+    install.write(form);
   };
-
   return (
     <SettingsPage
       title={t("skills.install")}
       action={
-        sending !== null
-          ? { label: t("common.cancel"), onPress: () => stop.current?.abort() }
+        install.sending !== null
+          ? { label: t("common.cancel"), onPress: install.cancel }
           : {
               label: t("skills.installSubmit"),
               disabled: busy || (tab === "zip" && tooBig),
@@ -1106,7 +978,7 @@ function InstallSkill({
               value={scope}
               onChange={(k) => {
                 setScope(k as SkillScope);
-                setChoices(null);
+                install.clear();
               }}
             />
           </View>
@@ -1125,11 +997,7 @@ function InstallSkill({
           </GroupedHeader>
           <TextArea
             value={url}
-            onChangeText={(next) => {
-              setUrl(next);
-              setChoices(null);
-              setHidden(null);
-            }}
+            onChangeText={setUrl}
             placeholder="https://github.com/…"
             multiline={false}
             minHeight={50}

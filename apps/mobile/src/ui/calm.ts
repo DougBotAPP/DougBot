@@ -7,3 +7,7 @@
  * `useReducedTransparency`, `Glass`, the clocks), so turning it off brings the design back in one place.
  */
 export const CALM = true;
+
+/** Even with a visible avatar, the shared clock must stop before the app leaves the foreground. */
+export const botClockRuns = (hasActive: boolean, appActive: boolean, calm: boolean = CALM) =>
+  hasActive && appActive && !calm;

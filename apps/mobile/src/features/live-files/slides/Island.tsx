@@ -1,9 +1,17 @@
+import { type LiveRoom, useLivePeers } from "@dougbot/client/live";
 import type { PeerUser } from "@dougbot/live/awareness";
+import { useMemo } from "react";
+import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 import { Button, motion, Text, useReducedMotion } from "@/ui";
+import { router } from "@/ui/navigation";
 import { Face } from "../../shared/Face";
 import { useSurface } from "../../shared/parts";
+import { useFollowedPeer } from "../shared/follow";
+import { usePeerLook } from "../shared/peers";
+import { peersBySlide, presenterOf } from "./logic";
+import { slideShowRoute } from "./routes";
 
 /** Built once: the island comes in and goes on the theme's durations. */
 const ISLAND_IN = FadeIn.duration(motion.fast).easing(motion.easeOut);
@@ -62,3 +70,34 @@ const styles = StyleSheet.create({
   },
   words: { flexShrink: 1, fontWeight: "600" },
 });
+
+/** The list scrolls and the pager changes pages, but they follow the same slide. */
+export function useSlidePresence(fileId: string, room: LiveRoom, live: boolean, slides: readonly { id: string }[]) {
+  const { t } = useTranslation();
+  const look = usePeerLook();
+  const peers = useLivePeers(room);
+  const bySlide = useMemo(() => peersBySlide(peers), [peers]);
+  const presenter = useMemo(() => presenterOf(peers), [peers]);
+  const { followed, stopFollowing } = useFollowedPeer(fileId, peers, live);
+  const theirSlide = followed?.state.presenting?.slide ?? followed?.state.at?.slide;
+  const theirIndex = useMemo(
+    () => (theirSlide ? slides.findIndex((s) => s.id === theirSlide) : -1),
+    [theirSlide, slides],
+  );
+  const island = followed ? (
+    <HereIsland
+      who={followed.user}
+      words={t("mobile.live.here.followingName", { name: look(followed.user).name })}
+      action={t("mobile.live.here.stop")}
+      onAction={stopFollowing}
+    />
+  ) : presenter ? (
+    <HereIsland
+      who={presenter.user}
+      words={t("live.slides.presenting.who", { name: look(presenter.user).name })}
+      action={t("live.slides.presenting.follow")}
+      onAction={() => router.push(slideShowRoute(fileId, { follow: presenter.clientId }))}
+    />
+  ) : null;
+  return { peers, bySlide, theirIndex, stopFollowing, island };
+}

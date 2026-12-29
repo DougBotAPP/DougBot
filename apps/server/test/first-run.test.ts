@@ -1,10 +1,9 @@
 import { afterEach, expect, test } from "bun:test";
-import { browser, createTestServer, joinByInvitation, signUp, type TestServer } from "./harness";
+import { browser, joinByInvitation, serverEach, signUp } from "./harness";
 
 /* The right hand's first run over HTTP (ADR 0155 §6): the checklist it starts with, a stored skip, a template's team in one call. */
 
-let t: TestServer;
-afterEach(() => t.close());
+const createTestServer = serverEach(afterEach);
 
 interface AgentRow {
   id: string;
@@ -14,7 +13,7 @@ interface AgentRow {
 }
 
 test("a new workspace's right hand starts the checklist; only Agora não is stored; Criar o time makes the team at once", async () => {
-  t = await createTestServer();
+  const t = await createTestServer();
   const owner = browser(t);
   await signUp(owner, "owner@example.com");
   const created = (await (await owner("/api/app/organizations", { json: { name: "Acme" } })).json()) as {
@@ -48,7 +47,7 @@ test("a new workspace's right hand starts the checklist; only Agora não is stor
 });
 
 test("a personal workspace (ADR 0159): made with its mode, its templates are for one person's life, made with no channel", async () => {
-  t = await createTestServer();
+  const t = await createTestServer();
   const owner = browser(t);
   await signUp(owner, "solo@example.com");
   const made = await owner("/api/app/organizations", { json: { name: "Personal", mode: "personal" } });
@@ -74,7 +73,7 @@ test("a personal workspace (ADR 0159): made with its mode, its templates are for
 });
 
 test("the Doug team over HTTP (docs/adr/doug-0030-time-doug.md): the chosen agents, the brand step, then done", async () => {
-  t = await createTestServer();
+  const t = await createTestServer();
   const owner = browser(t);
   await signUp(owner, "doug@example.com");
   const created = (await (await owner("/api/app/organizations", { json: { name: "Acme" } })).json()) as {
@@ -154,7 +153,7 @@ test("the Doug team over HTTP (docs/adr/doug-0030-time-doug.md): the chosen agen
 });
 
 test("an app that knows nothing of the brand step finishes the onboarding; the brand is still asked for in the DM", async () => {
-  t = await createTestServer();
+  const t = await createTestServer();
   const owner = browser(t);
   await signUp(owner, "old-app@example.com");
   const created = (await (await owner("/api/app/organizations", { json: { name: "Acme" } })).json()) as {
@@ -182,7 +181,7 @@ test("an app that knows nothing of the brand step finishes the onboarding; the b
 });
 
 test("the Doug team is read by every member, personal workspaces too (docs/adr/doug-0051-team-by-business.md, addendum 2026-12-09)", async () => {
-  t = await createTestServer();
+  const t = await createTestServer();
   const owner = browser(t);
   await signUp(owner, "lead@example.com");
   const made = (await (await owner("/api/app/organizations", { json: { name: "Acme" } })).json()) as {

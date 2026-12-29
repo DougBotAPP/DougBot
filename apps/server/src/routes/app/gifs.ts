@@ -3,7 +3,7 @@ import { GIF_CATEGORIES, GIF_CATEGORY_IDS, mediaSettings, requirePermission } fr
 import { z } from "@hono/zod-openapi";
 import { apiError, errorResponse } from "../../http/errors";
 import { imageFile } from "../../http/image-file";
-import { type AppDeps, createAppRouter, errors, json, OrgParams, requireSession, sessionRoutes } from "./context";
+import { type AppDeps, described, errors, isUuid, json, organizationRoutes, scalar } from "./context";
 
 const tags = ["Chat"];
 
@@ -16,10 +16,10 @@ const DEFAULT_PAGE = 24;
 
 const Gif = z
   .object({
-    id: z.string(),
-    title: z.string().openapi({ description: "The provider's title (outside text)." }),
-    width: z.number().int().openapi({ description: "Of the `full` file, in pixels." }),
-    height: z.number().int(),
+    id: scalar.text,
+    title: described.text("The provider's title (outside text)."),
+    width: described.integer("Of the `full` file, in pixels."),
+    height: scalar.integer,
   })
   .openapi("Gif");
 
@@ -30,9 +30,7 @@ const Gif = z
  */
 export function gifRoutes(deps: AppDeps) {
   const { db, adapters } = deps;
-  const app = createAppRouter(deps);
-  const endpoints = sessionRoutes(app, tags);
-  app.use("/organizations/*", requireSession(deps.auth));
+  const { app, workspace } = organizationRoutes(deps, tags);
 
   /** The provider and the workspace's rating for a member; null while GIFs are off here (no key, or turned off). */
   const gifsFor = async (userId: string, orgId: string) => {
@@ -43,37 +41,34 @@ export function gifRoutes(deps: AppDeps) {
     return settings.gifs ? { gifs, rating: settings.gifRating } : null;
   };
 
-  endpoints.get(
-    "/organizations/{orgId}/gifs",
+  workspace.get(
+    "/gifs",
     {
       summary: "Search GIFs: free text, a category, or what's trending (members)",
       description:
         "`category` searches that category's own query (English, which the provider matches best); else `q`; neither: trending. At the workspace's `gifRating`. Load each GIF with `GET …/gifs/{gifId}/media`. 404 `gifs.off` when the server has no GIF provider or no key for it, or the workspace turned GIFs off; 502 `gifs.unavailable` when the provider doesn't answer; 429 past 60 searches a minute.",
-      request: {
-        params: OrgParams,
-        query: z.object({
-          q: z.string().max(100).optional(),
-          category: z.enum(GIF_CATEGORY_IDS).optional(),
-          offset: z.coerce
-            .number()
-            .int()
-            .min(0)
-            .max(4999)
-            .optional()
-            .openapi({ description: "The `next` of the page before." }),
-          limit: z.coerce.number().int().min(1).max(GIF_PAGE_MAX).optional().openapi({ description: "Default 24." }),
-          lang: z
-            .string()
-            .max(16)
-            .optional()
-            .openapi({ description: "The person's language (`pt-BR`, `en`), to match words of a free-text search." }),
-        }),
-      },
+      query: z.object({
+        q: z.string().max(100).optional(),
+        category: z.enum(GIF_CATEGORY_IDS).optional(),
+        offset: z.coerce
+          .number()
+          .int()
+          .min(0)
+          .max(4999)
+          .optional()
+          .openapi({ description: "The `next` of the page before." }),
+        limit: z.coerce.number().int().min(1).max(GIF_PAGE_MAX).optional().openapi({ description: "Default 24." }),
+        lang: z
+          .string()
+          .max(16)
+          .optional()
+          .openapi({ description: "The person's language (`pt-BR`, `en`), to match words of a free-text search." }),
+      }),
       responses: {
         200: json(
           z.object({
             gifs: z.array(Gif),
-            next: z.number().int().nullable().openapi({ description: "The next page's `offset`; null: no more." }),
+            next: described.nullableInteger("The next page's `offset`; null: no more."),
           }),
         ),
         429: errorResponse("Too many searches"),
@@ -81,8 +76,7 @@ export function gifRoutes(deps: AppDeps) {
         ...errors,
       },
     },
-    async (c) => {
-      const { orgId } = c.req.valid("param");
+    async (c, { orgId }) => {
       const { q, category, offset = 0, limit = DEFAULT_PAGE, lang } = c.req.valid("query");
       const user = c.get("user");
       const on = await gifsFor(user.id, orgId);
@@ -111,11 +105,7 @@ export function gifRoutes(deps: AppDeps) {
     const orgId = c.req.param("orgId");
     const gifId = c.req.param("gifId");
     const size = c.req.query("size") ?? "full";
-    if (
-      !z.uuid().safeParse(orgId).success ||
-      !GIF_ID_PATTERN.test(gifId) ||
-      !(GIF_SIZES as readonly string[]).includes(size)
-    ) {
+    if (!isUuid(orgId) || !GIF_ID_PATTERN.test(gifId) || !(GIF_SIZES as readonly string[]).includes(size)) {
       return apiError(c, 400, "invalid_request", "Not a GIF");
     }
     const user = c.get("user");

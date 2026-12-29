@@ -69,7 +69,7 @@ test("new agents start as CLI sessions only with the server's flag on and the wo
         { model: "claude-sonnet-5-5" },
       )
     ).cliSession;
-  expect(await make("ana")).toBe(false);
+  expect(await make("ada")).toBe(false);
   expect((await getCliSessionDefault(f.db, f.owner.id, f.org.id)).newAgents).toBe(false);
 
   setCliSessionDefault(true);

@@ -3,6 +3,7 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
 
+import { exhaust, product } from "@dougbot/ui/testing/property";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { createFakeApi, LODI_ID, ORG_ID, seedDm, seedLegacyState, seedState, withRightHand } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
@@ -108,4 +109,27 @@ test("Doug's quick guide can be skipped, replayed and finished without losing th
   await click(button("Concluir"));
   expect(guide()).toBeNull();
   expect(document.activeElement).toBe(button("Guia rápido"));
+});
+
+test("2e2df9b679: escaping another field leaves the composer's reply intact", async () => {
+  const { message, state } = await open();
+  await click(message.getByRole("button", { name: "Responder" }));
+  const quote = () => document.querySelector(".composer-quote");
+  const before = quote();
+  expect(before).toBeTruthy();
+  exhaust(product(["input", "textarea", "select"] as const, [1, 2, 4]), ([tag, n]) => {
+    const field = document.body.appendChild(document.createElement(tag));
+    try {
+      field.focus();
+      for (let i = 0; i < n; i++) fireEvent.keyDown(field, { key: "Escape" });
+      expect(quote() === before).toBe(true);
+      expect(state.calls.some((c) => c.method === "agents.cancelRun")).toBe(false);
+    } finally {
+      field.remove();
+    }
+  });
+  const box = document.querySelector(".ac-composer textarea") as HTMLTextAreaElement;
+  box.focus();
+  await act(async () => fireEvent.keyDown(box, { key: "Escape" }));
+  expect(quote()).toBeNull();
 });

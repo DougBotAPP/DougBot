@@ -1,28 +1,23 @@
 import { houseAiView, setHouseAi } from "@dougbot/engine";
 import { z } from "@hono/zod-openapi";
-import { type AppDeps, body, createAppRouter, errors, json, OrgParams, requireSession, sessionRoutes } from "./context";
+import { type AppDeps, described, objectBody, organizationRoutes, returns, scalar } from "./context";
 
 const tags = ["House AI"];
 
 const View = z
   .object({
-    available: z.boolean().openapi({ description: "Whether this server has the house AI (its key and the wallet)." }),
-    on: z.boolean().openapi({ description: "Whether the workspace turned it on." }),
-    monthlyCredits: z
-      .number()
-      .int()
-      .nullable()
-      .openapi({ description: "The most credits it may spend in a month here; null: no limit but the wallet." }),
-    spentThisMonth: z.number().int().openapi({ description: "Credits it took here this month." }),
-    balance: z
-      .number()
-      .nullable()
-      .openapi({ description: "The wallet's credits now; null when the wallet didn't answer or there is none." }),
+    available: described.boolean("Whether this server has the house AI (its key and the wallet)."),
+    on: described.boolean("Whether the workspace turned it on."),
+    monthlyCredits: described.nullableInteger(
+      "The most credits it may spend in a month here; null: no limit but the wallet.",
+    ),
+    spentThisMonth: described.integer("Credits it took here this month."),
+    balance: described.nullableNumber("The wallet's credits now; null when the wallet didn't answer or there is none."),
     state: z.enum(["unconfigured", "off", "limit", "empty", "ready"]).openapi({
       description:
         "Whether it may answer now: `unconfigured` (no house AI on this server), `off`, `limit` (the month's limit reached), `empty` (no credits), `ready`.",
     }),
-    editable: z.boolean().openapi({ description: "Whether the person may change it (`configure`)." }),
+    editable: described.boolean("Whether the person may change it (`configure`)."),
   })
   .openapi("HouseAi");
 
@@ -31,43 +26,31 @@ const View = z
  * WhatsApp agent when every AI of the workspace fails, paid in the Mídia credits by the token.
  */
 export function houseAiRoutes(deps: AppDeps) {
-  const app = createAppRouter(deps);
-  const endpoints = sessionRoutes(app, tags);
-  app.use("/organizations/*", requireSession(deps.auth));
+  const { app, workspace } = organizationRoutes(deps, tags);
   const house = () => deps.extras?.house ?? null;
 
-  endpoints.get(
-    "/organizations/{orgId}/house-ai",
+  workspace.get(
+    "/house-ai",
     {
       summary: "Whether the house AI stands in here, its limit and what it spent this month",
-      request: { params: OrgParams },
-      responses: { 200: json(View), ...errors },
+      responses: returns.ok(View),
     },
-    async (c) => c.json(await houseAiView(deps.db, house(), c.get("user").id, c.req.valid("param").orgId), 200),
+    async (c, { orgId }, userId) => c.json(await houseAiView(deps.db, house(), userId, orgId), 200),
   );
 
-  endpoints.put(
-    "/organizations/{orgId}/house-ai",
+  workspace.put(
+    "/house-ai",
     {
       summary: "Turn the house AI on or off here, or set its monthly limit",
       description:
         "Needs `configure`. Turning it on where the server has none is 400 `house_ai.unavailable`. Recorded in the audit log.",
-      request: {
-        params: OrgParams,
-        body: body(
-          z.object({
-            on: z.boolean().optional(),
-            monthlyCredits: z.number().int().min(0).max(100_000_000).nullable().optional(),
-          }),
-        ),
-      },
-      responses: { 200: json(View), ...errors },
+      body: objectBody({
+        on: scalar.optionalBoolean,
+        monthlyCredits: z.number().int().min(0).max(100_000_000).nullable().optional(),
+      }),
+      responses: returns.ok(View),
     },
-    async (c) =>
-      c.json(
-        await setHouseAi(deps.db, house(), c.get("user").id, c.req.valid("param").orgId, c.req.valid("json")),
-        200,
-      ),
+    async (c, { orgId }, userId) => c.json(await setHouseAi(deps.db, house(), userId, orgId, c.req.valid("json")), 200),
   );
 
   return app;

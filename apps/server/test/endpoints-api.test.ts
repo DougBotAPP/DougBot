@@ -1,9 +1,8 @@
 import { afterEach, expect, test } from "bun:test";
 import { customModelId } from "@dougbot/providers";
-import { browser, createTestServer, joinByInvitation, seedOrg, signUp, type TestServer } from "./harness";
+import { browser, joinByInvitation, seedOrg, serverEach, signUp } from "./harness";
 
-let t: TestServer;
-afterEach(() => t.close());
+const createTestServer = serverEach(afterEach);
 
 /** A gateway's model list, as `GET /v1/models` answers. */
 const gatewayList = (async (url: string | URL | Request) =>
@@ -20,7 +19,7 @@ const endpoint = {
 };
 
 test("an endpoint: its list, saved with a test per model, its models in the pickers, admins only", async () => {
-  t = await createTestServer({ http: gatewayList, resolveHost });
+  const t = await createTestServer({ http: gatewayList, resolveHost });
   const owner = browser(t);
   await signUp(owner, "owner@example.com");
   const { orgId } = await seedOrg(owner);
@@ -87,7 +86,7 @@ test("an endpoint: its list, saved with a test per model, its models in the pick
 });
 
 test("on the Cloud's rules: http, internal and private addresses are refused", async () => {
-  t = await createTestServer({ http: gatewayList, resolveHost, env: { MODEL_ENDPOINTS_PRIVATE: "false" } });
+  const t = await createTestServer({ http: gatewayList, resolveHost, env: { MODEL_ENDPOINTS_PRIVATE: "false" } });
   const owner = browser(t);
   await signUp(owner, "owner@example.com");
   const { orgId } = await seedOrg(owner);

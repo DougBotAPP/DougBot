@@ -1,17 +1,17 @@
 import { getXReplies, setUpXReplies, turnOffXReplies } from "@dougbot/engine";
 import { z } from "@hono/zod-openapi";
-import { type AppDeps, createAppRouter, errors, json, OrgParams, requireSession, sessionRoutes } from "./context";
+import { type AppDeps, described, organizationRoutes, returns, scalar } from "./context";
 
 const tags = ["Agents"];
 
 const View = z
   .object({
     agent: z
-      .object({ id: z.string(), name: z.string(), handle: z.string() })
+      .object({ id: scalar.text, name: scalar.text, handle: scalar.text })
       .nullable()
       .openapi({ description: "The workspace's X agent; null when replies on X aren't set up." }),
-    handles: z.array(z.string()).openapi({ description: "DougBot's accounts on X that a reply mentions, without @." }),
-    canSetUp: z.boolean().openapi({ description: "Whether you may set it up or turn it off (`create_agents`)." }),
+    handles: z.array(scalar.text).openapi({ description: "DougBot's accounts on X that a reply mentions, without @." }),
+    canSetUp: described.boolean("Whether you may set it up or turn it off (`create_agents`)."),
   })
   .openapi("XReplies");
 
@@ -21,47 +21,39 @@ const View = z
  * where to send such a reply, then posts it through the usual DM and message routes.
  */
 export function xRepliesRoutes(deps: AppDeps) {
-  const app = createAppRouter(deps);
-  const endpoints = sessionRoutes(app, tags);
-  app.use("/organizations/*", requireSession(deps.auth));
+  const { app, workspace } = organizationRoutes(deps, tags);
 
-  endpoints.get(
-    "/organizations/{orgId}/x-replies",
+  workspace.get(
+    "/x-replies",
     {
       summary: "Whether this workspace answers replies on X, and with which agent",
       description: "Any member.",
-      request: { params: OrgParams },
-      responses: { 200: json(View), ...errors },
+      responses: returns.ok(View),
     },
-    async (c) => c.json(await getXReplies(deps.db, c.get("user").id, c.req.valid("param").orgId), 200),
+    async (c, { orgId }, userId) => c.json(await getXReplies(deps.db, userId, orgId), 200),
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/x-replies",
+  workspace.post(
+    "/x-replies",
     {
       summary: "Set up replies on X",
       description:
         "Makes the X agent (or keeps the one the workspace has) and answers replies on X with it. Needs `create_agents`. Recorded in the audit log.",
-      request: { params: OrgParams },
-      responses: { 200: json(View), ...errors },
+      responses: returns.ok(View),
     },
-    async (c) =>
-      c.json(
-        await setUpXReplies(deps.db, c.get("user").id, c.req.valid("param").orgId, { pubsub: deps.adapters.pubsub }),
-        200,
-      ),
+    async (c, { orgId }, userId) =>
+      c.json(await setUpXReplies(deps.db, userId, orgId, { pubsub: deps.adapters.pubsub }), 200),
   );
 
-  endpoints.delete(
-    "/organizations/{orgId}/x-replies",
+  workspace.delete(
+    "/x-replies",
     {
       summary: "Turn replies on X off",
       description:
         "The extension stops sending replies here; the agent and its conversations stay. Needs `create_agents`.",
-      request: { params: OrgParams },
-      responses: { 200: json(View), ...errors },
+      responses: returns.ok(View),
     },
-    async (c) => c.json(await turnOffXReplies(deps.db, c.get("user").id, c.req.valid("param").orgId), 200),
+    async (c, { orgId }, userId) => c.json(await turnOffXReplies(deps.db, userId, orgId), 200),
   );
 
   return app;

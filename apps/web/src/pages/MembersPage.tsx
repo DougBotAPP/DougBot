@@ -1,4 +1,4 @@
-import type { MySuggestion, OrgRole, Person, RoleMailLoss } from "@dougbot/client";
+import type { MySuggestion, Person, RoleMailLoss } from "@dougbot/client";
 import {
   useAuthConfig,
   useCancelSuggestion,
@@ -10,10 +10,10 @@ import {
 } from "@dougbot/client";
 import { errorCode, errorText } from "@dougbot/client/lib/errors";
 import { formatMonth, formatPercent, formatShortDate, namesText, relativeTime } from "@dougbot/client/lib/format";
-import { JOIN_NOTE_MAX, sendsEmail } from "@dougbot/client/lib/join-requests";
+import { JOIN_NOTE_MAX, sendsEmail, suggestRefusal } from "@dougbot/client/lib/join-requests";
 import { can, makesAgents } from "@dougbot/client/lib/permissions";
 import { settingsSectionNameKey } from "@dougbot/client/lib/personal-view";
-import { grants, rolesOf } from "@dougbot/client/lib/roles";
+import { invitersOf, rolesOf } from "@dougbot/client/lib/roles";
 import { isEmail } from "@dougbot/client/lib/text";
 import { isPersonal, modeKey } from "@dougbot/client/lib/workspace-mode";
 import {
@@ -84,11 +84,11 @@ export function MembersPage({ embedded = false }: { embedded?: boolean } = {}) {
   const { org, me } = useOrg();
   const toast = useToast();
   const dir = useDirectory(org.id);
-  const manage = can(org, "manage_members");
   const invites = can(org, "invite_people");
   const setRolesOf = useSetMemberRoles(org.id);
   const peopleQuery = usePeople(org.id);
   const orgRoles = useRoles(org.id).data?.roles ?? [];
+  const manage = can(org, "manage_members") && orgRoles.some((r) => r.givable);
   const month = formatMonth(i18n.language, new Date());
   const [roles, setRoles] = useState<string[]>([]);
   const personEntries = usePersonMenu();
@@ -183,13 +183,11 @@ export function MembersPage({ embedded = false }: { embedded?: boolean } = {}) {
               const isMe = m.userId === me.user.id;
               const held = rolesOf(m, orgRoles);
               // The server says who is below whom; here the roles show in the menu when there's anything to give.
-              const gives = manage && (m.role !== "owner" || org.role === "owner") && orgRoles.some((r) => r.givable);
+              const gives = manage && (m.role !== "owner" || org.role === "owner");
               const ownRoles = personal && isMe && m.role === "owner";
               const linksPassword = !isMe && makesPasswordLinks;
               // The row's own menu: of the person's right-click menu, what acts on them here.
-              const acts = personEntries(m).filter(
-                (e): e is MenuItemEntry => e.kind === "item" && (e.id === "dm" || e.id === "remove"),
-              );
+              const acts = personEntries(m, "members").filter((e): e is MenuItemEntry => e.kind === "item");
               const out = acts.filter((e) => e.id === "remove");
               return (
                 <div key={m.userId} className="ac-list__row members-person" {...entityMenu(() => personEntries(m))}>
@@ -445,7 +443,7 @@ function PasswordLinkDialog({
           <SwapLabel
             icon="copy"
             altIcon="check"
-            label={t("members.passwordLink.copy")}
+            label={t("common.copyLink")}
             alt={t("common.copied")}
             showAlt={copied !== null}
           />
@@ -454,22 +452,6 @@ function PasswordLinkDialog({
     </Dialog>
   );
 }
-
-/** The people who may invite here (ADR 0085): the owners, and whoever holds a role that gives it. */
-function invitersOf(people: readonly Person[], roles: readonly OrgRole[]) {
-  return people
-    .filter((p) => p.role === "owner" || rolesOf(p, roles).some((r) => grants(r.permissions).has("invite_people")))
-    .map((p) => p.name);
-}
-
-/** What a suggestion's refusal says, about the person suggested (the server's codes, ADR 0090 §7). */
-const SUGGEST_REFUSALS: Record<string, "member" | "invited" | "waiting" | "full" | "invalid" | undefined> = {
-  "join.member": "member",
-  "join.invited": "invited",
-  "join.waiting": "waiting",
-  "join.full": "full",
-  "join.invalid_email": "invalid",
-};
 
 /**
  * A member who may not invite (ADR 0090 §7): a card to suggest someone, which reaches the people who invite as a
@@ -585,7 +567,7 @@ function SuggestDialog({ open, onClose, inviters }: { open: boolean; onClose: ()
           onClose();
         },
         onError: (e) => {
-          const refusal = SUGGEST_REFUSALS[errorCode(e) ?? ""];
+          const refusal = suggestRefusal(errorCode(e));
           setError(
             refusal ? t(`members.suggest.refused.${refusal}`, { email: address, org: org.name }) : errorText(t, e),
           );

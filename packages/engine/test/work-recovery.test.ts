@@ -4,9 +4,6 @@ import { and, desc, eq, schema } from "@dougbot/db";
 import { statementsDuring } from "@dougbot/db/testing";
 import {
   addRunStep,
-  type Brain,
-  type BrainEvent,
-  type BrainTurn,
   clearPlanLimits,
   createAgent,
   createJobHandlers,
@@ -24,7 +21,7 @@ import {
 } from "../src";
 import { decideTurnEnd, hasUnrecoveredFailure, type RunStepSummary, type TurnEnd } from "../src/continuation";
 import { type Fixture, setup } from "./fixtures";
-import { pairMachine } from "./machine-fixtures";
+import { pairMachine, scriptedComputerBrain } from "./machine-fixtures";
 
 function must<T>(value: T | null | undefined, label = "value"): T {
   if (value == null) throw new Error(`Expected ${label} to be defined`);
@@ -69,19 +66,6 @@ async function computerAgent(fx: Fixture, agentId = fx.agent.id) {
     .set({ machineId: paired.machineId, brain: "claude_code" })
     .where(eq(schema.agents.id, agentId));
   return paired.machineId;
-}
-
-function scriptedComputerBrain(script: (n: number, turn: BrainTurn) => AsyncIterable<BrainEvent> | BrainEvent[]) {
-  const seen: BrainTurn[] = [];
-  const brain: Brain = {
-    kind: "claude_code",
-    async *run(turn) {
-      const n = seen.length;
-      seen.push({ ...turn, system: "", messages: [] });
-      yield* script(n, turn) as AsyncIterable<BrainEvent>;
-    },
-  };
-  return { brain, seen };
 }
 
 const post = (fx: Fixture, body: string) =>
@@ -794,7 +778,7 @@ describe("general revisitOpenWork recovery sweep (reconnect & server boot)", () 
     f = fx;
     const sweep = () => statementsDuring(() => revisitOpenWork({ db: fx.db, pubsub: fx.pubsub }, { trigger: "sweep" }));
     const before = await sweep();
-    for (const handle of ["ana", "bia", "caio"]) {
+    for (const handle of ["ana-2", "bia", "caio"]) {
       await createAgent(
         fx.db,
         fx.owner.id,

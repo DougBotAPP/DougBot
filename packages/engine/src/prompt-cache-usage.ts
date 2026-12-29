@@ -1,4 +1,5 @@
 import type * as AppApi from "@dougbot/ui/app-api";
+import { groupBy } from "./groups";
 /**
  * How much of what agents sent to their models came from the provider's prompt cache, for the usage screens
  * (Configurações › Uso, an agent's Uso, people's usage). Read from `usage_records` as it is: `input_tokens` already
@@ -45,14 +46,7 @@ export function promptCacheBy<R extends PromptTokens>(
   rows: Iterable<R>,
   keyOf: (row: R) => string | null,
 ): { key: string; cache: PromptCacheStats }[] {
-  const groups = new Map<string, R[]>();
-  for (const r of rows) {
-    const key = keyOf(r);
-    if (key === null) continue;
-    const list = groups.get(key);
-    if (list) list.push(r);
-    else groups.set(key, [r]);
-  }
+  const groups = groupBy(rows, (r) => keyOf(r) ?? undefined);
   return [...groups]
     .map(([key, list]) => ({ key, cache: promptCacheOf(list) }))
     .filter((g) => g.cache.totalPromptTokens > 0)

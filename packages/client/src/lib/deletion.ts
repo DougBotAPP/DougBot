@@ -1,3 +1,4 @@
+import { groupBy } from "@dougbot/ui/groups";
 import type { TFunction } from "i18next";
 import type { AccountDeletionPlan, AuthConfig, DeletionProofInput, OrgDeletion, OrgSummary } from "../api/types";
 import { formatInt, formatShortDate, formatTime, joinNames } from "./format";
@@ -239,11 +240,7 @@ export function accountDeletionLines(
     const org = plan.leaves.find((o) => o.id === orgId);
     return org ? label(org) : "";
   };
-  const byOrg = <T extends { orgId: string }>(items: T[]) => {
-    const groups = new Map<string, T[]>();
-    for (const item of items) groups.set(item.orgId, [...(groups.get(item.orgId) ?? []), item]);
-    return [...groups];
-  };
+  const byOrg = <T extends { orgId: string }>(items: T[]) => groupBy(items, (item) => item.orgId);
   const date = formatShortDate(locale, deletionDueFrom(now));
   const lines: AccountDeletionLine[] = [{ kind: "when", text: t("deleteAccount.when", { date }) }];
   for (const org of plan.closes) {

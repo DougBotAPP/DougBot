@@ -126,31 +126,22 @@ export function composioToolkitTyped(url: URL) {
   return composioToolkitOf(`${url.protocol}//${host}${path}`);
 }
 
+// A vendor with a single endpoint uses its id as the default icon.
+function remote(
+  id: string,
+  category: ConnectorCategory,
+  label: string,
+  description: string,
+  serverUrl: `https://${string}`,
+  icon = id,
+): McpPreset {
+  return { id, category, label, description, icon, serverUrl };
+}
+
 export const MCP_PRESETS: readonly McpPreset[] = [
-  {
-    id: "linear",
-    category: "product",
-    label: "Linear",
-    description: "Linear issues, projects and cycles.",
-    icon: "linear",
-    serverUrl: "https://mcp.linear.app/mcp",
-  },
-  {
-    id: "sentry",
-    category: "dev",
-    label: "Sentry",
-    description: "Sentry errors, issues and releases.",
-    icon: "sentry",
-    serverUrl: "https://mcp.sentry.dev/mcp",
-  },
-  {
-    id: "notion",
-    category: "docs",
-    label: "Notion",
-    description: "Notion pages and databases.",
-    icon: "notion",
-    serverUrl: "https://mcp.notion.com/mcp",
-  },
+  remote("linear", "product", "Linear", "Linear issues, projects and cycles.", "https://mcp.linear.app/mcp"),
+  remote("sentry", "dev", "Sentry", "Sentry errors, issues and releases.", "https://mcp.sentry.dev/mcp"),
+  remote("notion", "docs", "Notion", "Notion pages and databases.", "https://mcp.notion.com/mcp"),
   {
     id: "drive",
     category: "docs",
@@ -327,14 +318,7 @@ export const MCP_PRESETS: readonly McpPreset[] = [
       ask: ["ONE_DRIVE_CREATE_LINK"],
     },
   },
-  {
-    id: "atlassian",
-    category: "product",
-    label: "Atlassian",
-    description: "Jira issues and Confluence pages.",
-    icon: "atlassian",
-    serverUrl: "https://mcp.atlassian.com/v1/mcp",
-  },
+  remote("atlassian", "product", "Atlassian", "Jira issues and Confluence pages.", "https://mcp.atlassian.com/v1/mcp"),
   {
     id: "google-calendar",
     category: "product",
@@ -505,30 +489,23 @@ export const MCP_PRESETS: readonly McpPreset[] = [
       name: "name",
     },
   },
-  {
-    id: "cloudflare-bindings",
-    category: "dev",
-    label: "Cloudflare (Workers)",
-    description: "Workers, KV, R2 and D1 of the Cloudflare account.",
-    icon: "cloudflare",
-    serverUrl: "https://bindings.mcp.cloudflare.com/mcp",
-  },
-  {
-    id: "cloudflare-observability",
-    category: "dev",
-    label: "Cloudflare (logs)",
-    description: "Workers logs and metrics.",
-    icon: "cloudflare",
-    serverUrl: "https://observability.mcp.cloudflare.com/mcp",
-  },
-  {
-    id: "supabase",
-    category: "dev",
-    label: "Supabase",
-    description: "Supabase projects, database and functions.",
-    icon: "supabase",
-    serverUrl: "https://mcp.supabase.com/mcp",
-  },
+  remote(
+    "cloudflare-bindings",
+    "dev",
+    "Cloudflare (Workers)",
+    "Workers, KV, R2 and D1 of the Cloudflare account.",
+    "https://bindings.mcp.cloudflare.com/mcp",
+    "cloudflare",
+  ),
+  remote(
+    "cloudflare-observability",
+    "dev",
+    "Cloudflare (logs)",
+    "Workers logs and metrics.",
+    "https://observability.mcp.cloudflare.com/mcp",
+    "cloudflare",
+  ),
+  remote("supabase", "dev", "Supabase", "Supabase projects, database and functions.", "https://mcp.supabase.com/mcp"),
   {
     id: "supabase-readonly",
     category: "dev",
@@ -613,14 +590,7 @@ export const MCP_PRESETS: readonly McpPreset[] = [
       ask: ["ZENDESK_CREATE_ZENDESK_TICKET", "ZENDESK_UPDATE_ZENDESK_TICKET"],
     },
   },
-  {
-    id: "paypal",
-    category: "payments",
-    label: "PayPal",
-    description: "PayPal orders, invoices and transactions.",
-    icon: "paypal",
-    serverUrl: "https://mcp.paypal.com/mcp",
-  },
+  remote("paypal", "payments", "PayPal", "PayPal orders, invoices and transactions.", "https://mcp.paypal.com/mcp"),
   {
     id: "square",
     category: "payments",
@@ -654,142 +624,59 @@ export const MCP_PRESETS: readonly McpPreset[] = [
       ask: ["SQUARE_UPSERT_CATALOG_OBJECT", "SQUARE_CANCEL_PAYMENT"],
     },
   },
-  {
-    id: "webflow",
-    category: "marketing",
-    label: "Webflow",
-    description: "Webflow sites, pages and CMS.",
-    icon: "webflow",
-    serverUrl: "https://mcp.webflow.com/mcp",
-  },
-  {
-    id: "zapier",
-    category: "automation",
-    label: "Zapier",
-    description: "The actions you enabled in Zapier MCP.",
-    icon: "zapier",
-    serverUrl: "https://mcp.zapier.com/api/mcp/mcp",
-  },
-  {
-    id: "canva",
-    category: "marketing",
-    label: "Canva",
-    description: "Canva designs and templates.",
-    icon: "canva",
-    serverUrl: "https://mcp.canva.com/mcp",
-  },
-  {
-    id: "gitlab",
-    category: "dev",
-    label: "GitLab",
-    description: "GitLab.com projects, merge requests, issues and pipelines.",
-    icon: "gitlab",
-    serverUrl: "https://gitlab.com/api/v4/mcp",
-  },
-  {
-    id: "neon",
-    category: "dev",
-    label: "Neon",
-    description: "Neon Postgres projects, branches and queries.",
-    icon: "neon",
-    serverUrl: "https://mcp.neon.tech/mcp",
-  },
-  {
-    id: "prisma",
-    category: "dev",
-    label: "Prisma",
-    description: "Prisma Postgres databases, backups and queries.",
-    icon: "prisma",
-    serverUrl: "https://mcp.prisma.io/mcp",
-  },
-  {
-    id: "netlify",
-    category: "dev",
-    label: "Netlify",
-    description: "Netlify sites, deploys and settings.",
-    icon: "netlify",
-    serverUrl: "https://netlify-mcp.netlify.app/mcp",
-  },
-  {
-    id: "railway",
-    category: "dev",
-    label: "Railway",
-    description: "Railway projects, services, deploys and logs.",
-    icon: "railway",
-    serverUrl: "https://mcp.railway.com",
-  },
-  {
-    id: "datadog",
-    category: "dev",
-    label: "Datadog",
-    description: "Datadog logs, metrics, monitors and incidents (US1 site).",
-    icon: "datadog",
-    serverUrl: "https://mcp.datadoghq.com/api/unstable/mcp-server/mcp",
-  },
-  {
-    id: "grafana",
-    category: "dev",
-    label: "Grafana",
-    description: "Grafana Cloud dashboards, metrics, logs and alerts.",
-    icon: "grafana",
-    serverUrl: "https://mcp.grafana.com/mcp",
-  },
-  {
-    id: "postman",
-    category: "dev",
-    label: "Postman",
-    description: "Postman workspaces, collections and APIs.",
-    icon: "postman",
-    serverUrl: "https://mcp.postman.com/mcp",
-  },
-  {
-    id: "jam",
-    category: "dev",
-    label: "Jam",
-    description: "Jam bug reports: recordings, console logs and network requests.",
-    icon: "jam",
-    serverUrl: "https://mcp.jam.dev/mcp",
-  },
-  {
-    id: "resend",
-    category: "dev",
-    label: "Resend",
-    description: "Resend emails, domains and audiences.",
-    icon: "resend",
-    serverUrl: "https://mcp.resend.com/mcp",
-  },
-  {
-    id: "expo",
-    category: "dev",
-    label: "Expo",
-    description: "Expo projects, builds, updates and app store submissions.",
-    icon: "expo",
-    serverUrl: "https://mcp.expo.dev/mcp",
-  },
-  {
-    id: "monday",
-    category: "product",
-    label: "monday.com",
-    description: "monday.com boards, items and updates.",
-    icon: "monday",
-    serverUrl: "https://mcp.monday.com/mcp",
-  },
-  {
-    id: "clickup",
-    category: "product",
-    label: "ClickUp",
-    description: "ClickUp tasks, lists and docs.",
-    icon: "clickup",
-    serverUrl: "https://mcp.clickup.com/mcp",
-  },
-  {
-    id: "todoist",
-    category: "product",
-    label: "Todoist",
-    description: "Todoist tasks and projects.",
-    icon: "todoist",
-    serverUrl: "https://ai.todoist.net/mcp",
-  },
+  remote("webflow", "marketing", "Webflow", "Webflow sites, pages and CMS.", "https://mcp.webflow.com/mcp"),
+  remote(
+    "zapier",
+    "automation",
+    "Zapier",
+    "The actions you enabled in Zapier MCP.",
+    "https://mcp.zapier.com/api/mcp/mcp",
+  ),
+  remote("canva", "marketing", "Canva", "Canva designs and templates.", "https://mcp.canva.com/mcp"),
+  remote(
+    "gitlab",
+    "dev",
+    "GitLab",
+    "GitLab.com projects, merge requests, issues and pipelines.",
+    "https://gitlab.com/api/v4/mcp",
+  ),
+  remote("neon", "dev", "Neon", "Neon Postgres projects, branches and queries.", "https://mcp.neon.tech/mcp"),
+  remote("prisma", "dev", "Prisma", "Prisma Postgres databases, backups and queries.", "https://mcp.prisma.io/mcp"),
+  remote("netlify", "dev", "Netlify", "Netlify sites, deploys and settings.", "https://netlify-mcp.netlify.app/mcp"),
+  remote("railway", "dev", "Railway", "Railway projects, services, deploys and logs.", "https://mcp.railway.com"),
+  remote(
+    "datadog",
+    "dev",
+    "Datadog",
+    "Datadog logs, metrics, monitors and incidents (US1 site).",
+    "https://mcp.datadoghq.com/api/unstable/mcp-server/mcp",
+  ),
+  remote(
+    "grafana",
+    "dev",
+    "Grafana",
+    "Grafana Cloud dashboards, metrics, logs and alerts.",
+    "https://mcp.grafana.com/mcp",
+  ),
+  remote("postman", "dev", "Postman", "Postman workspaces, collections and APIs.", "https://mcp.postman.com/mcp"),
+  remote(
+    "jam",
+    "dev",
+    "Jam",
+    "Jam bug reports: recordings, console logs and network requests.",
+    "https://mcp.jam.dev/mcp",
+  ),
+  remote("resend", "dev", "Resend", "Resend emails, domains and audiences.", "https://mcp.resend.com/mcp"),
+  remote(
+    "expo",
+    "dev",
+    "Expo",
+    "Expo projects, builds, updates and app store submissions.",
+    "https://mcp.expo.dev/mcp",
+  ),
+  remote("monday", "product", "monday.com", "monday.com boards, items and updates.", "https://mcp.monday.com/mcp"),
+  remote("clickup", "product", "ClickUp", "ClickUp tasks, lists and docs.", "https://mcp.clickup.com/mcp"),
+  remote("todoist", "product", "Todoist", "Todoist tasks and projects.", "https://ai.todoist.net/mcp"),
   {
     id: "figma",
     category: "product",
@@ -822,14 +709,7 @@ export const MCP_PRESETS: readonly McpPreset[] = [
       ],
     },
   },
-  {
-    id: "airtable",
-    category: "docs",
-    label: "Airtable",
-    description: "Airtable bases, tables and records.",
-    icon: "airtable",
-    serverUrl: "https://mcp.airtable.com/mcp",
-  },
+  remote("airtable", "docs", "Airtable", "Airtable bases, tables and records.", "https://mcp.airtable.com/mcp"),
   {
     id: "dropbox",
     category: "docs",
@@ -861,14 +741,7 @@ export const MCP_PRESETS: readonly McpPreset[] = [
       ask: ["DROPBOX_CREATE_SHARED_LINK"],
     },
   },
-  {
-    id: "miro",
-    category: "docs",
-    label: "Miro",
-    description: "Miro boards: read them and add content.",
-    icon: "miro",
-    serverUrl: "https://mcp.miro.com/",
-  },
+  remote("miro", "docs", "Miro", "Miro boards: read them and add content.", "https://mcp.miro.com/"),
   {
     id: "gamma",
     category: "docs",
@@ -878,22 +751,14 @@ export const MCP_PRESETS: readonly McpPreset[] = [
     serverUrl: "https://mcp.gamma.app/mcp",
     soon: true,
   },
-  {
-    id: "granola",
-    category: "docs",
-    label: "Granola",
-    description: "Granola meeting notes and transcripts.",
-    icon: "granola",
-    serverUrl: "https://mcp.granola.ai/mcp",
-  },
-  {
-    id: "fireflies",
-    category: "docs",
-    label: "Fireflies",
-    description: "Fireflies meeting transcripts and summaries.",
-    icon: "fireflies",
-    serverUrl: "https://api.fireflies.ai/mcp",
-  },
+  remote("granola", "docs", "Granola", "Granola meeting notes and transcripts.", "https://mcp.granola.ai/mcp"),
+  remote(
+    "fireflies",
+    "docs",
+    "Fireflies",
+    "Fireflies meeting transcripts and summaries.",
+    "https://api.fireflies.ai/mcp",
+  ),
   {
     id: "mercadopago",
     category: "payments",
@@ -912,30 +777,27 @@ export const MCP_PRESETS: readonly McpPreset[] = [
     serverUrl: "https://mcp.revenuecat.ai/mcp",
     soon: true,
   },
-  {
-    id: "superwall",
-    category: "payments",
-    label: "Superwall",
-    description: "Superwall paywalls, campaigns and experiments.",
-    icon: "superwall",
-    serverUrl: "https://mcp.superwall.com/mcp",
-  },
-  {
-    id: "paddle",
-    category: "payments",
-    label: "Paddle",
-    description: "Paddle customers, subscriptions, transactions and products.",
-    icon: "paddle",
-    serverUrl: "https://mcp.paddle.com/mcp",
-  },
-  {
-    id: "abacatepay",
-    category: "payments",
-    label: "AbacatePay",
-    description: "AbacatePay Pix charges, customers and withdrawals.",
-    icon: "abacatepay",
-    serverUrl: "https://mcp.abacatepay.com/mcp",
-  },
+  remote(
+    "superwall",
+    "payments",
+    "Superwall",
+    "Superwall paywalls, campaigns and experiments.",
+    "https://mcp.superwall.com/mcp",
+  ),
+  remote(
+    "paddle",
+    "payments",
+    "Paddle",
+    "Paddle customers, subscriptions, transactions and products.",
+    "https://mcp.paddle.com/mcp",
+  ),
+  remote(
+    "abacatepay",
+    "payments",
+    "AbacatePay",
+    "AbacatePay Pix charges, customers and withdrawals.",
+    "https://mcp.abacatepay.com/mcp",
+  ),
   {
     id: "hubspot",
     category: "sales",
@@ -1009,62 +871,31 @@ export const MCP_PRESETS: readonly McpPreset[] = [
       ],
     },
   },
-  {
-    id: "attio",
-    category: "sales",
-    label: "Attio",
-    description: "Attio CRM records, lists and notes.",
-    icon: "attio",
-    serverUrl: "https://mcp.attio.com/mcp",
-  },
-  {
-    id: "close",
-    category: "sales",
-    label: "Close",
-    description: "Close CRM leads, opportunities and activities.",
-    icon: "close",
-    serverUrl: "https://mcp.close.com/mcp",
-  },
-  {
-    id: "calendly",
-    category: "sales",
-    label: "Calendly",
-    description: "Calendly events, event types and availability.",
-    icon: "calendly",
-    serverUrl: "https://mcp.calendly.com",
-  },
-  {
-    id: "posthog",
-    category: "data",
-    label: "PostHog",
-    description: "PostHog insights, feature flags, experiments and errors.",
-    icon: "posthog",
-    serverUrl: "https://mcp.posthog.com/mcp",
-  },
-  {
-    id: "mixpanel",
-    category: "data",
-    label: "Mixpanel",
-    description: "Mixpanel events, reports and funnels.",
-    icon: "mixpanel",
-    serverUrl: "https://mcp.mixpanel.com/mcp",
-  },
-  {
-    id: "amplitude",
-    category: "data",
-    label: "Amplitude",
-    description: "Amplitude charts, dashboards and experiments.",
-    icon: "amplitude",
-    serverUrl: "https://mcp.amplitude.com/mcp",
-  },
-  {
-    id: "himetrica",
-    category: "data",
-    label: "Himetrica",
-    description: "Himetrica visitors, funnels, revenue and search traffic.",
-    icon: "himetrica",
-    serverUrl: "https://app.himetrica.com/api/v1/mcp",
-  },
+  remote("attio", "sales", "Attio", "Attio CRM records, lists and notes.", "https://mcp.attio.com/mcp"),
+  remote("close", "sales", "Close", "Close CRM leads, opportunities and activities.", "https://mcp.close.com/mcp"),
+  remote("calendly", "sales", "Calendly", "Calendly events, event types and availability.", "https://mcp.calendly.com"),
+  remote(
+    "posthog",
+    "data",
+    "PostHog",
+    "PostHog insights, feature flags, experiments and errors.",
+    "https://mcp.posthog.com/mcp",
+  ),
+  remote("mixpanel", "data", "Mixpanel", "Mixpanel events, reports and funnels.", "https://mcp.mixpanel.com/mcp"),
+  remote(
+    "amplitude",
+    "data",
+    "Amplitude",
+    "Amplitude charts, dashboards and experiments.",
+    "https://mcp.amplitude.com/mcp",
+  ),
+  remote(
+    "himetrica",
+    "data",
+    "Himetrica",
+    "Himetrica visitors, funnels, revenue and search traffic.",
+    "https://app.himetrica.com/api/v1/mcp",
+  ),
   {
     // TikTok for Business' own server, every tool at once (the big ones reach agents as a directory).
     id: "tiktok-ads",
@@ -1113,14 +944,13 @@ export const MCP_PRESETS: readonly McpPreset[] = [
       ],
     },
   },
-  {
-    id: "klaviyo",
-    category: "marketing",
-    label: "Klaviyo",
-    description: "Klaviyo campaigns, flows, lists and profiles.",
-    icon: "klaviyo",
-    serverUrl: "https://mcp.klaviyo.com/mcp",
-  },
+  remote(
+    "klaviyo",
+    "marketing",
+    "Klaviyo",
+    "Klaviyo campaigns, flows, lists and profiles.",
+    "https://mcp.klaviyo.com/mcp",
+  ),
   {
     // Adobe's official server (checked 2026-11-14: 401 with OAuth, `registration_endpoint`, PKCE S256, clients with a
     // secret only). It reaches only Frame.io accounts signed in with an Adobe ID. Its events come through the
@@ -1187,14 +1017,13 @@ export const MCP_PRESETS: readonly McpPreset[] = [
     oauthOnly: true,
     aliases: ["text to speech", "texto para fala", "voice generation", "geração de voz", "voice agents"],
   },
-  {
-    id: "millionsend",
-    category: "marketing",
-    label: "MillionSend",
-    description: "MillionSend email campaigns, lists and contacts.",
-    icon: "millionsend",
-    serverUrl: "https://api.millionsend.com/mcp",
-  },
+  remote(
+    "millionsend",
+    "marketing",
+    "MillionSend",
+    "MillionSend email campaigns, lists and contacts.",
+    "https://api.millionsend.com/mcp",
+  ),
   {
     id: "semrush",
     category: "marketing",
@@ -1205,54 +1034,18 @@ export const MCP_PRESETS: readonly McpPreset[] = [
     soon: true,
     keyScheme: "Apikey",
   },
-  {
-    id: "ahrefs",
-    category: "marketing",
-    label: "Ahrefs",
-    description: "Ahrefs keyword, backlink and site data.",
-    icon: "ahrefs",
-    serverUrl: "https://api.ahrefs.com/mcp/mcp",
-  },
-  {
-    id: "wix",
-    category: "marketing",
-    label: "Wix",
-    description: "Wix sites, CMS, stores and bookings.",
-    icon: "wix",
-    serverUrl: "https://mcp.wix.com/mcp",
-  },
-  {
-    id: "sanity",
-    category: "marketing",
-    label: "Sanity",
-    description: "Sanity content, schemas and releases.",
-    icon: "sanity",
-    serverUrl: "https://mcp.sanity.io",
-  },
-  {
-    id: "contentful",
-    category: "marketing",
-    label: "Contentful",
-    description: "Contentful entries, content types and assets.",
-    icon: "contentful",
-    serverUrl: "https://mcp.contentful.com/mcp",
-  },
-  {
-    id: "jotform",
-    category: "marketing",
-    label: "Jotform",
-    description: "Jotform forms and submissions.",
-    icon: "jotform",
-    serverUrl: "https://mcp.jotform.com/",
-  },
-  {
-    id: "tally",
-    category: "marketing",
-    label: "Tally",
-    description: "Tally forms and responses.",
-    icon: "tally",
-    serverUrl: "https://api.tally.so/mcp",
-  },
+  remote("ahrefs", "marketing", "Ahrefs", "Ahrefs keyword, backlink and site data.", "https://api.ahrefs.com/mcp/mcp"),
+  remote("wix", "marketing", "Wix", "Wix sites, CMS, stores and bookings.", "https://mcp.wix.com/mcp"),
+  remote("sanity", "marketing", "Sanity", "Sanity content, schemas and releases.", "https://mcp.sanity.io"),
+  remote(
+    "contentful",
+    "marketing",
+    "Contentful",
+    "Contentful entries, content types and assets.",
+    "https://mcp.contentful.com/mcp",
+  ),
+  remote("jotform", "marketing", "Jotform", "Jotform forms and submissions.", "https://mcp.jotform.com/"),
+  remote("tally", "marketing", "Tally", "Tally forms and responses.", "https://api.tally.so/mcp"),
   {
     id: "instagram",
     category: "social",
@@ -1521,15 +1314,30 @@ export const MCP_PRESETS: readonly McpPreset[] = [
   },
 ];
 
-export const mcpPreset = (id: string) => MCP_PRESETS.find((p) => p.id === id) ?? null;
+// Only index the published catalog. A user-supplied URL may contain credentials.
+const byId = new Map<string, McpPreset>();
+const byToolkit = new Map<string, McpPreset>();
+const byResource = new Map<string, McpPreset>();
+const byHost = new Map<string, McpPreset>();
+for (const p of MCP_PRESETS) {
+  byId.set(p.id, p);
+  if (p.composio) byToolkit.set(p.composio.toolkit, p);
+  byResource.set(canonicalResource(p.serverUrl), p);
+  const host = new URL(p.serverUrl).hostname;
+  if (!byHost.has(host)) byHost.set(host, p);
+}
+
+export const mcpPreset = (id: string) => byId.get(id) ?? null;
+
+/** For usage attribution only. A matching host does not grant a preset's permissions. */
+export const firstPresetOnHost = (host: string) => byHost.get(host);
 
 /** The preset a connection came from, by either of its addresses (its server's or its Composio toolkit's), if any. */
 export function presetForServer(serverUrl: string | null | undefined) {
   if (!serverUrl) return null;
   const toolkit = composioToolkitOf(serverUrl);
-  if (toolkit) return MCP_PRESETS.find((p) => p.composio?.toolkit === toolkit) ?? null;
-  const url = canonicalResource(serverUrl);
-  return MCP_PRESETS.find((p) => canonicalResource(p.serverUrl) === url) ?? null;
+  if (toolkit) return byToolkit.get(toolkit) ?? null;
+  return byResource.get(serverUrl) ?? byResource.get(canonicalResource(serverUrl)) ?? null;
 }
 
 const actionPrefix = (way: Pick<ComposioWay, "toolkit" | "prefix">) => `${way.prefix ?? way.toolkit.toUpperCase()}_`;
@@ -1548,7 +1356,10 @@ export function composioAction(way: ComposioWay, name: string): string | null {
  * A server's address without what may be its secret: a path or a query can be the only credential of a server that
  * asks for no sign-in. An address the catalog publishes (a preset's, a Composio toolkit's) stays whole.
  */
-export const serverUrlShown = (serverUrl: string) =>
-  presetForServer(serverUrl) || composioToolkitOf(serverUrl) || !URL.canParse(serverUrl)
-    ? serverUrl
-    : new URL(serverUrl).origin;
+export function serverUrlShown(serverUrl: string) {
+  if (composioToolkitOf(serverUrl)) return serverUrl;
+  const url = URL.parse(serverUrl);
+  if (!url || url.origin === "null") return "";
+  // Canonicalization can discard a private fragment or path. Show only the address we published.
+  return presetForServer(serverUrl)?.serverUrl ?? url.origin;
+}

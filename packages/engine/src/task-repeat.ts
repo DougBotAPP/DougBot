@@ -1,18 +1,17 @@
 import type { PubSub } from "@dougbot/adapters";
 import { and, type Database, eq, isNotNull, type SQL, schema, sql } from "@dougbot/db";
+import type { TaskRepeat } from "@dougbot/ui/app-api";
+import { zonedParts } from "./cron";
 import { ValidationError } from "./errors";
 import { assigneesOfIssue } from "./issue-assignees";
 import { createIssue, type IssueDeps } from "./issues";
-import { localDate, nextOccurrence, normalizeRule, type ScheduleRule } from "./rrule";
+import { localDate, normalizeRule, ruleTimes } from "./rrule";
 
 const { issues, issueAssignees } = schema;
 
 type IssueRow = typeof issues.$inferSelect;
 
-/** What a task that comes back repeats on: a date rule in the zone it was made in, never by the hour. */
-export type RepeatRule = Pick<ScheduleRule, "interval" | "byWeekday" | "byMonthDay" | "timezone" | "start"> & {
-  freq: "daily" | "weekly" | "monthly" | "yearly";
-};
+export type RepeatRule = TaskRepeat;
 
 /** The rule as stored, checked. `start`: the first day, from which "every 2 weeks" counts. */
 export function cleanRepeat(input: RepeatRule, day: string): RepeatRule {
@@ -40,23 +39,21 @@ export function cleanRepeat(input: RepeatRule, day: string): RepeatRule {
 export function nextRepeatDay(rule: RepeatRule, day: string | null, now: Date): string | null {
   const today = localDate(now, rule.timezone);
   const after = day && day > today ? day : today;
-  // Noon in the rule's zone is inside the day whatever the zone does with its clocks: past it, that day is over.
-  const at = nextOccurrence({ ...rule, times: ["12:00"] }, lastMoment(after, rule.timezone));
-  return at ? localDate(at, rule.timezone) : null;
+  // The next local day begins no earlier than 10:00 UTC on this date (UTC+14).
+  const from = new Date(`${after}T10:00:00Z`);
+  for (const at of ruleTimes({ ...rule, start: rule.start ?? after, times: ["12:00"] }, from)) {
+    const candidate = localDate(at, rule.timezone);
+    if (candidate > after) return candidate;
+  }
+  return null;
 }
 
-/** The last hour of `day` in the zone. */
-function lastMoment(day: string, timezone: string): Date {
-  let at = new Date(`${day}T00:00:00Z`).getTime() - 14 * 3_600_000;
-  while (localDate(new Date(at + 3_600_000), timezone) <= day) at += 3_600_000;
-  return new Date(at);
-}
-
-/** The same time of the day on the day `to`, kept across a clock change. */
+/** Resolve the same local minute, including midnight in UTC+14 and DST gaps. */
 export function sameTimeOn(at: Date, to: string, timezone: string): Date {
-  const time = new Intl.DateTimeFormat("en-GB", { timeZone: timezone, hour: "2-digit", minute: "2-digit" }).format(at);
-  const before = new Date(Date.parse(`${to}T00:00:00Z`) - 14 * 3_600_000);
-  return nextOccurrence({ freq: "daily", timezone, start: to, times: [time] }, before) ?? at;
+  const { hour, minute } = zonedParts(at, timezone);
+  const time = `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
+  const from = new Date(Date.parse(to) - 14 * 3600000);
+  return ruleTimes({ freq: "daily", start: to, timezone, times: [time] }, from).next().value ?? at;
 }
 
 /**

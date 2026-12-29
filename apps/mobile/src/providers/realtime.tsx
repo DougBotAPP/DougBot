@@ -60,7 +60,7 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
     void readCookie().then(() => {
       if (stopped) return;
       const c = new RealtimeConnection({
-        url: realtimeUrl(serverUrl(), orgId),
+        url: realtimeUrl(serverUrl(), orgId, { batchRemovals: true }),
         createSocket: createSocketFactory(lastCookie),
         // The agent's browser stays base64 on this socket (ADR 0040 §7.1): React Native hands a binary message to JS
         // as base64 decoded in JS, and the image view takes the server's base64 as a data: URL with no pass of its own.

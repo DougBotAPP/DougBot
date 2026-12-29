@@ -1,6 +1,16 @@
 import { describe, expect, test } from "bun:test";
 import { zoneDisplayName } from "@dougbot/client/lib/routines";
-import { filterZones, offsetLabel, parseOffsetQuery, zoneOption, zoneOptions } from "@dougbot/ui";
+import {
+  allZones,
+  filterZones,
+  offsetLabel,
+  offsetMinutes,
+  parseOffsetQuery,
+  zoneOption,
+  zoneOptions,
+} from "@dougbot/ui";
+
+import { array, forAll, pick } from "@dougbot/ui/testing/property";
 
 const at = new Date("2026-10-15T12:00:00Z");
 /** The selector's names in Portuguese. */
@@ -73,5 +83,44 @@ describe("time zone groups", () => {
   test("pt-BR and English names", () => {
     expect(zoneDisplayName("America/Sao_Paulo", "pt-BR")).toBe("Horário de Brasília");
     expect(zoneDisplayName("America/Sao_Paulo", "en")).toBe("Brasília time");
+  });
+});
+
+// 914f703d0e
+test("every zone defaults to English and its offset finds it on both sides of clock changes", () => {
+  for (const zone of allZones()) {
+    expect(zoneDisplayName(zone)).toBe(zoneDisplayName(zone, "en"));
+    const fmt = new Intl.DateTimeFormat("sv-SE", {
+      timeZone: zone,
+      dateStyle: "short",
+      timeStyle: "short",
+      hourCycle: "h23",
+    });
+    for (const iso of [
+      "2026-03-08T06:59Z",
+      "2026-03-08T07:00Z",
+      "2026-11-01T05:59Z",
+      "2026-11-01T06:00Z",
+      "2011-12-30T10:00Z",
+    ]) {
+      const instant = new Date(iso);
+      const wall = Date.parse(`${fmt.format(instant).replace(" ", "T")}Z`);
+      const row = zoneOption(zone, ptName, instant);
+      expect(row.offset).toBe((wall - +instant) / 60_000);
+      const legacy = Object.defineProperty(new Date(+instant), "toTemporalInstant", { value: undefined });
+      expect(offsetMinutes(zone, legacy)).toBe(row.offset);
+      expect(parseOffsetQuery(row.offsetLabel)).toBe(row.offset);
+      expect(filterZones([row], row.offsetLabel)).toEqual([row]);
+    }
+  }
+  expect(offsetMinutes("Unknown/Zone", at)).toBe(0);
+});
+
+test("suggestions preserve first occurrence and partition the available zones", () => {
+  forAll(array(pick(["", ...ZONES])), (input) => {
+    const { suggested, rest } = zoneOptions(input, ptName, at, ZONES);
+    const top = suggested.map((o) => o.zone);
+    expect(top).toEqual([...new Set(input.filter(Boolean))]);
+    expect([...top, ...rest.map((o) => o.zone)].sort()).toEqual([...ZONES].sort());
   });
 });

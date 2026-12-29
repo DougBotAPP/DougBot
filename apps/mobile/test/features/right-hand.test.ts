@@ -43,7 +43,10 @@ test("Início has no field of its own for the right hand: no greeting, no box, i
   const chats = src("chats/ChatsScreen.tsx");
   expect(chats).not.toContain("RightHandAsk");
   expect(chats).not.toContain("<Greeting");
-  expect(chats).toContain("withRightHand(list.rows, rightHand && canTalk(rightHand) ? rightHand : undefined)");
+  expect(chats).toContain("useLabSource()");
+  const source = src("chats/useLabSource.ts");
+  expect(source).toContain("rightHand && canTalk(rightHand) ? rightHand : undefined");
+  expect(source).toContain("withRightHand(list.rows, pinned)");
 });
 
 test("with no DM yet its row starts one, at the end; with no agent DM at all, every agent is a starter", () => {

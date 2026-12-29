@@ -244,12 +244,12 @@ confere "doug-cliente é executável" test -x "$SCRIPT"
 
 echo "Modelos"
 # Toda variável do cliente.env.example, menos as do DougBot e as do compose, existe no schema.
-SCHEMA=$REPO/packages/config/src/schema.ts
+SCHEMA=$REPO/.env.example
 MODELO=$SWAS/cliente.env.example
 desconhecidas=""
 while read -r nome; do
   case $nome in DOUG_* | POSTGRES_PASSWORD) continue ;; esac
-  grep -qE "^  $nome: \{" "$SCHEMA" || desconhecidas="$desconhecidas $nome"
+  grep -qE "^(# )?$nome=" "$SCHEMA" || desconhecidas="$desconhecidas $nome"
 done < <(sed -nE 's/^#? ?([A-Z][A-Z0-9_]+)=.*/\1/p' "$MODELO" | sort -u)
 if [[ -z $desconhecidas ]]; then ok "cliente.env.example só tem variáveis do schema (e as do DougBot/compose)"; else falha "variáveis fora do schema:" "$desconhecidas"; fi
 arquivo_tem_linha "$MODELO" '^DOUG_CLIENT_CODE=' && ok "o modelo tem DOUG_CLIENT_CODE" || falha "o modelo tem DOUG_CLIENT_CODE"

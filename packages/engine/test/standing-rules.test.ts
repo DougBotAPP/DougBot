@@ -16,7 +16,7 @@ import {
   rulesForRun,
   type ToolContext,
 } from "../src";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, type Fixture, mentionContext, mentionRun, setup } from "./fixtures";
 
 let f: Fixture;
 afterEach(async () => {
@@ -50,28 +50,7 @@ async function runFor(agentId: string, userId: string, body: string): Promise<To
     author: { type: "person", userId },
     body,
   });
-  const [run] = await f.db
-    .insert(schema.agentRuns)
-    .values({
-      orgId: f.org.id,
-      agentId,
-      channelId: f.general.id,
-      threadRootId: trigger.id,
-      triggerMessageId: trigger.id,
-      trigger: "mention",
-      hop: 1,
-    })
-    .returning();
-  if (!run) throw new Error("no run");
-  return {
-    db: f.db,
-    orgId: f.org.id,
-    agentId,
-    runId: run.id,
-    channelId: f.general.id,
-    threadRootId: trigger.id,
-    triggerMessageId: trigger.id,
-  };
+  return mentionContext(f, trigger.id, { agentId });
 }
 
 const addScout = () =>
@@ -197,20 +176,7 @@ describe("rules people gave", () => {
         body: "go",
         meta,
       });
-      const [run] = await f.db
-        .insert(schema.agentRuns)
-        .values({
-          orgId: f.org.id,
-          agentId: f.agent.id,
-          channelId: f.general.id,
-          threadRootId: trigger.id,
-          triggerMessageId: trigger.id,
-          trigger: "mention",
-          background,
-          hop: 1,
-        })
-        .returning();
-      if (!run) throw new Error("no run");
+      const run = await mentionRun(f, trigger.id, { background });
       return run;
     };
     const forBob = await rulesForRun(f.db, await runOf(bob.id), agent);

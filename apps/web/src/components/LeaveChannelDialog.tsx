@@ -52,7 +52,7 @@ export function useLeaveChannelWithUndo() {
       return;
     }
     run(channel, onDone, {
-      label: t("channelCategories.undo"),
+      label: t("common.undo"),
       run: () =>
         void api.chat
           .join(org.id, channel.id)

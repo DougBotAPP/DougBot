@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, sign, verify } from "node:crypto";
 import type { KeyWrapper } from "@dougbot/adapters";
 import { and, asc, type Database, desc, type Executor, eq, gt, isNotNull, isNull, lte, schema, sql } from "@dougbot/db";
+import type { AuditIntegrity } from "@dougbot/ui/app-api";
 import { type AuditEntry, recordAudit } from "./audit";
 import { caches, cachesEnabled } from "./cache";
 import { openSecret, sealSecret } from "./crypto";
@@ -568,24 +569,7 @@ export async function signCheckpoints(
 
 // ── Verifying ─────────────────────────────────────────────────────────────
 
-export type ChainBreakWhy = "missing" | "prev_hash" | "hash";
-
-export interface AuditIntegrity {
-  ok: boolean;
-  /** Rows checked. */
-  checked: number;
-  /** Where the walk began: 1 for the whole chain, later for a recent stretch (`recent`). */
-  fromSeq: number;
-  headSeq: number;
-  headHash: string | null;
-  firstBreak?: { seq: number; why: ChainBreakWhy };
-  /** Each checkpoint in range: whether its signature holds and the chain still has its hash at its place. */
-  checkpoints: { seq: number; ok: boolean; signedAt: string }[];
-  /** Rows not chained yet (written by an older process; the next tick chains them). */
-  unchained: number;
-  /** The key checkpoints are checked with (PEM), when this server has one. */
-  publicKey: string | null;
-}
+export type { AuditIntegrity, ChainBreakWhy } from "@dougbot/ui/app-api";
 
 const VERIFY_BATCH = 2000;
 

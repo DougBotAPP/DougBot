@@ -1,3 +1,4 @@
+import { createSignal } from "@dougbot/client/lib/keyed-listeners";
 import { useSyncExternalStore } from "react";
 
 /**
@@ -5,17 +6,12 @@ import { useSyncExternalStore } from "react";
  * input focused on mount raised the keyboard over the splash, before its screen was in view.
  */
 let launched = false;
-const listeners = new Set<() => void>();
+const listeners = createSignal();
 
 export function markLaunched(): void {
   if (launched) return;
   launched = true;
-  for (const listener of listeners) listener();
+  listeners.notify();
 }
 
-const subscribe = (listener: () => void) => {
-  listeners.add(listener);
-  return () => void listeners.delete(listener);
-};
-
-export const useLaunched = (): boolean => useSyncExternalStore(subscribe, () => launched);
+export const useLaunched = (): boolean => useSyncExternalStore(listeners.subscribe, () => launched);

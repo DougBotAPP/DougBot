@@ -1,25 +1,7 @@
 import type { LiveRoomLine } from "@dougbot/client";
-import {
-  addressed,
-  afterAgent,
-  afterPerson,
-  bringIn,
-  type FloorDecision,
-  type FloorState,
-  giveFloor,
-  initialFloor,
-  mayBringIn,
-  namedAgent,
-} from "@dougbot/client/lib/live-floor";
-import { type Who, whoOf } from "@dougbot/client/lib/live-host";
+import { LiveHost, type Who, whoOf } from "@dougbot/client/lib/live-host";
 import { ROOM_ICE, type RoomPeer, roomPeer } from "@dougbot/client/lib/live-peer";
-import {
-  initialRoomState,
-  type RoomCallState,
-  type RoomHost,
-  type RoomOptions,
-  VoiceRoom,
-} from "@dougbot/client/lib/live-room";
+import { initialRoomState, type RoomCallState, type RoomOptions, VoiceRoom } from "@dougbot/client/lib/live-room";
 import { openVoiceLeg, type VoiceLeg } from "./leg";
 import { foldBands } from "./voice-wave";
 
@@ -42,20 +24,6 @@ import { foldBands } from "./voice-wave";
 export { type Who, whoOf } from "@dougbot/client/lib/live-host";
 export type { Caption, RoomCallState } from "@dougbot/client/lib/live-room";
 
-const AGENT_LINE_IDLE_MS = 1300;
-/** A delegation waits for the ask's last words until they stop coming, up to the limit. */
-const ASK_QUIET_MS = 300;
-const ASK_WAIT_MS = 700;
-const JUDGE_WAIT_MS = 900;
-/** An answer to work asked on the call waits for a pause this long before it is told. */
-const ANSWER_PAUSE_MS = 1500;
-/** Past this an answer is told at the next breath, pause or not. */
-const ANSWER_WAIT_MS = 30_000;
-/** With one person the judge only picks who answers: no wait for more words. */
-const JUDGE_WAIT_SOLO_MS = 150;
-/** A new call's first agent that hasn't greeted by then is asked to. */
-const GREET_NUDGE_MS = 2500;
-
 interface Peer extends RoomPeer<RTCPeerConnection, MediaStream, RTCIceCandidateInit> {
   agentSenders: Map<string, RTCRtpSender>;
 }
@@ -71,27 +39,12 @@ interface AgentVoice {
   gain: GainNode | null;
   /** Keeps OpenAI's track flowing into Web Audio (Chrome plays a remote track only while an element holds it). */
   sink: HTMLAudioElement | null;
-  /** Cut off (the word left it mid-sentence): what it goes on saying is dropped until the word comes back to it. */
-  cut: boolean;
-  /** What it is saying now, until it pauses. */
-  said: string;
-  idle: ReturnType<typeof setTimeout> | null;
-  /** How many lines it had when it last got the call's notes. */
-  seen: number;
 }
 
 export class RoomCall extends VoiceRoom<MediaStream, Peer, RTCSessionDescriptionInit> {
   protected state: RoomCallState = initialRoomState();
   protected readonly maxCaptions = 60;
-  protected readonly host: RoomHost = {
-    give: (holder) => this.apply(giveFloor(this.floor, holder, "manual")),
-    heard: (line) => this.lines.push(line),
-    answerArrived: (answer) => {
-      this.answers.push({ ...answer, at: Date.now() });
-      this.deliverAnswers();
-    },
-    deliverAnswers: () => this.deliverAnswers(),
-  };
+  protected host: LiveHost | null = null;
   private ctx: AudioContext | null = null;
   protected mic: MediaStream | null = null;
   private micSource: MediaStreamAudioSourceNode | null = null;
@@ -101,8 +54,6 @@ export class RoomCall extends VoiceRoom<MediaStream, Peer, RTCSessionDescription
   private levels = new Map<Who, number>();
   private audioEls = new Map<string, HTMLAudioElement>();
   private lines: LiveRoomLine[] = [];
-  private floor: FloorState = initialFloor();
-  private judging = false;
   private frame = 0;
 
   constructor(protected readonly o: RoomOptions) {
@@ -121,10 +72,11 @@ export class RoomCall extends VoiceRoom<MediaStream, Peer, RTCSessionDescription
       foldBands(this.bins, this.ctx.sampleRate, who === `person:${this.o.me}` ? me : them);
     }
   };
-  /** The agent leading the meeting: first in the room (the server puts the team's right hand there). */
-  private get moderator(): string | null {
-    return this.state.room?.agentIds[0] ?? null;
+  protected override heard(line: LiveRoomLine) {
+    this.lines.push(line);
+    super.heard(line);
   }
+
   // ── Start, join, leave ──
   async start(agentIds: string[], options: { topic?: string | null; invite?: string[] } = {}) {
     try {
@@ -244,7 +196,7 @@ export class RoomCall extends VoiceRoom<MediaStream, Peer, RTCSessionDescription
     if (!this.ctx || !this.micSource || this.voices.has(agentId)) return;
     const input = this.ctx.createMediaStreamDestination();
     const inGain = this.ctx.createGain();
-    inGain.gain.value = this.floor.holder === agentId ? 1 : 0;
+    inGain.gain.value = this.host?.holder === agentId ? 1 : 0;
     inGain.connect(input);
     this.micSource.connect(inGain);
     for (const source of this.personSources.values()) source.connect(inGain);
@@ -257,10 +209,6 @@ export class RoomCall extends VoiceRoom<MediaStream, Peer, RTCSessionDescription
       outSource: null,
       gain: null,
       sink: null,
-      cut: false,
-      said: "",
-      idle: null,
-      seen: this.lines.length,
     });
   }
 
@@ -268,45 +216,64 @@ export class RoomCall extends VoiceRoom<MediaStream, Peer, RTCSessionDescription
     const room = this.state.room;
     if (!room || !this.ctx || !this.micSource) return;
     const ids = room.agentIds;
-    // The lead has the word from the start (it greets a new call), so somebody always hears the people.
-    this.floor = initialFloor(ids[0] ?? null, Date.now());
-    this.set({ holder: this.floor.holder });
+    this.host = new LiveHost({
+      api: this.o.api.liveVoice,
+      orgId: this.o.orgId,
+      roomId: room.id,
+      agents: () => this.roomAgents,
+      agentIds: () => this.state.room?.agentIds ?? [],
+      people: () => this.state.room?.people.length ?? 1,
+      leg: (id) => this.voices.get(id)?.leg ?? null,
+      live: (id) => this.state.agentVoices[id] === "live",
+      gate: () => this.gate(),
+      peopleTalking: () => this.peopleTalking(),
+      loudestPerson: () => this.loudestPerson(),
+      nameOf: (who) => this.nameOf(who),
+      onHolder: (holder) => this.set({ holder }),
+      onLine: (line) => {
+        this.lines.push(line);
+        this.caption(whoOf(line), line.text, false);
+      },
+      onLiveCaption: (who, text) => {
+        // The loudest microphone may have changed during a single sentence.
+        if (who.startsWith("person:") && !this.host?.hearingPerson) {
+          this.talk.clear();
+          this.set({ captions: this.state.captions.filter((c) => !(c.live && c.who.startsWith("person:"))) });
+        } else this.caption(who, text, true);
+      },
+    });
+    this.host.start(this.lines);
     for (const agentId of ids) this.prepareVoice(agentId);
-    this.set({ agentVoices: Object.fromEntries(ids.map((id) => [id, "connecting" as const])) });
+    this.connectingVoices(ids, true);
     await Promise.all(ids.map((agentId) => this.openVoice(agentId)));
   }
 
   /** Keeps hosted agent voices in sync when agents are invited or removed during an ongoing call. */
-  protected async syncVoices() {
+  protected async syncVoices(current: () => boolean) {
     const room = this.state.room;
     if (!room || !this.ctx || !this.micSource) return;
     const wanted = new Set(room.agentIds);
     const removed = [...this.voices.keys()].filter((id) => !wanted.has(id));
-    for (const agentId of removed) await this.closeVoice(agentId);
+    for (const agentId of removed) {
+      await this.closeVoice(agentId);
+      if (!current()) return;
+      this.sendTrackMap();
+    }
     const added = room.agentIds.filter((id) => !this.voices.has(id));
     if (!added.length) return;
-    if (!this.floor.holder) {
-      this.floor = initialFloor(added[0] ?? null, Date.now());
-      this.set({ holder: this.floor.holder });
-      void this.o.api.liveVoice.floor(this.o.orgId, room.id, this.floor.holder, "manual").catch(() => {});
+    for (const id of added) {
+      this.host?.addAgent(id);
+      this.prepareVoice(id);
     }
-    for (const agentId of added) this.prepareVoice(agentId);
-    this.set({
-      agentVoices: {
-        ...this.state.agentVoices,
-        ...Object.fromEntries(added.map((id) => [id, "connecting" as const])),
-      },
-    });
+    this.connectingVoices(added);
     await Promise.all(added.map((agentId) => this.openVoice(agentId)));
   }
 
   private async closeVoice(agentId: string) {
     const v = this.voices.get(agentId);
     if (!v) return;
-    if (this.floor.holder === agentId && !this.torn) {
-      const next = this.roomAgents.find((a) => a.id !== agentId && this.state.agentVoices[a.id] === "live")?.id ?? null;
-      this.apply(giveFloor(this.floor, next, "manual"), false);
-    }
+    this.host?.removeAgent(agentId, true);
+    v.leg?.hear(false);
     this.voices.delete(agentId);
     const { [agentId]: _, ...rest } = this.state.agentVoices;
     this.set({ agentVoices: rest });
@@ -319,13 +286,12 @@ export class RoomCall extends VoiceRoom<MediaStream, Peer, RTCSessionDescription
         peer.agentSenders.delete(agentId);
       }
     }
-    if (v.idle) clearTimeout(v.idle);
+
     v.inGain.disconnect();
     v.outSource?.disconnect();
     v.sink?.pause();
     this.drop(`agent:${agentId}`);
     await v.leg?.close((id) => this.o.api.liveVoice.endSession(this.o.orgId, id));
-    this.sendTrackMap();
   }
 
   private async openVoice(agentId: string) {
@@ -333,6 +299,7 @@ export class RoomCall extends VoiceRoom<MediaStream, Peer, RTCSessionDescription
     const voice = this.voices.get(agentId);
     const track = voice?.input.stream.getAudioTracks()[0];
     if (!room || !voice || !track) return;
+    const current = () => !this.torn && this.voices.get(agentId) === voice;
     try {
       const leg = await openVoiceLeg(
         track,
@@ -345,38 +312,36 @@ export class RoomCall extends VoiceRoom<MediaStream, Peer, RTCSessionDescription
             language: this.o.language,
           }),
         {
-          event: (e) => this.voiceEvent(agentId, e),
-          voice: (stream) => this.voiceOut(agentId, stream),
-          closed: () => this.setVoice(agentId, "failed"),
-          delegation: (id) => this.delegated(agentId, id),
+          event: (e) => {
+            if (current()) this.host?.voiceEvent(agentId, e);
+          },
+          voice: (stream) => {
+            if (current()) this.voiceOut(agentId, stream);
+          },
+          closed: () => {
+            if (current()) this.setVoice(agentId, "failed");
+          },
+          delegation: (id) => {
+            if (current()) this.host?.delegated(agentId, id);
+          },
         },
       );
-      if (this.torn || !this.voices.has(agentId)) {
+      if (!current()) {
         void leg.close((id) => this.o.api.liveVoice.endSession(this.o.orgId, id));
         return;
       }
       voice.leg = leg;
-      leg.hear(this.floor.holder === agentId);
+      this.host?.voiceOpened(agentId);
       this.setVoice(agentId, "live");
-      // GPT-Live may wait for a sound before its first words: the agent that opens a new call is asked to greet.
-      if (this.floor.holder === agentId && this.lines.length === 0)
-        setTimeout(() => {
-          if (this.torn || voice.said || this.lines.length || this.floor.holder !== agentId) return;
-          voice.leg?.instruct("The call is on. Greet everyone now in one short sentence and ask what we'll work on.");
-        }, GREET_NUDGE_MS);
     } catch {
-      this.setVoice(agentId, "failed");
+      if (current()) this.setVoice(agentId, "failed");
     }
   }
 
   private setVoice(agentId: string, s: "connecting" | "live" | "failed") {
     if (this.state.agentVoices[agentId] === s) return;
     this.set({ agentVoices: { ...this.state.agentVoices, [agentId]: s } });
-    // A voice that failed can't keep the word: it goes back to the people.
-    if (s === "failed" && this.floor.holder === agentId && !this.torn) {
-      const lead = this.moderator !== agentId && this.state.agentVoices[this.moderator ?? ""] === "live";
-      this.apply(giveFloor(this.floor, lead ? this.moderator : null, "manual"), false);
-    }
+    if (s === "failed") this.host?.voiceFailed(agentId);
   }
 
   private voiceOut(agentId: string, stream: MediaStream) {
@@ -388,7 +353,7 @@ export class RoomCall extends VoiceRoom<MediaStream, Peer, RTCSessionDescription
     void voice.sink.play().catch(() => {});
     // Through a gain of its own, open only while it has the word: one voice at a time, for everyone.
     const gain = this.ctx.createGain();
-    gain.gain.value = this.floor.holder === agentId ? 1 : 0;
+    gain.gain.value = this.host?.holder === agentId ? 1 : 0;
     const out = this.ctx.createMediaStreamDestination();
     this.ctx.createMediaStreamSource(stream).connect(gain);
     gain.connect(out);
@@ -403,40 +368,12 @@ export class RoomCall extends VoiceRoom<MediaStream, Peer, RTCSessionDescription
     this.sendTrackMap();
   }
 
-  /** Cuts an agent off mid-sentence: its voice fades out, what it said so far is a line ending in "…". */
-  private cutOff(agentId: string, by: string | null) {
-    const voice = this.voices.get(agentId);
-    const room = this.state.room;
-    if (!voice || !room) return;
-    voice.cut = true;
-    if (voice.idle) clearTimeout(voice.idle);
-    voice.idle = null;
-    const text = voice.said.trim();
-    voice.said = "";
-    if (!text) return;
-    const line: LiveRoomLine = { at: new Date().toISOString(), who: { type: "agent", id: agentId }, text: `${text}…` };
-    this.heard(line);
-    void this.o.api.liveVoice.lines(this.o.orgId, room.id, [{ who: line.who, text: line.text }]).catch(() => {});
-    voice.seen = this.lines.length;
-    voice.leg?.note(
-      `${by ? `The word went to ${this.nameOf(`agent:${by}`)}` : "The word went to the people"} while you were saying: "${text.slice(-300)}". Stop there. When the word comes back to you, don't finish that sentence: react to what was said.`,
-    );
-  }
-
-  /** The word comes (back) to an agent: what it says from now on counts. */
-  private unmute(agentId: string) {
-    const voice = this.voices.get(agentId);
-    if (!voice) return;
-    voice.cut = false;
-    voice.said = "";
-  }
-
   /** Opens the agent with the word (hears, is heard) and closes every other one, fading so nothing clicks. */
   private gate() {
     if (!this.ctx) return;
     const at = this.ctx.currentTime;
     for (const [id, voice] of this.voices) {
-      const on = id === this.floor.holder ? 1 : 0;
+      const on = id === this.host?.holder ? 1 : 0;
       voice.inGain.gain.setTargetAtTime(on, at, 0.02);
       voice.gain?.gain.setTargetAtTime(on, at, on ? 0.03 : 0.06);
     }
@@ -448,85 +385,6 @@ export class RoomCall extends VoiceRoom<MediaStream, Peer, RTCSessionDescription
     return false;
   }
 
-  /** Agents the limits keep out now, or whose voice isn't on. */
-  private skipped(extraTurn: number) {
-    return this.roomAgents
-      .map((a) => a.id)
-      .filter((id) => this.state.agentVoices[id] !== "live" || !mayBringIn(this.floor, id, extraTurn));
-  }
-
-  /** An ask about agents (`after`) is out: one at a time, apart from the people's (`judging`). */
-  private agentAsking = false;
-
-  /** An agent finished and nobody was picked yet: does a colleague build on it before the people answer? */
-  private askAfter(agentId: string) {
-    const room = this.state.room;
-    if (!room || !this.isHost || this.agentAsking || this.roomAgents.length < 2) return;
-    const skip = this.skipped(0);
-    if (this.roomAgents.every((a) => a.id === agentId || skip.includes(a.id))) return;
-    const asked = this.lines.length;
-    this.agentAsking = true;
-    void this.o.api.liveVoice
-      .next(this.o.orgId, room.id, { moment: "after", speaking: { agentId }, skip })
-      .then((pick) => {
-        // Only if nothing was said since and nobody is talking: the people come first.
-        if (!pick.agentId || this.torn || this.floor.holder !== agentId || this.lines.length !== asked) return;
-        if (this.peopleTalking()) return;
-        const d = bringIn(this.floor, pick.agentId, Date.now());
-        if (d) this.apply(d);
-      })
-      .catch(() => {})
-      .finally(() => {
-        this.agentAsking = false;
-      });
-  }
-
-  private voiceEvent(agentId: string, e: { type: string; delta?: string }) {
-    const voice = this.voices.get(agentId);
-    if (!voice) return;
-    if (e.type === "session.output_transcript.delta" && e.delta) {
-      // Without the word (or cut off) nobody hears it: what it says doesn't count.
-      if (voice.cut || this.floor.holder !== agentId) return;
-      voice.said += e.delta;
-      this.lastSoundAt = Date.now();
-      this.caption(`agent:${agentId}`, voice.said, true);
-      if (voice.idle) clearTimeout(voice.idle);
-      voice.idle = setTimeout(() => this.agentPaused(agentId), AGENT_LINE_IDLE_MS);
-    }
-    if (e.type === "session.input_transcript.delta" && e.delta && this.floor.holder === agentId)
-      this.peopleSaid(e.delta);
-  }
-
-  /**
-   * What the people say, as the agent with the word hears it: a caption as it comes, the word passed at once when an agent
-   * is named, and a line once they pause (who said it: the loudest microphone meanwhile).
-   */
-  private peopleSaid(delta: string) {
-    this.personText += delta;
-    this.lastHeardAt = Date.now();
-    this.lastSoundAt = Date.now();
-    const who = this.loudestPerson();
-    this.caption(`person:${who}`, this.personText.trim(), true);
-    // Once per sentence: passing the word back and forth on every name said would be worse than none.
-    const named = this.switchedTo ? null : namedAgent(this.personText, this.roomAgents, this.floor.holder);
-    if (named && this.state.agentVoices[named] === "live") {
-      this.apply(addressed(this.floor, named, Date.now()), false);
-      this.switchedTo = named;
-      // It hears the rest; what came before its name reaches it as a note.
-      this.voices
-        .get(named)
-        ?.leg?.note(
-          `${this.nameOf(`person:${who}`)} is talking to you and said so far: "${this.personText.trim().slice(-600)}"`,
-        );
-    }
-    if (this.personIdle) clearTimeout(this.personIdle);
-    this.personIdle = setTimeout(() => this.personPaused(), AGENT_LINE_IDLE_MS);
-  }
-  private personText = "";
-  private personIdle: ReturnType<typeof setTimeout> | null = null;
-  /** The agent the word went to mid-sentence: it heard the rest, so it gets a cue only if it stays quiet. */
-  private switchedTo: string | null = null;
-  /** How long each person was loud while the current words came (for whose they are). */
   private talk = new Map<string, number>();
 
   private loudestPerson() {
@@ -540,211 +398,10 @@ export class RoomCall extends VoiceRoom<MediaStream, Peer, RTCSessionDescription
     return best;
   }
 
-  private personPaused() {
-    const room = this.state.room;
-    const text = this.personText.trim();
-    const who = this.loudestPerson();
-    this.personText = "";
-    this.personIdle = null;
-    this.talk.clear();
-    const switched = this.switchedTo;
-    this.switchedTo = null;
-    // Its live caption may have shown under another person while the words came.
-    this.set({ captions: this.state.captions.filter((c) => !(c.live && c.who.startsWith("person:"))) });
-    if (!room || !text) return;
-    const line: LiveRoomLine = { at: new Date().toISOString(), who: { type: "person", id: who }, text };
-    this.heard(line);
-    void this.o.api.liveVoice.lines(this.o.orgId, room.id, [{ who: line.who, text }]).catch(() => {});
-    const d = afterPerson(this.floor, text, this.floorRoom());
-    if (switched && d.state.holder === switched) {
-      this.floor = d.state;
-      // It took the word mid-sentence and heard the rest; if the name came last it may still be waiting.
-      const voice = this.voices.get(switched);
-      if (voice && !voice.said.trim())
-        voice.leg?.instruct(
-          `${this.nameOf(`person:${who}`)} just said to you: "${text.slice(-600)}". Answer now, briefly, then stop.`,
-        );
-      return;
-    }
-    this.apply(d);
-  }
-
-  private agentPaused(agentId: string) {
-    const voice = this.voices.get(agentId);
-    const room = this.state.room;
-    if (!voice || !room) return;
-    const text = voice.said.trim();
-    voice.said = "";
-    voice.idle = null;
-    if (!text || voice.cut) return;
-    const line: LiveRoomLine = { at: new Date().toISOString(), who: { type: "agent", id: agentId }, text };
-    this.heard(line);
-    void this.o.api.liveVoice.lines(this.o.orgId, room.id, [{ who: line.who, text }]).catch(() => {});
-    const d = afterAgent(this.floor, agentId, text, {
-      agents: this.roomAgents,
-      now: Date.now(),
-      moderator: this.moderator,
-    });
-    this.apply(d);
-    if (d.reason === "continue") this.askAfter(agentId);
-  }
-
-  /**
-   * The agent delegated ("já vejo"): what was being asked goes to the conversation for it to work on with its tools
-   * while the call goes on. The ask is the call's latest lines, the person's last words first.
-   */
-  private delegated(agentId: string, delegationId: string) {
-    const room = this.state.room;
-    if (!room) return;
-    // Its last words and the person's arrive just after the delegation: until they stop coming.
-    const began = Date.now();
-    const ask = () => {
-      const quiet = Date.now() - Math.max(this.lastHeardAt, began);
-      if (quiet < ASK_QUIET_MS && Date.now() - began < ASK_WAIT_MS) {
-        setTimeout(ask, 50);
-        return;
-      }
-      const recent = this.lines.slice(-6);
-      const lastPerson = [...recent].reverse().find((l) => l.who.type === "person")?.text ?? "";
-      const now = this.personText.trim();
-      const request = [
-        now || lastPerson,
-        `(Pedido feito na chamada de voz. O que se disse por último:\n${this.format(recent)}${now ? `\n${this.nameOf(`person:${this.loudestPerson()}`)}: ${now}` : ""})`,
-      ]
-        .filter(Boolean)
-        .join("\n\n");
-      this.o.api.liveVoice.ask(this.o.orgId, room.id, { agentId, ask: request, delegationId }).catch(() => {
-        this.voices
-          .get(agentId)
-          ?.leg?.answer(
-            delegationId,
-            "That couldn't be started right now. Say so briefly, and that it can be asked in the chat.",
-          );
-      });
-    };
-    ask();
-  }
-
-  /** Answers to work asked on the call, waiting for a pause to be told. */
-  private answers: { agentId: string; delegationId: string; text: string | null; at: number }[] = [];
-  /** The last time anyone said something (an agent's words or a person's). */
-  private lastSoundAt = 0;
-  /** The last time the people said something, as the agent with the word heard it. */
-  private lastHeardAt = 0;
-
-  /**
-   * Tells an answer when the call has a pause (nobody talking, no words for a moment), or after a while at the next
-   * breath: the agent gets the word, no cue, and says it in its own words.
-   */
-  private deliverAnswers() {
-    const next = this.answers[0];
-    if (!next || !this.isHost) return;
-    const voice = this.voices.get(next.agentId);
-    if (!voice?.leg || this.state.agentVoices[next.agentId] !== "live") {
-      this.answers.shift();
-      return;
-    }
-    const holder = this.floor.holder ? this.voices.get(this.floor.holder) : null;
-    const busy = Boolean(holder?.said.trim()) || Boolean(this.personText) || this.peopleTalking();
-    const waited = Date.now() - next.at;
-    if (busy || (Date.now() - this.lastSoundAt < ANSWER_PAUSE_MS && waited < ANSWER_WAIT_MS)) return;
-    this.answers.shift();
-    if (this.floor.holder !== next.agentId) this.apply(giveFloor(this.floor, next.agentId, "judge"), false);
-    voice.leg.answer(
-      next.delegationId,
-      next.text ??
-        "It's taking longer than the call: say briefly that the answer will be in the conversation as soon as it's done.",
-    );
-  }
-
-  private floorRoom() {
-    return {
-      agents: this.roomAgents,
-      people: this.state.room?.people.length ?? 1,
-      now: Date.now(),
-      moderator: this.moderator,
-    };
-  }
-
-  /**
-   * Puts a turn decision into effect: who hears, what the new speaker missed, and a cue to answer (`cue: false` when it
-   * hears what comes next anyway). The lead taking the word back to listen (`limit`, `people`) gets no cue.
-   */
-  private apply(d: FloorDecision, cue = true) {
-    const before = this.floor.holder;
-    // The word leaves an agent mid-sentence (a person named another one): it is cut off.
-    if (before && before !== d.state.holder && this.voices.get(before)?.said.trim())
-      this.cutOff(before, d.state.holder);
-    this.floor = d.state;
-    const holder = d.state.holder;
-    for (const [id, voice] of this.voices) voice.leg?.hear(id === holder);
-    if (holder && holder !== before) this.unmute(holder);
-    this.gate();
-    if (holder && d.changed) {
-      const voice = this.voices.get(holder);
-      if (voice?.leg) {
-        const missed = this.lines.slice(voice.seen);
-        voice.seen = this.lines.length;
-        if (missed.length) voice.leg.note(`What was said on the call while you listened:\n${this.format(missed)}`);
-        const last = this.lines.at(-1);
-        const quiet = ["continue", "solo", "limit", "people"].includes(d.reason);
-        if (cue && last && last.who.id !== holder && !quiet) {
-          const who = this.nameOf(whoOf(last));
-          const said = last.text.slice(-600);
-          voice.leg.instruct(
-            last.who.type === "agent" && (d.reason === "handoff" || d.reason === "judge")
-              ? `It is your turn now. ${who} just said: "${said}". Build on it, push back, or add what your role sees, in one or two sentences, then stop. Don't just agree.`
-              : `It is your turn now. ${who} just said: "${said}". Answer now, briefly, then stop.`,
-          );
-        }
-      }
-    }
-    if (holder !== before || d.changed) {
-      this.set({ holder });
-      const room = this.state.room;
-      if (room) void this.o.api.liveVoice.floor(this.o.orgId, room.id, holder, d.reason).catch(() => {});
-    }
-    if (d.ask) this.askJudge();
-  }
-
-  /**
-   * A person spoke to nobody by name: the workspace's small model says which agent answers. With one person on the call
-   * someone always does (the server's pick, else the agent that spoke last, else the first); with several, it may say
-   * nobody, and they go on among themselves.
-   */
-  private askJudge() {
-    const room = this.state.room;
-    if (!room || this.judging || !this.isHost) return;
-    this.judging = true;
-    const solo = room.people.length <= 1;
-    const asked = this.lines.length;
-    setTimeout(
-      async () => {
-        let agentId: string | null = null;
-        try {
-          agentId = (await this.o.api.liveVoice.next(this.o.orgId, room.id)).agentId;
-        } catch {}
-        this.judging = false;
-        if (this.torn || (this.floor.holder !== null && this.floor.holder !== this.moderator)) return;
-        const live = (id: string) => this.state.agentVoices[id] === "live";
-        if (solo && (!agentId || !live(agentId))) agentId = this.fallbackSpeaker(live);
-        // With several people, only if nothing was said since.
-        if (agentId && (solo || this.lines.length === asked)) this.apply(giveFloor(this.floor, agentId, "judge"));
-      },
-      solo ? JUDGE_WAIT_SOLO_MS : JUDGE_WAIT_MS,
-    );
-  }
-
-  /** Who answers when the judge can't say: the agent that spoke last, else the first one whose voice is on. */
-  private fallbackSpeaker(live: (id: string) => boolean): string | null {
-    for (let i = this.lines.length - 1; i >= 0; i--) {
-      const line = this.lines[i];
-      if (line?.who.type === "agent" && live(line.who.id)) return line.who.id;
-    }
-    return this.roomAgents.find((a) => live(a.id))?.id ?? null;
-  }
-
   protected async closeVoices() {
+    this.host?.stop();
+    this.host = null;
+    this.talk.clear();
     const voices = [...this.voices.entries()];
     this.voices.clear();
     for (const peer of this.peers.values()) {
@@ -757,14 +414,13 @@ export class RoomCall extends VoiceRoom<MediaStream, Peer, RTCSessionDescription
     }
     await Promise.all(
       voices.map(async ([agentId, v]) => {
-        if (v.idle) clearTimeout(v.idle);
         v.outSource?.disconnect();
         v.sink?.pause();
         this.drop(`agent:${agentId}`);
         await v.leg?.close((id) => this.o.api.liveVoice.endSession(this.o.orgId, id));
       }),
     );
-    this.set({ agentVoices: {} });
+    if (!this.host) this.set({ agentVoices: {}, captions: this.state.captions.filter((c) => !c.live) });
   }
 
   private nameOf(who: Who) {
@@ -774,10 +430,6 @@ export class RoomCall extends VoiceRoom<MediaStream, Peer, RTCSessionDescription
   }
   /** Set by the view: people's names from the directory. */
   personName: ((userId: string) => string | undefined) | null = null;
-
-  private format(lines: LiveRoomLine[]) {
-    return lines.map((l) => `${this.nameOf(whoOf(l))}: ${l.text}`).join("\n");
-  }
 
   // ── Sound ──
   private play(who: Who, stream: MediaStream) {
@@ -823,7 +475,7 @@ export class RoomCall extends VoiceRoom<MediaStream, Peer, RTCSessionDescription
         const rms = Math.sqrt(sum / buf.length);
         const level = Math.min(1, rms * 9);
         const was = this.levels.get(who) ?? 0;
-        if (this.personText && level > 0.12 && who.startsWith("person:")) {
+        if (this.host?.hearingPerson && level > 0.12 && who.startsWith("person:")) {
           const userId = who.slice("person:".length);
           this.talk.set(userId, (this.talk.get(userId) ?? 0) + level);
         }

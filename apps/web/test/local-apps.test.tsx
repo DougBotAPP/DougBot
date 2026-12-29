@@ -1,14 +1,16 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { localAppKeys } from "@dougbot/client";
 import { domWindow, setupDom } from "@dougbot/ui/testing/dom";
+import { exhaust, product } from "@dougbot/ui/testing/property";
 
 setupDom();
 
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { csvEscape } from "@/components/local-apps/AppDataInspector";
 import { localAppsWords } from "@/components/local-apps/words";
-import { createI18n, loadI18n } from "@/i18n";
+import { loadI18n } from "@/i18n";
 import { ATLAS_ID, createFakeApi, ENG_ID, fakeLocalAppsOf, ORG_ID, seedState } from "./fake-api";
+import { createI18n } from "./i18n";
 import { renderApp, screen, settle } from "./render";
 
 const originalCreateObjectUrl = URL.createObjectURL;
@@ -544,7 +546,7 @@ describe("Hosted apps UI: inline preview card, building state, share dialog, ins
     const { AppBuildingCard } = await import("@/components/local-apps/AppPreviewCard");
     const { render } = await import("@testing-library/react");
     const { I18nextProvider } = await import("react-i18next");
-    const { createI18n } = await import("@/i18n");
+    const { createI18n } = await import("./i18n");
     const i18n = createI18n("en");
     const { getByText } = render(
       <I18nextProvider i18n={i18n}>
@@ -747,3 +749,48 @@ describe("Hosted apps UI: inline preview card, building state, share dialog, ins
     expect(screen().getByText("Este link de acesso está incompleto ou expirou.")).toBeTruthy();
   });
 });
+
+// ee895cf85c. Publishing and editing are independent in the full app.
+for (const [canChange, canPublish] of product([false, true], [false, true])) {
+  test(`app actions with change=${canChange} and publish=${canPublish}`, async () => {
+    const state = seedLocalAppsState();
+    const api = createFakeApi(state);
+    const html = (await api.artifacts.list(ORG_ID)).find((a) => a.kind === "html");
+    if (!html) throw new Error("Missing HTML fixture");
+    const { app } = await api.localApps.save(ORG_ID, { artifactId: html.id, name: "Radar" });
+    const stored = fakeLocalAppsOf.get(api)?.entries.get(app.id);
+    if (!stored) throw new Error("App missing from fake store");
+    Object.assign(stored.app, { canChange, canPublish });
+    await renderApp(`/org/${ORG_ID}/apps/${app.id}`, { api });
+    await settle(10);
+    expect(Boolean(screen().queryByRole("button", { name: "Publicar" }))).toBe(canPublish);
+    const more = screen().getByRole("button", { name: "Mais ações" });
+    more.focus();
+    fireEvent.keyDown(more, { key: "Enter" });
+    fireEvent.keyUp(more, { key: "Enter" });
+    await settle(4);
+    const menu = within(screen().getByRole("menu"));
+    exhaust(
+      [
+        ["Banco de dados e Usuários", canPublish],
+        ["Renomear", canChange],
+      ] as const,
+      ([name, allowed]) => {
+        expect(Boolean(menu.queryByRole("menuitem", { name }))).toBe(allowed);
+      },
+    );
+    if (!canChange) return;
+    await click(menu.getByRole("menuitem", { name: "Renomear" }));
+    for (const draft of ["Descartar", " ", "  Radar ", "  Radar 2  "]) {
+      if (draft !== "Descartar") await pickMenu(document.body, "Mais ações", "Renomear");
+      const field = screen().getByLabelText("Renomear") as HTMLInputElement;
+      expect(field.value).toBe("Radar");
+      fireEvent.change(field, { target: { value: draft } });
+      if (draft === "Descartar") fireEvent.keyDown(field, { key: "Escape" });
+      else if (field.form) fireEvent.submit(field.form);
+      await settle(6);
+      expect(screen().queryByLabelText("Renomear")).toBeNull();
+      expect(stored.app.name).toBe(draft.includes("2") ? "Radar 2" : "Radar");
+    }
+  });
+}

@@ -7,7 +7,7 @@ beforeEach(async () => {
 });
 afterEach(() => t.close());
 
-type Me = { organizations: { id: string; chatPrefs?: Record<string, string | boolean> }[] };
+type Me = { organizations: { id: string; chatPrefs?: Record<string, string | boolean | string[]> }[] };
 
 test("how conversations look: only what the person chose, each person's own, merged key by key", async () => {
   const owner = browser(t);
@@ -111,4 +111,26 @@ test("where the unread starts is in the channel list, and reading moves it", asy
   expect(read.status).toBe(204);
   const after = (await list()).find((c) => c.id === before.id);
   expect(Date.parse(after?.lastReadAt ?? "")).toBeGreaterThan(Date.parse(before.lastReadAt));
+});
+
+test("resetting a group title is idempotent and only affects that member's title", async () => {
+  const owner = browser(t);
+  await signUp(owner, "owner@example.com");
+  const { orgId } = await seedOrg(owner);
+  const member = await joinByInvitation(t, owner, orgId, "member@example.com");
+  const put = async (b: typeof owner, json: object) => {
+    const res = await b(`/api/app/organizations/${orgId}/me/chat`, { method: "PUT", json });
+    expect(res.status).toBe(200);
+    return res.json();
+  };
+  await put(owner, { groupsName: "Clientes" });
+  for (const simpleMode of [false, true])
+    for (const groupsName of ["", " \t ", "\u00a0"]) {
+      const rest = { simpleMode, homeWidgets: simpleMode ? [] : ["tasks", "working"] };
+      await put(member, { ...rest, groupsName: "Projetos" });
+      for (let i = 0; i < 2; i++) expect(await put(member, { groupsName })).toEqual(rest);
+      const me = (await (await member("/api/app/me")).json()) as Me;
+      expect(me.organizations.find((o) => o.id === orgId)?.chatPrefs).toEqual(rest);
+      expect(await put(owner, {})).toEqual({ groupsName: "Clientes" });
+    }
 });

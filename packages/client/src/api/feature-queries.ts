@@ -1,3 +1,4 @@
+import { addToGroup } from "@dougbot/ui/groups";
 import {
   notifyManager,
   type QueryClient,
@@ -9,8 +10,8 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { approvalCardItems, approvalCardSettled, approvalSettled } from "../lib/approval-card";
-import { approvalDrafts, pendingDraftEdits } from "../lib/approval-draft";
+import { approvalCardSettled, approvalIndex, approvalSettled, workApproval } from "../lib/approval-card";
+import { approvalDrafts, draftBatch, pendingDraftEdits } from "../lib/approval-draft";
 import { type ComputerBatch, newerSetup } from "../lib/computer";
 import {
   PHONE_LOOK_MS,
@@ -25,67 +26,25 @@ import { GIF_PAGE } from "../lib/media";
 import { calmChat } from "../lib/simple-mode";
 import { playSound } from "../lib/sounds";
 import type { WikiAccess } from "../lib/wiki";
-import { useApiMutation, useApiQuery } from "./api-hooks";
+import {
+  useApiChange,
+  useApiMutation,
+  useApiQuery,
+  useApiWrite,
+  useFormChange,
+  usePreference,
+  useRefreshOnSettled,
+  useRefreshOnSuccess,
+  useSilentChange,
+} from "./api-hooks";
 import { part, unlessBooting } from "./boot-queries";
+import { decisionIsNewer } from "./cards-seed";
 import type { ApiClient } from "./client";
 import { useApi, useCardVia } from "./context";
 import { ApiError, type UploadOptions } from "./http";
-import { invalidate, keys } from "./keys";
+import { invalidate, keepWithin, keys, mutationSession, refreshAll, sameSession } from "./keys";
 import { cacheMessageMeta, useAgents } from "./queries";
-import type {
-  AccountPolicyInput,
-  AgentComputer,
-  AgentDatabase,
-  AgentDatabaseInput,
-  AgentInboxFolder,
-  AgentInboxRoutineText,
-  AgentMailbox,
-  AgentMailboxInput,
-  AgentSetup,
-  AiCockpitBatchInput,
-  AiCockpitSimulateInput,
-  AppConsentDecision,
-  Approval,
-  ApprovalCoverInput,
-  ApprovalDraftEdits,
-  BrainScope,
-  CalendarEventInput,
-  CalendarEventPatch,
-  CalendarProposal,
-  CardDelegate,
-  CommonInstructions,
-  ComputerSetup,
-  DatabaseActionName,
-  DatabaseConnectionInput,
-  GifCategory,
-  GoogleListedKind,
-  InstallableCli,
-  IntegrationAppInput,
-  Machine,
-  MachineAccessReduce,
-  MachineTool,
-  MailAccountUpdate,
-  MailImapInput,
-  Message,
-  MoveAgentsInput,
-  OrgChannelLeadMode,
-  OrgSummary,
-  PersonalTokenInput,
-  RightHandApprovals,
-  RightHandApprovalsInput,
-  RunSkillDraft,
-  SaveRunSkillInput,
-  SeriesScope,
-  SkillInput,
-  SkillPatch,
-  SkillSettings,
-  WifiPairing,
-  WikiBulkFailed,
-  WikiBulkTarget,
-  WikiPage,
-  WikiPageInput,
-  WikiUpdateInput,
-} from "./types";
+import type * as Api from "./types";
 
 // ── Approvals ───────────────────────────────────────────────────────────────
 
@@ -109,6 +68,40 @@ export const useApproval = (orgId: string, approvalId: string, enabled = true) =
 export const useCardApprovals = (orgId: string, messageId: string, enabled = true) =>
   useApiQuery(cardApprovalsKey(orgId, messageId), (api) => api.approvals.list(orgId, { messageId }), { enabled });
 
+/** Older requests need a separate read once the workspace list has arrived. */
+export function useListedApproval(orgId: string, id: string | undefined, readDetail = false) {
+  const list = useApprovals(orgId);
+  const page = approvalIndex(list.data);
+  const listed = id ? page.get(id) : undefined;
+  const older = Boolean(id) && !listed && list.isSuccess;
+  const detail = useApproval(orgId, id ?? "", readDetail || older);
+  const approval = !id ? undefined : readDetail ? detail.data : (listed ?? detail.data);
+  return { approval, older, page };
+}
+
+/** The phone reads the detail immediately, including when the list is still loading. */
+export function useMessageApprovals(orgId: string, id: string, messageId: string, readDetail = false) {
+  const { approval, older, page } = useListedApproval(orgId, id, readDetail);
+  const card = useCardApprovals(orgId, messageId, older);
+  return { approval, items: page.card(messageId, approval, card.data) };
+}
+
+/** A long work keeps the outcome on its own line unless the conversation already shows the card. */
+export function useWorkApproval(
+  orgId: string,
+  runId: string | null,
+  calm: boolean,
+  exclude?: Pick<ReadonlySet<string>, "has">,
+) {
+  const { data } = useApprovals(orgId);
+  const [shownId, setShownId] = useState<string | null>(null);
+  const approval = workApproval(data, runId, shownId, undefined, exclude);
+  if (approval && approval.id !== shownId) setShownId(approval.id);
+  if (!approval?.messageId) return null;
+  const items = approvalIndex(data).card(approval.messageId, approval);
+  return calm && approvalCardSettled(items) ? null : { approval, items };
+}
+
 /** An approval's message the conversation doesn't draw. `reading`: its requests are still on their way. */
 export interface HiddenApproval {
   approvalId: string;
@@ -126,8 +119,8 @@ const readsOf = <T>(results: { data?: T; isPending: boolean }[]) =>
  */
 export function useHiddenApprovals(
   orgId: string,
-  org: Pick<OrgSummary, "showActivity"> | null | undefined,
-  messages: readonly Pick<Message, "id" | "meta">[],
+  org: Pick<Api.OrgSummary, "showActivity"> | null | undefined,
+  messages: readonly Pick<Api.Message, "id" | "meta">[],
 ): ReadonlyMap<string, HiddenApproval> {
   const api = useApi();
   const calm = calmChat(org);
@@ -141,17 +134,17 @@ export function useHiddenApprovals(
         : [],
     [calm, messages],
   );
-  const listed = useMemo(() => new Map((approvals.data ?? []).map((a) => [a.id, a])), [approvals.data]);
+  const listed = approvalIndex(approvals.data);
   // Older than the list reaches: its first request by id (a page of messages brings it), then, only when that one is
   // settled, the others on its card. The same reads its card makes (`useApproval`, `useCardApprovals`).
-  const older = cards.filter((c) => !listed.has(c.approvalId));
+  const older = useMemo(() => cards.filter((c) => !listed.get(c.approvalId)), [cards, listed]);
   const firsts = useQueries({
     queries: older.map((c) => ({
       queryKey: keys.approval(orgId, c.approvalId),
       queryFn: () => api.approvals.get(orgId, c.approvalId),
       enabled: !approvals.isPending,
     })),
-    combine: readsOf<Approval>,
+    combine: readsOf<Api.Approval>,
   });
   const rests = useQueries({
     queries: older.map((c, i) => {
@@ -162,47 +155,96 @@ export function useHiddenApprovals(
         enabled: !approvals.isPending && first !== undefined && approvalSettled(first),
       };
     }),
-    combine: readsOf<Approval[]>,
+    combine: readsOf<Api.Approval[]>,
   });
-  const olderAt = new Map(older.map((c, i) => [c.messageId, i]));
-  const found = cards.flatMap(({ messageId, approvalId }) => {
-    const at = olderAt.get(messageId);
-    const read = at === undefined ? undefined : firsts[at];
-    const rest = at === undefined ? undefined : rests[at];
-    const first = listed.get(approvalId) ?? read?.data;
-    if (!first) return [{ messageId, approvalId, reading: read?.isPending ?? false }];
-    const items = approvalCardItems([...(approvals.data ?? []), ...(rest?.data ?? [])], messageId, first);
-    if (!approvalCardSettled(items)) return [];
-    return [{ messageId, approvalId, reading: rest?.isPending ?? false }];
-  });
-  const key = JSON.stringify(found);
+  const { found, key } = useMemo(() => {
+    const olderAt = new Map(older.map((c, i) => [c.messageId, i]));
+    const found = cards.flatMap(({ messageId, approvalId }) => {
+      const at = olderAt.get(messageId);
+      const read = at === undefined ? undefined : firsts[at];
+      const rest = at === undefined ? undefined : rests[at];
+      const first = listed.get(approvalId) ?? read?.data;
+      if (!first) return [{ messageId, approvalId, reading: read?.isPending ?? false }];
+      const items = listed.card(messageId, first, rest?.data);
+      if (!approvalCardSettled(items)) return [];
+      return [{ messageId, approvalId, reading: rest?.isPending ?? false }];
+    });
+    return { found, key: JSON.stringify(found) };
+  }, [cards, older, firsts, rests, listed]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: `key` is what `found` holds
   return useMemo(() => new Map(found.map(({ messageId, ...hidden }) => [messageId, hidden])), [key]);
 }
 
-/** Puts a fresh approval in the caches (decision responses, WebSocket events). */
-export function cacheApproval(qc: ReturnType<typeof useQueryClient>, orgId: string, approval: Approval) {
-  const listKey = keys.approvals(orgId);
-  const oneKey = keys.approval(orgId, approval.id);
-  const cardKey = approval.messageId && cardApprovalsKey(orgId, approval.messageId);
-  const list = qc.getQueryData<Approval[]>(listKey);
-  const card = cardKey ? qc.getQueryData<Approval[]>(cardKey) : undefined;
-  const same = (a: Approval) => a.id === approval.id;
-  // Any of the three reads may have overtaken the event. An old card can also outlive the newest-100 list.
-  const known = [qc.getQueryData<Approval>(oneKey), list?.find(same), card?.find(same)];
-  const latest = known.reduce<Approval>((current, old) => mergeApproval(old, current), approval);
-  // Older servers set canDecide on every personal event, even the one announcing a decision.
-  const merged = latest.canDecide && latest.status !== "pending" ? { ...latest, canDecide: false } : latest;
-  const update = (rows: Approval[]) => (rows.some(same) ? rows.map((a) => (same(a) ? merged : a)) : [merged, ...rows]);
+/** Publish each affected list once. New rows stay in reverse arrival order, existing rows keep their places. */
+function publishApprovals(qc: QueryClient, orgId: string, arrivals: readonly Api.Approval[]) {
+  if (!arrivals.length) return;
+  const current = sameSession(qc);
+  const list = keys.approvals(orgId);
+  const rows = qc.getQueryData<Api.Approval[]>(list);
+  const updates = new Map<string, Api.Approval>();
+  const cards = new Map<string, Map<string, Api.Approval>>();
+  for (const a of arrivals) {
+    // Any of the three reads may have overtaken the event. An old card can outlive the newest-100 list.
+    const card = a.messageId ? qc.getQueryData<Api.Approval[]>(cardApprovalsKey(orgId, a.messageId)) : undefined;
+    const known = updates.has(a.id)
+      ? [updates.get(a.id)]
+      : [
+          qc.getQueryData<Api.Approval>(keys.approval(orgId, a.id)),
+          rows && approvalIndex(rows).get(a.id),
+          card && approvalIndex(card).get(a.id),
+        ];
+    const latest = known.reduce<Api.Approval>((current, old) => mergeApproval(old, current), a);
+    // Older servers sent the decider flag even with a closed request.
+    const merged = latest.canDecide && latest.status !== "pending" ? { ...latest, canDecide: false } : latest;
+    updates.set(a.id, merged);
+    if (card && a.messageId) {
+      const changed = cards.get(a.messageId) ?? new Map<string, Api.Approval>();
+      changed.set(a.id, merged);
+      cards.set(a.messageId, changed);
+    }
+  }
+  function publish(key: readonly string[], changed: Map<string, Api.Approval>) {
+    qc.setQueryData<Api.Approval[]>(key, (old) => {
+      if (!old) return;
+      const added = new Map(changed);
+      const next = old.map((a) => {
+        added.delete(a.id);
+        const replacement = changed.get(a.id);
+        return replacement && !decisionIsNewer(a, replacement) ? replacement : a;
+      });
+      return added.size ? [...[...added.values()].reverse(), ...next] : next;
+    });
+  }
   notifyManager.batch(() => {
-    if (list) qc.setQueryData(listKey, update(list));
-    if (cardKey && card) qc.setQueryData(cardKey, update(card));
-    qc.setQueryData(oneKey, merged);
+    if (rows) publish(list, updates);
+    for (const [id, changed] of cards) {
+      if (!current()) return;
+      publish(cardApprovalsKey(orgId, id), changed);
+    }
+    for (const [id, value] of updates) {
+      if (!current()) return;
+      qc.setQueryData<Api.Approval>(keys.approval(orgId, id), (old) =>
+        old && decisionIsNewer(old, value) ? undefined : value,
+      );
+    }
   });
-  // One prepared ahead is also on its routine's page (approved, ran, withdrawn).
-  if (approval.routineId) void qc.invalidateQueries({ queryKey: keys.routines(orgId) });
-  // One in a thread is in the Threads entry's red count: decided elsewhere, nothing is posted there to refresh it.
-  if (approval.threadId) void qc.invalidateQueries({ queryKey: keys.unreadThreads(orgId) });
+}
+
+/** An event can arrive without a message in the thread whose unread count changed. */
+export function cacheApproval(qc: QueryClient, orgId: string, approval: Api.Approval) {
+  publishApprovals(qc, orgId, [approval]);
+  if (approval.routineId) invalidate(qc, keys.routines(orgId));
+  if (approval.threadId) invalidate(qc, keys.unreadThreads(orgId));
+}
+
+/** A decision refreshes all threads once, including their unread count. */
+function decided(qc: QueryClient, orgId: string, approvals: Api.Approval[], current: () => boolean) {
+  for (const a of approvals) approvalDrafts.discard(a.id);
+  if (!current()) return;
+  publishApprovals(qc, orgId, approvals);
+  if (!current()) return;
+  if (approvals.some((a) => a.routineId)) invalidate(qc, keys.routines(orgId));
+  invalidate(qc, keys.approvals(orgId), keys.threads(orgId));
 }
 
 /**
@@ -211,15 +253,9 @@ export function cacheApproval(qc: ReturnType<typeof useQueryClient>, orgId: stri
  * read) says they may decide, and it wins whichever arrives first: the channel's event usually lands before it, and
  * keeping the earlier false left the card with "Esperando <you>" and no buttons.
  */
-function mergeApproval(previous: Approval | undefined, approval: Approval): Approval {
+function mergeApproval(previous: Api.Approval | undefined, approval: Api.Approval): Api.Approval {
   if (!previous) return approval;
-  // A decision cannot go back to pending. A scheduled approval can still be withdrawn or expire before it runs.
-  if (previous.status !== "pending" && approval.status === "pending") return previous;
-  if (approval.status === "approved" && previous.status !== "pending") {
-    if (previous.status !== "approved") return previous;
-    // A result can also explain why the action was skipped, without an execution timestamp.
-    if ((previous.executedAt && !approval.executedAt) || (previous.result && !approval.result)) return previous;
-  }
+  if (decisionIsNewer(previous, approval)) return previous;
   // A waiting request's call never changes: what we may edit of it stays too.
   if (approval.status === "pending") {
     return {
@@ -361,21 +397,21 @@ export function useUndoGoogleDoc(orgId: string, approvalId: string) {
 }
 
 // Under the approvals, as the document is: a request asked, decided or run brings the list up to date at once.
-const googleDocRequestsKey = (orgId: string, documentId: string, channelId: string) =>
-  ["org", orgId, "approvals", "google-doc-requests", documentId, channelId] as const;
+const googleDocRequestsKey = (orgId: string, documentId: string, channelId: string, kind: Api.GoogleListedKind) =>
+  ["org", orgId, "approvals", "google-doc-requests", documentId, channelId, kind] as const;
 
 /** "Alterações" of a Google Doc beside a conversation, asked again while it shows: people write in it meanwhile. */
 export function useGoogleDocRequests(
   orgId: string,
   documentId: string,
   channelId: string,
-  kind: GoogleListedKind = "document",
+  kind: Api.GoogleListedKind = "document",
   enabled = true,
 ) {
   const api = useApi();
   return useQuery({
     enabled,
-    queryKey: googleDocRequestsKey(orgId, documentId, channelId),
+    queryKey: googleDocRequestsKey(orgId, documentId, channelId, kind),
     queryFn: () => {
       const read = api.approvals.googleDocRequests;
       if (!read) throw new Error("google-doc requests unavailable");
@@ -392,7 +428,7 @@ export function useWithdrawGoogleDocActions(
   orgId: string,
   documentId: string,
   channelId: string,
-  kind: GoogleListedKind = "document",
+  kind: Api.GoogleListedKind = "document",
 ) {
   const api = useApi();
   const qc = useQueryClient();
@@ -403,14 +439,14 @@ export function useWithdrawGoogleDocActions(
       return withdraw(orgId, documentId, channelId, { ...withdrawn, kind });
     },
     onSuccess: (list) => {
-      qc.setQueryData(googleDocRequestsKey(orgId, documentId, channelId), list);
+      qc.setQueryData(googleDocRequestsKey(orgId, documentId, channelId, kind), list);
       void qc.invalidateQueries({
         queryKey: ["org", orgId, "approvals"],
         predicate: ({ queryKey }) => queryKey.includes("google-doc") || queryKey.includes("google-docs"),
       });
     },
     // Someone changed it, or it was put back from another window: what the list says is old.
-    onError: () => qc.invalidateQueries({ queryKey: googleDocRequestsKey(orgId, documentId, channelId) }),
+    onError: () => qc.invalidateQueries({ queryKey: googleDocRequestsKey(orgId, documentId, channelId, kind) }),
   });
 }
 
@@ -422,8 +458,10 @@ export function useDecideApproval(orgId: string) {
   const api = useApi();
   const qc = useQueryClient();
   const via = useCardVia();
+  const { id: session, check, onMutate } = mutationSession(qc);
   return useMutation({
-    mutationKey: decidingKey(orgId),
+    mutationKey: [...decidingKey(orgId), session],
+    onMutate,
     mutationFn: ({
       id,
       decision,
@@ -435,38 +473,48 @@ export function useDecideApproval(orgId: string) {
       decision: "approve" | "refuse";
       reason?: string;
       always?: boolean;
-      edits?: ApprovalDraftEdits;
+      edits?: Api.ApprovalDraftEdits;
     }) => {
+      check();
       if (decision === "refuse") return api.approvals.refuse(orgId, id, reason, via);
       const changes = edits ?? pendingDraftEdits(id);
       return changes
         ? api.approvals.approve(orgId, id, reason, always, via, changes)
         : api.approvals.approve(orgId, id, reason, always, via);
     },
-    onSuccess: (approval, { decision, always }) => {
+    onSuccess: (approval, { decision, always }, current) => {
+      if (!current()) return;
       playSound(decision === "approve" ? "approved" : "error");
-      approvalDrafts.discard(approval.id);
-      cacheApproval(qc, orgId, approval);
-      invalidate(qc, keys.approvals(orgId));
-      // Its run moves on: the chips of the threads it held say so (a hand-off's run posts nothing where they are).
-      invalidate(qc, keys.threads(orgId));
-      if (always) void qc.invalidateQueries({ queryKey: keys.approvalRules(orgId, approval.agentId) });
-      if (always) void qc.invalidateQueries({ queryKey: keys.orgApprovalRules(orgId) });
-      if (always) void qc.invalidateQueries({ queryKey: ["google-file-rule", orgId] });
-      if (always && approval.approveAlways?.routineId) void qc.invalidateQueries({ queryKey: keys.routines(orgId) });
+      decided(qc, orgId, [approval], current);
+      if (always && current()) {
+        invalidate(qc, keys.approvalRules(orgId, approval.agentId), keys.orgApprovalRules(orgId), [
+          "google-file-rule",
+          orgId,
+        ]);
+        if (approval.approveAlways?.routineId && !approval.routineId) invalidate(qc, keys.routines(orgId));
+      }
     },
   });
 }
 
 /** Withdraws an action approved ahead before its time (its routine's page, its card). */
 export function useCancelApproval(orgId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    mutationFn: (id: string) => api.approvals.cancel(orgId, id),
-    onSuccess: (approval) => {
-      cacheApproval(qc, orgId, approval);
-      invalidate(qc, keys.approvals(orgId));
+  const api = useApi();
+  const qc = useQueryClient();
+  const { id: session, check, onMutate } = mutationSession(qc);
+  return useMutation({
+    mutationKey: ["approval-cancel", orgId, session],
+    onMutate,
+    mutationFn: (id: string) => {
+      check();
+      return api.approvals.cancel(orgId, id);
     },
-  }));
+    onSuccess: (approval, _id, current) => {
+      if (!current()) return;
+      cacheApproval(qc, orgId, approval);
+      if (current()) invalidate(qc, keys.approvals(orgId));
+    },
+  });
 }
 
 /**
@@ -477,25 +525,31 @@ export function useDecideApprovals(orgId: string) {
   const api = useApi();
   const qc = useQueryClient();
   const via = useCardVia();
+  const { id: session, check, onMutate } = mutationSession(qc);
   return useMutation({
-    mutationKey: decidingKey(orgId),
+    mutationKey: [...decidingKey(orgId), session],
+    onMutate,
     mutationFn: async (input: { ids: string[]; decision: "approve" | "refuse"; reason?: string; only?: "routine" }) => {
-      const batch = (ids: string[]) =>
-        ids.length
+      const batch = (ids: string[]) => {
+        check();
+        return ids.length
           ? api.approvals.decideMany(orgId, via ? { ...input, ids, via } : { ...input, ids })
-          : Promise.resolve({ approvals: [] as Approval[], skipped: [] as string[] });
-      const edited = input.decision === "approve" ? input.ids.filter((id) => pendingDraftEdits(id)) : [];
-      if (edited.length === 0) return batch(input.ids);
-      const rest = input.ids.filter((id) => !edited.includes(id));
+          : Promise.resolve({ approvals: [] as Api.Approval[], skipped: [] as string[] });
+      };
+      if (input.decision !== "approve") return batch(input.ids);
+      const { edited, rest } = draftBatch(input.ids);
+      if (!edited.size) return batch(rest);
       // A batch carries no edits. The routine's one tap never decides a message the person changed: it stays waiting.
       if (input.only) {
         const out = await batch(rest);
-        return { approvals: out.approvals, skipped: [...out.skipped, ...edited] };
+        return { approvals: out.approvals, skipped: [...out.skipped, ...edited.keys()] };
       }
       // Each edited one is approved on its own, in the card's order, and the rest only once every one of them went.
-      const done: Approval[] = [];
-      for (const id of edited) {
-        const approval = await api.approvals.approve(orgId, id, input.reason, false, via, pendingDraftEdits(id));
+      const done: Api.Approval[] = [];
+      for (const [id, edits] of edited) {
+        check();
+        const approval = await api.approvals.approve(orgId, id, input.reason, false, via, edits);
+        check();
         approvalDrafts.discard(id);
         cacheApproval(qc, orgId, approval);
         done.push(approval);
@@ -503,14 +557,13 @@ export function useDecideApprovals(orgId: string) {
       const out = await batch(rest);
       return { approvals: [...done, ...out.approvals], skipped: out.skipped };
     },
-    onError: () => void qc.invalidateQueries({ queryKey: keys.approvals(orgId) }),
-    onSuccess: (result, { decision }) => {
+    onError: (_error, _input, current) => {
+      if (current?.()) invalidate(qc, keys.approvals(orgId));
+    },
+    onSuccess: (result, { decision }, current) => {
+      if (!current()) return;
       playSound(decision === "approve" ? "approved" : "error");
-      for (const approval of result.approvals) {
-        approvalDrafts.discard(approval.id);
-        cacheApproval(qc, orgId, approval);
-      }
-      invalidate(qc, keys.approvals(orgId), keys.threads(orgId));
+      decided(qc, orgId, result.approvals, current);
     },
   });
 }
@@ -520,13 +573,13 @@ export const useApprovalRules = (orgId: string, agentId: string) =>
   useApiQuery(keys.approvalRules(orgId, agentId), (api) => api.approvals.rules(orgId, agentId), { staleTime: 30_000 });
 
 export function useRemoveApprovalRule(orgId: string, agentId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    mutationFn: (ruleId: string) => api.approvals.removeRule(orgId, agentId, ruleId),
-    onSuccess: () => {
+  return useApiChange(
+    (api, ruleId: string) => api.approvals.removeRule(orgId, agentId, ruleId),
+    (qc) => {
       void qc.invalidateQueries({ queryKey: keys.orgApprovalRules(orgId) });
       return qc.invalidateQueries({ queryKey: keys.approvalRules(orgId, agentId) });
     },
-  }));
+  );
 }
 
 /** "Quem aprova por mim" (ADR 0139): who covers me, and whom I cover. */
@@ -535,25 +588,24 @@ export const useApprovalCovers = (orgId: string) =>
 
 /** Chooses who covers me (`input`), or with null ends it. */
 export function useSetApprovalCover(orgId: string, meId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    mutationFn: async (input: ApprovalCoverInput | null) => {
+  return useApiChange(
+    async (api, input: Api.ApprovalCoverInput | null) => {
       if (input) return api.approvals.setCover(orgId, input);
       await api.approvals.endCover(orgId, meId);
       return null;
     },
-    onSuccess: (covers) =>
+    (qc, covers) =>
       covers
         ? qc.setQueryData(keys.approvalCovers(orgId), covers)
         : qc.invalidateQueries({ queryKey: keys.approvalCovers(orgId) }),
-  }));
+  );
 }
 
 /** "Não quero cobrir": I stop covering `userId`. */
 export function useDeclineApprovalCover(orgId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    mutationFn: (userId: string) => api.approvals.endCover(orgId, userId),
-    onSuccess: () => qc.invalidateQueries({ queryKey: keys.approvalCovers(orgId) }),
-  }));
+  return useRefreshOnSuccess(keys.approvalCovers(orgId), (api, userId: string) =>
+    api.approvals.endCover(orgId, userId),
+  );
 }
 
 /** "O Gerente aprova por você" (ADR 0139 §2). */
@@ -562,28 +614,19 @@ export const useRightHandApprovals = (orgId: string) =>
 
 /** Saves a change at once, shown before the answer (a switch, a box, the budget, the guidance). */
 export function useSetRightHandApprovals(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  const key = keys.rightHandApprovals(orgId);
-  return useMutation({
-    mutationFn: (input: RightHandApprovalsInput) => api.approvals.setRightHand(orgId, input),
-    onMutate: async (input) => {
-      await qc.cancelQueries({ queryKey: key });
-      const before = qc.getQueryData<RightHandApprovals>(key);
-      if (before) qc.setQueryData<RightHandApprovals>(key, { ...before, ...input });
-      return { before };
-    },
-    onError: (_e, _input, ctx) => ctx?.before && qc.setQueryData(key, ctx.before),
-    onSuccess: (next) => qc.setQueryData(key, next),
-  });
+  return usePreference<Api.RightHandApprovalsInput, Api.RightHandApprovals>(
+    keys.rightHandApprovals(orgId),
+    (api, input) => api.approvals.setRightHand(orgId, input),
+    (before, input) => before && { ...before, ...input },
+  );
 }
 
 /** Desfazer on a card the right hand approved: the card says "Desfeito por …" when its event arrives. */
 export function useUndoRightHand(orgId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    mutationFn: (decisionId: string) => api.approvals.undoRightHand(orgId, decisionId),
-    onSuccess: () => invalidate(qc, keys.agents(orgId), keys.rightHandApprovals(orgId)),
-  }));
+  return useApiChange(
+    (api, decisionId: string) => api.approvals.undoRightHand(orgId, decisionId),
+    (qc) => invalidate(qc, keys.agents(orgId), keys.rightHandApprovals(orgId)),
+  );
 }
 
 /** `card.delegate`: what the right hand did with a card, on the message in the cache. */
@@ -591,7 +634,7 @@ export function cacheCardDelegate(
   qc: ReturnType<typeof useQueryClient>,
   orgId: string,
   where: { channelId: string; messageId: string },
-  delegate: CardDelegate | null,
+  delegate: Api.CardDelegate | null,
 ) {
   cacheMessageMeta(qc, orgId, where.channelId, where.messageId, (meta) => ({
     actionCard: { ...(meta.actionCard as Record<string, unknown> | undefined), delegate },
@@ -616,35 +659,32 @@ export function useConnectWithKey(orgId: string) {
     mutationFn: (input: { connector: string; apiKey: string; label?: string; personal?: boolean }) =>
       api.connectors.connectWithKey(orgId, input),
     // A new connection is every agent's: their access trees change too, and so do the repositories GitHub reaches.
-    onSuccess: () =>
-      Promise.all([
-        qc.invalidateQueries({ queryKey: keys.connections(orgId) }),
-        qc.invalidateQueries({ queryKey: keys.access(orgId) }),
-        qc.invalidateQueries({ queryKey: keys.githubRepos(orgId) }),
-      ]),
+    onSuccess: () => refreshAll(qc, keys.connections(orgId), keys.access(orgId), keys.githubRepos(orgId)),
   }));
 }
 
 export function useStartOAuth(orgId: string) {
-  const api = useApi();
-  return useMutation({
-    mutationFn: ({
-      connector,
-      returnTo,
-      personal,
-      bundles,
-    }: {
-      connector: string;
-      returnTo: string;
-      personal?: boolean;
-      bundles?: string[];
-    }) =>
+  return useApiWrite(
+    (
+      api,
+      {
+        connector,
+        returnTo,
+        personal,
+        bundles,
+      }: {
+        connector: string;
+        returnTo: string;
+        personal?: boolean;
+        bundles?: string[];
+      },
+    ) =>
       api.connectors.startOAuth(orgId, connector, {
         returnTo,
         ...(personal ? { personal } : {}),
         ...(bundles?.length ? { bundles } : {}),
       }),
-  });
+  );
 }
 
 /**
@@ -652,16 +692,10 @@ export function useStartOAuth(orgId: string) {
  * is the form's to say, not a toast.
  */
 export function useRenameConnection(orgId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    mutationFn: ({ id, label }: { id: string; label: string }) => api.connectors.rename(orgId, id, label),
-    onSuccess: () =>
-      Promise.all([
-        qc.invalidateQueries({ queryKey: keys.connections(orgId) }),
-        qc.invalidateQueries({ queryKey: keys.customServers(orgId) }),
-        qc.invalidateQueries({ queryKey: keys.access(orgId) }),
-      ]),
-    meta: { silent: true },
-  }));
+  return useFormChange(
+    (api, { id, label }: { id: string; label: string }) => api.connectors.rename(orgId, id, label),
+    (qc) => refreshAll(qc, keys.connections(orgId), keys.customServers(orgId), keys.access(orgId)),
+  );
 }
 
 /** What the person can bring into this workspace from their others. For who manages connectors or creates agents. */
@@ -671,21 +705,21 @@ export function useCarrySources(orgId: string, enabled = true) {
 
 /** Brings connections and agents from the person's other workspaces: every list they show in is read again. */
 export function useCarry(orgId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    mutationFn: (input: { connectionIds?: string[]; agentIds?: string[]; credentialIds?: string[] }) =>
+  return useFormChange(
+    (api, input: { connectionIds?: string[]; agentIds?: string[]; credentialIds?: string[] }) =>
       api.carry.bring(orgId, input),
-    onSuccess: () =>
-      Promise.all([
-        qc.invalidateQueries({ queryKey: keys.carrySources(orgId) }),
-        qc.invalidateQueries({ queryKey: keys.connections(orgId) }),
-        qc.invalidateQueries({ queryKey: keys.customServers(orgId) }),
-        qc.invalidateQueries({ queryKey: keys.access(orgId) }),
-        qc.invalidateQueries({ queryKey: keys.agents(orgId) }),
-        qc.invalidateQueries({ queryKey: keys.skills(orgId) }),
-        qc.invalidateQueries({ queryKey: keys.credentials(orgId) }),
-      ]),
-    meta: { silent: true },
-  }));
+    (qc) =>
+      refreshAll(
+        qc,
+        keys.carrySources(orgId),
+        keys.connections(orgId),
+        keys.customServers(orgId),
+        keys.access(orgId),
+        keys.agents(orgId),
+        keys.skills(orgId),
+        keys.credentials(orgId),
+      ),
+  );
 }
 
 /** The same agent in the person's other workspaces, trained as one with it (ADR doug-0013). */
@@ -699,10 +733,10 @@ export function useInstinctMode(orgId: string, enabled = true) {
 }
 
 export function useSetInstinctMode(orgId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    mutationFn: (input: { on?: boolean; purchaseLimitCents?: number | null }) => api.orgs.setInstinct(orgId, input),
-    onSuccess: (view) => qc.setQueryData(keys.instinct(orgId), view),
-  }));
+  return useApiChange(
+    (api, input: { on?: boolean; purchaseLimitCents?: number | null }) => api.orgs.setInstinct(orgId, input),
+    (qc, view) => qc.setQueryData(keys.instinct(orgId), view),
+  );
 }
 
 /** Replies on X that call DougBot (docs/adr/doug-0148-x-replies.md): the workspace's X agent. */
@@ -712,13 +746,13 @@ export function useXReplies(orgId: string, enabled = true) {
 
 /** Sets up (`on: true`, making the X agent) or turns off replies on X. */
 export function useSetXReplies(orgId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    mutationFn: (on: boolean) => (on ? api.orgs.setUpXReplies(orgId) : api.orgs.turnOffXReplies(orgId)),
-    onSuccess: (view) => {
+  return useApiChange(
+    (api, on: boolean) => (on ? api.orgs.setUpXReplies(orgId) : api.orgs.turnOffXReplies(orgId)),
+    (qc, view) => {
       qc.setQueryData(keys.xReplies(orgId), view);
       invalidate(qc, keys.agents(orgId));
     },
-  }));
+  );
 }
 
 /** Workspace-wide common instructions inherited by all agents (docs/adr/doug-0086-common-agent-instructions.md). */
@@ -727,10 +761,10 @@ export function useCommonInstructions(orgId: string, enabled = true) {
 }
 
 export function useSetCommonInstructions(orgId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    mutationFn: (instructions: string) => api.orgs.setCommonInstructions(orgId, instructions),
-    onSuccess: (view: CommonInstructions) => qc.setQueryData(keys.commonInstructions(orgId), view),
-  }));
+  return useApiChange(
+    (api, instructions: string) => api.orgs.setCommonInstructions(orgId, instructions),
+    (qc, view: Api.CommonInstructions) => qc.setQueryData(keys.commonInstructions(orgId), view),
+  );
 }
 
 /** Workspace background memory reviewer & skill learning settings (docs/adr/doug-0096-memory-reviewer.md). */
@@ -739,29 +773,29 @@ export function useMemoryReview(orgId: string, enabled = true) {
 }
 
 export function useSetMemoryReview(orgId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    mutationFn: (input: { interval?: 0 | 10 | 20 | 40; skillLearning?: "automatic" | "ask" | "off" }) =>
+  return useApiChange(
+    (api, input: { interval?: 0 | 10 | 20 | 40; skillLearning?: "automatic" | "ask" | "off" }) =>
       api.orgs.setMemoryReview(orgId, input),
-    onSuccess: (view) => qc.setQueryData(keys.memoryReview(orgId), view),
-  }));
+    (qc, view) => qc.setQueryData(keys.memoryReview(orgId), view),
+  );
 }
 
 /** Saves an Ask-first skill suggestion from the background memory reviewer without starting a full turn. */
 export function useSaveSkillSuggestion(orgId: string, channelId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    mutationFn: ({ agentId, messageId }: { agentId: string; messageId: string }) =>
+  return useApiChange(
+    (api, { agentId, messageId }: { agentId: string; messageId: string }) =>
       api.memory.saveSkillSuggestion(orgId, agentId, messageId),
-    onSuccess: () => invalidate(qc, keys.messages(orgId, channelId), keys.skills(orgId)),
-  }));
+    (qc) => invalidate(qc, keys.messages(orgId, channelId), keys.skills(orgId)),
+  );
 }
 
 /** Dismisses a pending Ask-first skill suggestion. */
 export function useDismissSkillSuggestion(orgId: string, channelId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    mutationFn: ({ agentId, messageId }: { agentId: string; messageId: string }) =>
+  return useApiChange(
+    (api, { agentId, messageId }: { agentId: string; messageId: string }) =>
       api.memory.dismissSkillSuggestion(orgId, agentId, messageId),
-    onSuccess: () => invalidate(qc, keys.messages(orgId, channelId)),
-  }));
+    (qc) => invalidate(qc, keys.messages(orgId, channelId)),
+  );
 }
 
 /** Workspace channel lead rollout setting (docs/adr/doug-0097-channel-lead-and-context.md). */
@@ -770,10 +804,10 @@ export function useChannelLeadMode(orgId: string, enabled = true) {
 }
 
 export function useSetChannelLeadMode(orgId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    mutationFn: (mode: OrgChannelLeadMode) => api.orgs.setChannelLead(orgId, mode),
-    onSuccess: (view) => qc.setQueryData(keys.channelLead(orgId), view),
-  }));
+  return useApiChange(
+    (api, mode: Api.OrgChannelLeadMode) => api.orgs.setChannelLead(orgId, mode),
+    (qc, view) => qc.setQueryData(keys.channelLead(orgId), view),
+  );
 }
 
 /** Whether this workspace is a separate operation (ADR doug-0035): what its agents carry to the owner's others. */
@@ -782,56 +816,42 @@ export function useSeparateOperation(orgId: string, enabled = true) {
 }
 
 export function useSetSeparateOperation(orgId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    mutationFn: (input: { on?: boolean; names?: string[] }) => api.carry.setSeparateOperation(orgId, input),
-    onSuccess: (view) => {
+  return useApiChange(
+    (api, input: { on?: boolean; names?: string[] }) => api.carry.setSeparateOperation(orgId, input),
+    (qc, view) => {
       qc.setQueryData(keys.separateOperation(orgId), view);
       return qc.invalidateQueries({ queryKey: ["org", orgId, "agent-twins"] });
     },
-  }));
+  );
 }
 
 /** Joins the agent with its copy in another workspace, or takes it out (`otherAgentId` null). */
 export function useSetAgentTwin(orgId: string, agentId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    mutationFn: (otherAgentId: string | null) =>
+  return useApiChange(
+    (api, otherAgentId: string | null) =>
       otherAgentId ? api.carry.joinTwin(orgId, agentId, otherAgentId) : api.carry.leaveTwin(orgId, agentId),
-    onSuccess: (view) => {
+    (qc, view) => {
       qc.setQueryData(keys.agentTwins(orgId, agentId), view);
-      return Promise.all([
-        qc.invalidateQueries({ queryKey: keys.agents(orgId) }),
-        qc.invalidateQueries({ queryKey: keys.skills(orgId) }),
-        qc.invalidateQueries({ queryKey: keys.access(orgId) }),
-      ]);
+      return refreshAll(qc, keys.agents(orgId), keys.skills(orgId), keys.access(orgId));
     },
-  }));
+  );
 }
 
 /** "Tirar de um agente": the agent loses every grant on the connection; its access tree and the lists change. */
 export function useTakeConnectionOffAgent(orgId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    mutationFn: ({ connectionId, agentId }: { connectionId: string; agentId: string }) =>
+  return useApiChange(
+    (api, { connectionId, agentId }: { connectionId: string; agentId: string }) =>
       api.connectors.takeOffAgent(orgId, connectionId, agentId),
-    onSuccess: () =>
-      Promise.all([
-        qc.invalidateQueries({ queryKey: keys.access(orgId) }),
-        qc.invalidateQueries({ queryKey: keys.connections(orgId) }),
-        qc.invalidateQueries({ queryKey: keys.customServers(orgId) }),
-      ]),
-  }));
+    (qc) => refreshAll(qc, keys.access(orgId), keys.connections(orgId), keys.customServers(orgId)),
+  );
 }
 
 /** Moves the person's own connection to the team: it leaves Pessoal for Equipe, and every member sees it. */
 export function useMoveConnectionToTeam(orgId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    mutationFn: (id: string) => api.connectors.moveToTeam(orgId, id),
-    onSuccess: () =>
-      Promise.all([
-        qc.invalidateQueries({ queryKey: keys.connections(orgId) }),
-        qc.invalidateQueries({ queryKey: keys.customServers(orgId) }),
-        qc.invalidateQueries({ queryKey: keys.access(orgId) }),
-      ]),
-  }));
+  return useApiChange(
+    (api, id: string) => api.connectors.moveToTeam(orgId, id),
+    (qc) => refreshAll(qc, keys.connections(orgId), keys.customServers(orgId), keys.access(orgId)),
+  );
 }
 
 /**
@@ -851,12 +871,7 @@ export function useCompleteOAuth(orgId: string) {
     meta: { silent: true },
     // It may finish a catalog connection or a server connected by address (their own list), every agent's.
     onSuccess: () =>
-      Promise.all([
-        qc.invalidateQueries({ queryKey: keys.connections(orgId) }),
-        qc.invalidateQueries({ queryKey: keys.customServers(orgId) }),
-        qc.invalidateQueries({ queryKey: keys.access(orgId) }),
-        qc.invalidateQueries({ queryKey: keys.githubRepos(orgId) }),
-      ]),
+      refreshAll(qc, keys.connections(orgId), keys.customServers(orgId), keys.access(orgId), keys.githubRepos(orgId)),
   }));
 }
 
@@ -864,8 +879,7 @@ export const useGitHubApp = (orgId: string, enabled = true) =>
   useApiQuery(keys.githubApp(orgId), (api) => api.githubApp.info(orgId), { enabled, staleTime: 30_000 });
 
 export function useInstallGitHubApp(orgId: string) {
-  const api = useApi();
-  return useMutation({ mutationFn: (returnTo: string) => api.githubApp.install(orgId, returnTo) });
+  return useApiWrite((api, returnTo: string) => api.githubApp.install(orgId, returnTo));
 }
 
 /**
@@ -873,12 +887,7 @@ export function useInstallGitHubApp(orgId: string) {
  * the repositories it reaches, and every agent's grants (a first installation gives them, the last one takes them).
  */
 const githubAppChanged = (qc: QueryClient, orgId: string) =>
-  Promise.all([
-    qc.invalidateQueries({ queryKey: keys.githubApp(orgId) }),
-    qc.invalidateQueries({ queryKey: keys.connections(orgId) }),
-    qc.invalidateQueries({ queryKey: keys.githubRepos(orgId) }),
-    qc.invalidateQueries({ queryKey: keys.access(orgId) }),
-  ]);
+  refreshAll(qc, keys.githubApp(orgId), keys.connections(orgId), keys.githubRepos(orgId), keys.access(orgId));
 
 /** The phone finishes an install it opened in the browser (`APP_OAUTH_RETURN`). */
 export function useCompleteGitHubApp(orgId: string) {
@@ -893,17 +902,15 @@ export function useCompleteGitHubApp(orgId: string) {
 
 /** The server's owner starts making this server's GitHub App: the page to open, which sends the manifest to GitHub. */
 export function useStartGitHubAppManifest() {
-  const api = useApi();
-  return useMutation({ mutationFn: (returnTo: string) => api.githubApp.startManifest(returnTo) });
+  return useApiWrite((api, returnTo: string) => api.githubApp.startManifest(returnTo));
 }
 
 /** The server's owner removes the app made from Settings: every workspace's view of it changes. */
 export function useRemoveGitHubAppSettings() {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    mutationFn: () => api.githubApp.removeSettings(),
-    onSuccess: () =>
-      qc.invalidateQueries({ predicate: (q) => q.queryKey[0] === "org" && q.queryKey[2] === "github-app" }),
-  }));
+  return useApiChange(
+    (api) => api.githubApp.removeSettings(),
+    (qc) => qc.invalidateQueries({ predicate: (q) => q.queryKey[0] === "org" && q.queryKey[2] === "github-app" }),
+  );
 }
 
 /** The repositories the organization's GitHub reaches (the picker of an agent's repositories). */
@@ -937,30 +944,30 @@ export const useAgentMergeRepos = (orgId: string, agentId: string, enabled = tru
   });
 
 export function useSetAgentMergeRepos(orgId: string, agentId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    mutationFn: (repositories: string[]) => api.repositories.setMerge(orgId, agentId, repositories),
-    onSuccess: (repositories) => qc.setQueryData(keys.agentMergeRepos(orgId, agentId), repositories),
-  }));
+  return useApiChange(
+    (api, repositories: string[]) => api.repositories.setMerge(orgId, agentId, repositories),
+    (qc, repositories) => qc.setQueryData(keys.agentMergeRepos(orgId, agentId), repositories),
+  );
 }
 
 export function useRemoveGitHubApp(orgId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    mutationFn: (id: string) => api.githubApp.remove(orgId, id),
-    onSuccess: () => githubAppChanged(qc, orgId),
-  }));
+  return useApiChange(
+    (api, id: string) => api.githubApp.remove(orgId, id),
+    (qc) => githubAppChanged(qc, orgId),
+  );
 }
 
 export function useDisconnect(orgId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    mutationFn: (connectionId: string) => api.connectors.disconnect(orgId, connectionId),
-    onSuccess: () => {
+  return useApiChange(
+    (api, connectionId: string) => api.connectors.disconnect(orgId, connectionId),
+    (qc) => {
       invalidate(qc, keys.connections(orgId), keys.githubRepos(orgId));
       // GitHub through the app alone goes with its installations.
       invalidate(qc, keys.githubApp(orgId));
       // Agents lose the scopes of that connection.
       void qc.invalidateQueries({ predicate: (q) => q.queryKey[0] === "org" && q.queryKey[4] === "scopes" });
     },
-  }));
+  );
 }
 
 export const useAgentScopes = (orgId: string, agentId: string, enabled = true) =>
@@ -1012,7 +1019,7 @@ export const useAgentInbox = (orgId: string, agentId: string, enabled = true) =>
 export const useAgentInboxMessages = (
   orgId: string,
   agentId: string,
-  query: { folder?: AgentInboxFolder; q?: string } = {},
+  query: { folder?: Api.AgentInboxFolder; q?: string } = {},
   enabled = true,
 ) => {
   const api = useApi();
@@ -1021,7 +1028,7 @@ export const useAgentInboxMessages = (
     queryFn: () => api.mail.inboxMessages(orgId, agentId, query),
     enabled,
     refetchInterval: 60_000,
-    placeholderData: (previous) => previous,
+    placeholderData: keepWithin(keys.agentInbox(orgId, agentId)),
   });
 };
 
@@ -1047,7 +1054,7 @@ export function useAgentInboxAction(orgId: string, agentId: string) {
   const done = () => invalidate(qc, keys.agentInbox(orgId, agentId), keys.routines(orgId));
   return {
     create: useMutation({
-      mutationFn: (input: { local?: string | null; routine?: AgentInboxRoutineText }) =>
+      mutationFn: (input: { local?: string | null; routine?: Api.AgentInboxRoutineText }) =>
         api.mail.createInbox(orgId, agentId, input),
       onSuccess: (inbox) => qc.setQueryData(keys.agentInbox(orgId, agentId), inbox),
       onSettled: done,
@@ -1055,7 +1062,7 @@ export function useAgentInboxAction(orgId: string, agentId: string) {
       meta: { silent: true },
     }),
     restoreRoutine: useMutation({
-      mutationFn: (routine?: AgentInboxRoutineText) => api.mail.restoreInboxRoutine(orgId, agentId, routine),
+      mutationFn: (routine?: Api.AgentInboxRoutineText) => api.mail.restoreInboxRoutine(orgId, agentId, routine),
       onSuccess: (inbox) => qc.setQueryData(keys.agentInbox(orgId, agentId), inbox),
       onSettled: done,
     }),
@@ -1073,7 +1080,7 @@ export function useMailAction(orgId: string) {
   const done = () => qc.invalidateQueries({ queryKey: keys.mail(orgId) });
   return {
     connectImap: useMutation({
-      mutationFn: (input: MailImapInput) => api.mail.connectImap(orgId, input),
+      mutationFn: (input: Api.MailImapInput) => api.mail.connectImap(orgId, input),
       onSuccess: done,
       // The form says why (wrong password, server not found…).
       meta: { silent: true },
@@ -1097,7 +1104,7 @@ export function useMailAction(orgId: string) {
       },
     }),
     update: useMutation({
-      mutationFn: ({ accountId, ...input }: MailAccountUpdate & { accountId: string }) =>
+      mutationFn: ({ accountId, ...input }: Api.MailAccountUpdate & { accountId: string }) =>
         api.mail.update(orgId, accountId, input),
       onSuccess: done,
       meta: { silent: true },
@@ -1116,12 +1123,12 @@ export function useMailAction(orgId: string) {
 /** Saves an agent's level and rules for one mailbox. */
 export function useSetAgentMail(orgId: string) {
   return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    mutationFn: ({ agentId, accountId, input }: { agentId: string; accountId: string; input: AgentMailboxInput }) =>
+    mutationFn: ({ agentId, accountId, input }: { agentId: string; accountId: string; input: Api.AgentMailboxInput }) =>
       api.mail.setAgent(orgId, agentId, accountId, input),
     // The rules panel shows the error next to the rules.
     meta: { silent: true },
     onSuccess: (saved, { agentId }) => {
-      qc.setQueryData<AgentMailbox[]>(keys.agentMail(orgId, agentId), (list) =>
+      qc.setQueryData<Api.AgentMailbox[]>(keys.agentMail(orgId, agentId), (list) =>
         list ? list.map((m) => (m.accountId === saved.accountId ? saved : m)) : list,
       );
       invalidate(qc, keys.mailAccounts(orgId), keys.scopes(orgId, agentId));
@@ -1134,26 +1141,28 @@ export function useSetAgentMail(orgId: string) {
 export const useCalendar = (orgId: string, from: string, to: string, enabled = true) => {
   const api = useApi();
   return useQuery({
-    queryKey: keys.calendarRange(orgId, from),
+    queryKey: keys.calendarRange(orgId, from, to),
     queryFn: () => api.calendar.range(orgId, from, to),
     enabled,
-    placeholderData: (prev) => prev,
+    placeholderData: keepWithin(keys.org(orgId)),
   });
 };
 
 export function useCalendarAction(orgId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    mutationFn: (
+  return useRefreshOnSettled(
+    keys.calendar(orgId),
+    (
+      api,
       action:
-        | { type: "create"; input: CalendarEventInput }
+        | { type: "create"; input: Api.CalendarEventInput }
         | { type: "confirm" | "dismiss"; id: string }
         | {
             type: "update";
             id: string;
-            patch: CalendarEventPatch;
-            series?: { scope: SeriesScope; occurrenceStart: string };
+            patch: Api.CalendarEventPatch;
+            series?: { scope: Api.SeriesScope; occurrenceStart: string };
           }
-        | { type: "remove"; id: string; series?: { scope: SeriesScope; occurrenceStart: string } }
+        | { type: "remove"; id: string; series?: { scope: Api.SeriesScope; occurrenceStart: string } }
         | { type: "respond"; id: string; status: "accepted" | "declined" },
     ): Promise<unknown> => {
       if (action.type === "create") return api.calendar.create(orgId, action.input);
@@ -1163,8 +1172,7 @@ export function useCalendarAction(orgId: string) {
       if (action.type === "confirm") return api.calendar.confirmProposal(orgId, action.id);
       return api.calendar.dismissProposal(orgId, action.id);
     },
-    onSettled: () => qc.invalidateQueries({ queryKey: keys.calendar(orgId) }),
-  }));
+  );
 }
 
 /**
@@ -1172,17 +1180,17 @@ export function useCalendarAction(orgId: string) {
  * at once (others see it through `calendar.proposal.updated`).
  */
 export function useCalendarProposal(orgId: string, where: { channelId: string; messageId: string }) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    mutationFn: async ({ proposal, decision }: { proposal: CalendarProposal; decision: "confirm" | "dismiss" }) => {
+  return useApiChange(
+    async (api, { proposal, decision }: { proposal: Api.CalendarProposal; decision: "confirm" | "dismiss" }) => {
       if (decision === "confirm") await api.calendar.confirmProposal(orgId, proposal.id);
       else await api.calendar.dismissProposal(orgId, proposal.id);
       return { ...proposal, status: decision === "confirm" ? ("confirmed" as const) : ("dismissed" as const) };
     },
-    onSuccess: (proposal) => {
+    (qc, proposal) => {
       cacheMessageMeta(qc, orgId, where.channelId, where.messageId, () => ({ calendarProposal: proposal }));
       invalidate(qc, keys.calendar(orgId));
     },
-  }));
+  );
 }
 
 /**
@@ -1193,16 +1201,45 @@ export function useFeedbackOffer(
   orgId: string,
   where: { channelId: string; threadId?: string | null; messageId: string },
 ) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    mutationFn: (decision: "send" | "dismiss") => api.system.decideFeedbackOffer(orgId, where.messageId, decision),
-    onSuccess: (offer) => {
+  return useApiChange(
+    (api, decision: "send" | "dismiss") => api.system.decideFeedbackOffer(orgId, where.messageId, decision),
+    (qc, offer) => {
       cacheMessageMeta(qc, orgId, where.channelId, where.messageId, () => ({ feedbackOffer: offer }));
       if (where.threadId) void qc.invalidateQueries({ queryKey: keys.thread(orgId, where.channelId, where.threadId) });
     },
-  }));
+  );
 }
 
 // ── Agent access (tool tree) ─────────────────────────────────────────────────
+
+/**
+ * Every agent's access tree, one query per agent (the same cache as the agent
+ * page): the matrix, "Quem pode usar" and the "who uses it" of Conectores.
+ */
+export function useAgentsAccess(orgId: string, agents: Api.Agent[], enabled = true) {
+  const api = useApi();
+  const queries = useQueries({
+    queries: agents.map((a) => ({
+      queryKey: keys.agentAccess(orgId, a.id),
+      queryFn: () => api.access.get(orgId, a.id),
+      enabled,
+      retry: false,
+    })),
+  });
+  const byAgent = new Map<string, Api.AgentAccess>();
+  queries.forEach((q, i) => {
+    const a = agents[i];
+    if (a && q.data) byAgent.set(a.id, q.data);
+  });
+  return {
+    byAgent,
+    loading: queries.some((q) => q.isLoading),
+    /** Some tree is being read again (cached ones may be from before a change on the server). */
+    fetching: queries.some((q) => q.isFetching),
+    /** The server has no access API (404). */
+    unavailable: queries.some((q) => (q.error as { status?: number } | null)?.status === 404),
+  };
+}
 
 /** The agent's tool tree. `retry: false`: a 404 means the backend doesn't have it yet. */
 /** `others`: someone else's personal connection the agent holds comes too, with no scopes (it can only go off). */
@@ -1258,7 +1295,7 @@ export const useLearnedSkills = (orgId: string, agentId: string) =>
 /** Preview a reusable skill drafted from a completed run's steps. */
 export const useRunSkillDraft = (orgId: string, runId: string | null, enabled = true) => {
   const api = useApi();
-  return useQuery<RunSkillDraft>({
+  return useQuery<Api.RunSkillDraft>({
     queryKey: keys.runSkillDraft(orgId, runId ?? ""),
     queryFn: () => {
       if (!api.skills.draftFromRun || !runId) {
@@ -1273,44 +1310,55 @@ export const useRunSkillDraft = (orgId: string, runId: string | null, enabled = 
 
 /** Save a completed run as a reusable skill (`silent`: caller handles dialog inline error). */
 export function useSaveRunSkill(orgId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    meta: { silent: true },
-    mutationFn: ({ runId, input }: { runId: string; input?: SaveRunSkillInput }) => {
+  return useFormChange(
+    (api, { runId, input }: { runId: string; input?: Api.SaveRunSkillInput }) => {
       if (!api.skills.saveFromRun) {
         return Promise.reject(new ApiError(404, "not_found", "Saving run as skill unavailable"));
       }
       return api.skills.saveFromRun(orgId, runId, input);
     },
-    onSuccess: (_saved, vars) => {
+    (qc, _saved, vars) => {
       void qc.invalidateQueries({ queryKey: keys.skills(orgId) });
       void qc.invalidateQueries({ queryKey: keys.runSkillDraft(orgId, vars.runId) });
       void qc.invalidateQueries({ queryKey: keys.agents(orgId) });
     },
-  }));
+  );
 }
 
-/** Which agents use each skill (the API lists skills per agent): skillId → agents. */
+/** Resolve names locally so directory order and visibility apply on both server versions. */
 export function useSkillUsage(orgId: string, enabled: boolean) {
   const api = useApi();
-  const agents = useAgents(orgId);
-  const list = enabled ? (agents.data ?? []) : [];
+  const agents = useAgents(orgId, enabled).data;
+  const usage = useApiQuery(keys.skillUsage(orgId), (client) => client.skills.usage?.(orgId) ?? Promise.resolve(null), {
+    enabled: enabled && !!api.skills.usage,
+    retry: false,
+  });
+  const legacy = !api.skills.usage || (usage.isSuccess && usage.data === null);
   const per = useQueries({
-    queries: list.map((a) => ({
+    queries: (enabled && legacy ? (agents ?? []) : []).map((a) => ({
       queryKey: keys.agentSkills(orgId, a.id),
       queryFn: () => api.skills.forAgent(orgId, a.id),
       retry: false,
     })),
   });
-  const usage = new Map<string, { id: string; name: string }[]>();
-  per.forEach((q, i) => {
-    const agent = list[i];
-    if (!agent) return;
-    for (const s of q.data ?? []) {
-      if (!s.enabled) continue;
-      usage.set(s.id, [...(usage.get(s.id) ?? []), { id: agent.id, name: agent.name }]);
+  const current = useMemo(() => {
+    const result = new Map<string, { id: string; name: string }[]>();
+    if (enabled && usage.isSuccess && usage.data) {
+      const byAgent = new Map(usage.data.map((row) => [row.agentId, row.skillIds]));
+      for (const { id, name } of agents ?? []) {
+        for (const skill of byAgent.get(id) ?? []) addToGroup(result, skill, { id, name });
+      }
     }
+    return result;
+  }, [enabled, usage.isSuccess, usage.data, agents]);
+  if (!legacy) return current;
+  const result = new Map<string, { id: string; name: string }[]>();
+  per.forEach((q, i) => {
+    const agent = agents?.[i];
+    if (agent)
+      for (const s of q.data ?? []) if (s.enabled) addToGroup(result, s.id, { id: agent.id, name: agent.name });
   });
-  return usage;
+  return result;
 }
 
 /** `silent`: the screen says every refusal itself (Instalar skill), so the app's own error toast stays out. */
@@ -1332,14 +1380,14 @@ export function useSkillAction(orgId: string, { silent = false } = {}) {
           }
         | { type: "importPicked"; url: string; paths: string[]; forAgentId?: string; personal?: boolean }
         | { type: "importComputer"; machineId: string; folders: string[]; personal?: boolean }
-        | { type: "create"; input: SkillInput }
-        | { type: "update"; id: string; patch: SkillPatch }
+        | { type: "create"; input: Api.SkillInput }
+        | { type: "update"; id: string; patch: Api.SkillPatch }
         | { type: "reimport"; id: string }
         | { type: "remove"; id: string }
         | { type: "revert"; id: string }
         | { type: "restore"; id: string }
         | { type: "updateFromSource" | "approveUpdate" | "dismissUpdate" | "reopenUpdate" | "undoUpdate"; id: string }
-        | { type: "settings"; settings: SkillSettings }
+        | { type: "settings"; settings: Api.SkillSettings }
         | { type: "assign"; agentId: string; skills: { skillId: string; enabled: boolean }[] },
     ): Promise<unknown> => {
       switch (action.type) {
@@ -1392,7 +1440,7 @@ export const useAgentBrain = (
   enabled = true,
   pollMs: number | false = false,
   /** The team's right hand's workspace AI (admins), under the same key so every invalidation reaches it. */
-  scope?: BrainScope,
+  scope?: Api.BrainScope,
 ) =>
   useApiQuery(
     scope ? [...keys.agentBrain(orgId, agentId), scope] : keys.agentBrain(orgId, agentId),
@@ -1409,11 +1457,12 @@ export const useNewAgentSetup = (orgId: string, enabled = true) =>
   useApiQuery(keys.newAgentSetup(orgId), (api) => api.agents.newAgentSetup(orgId), { enabled, retry: false });
 
 /** "Usar em outros agentes": what the setup would do to each agent, nothing kept; asked again when either changes. */
-export const useSetupPreview = (orgId: string, setup: AgentSetup | null, agentIds: readonly string[]) => {
+export const useSetupPreview = (orgId: string, setup: Api.AgentSetup | null, agentIds: readonly string[]) => {
   const api = useApi();
   return useQuery({
     queryKey: keys.setupPreview(orgId, JSON.stringify([setup, agentIds])),
-    queryFn: () => api.agents.applySetup(orgId, { setup: setup as AgentSetup, agentIds: [...agentIds], preview: true }),
+    queryFn: () =>
+      api.agents.applySetup(orgId, { setup: setup as Api.AgentSetup, agentIds: [...agentIds], preview: true }),
     enabled: setup !== null && agentIds.length > 0,
     retry: false,
     // Each run walks every agent through its rules: once per opening is enough.
@@ -1431,28 +1480,24 @@ export const useAiCockpit = (orgId: string, enabled = true) =>
 
 /** Update slot role, primary slot, stand-in model/effort, or guardrails on one account. */
 export function useSetAccountPolicy(orgId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    mutationFn: (v: { accountId: string; input: AccountPolicyInput }) =>
+  return useApiChange(
+    (api, v: { accountId: string; input: Api.AccountPolicyInput }) =>
       api.machines.setAccountPolicy(orgId, v.accountId, v.input),
-    onSuccess: () => invalidate(qc, keys.aiAccounts(orgId), keys.agentPages(orgId), keys.agents(orgId)),
-  }));
+    (qc) => invalidate(qc, keys.aiAccounts(orgId), keys.agentPages(orgId), keys.agents(orgId)),
+  );
 }
 
 /** Batch-update chat, routine, handoff, reserve chain, or context limits across agents. */
 export function useBatchAiCockpit(orgId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    mutationFn: (input: AiCockpitBatchInput) => api.agents.batchAiCockpit(orgId, input),
-    onSuccess: () =>
-      invalidate(qc, keys.aiAccounts(orgId), keys.agentPages(orgId), keys.agents(orgId), keys.aiStatus(orgId)),
-  }));
+  return useApiChange(
+    (api, input: Api.AiCockpitBatchInput) => api.agents.batchAiCockpit(orgId, input),
+    (qc) => invalidate(qc, keys.aiAccounts(orgId), keys.agentPages(orgId), keys.agents(orgId), keys.aiStatus(orgId)),
+  );
 }
 
 /** Dry-run stand-in queue simulator (0 tokens, read-only). */
 export function useSimulateAiCockpit(orgId: string) {
-  const api = useApi();
-  return useMutation({
-    mutationFn: (input: AiCockpitSimulateInput) => api.agents.simulateAiCockpit(orgId, input),
-  });
+  return useApiWrite((api, input: Api.AiCockpitSimulateInput) => api.agents.simulateAiCockpit(orgId, input));
 }
 
 /**
@@ -1471,11 +1516,10 @@ export const useAiLimits = (orgId: string, enabled = true) =>
 
 /** "Usar … como backup": in one click, then the alerts and the accounts read again. */
 export function useChooseBackup(orgId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    mutationFn: (v: { accountId: string; backupId: string }) =>
-      api.machines.chooseBackup(orgId, v.accountId, v.backupId),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: keys.aiAccounts(orgId) }),
-  }));
+  return useApiChange(
+    (api, v: { accountId: string; backupId: string }) => api.machines.chooseBackup(orgId, v.accountId, v.backupId),
+    (qc) => void qc.invalidateQueries({ queryKey: keys.aiAccounts(orgId) }),
+  );
 }
 
 /**
@@ -1568,31 +1612,29 @@ export function useAssignComputerBatch(orgId: string, batches: ComputerBatch[]) 
 
 /** A connected machine for the agent, or none; the computer view follows the answer. */
 export function useSetComputerTarget(orgId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    mutationFn: ({ agentId, machineId }: { agentId: string; machineId: string | null }) =>
+  return useFormChange(
+    (api, { agentId, machineId }: { agentId: string; machineId: string | null }) =>
       api.sandbox.setTarget(orgId, agentId, machineId),
-    meta: { silent: true },
-    onSuccess: (target, { agentId }) => {
-      qc.setQueryData<AgentComputer>(keys.computer(orgId, agentId), (old) => (old ? { ...old, target } : old));
+    (qc, target, { agentId }) => {
+      qc.setQueryData<Api.AgentComputer>(keys.computer(orgId, agentId), (old) => (old ? { ...old, target } : old));
       void refreshTargets(qc, orgId, [agentId]);
     },
-  }));
+  );
 }
 
 /** One connected machine for many agents at once; each moved agent's computer view and the list follow. */
 export function useSetComputerTargets(orgId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    mutationFn: ({ machineId, agentIds }: { machineId: string | null; agentIds?: string[] }) =>
+  return useFormChange(
+    (api, { machineId, agentIds }: { machineId: string | null; agentIds?: string[] }) =>
       api.sandbox.setTargets(orgId, machineId, agentIds),
-    meta: { silent: true },
-    onSuccess: ({ target, updated }) => {
+    (qc, { target, updated }) => {
       for (const agentId of updated) {
-        qc.setQueryData<AgentComputer>(keys.computer(orgId, agentId), (old) => (old ? { ...old, target } : old));
+        qc.setQueryData<Api.AgentComputer>(keys.computer(orgId, agentId), (old) => (old ? { ...old, target } : old));
         invalidate(qc, keys.computer(orgId, agentId));
       }
       invalidate(qc, keys.machines(orgId));
     },
-  }));
+  );
 }
 
 // ── Connected computers ─────────────────────────────────────────────────────
@@ -1672,11 +1714,10 @@ export const useMachineQueue = (orgId: string, machineId: string | null | undefi
 
 /** "Trocar computador": moves waiting agents off an offline computer; outages, agents, computers and chats follow. */
 export function useMoveAgents(orgId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    mutationFn: ({ machineId, ...input }: MoveAgentsInput & { machineId: string }) =>
+  return useFormChange(
+    (api, { machineId, ...input }: Api.MoveAgentsInput & { machineId: string }) =>
       api.machines.moveAgents(orgId, machineId, input),
-    meta: { silent: true },
-    onSuccess: () => {
+    (qc) => {
       invalidate(qc, keys.machines(orgId), keys.agents(orgId), keys.computers(orgId));
       // Every conversation's messages (the waiting cards change).
       void qc.invalidateQueries({
@@ -1687,7 +1728,7 @@ export function useMoveAgents(orgId: string) {
           q.queryKey[4] === "messages",
       });
     },
-  }));
+  );
 }
 
 /** `/conectar?code=`: the computer that made this code (ADR 0036 §5). */
@@ -1701,21 +1742,16 @@ export const useMachineDevice = (userCode: string, enabled = true) =>
 
 /** "Conectar": the computer joins `orgId`; the list refreshes. */
 export function useConfirmDevice() {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    mutationFn: (input: { orgId: string; userCode: string; name?: string }) =>
+  return useFormChange(
+    (api, input: { orgId: string; userCode: string; name?: string }) =>
       api.machines.confirmDevice(input.orgId, input.userCode, input.name ? { name: input.name } : {}),
-    meta: { silent: true },
-    onSuccess: (_m, input) => void qc.invalidateQueries({ queryKey: keys.machines(input.orgId) }),
-  }));
+    (qc, _m, input) => void qc.invalidateQueries({ queryKey: keys.machines(input.orgId) }),
+  );
 }
 
 /** "Não fui eu". */
 export function useDenyDevice() {
-  const api = useApi();
-  return useMutation({
-    mutationFn: (userCode: string) => api.machines.denyDevice(userCode),
-    meta: { silent: true },
-  });
+  return useApiWrite((api, userCode: string) => api.machines.denyDevice(userCode), { silent: true });
 }
 
 /** The newest desktop app build (`null`: none published, or the server can't read releases). */
@@ -1729,12 +1765,11 @@ export const useDesktopLatest = (target: string, arch: string, enabled = true) =
 
 /** Pauses a computer from the apps (`until` null: until resumed) or resumes it; the list follows at once. */
 export function useMachinePause(orgId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    mutationFn: ({ machineId, input }: { machineId: string; input: { until: string | null } | "resume" }) =>
+  return useFormChange(
+    (api, { machineId, input }: { machineId: string; input: { until: string | null } | "resume" }) =>
       api.machines.setPause(orgId, machineId, input),
-    meta: { silent: true },
-    onSuccess: (paused, { machineId }) => {
-      qc.setQueryData<Machine[]>(keys.machines(orgId), (list) =>
+    (qc, paused, { machineId }) => {
+      qc.setQueryData<Api.Machine[]>(keys.machines(orgId), (list) =>
         list?.map((m) => (m.id === machineId ? { ...m, paused: paused ?? { paused: false } } : m)),
       );
       invalidate(qc, keys.devices(orgId), keys.aiAccounts(orgId));
@@ -1743,21 +1778,20 @@ export function useMachinePause(orgId: string) {
           q.queryKey[0] === "org" && q.queryKey[1] === orgId && q.queryKey[2] === "agent" && q.queryKey[4] === "brain",
       });
     },
-  }));
+  );
 }
 
 /** Removes a folder (for everyone or one agent) or turns a tool off; the machine follows. */
 export function useReduceMachineAccess(orgId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    mutationFn: ({ machineId, ...input }: MachineAccessReduce & { machineId: string }) =>
+  return useFormChange(
+    (api, { machineId, ...input }: Api.MachineAccessReduce & { machineId: string }) =>
       api.machines.reduceAccess(orgId, machineId, input),
-    meta: { silent: true },
-    onSuccess: (access, { machineId }) => {
-      qc.setQueryData<Machine[]>(keys.machines(orgId), (list) =>
+    (qc, access, { machineId }) => {
+      qc.setQueryData<Api.Machine[]>(keys.machines(orgId), (list) =>
         list?.map((m) => (m.id === machineId ? { ...m, access } : m)),
       );
     },
-  }));
+  );
 }
 
 /**
@@ -1765,21 +1799,20 @@ export function useReduceMachineAccess(orgId: string) {
  * machines and devices lists refetch so every screen that waited on it moves on.
  */
 export function useAllowMachineTool(orgId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    mutationFn: async ({ machineId, tool, ask }: { machineId: string; tool: MachineTool; ask?: boolean }) => {
+  return useFormChange(
+    async (api, { machineId, tool, ask }: { machineId: string; tool: Api.MachineTool; ask?: boolean }) => {
       if (!ask) return api.machines.allowTool(orgId, machineId, tool);
       await api.machines.askTool(orgId, machineId, tool);
       return null;
     },
-    meta: { silent: true },
-    onSuccess: (access, { machineId }) => {
+    (qc, access, { machineId }) => {
       if (access)
-        qc.setQueryData<Machine[]>(keys.machines(orgId), (list) =>
+        qc.setQueryData<Api.Machine[]>(keys.machines(orgId), (list) =>
           list?.map((m) => (m.id === machineId ? { ...m, access } : m)),
         );
       invalidate(qc, keys.machines(orgId), keys.devices(orgId));
     },
-  }));
+  );
 }
 
 /** What a computer's coding CLIs decide: its row, every agent's "Quem pensa" and the plans' panels. */
@@ -1800,7 +1833,7 @@ export function useCheckMachineClis(orgId: string) {
  * Installing a coding CLI on a computer, for the person who paired it (`on`): where it stands, asked every 1.5 s while
  * it runs; once it ends, what thinks for the agents is asked again (the computer has already looked again).
  */
-export function useCliInstall(orgId: string, machineId: string | null, tool: InstallableCli, on: boolean) {
+export function useCliInstall(orgId: string, machineId: string | null, tool: Api.InstallableCli, on: boolean) {
   const api = useApi();
   const qc = useQueryClient();
   const key = keys.cliInstall(orgId, machineId ?? "", tool);
@@ -1834,16 +1867,13 @@ export function useCliInstall(orgId: string, machineId: string | null, tool: Ins
 }
 
 export function useMachineAction(orgId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    mutationFn: (
-      input: { machineId: string; action: "rename"; name: string } | { machineId: string; action: "remove" },
-    ) =>
+  return useFormChange(
+    (api, input: { machineId: string; action: "rename"; name: string } | { machineId: string; action: "remove" }) =>
       input.action === "rename"
         ? api.machines.rename(orgId, input.machineId, input.name).then(() => undefined)
         : api.machines.remove(orgId, input.machineId),
-    meta: { silent: true },
-    onSuccess: (_r, input) => {
-      qc.setQueryData<Machine[]>(keys.machines(orgId), (list) =>
+    (qc, _r, input) => {
+      qc.setQueryData<Api.Machine[]>(keys.machines(orgId), (list) =>
         input.action === "remove"
           ? list?.filter((m) => m.id !== input.machineId)
           : list?.map((m) => (m.id === input.machineId ? { ...m, name: input.name } : m)),
@@ -1852,7 +1882,7 @@ export function useMachineAction(orgId: string) {
       // Agents on a removed machine are left with no computer; a renamed one shows its new name.
       invalidate(qc, keys.computers(orgId));
     },
-  }));
+  );
 }
 
 /** The server's own computer in this organization; null when the server has none or doesn't serve it. */
@@ -1870,7 +1900,7 @@ export const useHostComputer = (orgId: string, enabled = true) =>
 export const useComputerSetup = (
   orgId: string,
   enabled = true,
-  pollMs: number | false | ((setup: ComputerSetup | undefined) => number | false) = false,
+  pollMs: number | false | ((setup: Api.ComputerSetup | undefined) => number | false) = false,
 ) => {
   const api = useApi();
   const qc = useQueryClient();
@@ -1889,14 +1919,13 @@ export const useComputerSetup = (
 
 /** "Usar o computador deste servidor": it comes back in the list and connects at its next sync. */
 export function useHostComputerOn(orgId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    mutationFn: () => api.machines.hostOn(orgId),
-    meta: { silent: true },
-    onSuccess: (state) => {
+  return useFormChange(
+    (api) => api.machines.hostOn(orgId),
+    (qc, state) => {
       qc.setQueryData(keys.hostComputer(orgId), state);
       invalidate(qc, keys.machines(orgId));
     },
-  }));
+  );
 }
 
 // ── Wiki ─────────────────────────────────────────────────────────────────────
@@ -1922,12 +1951,12 @@ export const useWikiReads = (orgId: string, enabled = true) =>
   useApiQuery(keys.wikiReads(orgId), (api) => api.wiki.reads(orgId), { enabled, staleTime: 60_000 });
 
 export function useWikiAction(orgId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    meta: { silent: true },
-    mutationFn: (
+  return useFormChange(
+    (
+      api,
       action:
-        | { type: "create"; input: WikiPageInput }
-        | { type: "update"; slug: string; input: WikiUpdateInput }
+        | { type: "create"; input: Api.WikiPageInput }
+        | { type: "update"; slug: string; input: Api.WikiUpdateInput }
         | { type: "rename"; slug: string; title: string }
         | { type: "move"; slug: string; folder: string }
         | { type: "lock"; slug: string; locked: boolean }
@@ -1941,7 +1970,7 @@ export function useWikiAction(orgId: string) {
             text: string;
             source: { kind: "message"; channelId: string; messageId: string };
           },
-    ): Promise<WikiPage> => {
+    ): Promise<Api.WikiPage> => {
       switch (action.type) {
         case "create":
           return api.wiki.create(orgId, action.input);
@@ -1965,11 +1994,11 @@ export function useWikiAction(orgId: string) {
           return api.wiki.append(orgId, action.slug, { text: action.text, source: action.source });
       }
     },
-    onSuccess: (page) => {
+    (qc, page) => {
       qc.setQueryData(keys.wikiPage(orgId, page.slug), page);
       invalidate(qc, keys.wiki(orgId));
     },
-  }));
+  );
 }
 
 /** The wiki's Lixeira: pages deleted in the last 30 days. */
@@ -1984,13 +2013,13 @@ export function useWikiBulk(orgId: string) {
     meta: { silent: true },
     mutationFn: async (
       action:
-        | { type: "delete"; target: WikiBulkTarget }
+        | { type: "delete"; target: Api.WikiBulkTarget }
         | { type: "restore"; ids: string[] }
         | { type: "purge"; ids?: string[] }
         | { type: "agents"; ids: string[]; agentIds: string[] | null },
     ) => {
       // One shape for every action: how many changed, how many this person couldn't reach, and which failed.
-      const none: WikiBulkFailed = [];
+      const none: Api.WikiBulkFailed = [];
       switch (action.type) {
         case "delete": {
           const r = await api.wiki.removeMany(orgId, action.target);
@@ -2025,11 +2054,11 @@ export function useWikiFolderAudience(orgId: string, folder: string, enabled = t
 
 /** Saves a folder's audience: it reaches its pages, so everything in the wiki is read again. */
 export function useSetWikiFolderAudience(orgId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    mutationFn: (input: { folder: string; access: WikiAccess }) =>
+  return useApiChange(
+    (api, input: { folder: string; access: WikiAccess }) =>
       api.wiki.setFolderAudience(orgId, input.folder, input.access),
-    onSuccess: () => invalidate(qc, keys.wiki(orgId)),
-  }));
+    (qc) => invalidate(qc, keys.wiki(orgId)),
+  );
 }
 
 // ── GIFs (ADR 0091) ─────────────────────────────────────────────────────────
@@ -2052,7 +2081,7 @@ export function useSettled(value: string, ms: number) {
  */
 export function useGifSearch(
   orgId: string,
-  search: { q: string; category: GifCategory | null; lang: string },
+  search: { q: string; category: Api.GifCategory | null; lang: string },
   enabled = true,
 ) {
   const api = useApi();
@@ -2074,7 +2103,7 @@ export function useGifSearch(
     enabled: enabled && Boolean(api.gifs),
     staleTime: 5 * 60_000,
     // The words already on screen stay while the next search loads (no flash of the empty state).
-    placeholderData: (prev) => prev,
+    placeholderData: keepWithin(keys.org(orgId)),
   });
 }
 
@@ -2128,7 +2157,7 @@ export function useDatabaseAction(orgId: string) {
   const done = () => qc.invalidateQueries({ queryKey: keys.databases(orgId) });
   return {
     connect: useMutation({
-      mutationFn: (input: DatabaseConnectionInput) => api.databases.connect(orgId, input),
+      mutationFn: (input: Api.DatabaseConnectionInput) => api.databases.connect(orgId, input),
       onSuccess: done,
       // The form says why (wrong password, server not reachable…).
       meta: { silent: true },
@@ -2137,7 +2166,7 @@ export function useDatabaseAction(orgId: string) {
       mutationFn: ({
         connectionId,
         ...input
-      }: DatabaseConnectionInput & { connectionId: string; offActions?: DatabaseActionName[] }) =>
+      }: Api.DatabaseConnectionInput & { connectionId: string; offActions?: Api.DatabaseActionName[] }) =>
         api.databases.update(orgId, connectionId, input),
       onSuccess: done,
       meta: { silent: true },
@@ -2151,24 +2180,26 @@ export function useDatabaseAction(orgId: string) {
 
 /** Saves an agent's access and rules for one database. */
 export function useSetAgentDatabase(orgId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    mutationFn: ({
-      agentId,
-      connectionId,
-      input,
-    }: {
-      agentId: string;
-      connectionId: string;
-      input: AgentDatabaseInput;
-    }) => api.databases.setAgent(orgId, agentId, connectionId, input),
-    meta: { silent: true },
-    onSuccess: (saved, { agentId }) => {
-      qc.setQueryData<AgentDatabase[]>(keys.agentDatabases(orgId, agentId), (list) =>
+  return useFormChange(
+    (
+      api,
+      {
+        agentId,
+        connectionId,
+        input,
+      }: {
+        agentId: string;
+        connectionId: string;
+        input: Api.AgentDatabaseInput;
+      },
+    ) => api.databases.setAgent(orgId, agentId, connectionId, input),
+    (qc, saved, { agentId }) => {
+      qc.setQueryData<Api.AgentDatabase[]>(keys.agentDatabases(orgId, agentId), (list) =>
         list ? list.map((d) => (d.connectionId === saved.connectionId ? saved : d)) : list,
       );
       invalidate(qc, keys.databaseList(orgId), keys.scopes(orgId, agentId));
     },
-  }));
+  );
 }
 
 /** `/autorizar?req=`: the app asking and the workspaces it could get (ADR 0119). Asked once: it answers once. */
@@ -2182,13 +2213,12 @@ export const useAppConsent = (requestId: string) =>
 
 /** Permitir or Cancelar on the consent page; the page goes to `redirectTo` once. */
 export function useDecideAppConsent(requestId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    mutationFn: (input: AppConsentDecision) => api.apps.decide(requestId, input),
-    meta: { silent: true },
-    onSuccess: (_r, input) => {
+  return useFormChange(
+    (api, input: Api.AppConsentDecision) => api.apps.decide(requestId, input),
+    (qc, _r, input) => {
       if (input.orgId) void qc.invalidateQueries({ queryKey: ["org", input.orgId, "apps"] });
     },
-  }));
+  );
 }
 
 /** Settings → AI apps. `pollMs`: also refetch this often (while waiting for an app to connect). */
@@ -2207,7 +2237,7 @@ export function useAppActions(orgId: string) {
       onSuccess: done,
     }),
     createToken: useMutation({
-      mutationFn: (input: PersonalTokenInput) => api.apps.createToken(orgId, input),
+      mutationFn: (input: Api.PersonalTokenInput) => api.apps.createToken(orgId, input),
       meta: { silent: true },
       onSuccess: done,
     }),
@@ -2226,11 +2256,11 @@ export function useIntegrationAppActions(orgId: string) {
   const silent = { meta: { silent: true }, onSuccess: done };
   return {
     create: useMutation({
-      mutationFn: (input: IntegrationAppInput) => api.integrationApps.create(orgId, input),
+      mutationFn: (input: Api.IntegrationAppInput) => api.integrationApps.create(orgId, input),
       ...silent,
     }),
     update: useMutation({
-      mutationFn: (v: { appId: string; input: Partial<IntegrationAppInput> }) =>
+      mutationFn: (v: { appId: string; input: Partial<Api.IntegrationAppInput> }) =>
         api.integrationApps.update(orgId, v.appId, v.input),
       ...silent,
     }),
@@ -2245,6 +2275,20 @@ export function useIntegrationAppActions(orgId: string) {
     }),
     remove: useMutation({ mutationFn: (appId: string) => api.integrationApps.remove(orgId, appId), ...silent }),
   };
+}
+
+/** Device events invalidate the machines key. Guides also poll while a phone is being connected. */
+export const useDevices = (orgId: string, pollMs: number | false = false, enabled = true) =>
+  useApiQuery(keys.devices(orgId), (api) => api.devices.list(orgId), {
+    enabled: enabled && orgId !== "",
+    retry: false,
+    refetchInterval: pollMs,
+    meta: { quiet: true },
+  });
+
+/** The web reports errors locally and refreshes in the background on success. */
+export function useDeviceChange<I, O>(orgId: string, run: (devices: ApiClient["devices"], input: I) => Promise<O>) {
+  return useSilentChange(keys.machines(orgId), (api, input: I) => run(api.devices, input));
 }
 
 /**
@@ -2346,7 +2390,7 @@ export function useXcodeFix(orgId: string, machineId: string | null, on: boolean
  * for the phone, pairs or connects it. Another try, another computer or leaving the screen stops it on the computer.
  * The QR comes only with the start, so it is kept from there.
  */
-export function useWifiPairState(orgId: string, machineId: string | null, started: WifiPairing | undefined) {
+export function useWifiPairState(orgId: string, machineId: string | null, started: Api.WifiPairing | undefined) {
   const api = useApi();
   const id = started && wifiPairLive(started) ? started.id : null;
   const state = useQuery({

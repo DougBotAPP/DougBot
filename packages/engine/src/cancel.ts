@@ -14,9 +14,8 @@ import { publishChannelEvent, publishMessageCreated } from "./events";
 import type { MachineHub } from "./machine-hub";
 import { cancelOrgTasks, type TaskCall } from "./machine-tasks";
 import { insertMessage, type Message, messageView } from "./messages";
-import { resolveQuestionNotifications } from "./notification-producers";
 import { can, type Membership, requireActiveMembership } from "./organizations";
-import { type AgentQuestionRow, publishQuestion, syncQuestionMessage } from "./questions";
+import { type AgentQuestionRow, publishQuestionChanges, syncQuestionMessages } from "./questions";
 import { isRightHandId } from "./right-hand";
 import { seatScopes } from "./right-hand-seats";
 import { closeRoutineRun } from "./routine-ledger";
@@ -481,7 +480,7 @@ export async function stopRun(
         .set({ status: "canceled" })
         .where(and(eq(agentQuestions.runId, run.id), eq(agentQuestions.status, "open")))
         .returning();
-      for (const q of closedQuestions) await syncQuestionMessage(tx, q);
+      await syncQuestionMessages(tx, closedQuestions);
       // Its secret requests close too; each terminal row queues runner key cleanup.
       closedSecrets = await cancelSecretRequests(tx, run.id);
       for (const r of closedSecrets) await syncSecretMessage(tx, r);
@@ -520,11 +519,7 @@ export async function stopRun(
       for (const r of closedSecrets) await publishSecret(deps, r, "secret.updated");
       // Their cards say canceled and they leave the inbox: nothing waits on a person for a run that stopped.
       for (const a of closedApprovals) await publishApproval(deps, a, "approval.decided").catch(() => {});
-      for (const q of closedQuestions) {
-        await publishQuestion(deps.pubsub, q, "question.answered");
-        // Out of everyone's inbox too: a question nobody can answer any more never waits on a person.
-        await resolveQuestionNotifications(deps, orgId, q.id).catch(() => {});
-      }
+      await publishQuestionChanges(deps, closedQuestions);
       break;
     }
     if (attempt >= 3) throw new ConflictError("This task changed state. Try again.", "run.state_changed");

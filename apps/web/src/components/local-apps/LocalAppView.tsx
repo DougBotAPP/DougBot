@@ -12,7 +12,6 @@ import {
   Chip,
   EmptyState,
   Icon,
-  Input,
   Menu,
   MenuItem,
   MenuSeparator,
@@ -29,6 +28,7 @@ import { useToast } from "@/lib/toast";
 import { AppDataInspector, type AppInspectorTab } from "./AppDataInspector";
 import { AppShareDialog } from "./AppShareDialog";
 import { LocalAppFrame } from "./LocalAppFrame";
+import { LocalAppRename } from "./LocalAppRename";
 import { useLocalAppError, useLocalAppsWords } from "./words";
 import "./local-apps.css";
 
@@ -53,16 +53,7 @@ export function LocalAppView({
   const w = useLocalAppsWords();
   const rootClass = standalone ? "la-view la-view--window" : "la-view";
 
-  if (auth.isLoading) {
-    return (
-      <div className={rootClass}>
-        <div className="la-frame__state" aria-busy="true">
-          <Spinner />
-          <span>{w.frame.loading}</span>
-        </div>
-      </div>
-    );
-  }
+  if (auth.isLoading) return <AppLoading standalone={standalone} />;
 
   if (auth.data?.localApps !== true) {
     return (
@@ -88,7 +79,6 @@ function LocalAppRuntime({ orgId, appId, standalone = false }: { orgId: string; 
 
   const [selectedRev, setSelectedRev] = useState<number | undefined>(undefined);
   const [renaming, setRenaming] = useState(false);
-  const [draft, setDraft] = useState("");
   const [installedEntry, setInstalledEntry] = useState<LocalAppInstalledEntry | undefined>(undefined);
   const [desktopBusy, setDesktopBusy] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
@@ -125,16 +115,7 @@ function LocalAppRuntime({ orgId, appId, standalone = false }: { orgId: string; 
     }
   }, [app]);
 
-  if (appQuery.isLoading) {
-    return (
-      <div className={standalone ? "la-view la-view--window" : "la-view"}>
-        <div className="la-frame__state" aria-busy="true">
-          <Spinner />
-          <span>{w.frame.loading}</span>
-        </div>
-      </div>
-    );
-  }
+  if (appQuery.isLoading) return <AppLoading standalone={standalone} />;
 
   if (appQuery.isError || !app) {
     return (
@@ -187,27 +168,6 @@ function LocalAppRuntime({ orgId, appId, standalone = false }: { orgId: string; 
   const openInspector = (tab: AppInspectorTab) => {
     setInspectorTab(tab);
     setInspectorOpen(true);
-  };
-
-  const startRename = () => {
-    setDraft(app.name);
-    setRenaming(true);
-  };
-
-  const commitRename = async () => {
-    const trimmed = draft.trim();
-    if (!trimmed || trimmed === app.name) {
-      setDraft(app.name);
-      setRenaming(false);
-      return;
-    }
-    try {
-      await update.mutateAsync({ appId: app.id, input: { name: trimmed } });
-      toast.show(w.savedName, "success");
-      setRenaming(false);
-    } catch (error) {
-      toast.show(say(error), "error");
-    }
   };
 
   const togglePin = async () => {
@@ -312,36 +272,7 @@ function LocalAppRuntime({ orgId, appId, standalone = false }: { orgId: string; 
 
         <div className="la-bar__center">
           {renaming ? (
-            <form
-              className="la-rename"
-              onSubmit={(e) => {
-                e.preventDefault();
-                void commitRename();
-              }}
-            >
-              <Input
-                value={draft}
-                onChange={(e) => setDraft(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Escape") {
-                    setDraft(app.name);
-                    setRenaming(false);
-                  }
-                }}
-                aria-label={w.rename}
-                disabled={update.isPending}
-                autoFocus
-              />
-              <Button
-                type="submit"
-                size="sm"
-                variant="default"
-                iconOnly
-                icon="check"
-                loading={update.isPending}
-                aria-label={w.saveName}
-              />
-            </form>
+            <LocalAppRename key={app.id} app={app} update={update} notify close={() => setRenaming(false)} />
           ) : (
             <Popover
               label={t("localApps.view.switchVersion")}
@@ -472,7 +403,7 @@ function LocalAppRuntime({ orgId, appId, standalone = false }: { orgId: string; 
             )}
 
             {app.canChange && (
-              <MenuItem icon="edit" onSelect={startRename}>
+              <MenuItem icon="edit" onSelect={() => setRenaming(true)}>
                 {w.rename}
               </MenuItem>
             )}
@@ -556,6 +487,18 @@ function LocalAppRuntime({ orgId, appId, standalone = false }: { orgId: string; 
           onClose={() => setShareOpen(false)}
         />
       )}
+    </div>
+  );
+}
+
+function AppLoading({ standalone }: { standalone: boolean }) {
+  const w = useLocalAppsWords();
+  return (
+    <div className={standalone ? "la-view la-view--window" : "la-view"}>
+      <div className="la-frame__state" aria-busy="true">
+        <Spinner />
+        <span>{w.frame.loading}</span>
+      </div>
     </div>
   );
 }

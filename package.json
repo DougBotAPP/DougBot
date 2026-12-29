@@ -21,6 +21,7 @@
     "check:geometry": "bun scripts/geometry/check.ts",
     "check:data": "bun --env-file=.env apps/server/scripts/data-check.ts",
     "check:invariants": "bun scripts/verify-invariants.ts",
+    "check:proofs": "python3 -B -m unittest discover -s scripts/proofs && python3 scripts/proofs/verify.py",
     "sync:unavailable": "bun scripts/unavailable-page.ts",
     "sync:updater": "bun scripts/updater-script.ts",
     "ci:local": "bash scripts/ci-local.sh",

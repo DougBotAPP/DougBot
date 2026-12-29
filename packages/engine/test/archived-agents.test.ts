@@ -1,5 +1,4 @@
 import { afterEach, expect, test } from "bun:test";
-import { MACHINE_PROTOCOL_VERSION } from "@dougbot/adapters";
 import { eq, schema } from "@dougbot/db";
 import type { ModelRequest } from "@dougbot/providers";
 import { systemText } from "@dougbot/providers";
@@ -7,19 +6,18 @@ import type { FakeReply } from "@dougbot/providers/testing";
 import {
   addChannelMember,
   archiveAgent,
-  type Brain,
   computerPrompt,
   createAgent,
   createJobHandlers,
   drainOutbox,
   listAgents,
   listRoles,
-  type MachineStatus,
   postPersonMessage,
   updateRole,
 } from "../src";
+import { scriptedCli, statusOf } from "./cli-session-fixtures";
 import { addMember, type Fixture, setup } from "./fixtures";
-import { pairMachine } from "./machine-fixtures";
+import { computerAgent } from "./machine-fixtures";
 
 let f: Fixture;
 afterEach(() => f?.close());
@@ -159,49 +157,46 @@ test("the agents the @ pickers list leave an archived one out", async () => {
   expect((await listAgents(f.db, f.owner.id, f.org.id)).map((a) => a.handle)).toEqual(["dev", "design"]);
 });
 
-test("a computer brain's resumed session reads the archived line in its turn", async () => {
+test("3022b73c59 1cd3cad8b3 a resumed computer turn receives each archived name once", async () => {
   f = await setup();
   await archivedInfra();
-  const { machineId } = await pairMachine({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, {
-    os: "darwin",
-    protocol: MACHINE_PROTOCOL_VERSION,
-    workspace: "/Users/w/agentes",
-    exec: true,
+  const { db, org } = f;
+  await computerAgent(f);
+  const received: string[] = [];
+  const { brain, seen } = scriptedCli((_n, turn) => {
+    received.push(computerPrompt(turn));
+    return [
+      { type: "usage", input: 40, output: 5, source: "plan", model: "claude-sonnet-5-5" },
+      { type: "done", text: "ok" },
+    ];
   });
-  await f.db.update(schema.agents).set({ machineId, brain: "claude_code" }).where(eq(schema.agents.id, f.agent.id));
-  const status = (id: string): MachineStatus => ({
-    id,
-    orgId: f.org.id,
-    name: "MacBook",
-    online: true,
-    execAllowed: true,
-    os: "darwin",
-    protocol: 8,
-    executors: { claude: { version: "2.1.300", loggedIn: true }, detectedAt: new Date().toISOString() },
-  });
-  const turns: { prompt: string; resume: boolean }[] = [];
-  const brain: Brain = {
-    kind: "claude_code",
-    async *run(turn) {
-      turns.push({ prompt: computerPrompt(turn), resume: Boolean(turn.session?.resume) });
-      yield { type: "usage", input: 40, output: 5, source: "plan", model: "claude-sonnet-5-5" };
-      yield { type: "done", text: "ok" };
-    },
-  };
   const handlers = createJobHandlers({
     ...f.jobDeps,
     brains: { claude_code: () => brain },
-    machines: { status: async (id) => status(id) },
+    machines: { status: async (id) => statusOf(id, { orgId: org.id }) },
   });
-  const first = await post("@dev oi");
-  await drainOutbox(f.db, handlers);
-  await post("@dev pede o deploy ao @infra", first.id);
-  await drainOutbox(f.db, handlers);
-
+  const root = await post("@dev oi");
+  await drainOutbox(db, handlers);
+  await post("@dev pede o deploy ao @infra", root.id);
+  await drainOutbox(db, handlers);
   // A live session keeps the system prompt it started with: only "# This turn" reaches it.
-  expect(turns.map((t) => t.resume)).toEqual([false, true]);
-  expect(turns[1]?.prompt).toContain("## Archived agents\n@infra is archived: nothing you send reaches it.");
-});
+  expect(seen.map((turn) => Boolean(turn.session?.resume))).toEqual([false, true]);
+  expect(received[1]).toContain("## Archived agents\n@infra is archived: nothing you send reaches it.");
+  for (const count of [1, 2, 4]) {
+    const handles = Array.from({ length: count }, (_, i) => `old-${count}-${i}`);
+    await db
+      .insert(schema.agents)
+      .values(
+        handles.map((handle) => ({ orgId: org.id, handle, name: handle, model: "test", archivedAt: new Date() })),
+      );
+    const text = handles.map((h) => `@${h}`).join(" ");
+    await post(`@dev veja ${text.toUpperCase()} e ${text}`, root.id);
+    await drainOutbox(db, handlers);
+    expect(seen.at(-1)?.session?.resume).toBe(true);
+    const note = received.at(-1)?.split("## Archived agents\n")[1]?.split("\n")[0] ?? "";
+    for (const h of handles) expect(note.split(`@${h}`)).toHaveLength(2);
+  }
+}, 30000);
 
 test("an agent's message that mentions an archived agent starts no run for it", async () => {
   f = await setup({ reply: () => ({ chunks: ["@infra pode fazer o deploy de staging?"] }) });

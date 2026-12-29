@@ -10,6 +10,7 @@ import type {
   StreamsState,
   TypingState,
 } from "@dougbot/client";
+import { keyedListeners } from "@dougbot/client/lib/keyed-listeners";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import type { StreamsStore } from "./context";
 
@@ -51,7 +52,12 @@ export interface LiveState {
 }
 
 /** Granular subscription channels of `LiveState` so streaming deltas never wake unrelated slices. */
-export type LiveSlice = keyof LiveState | "streamsStructural";
+type ThreadSlice = `threads:${string}`;
+export type LiveSlice = keyof LiveState | "streamsStructural" | ThreadSlice;
+
+/** Keep the panel and individual roots distinct even when ids contain separators. */
+export const threadSlice = (channelId: string, root?: string): ThreadSlice =>
+  `threads:${JSON.stringify([channelId, root])}`;
 
 export const EMPTY_LIVE_STATE: LiveState = {
   streams: { runs: {}, finished: {} },
@@ -77,6 +83,8 @@ export interface BridgeStoreHandle {
   attach: (real: StreamsStore | null) => void;
 }
 
+export { keyedListeners };
+
 /**
  * Stable StreamsStore facade used before the heavy `realtime/context` runtime chunk mounts.
  * Delegates `get`/`subscribe` seamlessly, forwards mutations once attached, and requests runtime load on demand.
@@ -85,55 +93,25 @@ export function createBridgeStore(onDemand: () => void): BridgeStoreHandle {
   let real: StreamsStore | null = null;
   let unsubReal: (() => void) | null = null;
   const listeners = new Set<() => void>();
-  const sliceListeners = new Map<LiveSlice, Set<() => void>>();
-  const sliceUnsubs = new Map<LiveSlice, () => void>();
-  const runListeners = new Map<string, Set<() => void>>();
-  const runUnsubs = new Map<string, () => void>();
+  const slices = keyedListeners<LiveSlice>();
+  const runs = keyedListeners<string>();
   const pending: Array<(s: StreamsStore) => void> = [];
   const notify = () => {
     for (const l of listeners) l();
   };
-  const notifySlice = (slice: LiveSlice) => {
-    const set = sliceListeners.get(slice);
-    if (set) for (const l of set) l();
-  };
-  const notifyRun = (runId: string) => {
-    const set = runListeners.get(runId);
-    if (set) for (const l of set) l();
-  };
-  const bindSlice = (next: StreamsStore, slice: LiveSlice) => {
-    if (sliceUnsubs.has(slice)) return;
-    sliceUnsubs.set(
-      slice,
-      next.subscribeSlice(slice, () => notifySlice(slice)),
-    );
-  };
-  const bindRun = (next: StreamsStore, runId: string) => {
-    if (runUnsubs.has(runId)) return;
-    runUnsubs.set(
-      runId,
-      next.subscribeRun(runId, () => notifyRun(runId)),
-    );
-  };
-
   const attach = (next: StreamsStore | null) => {
     unsubReal?.();
-    unsubReal = null;
-    for (const u of sliceUnsubs.values()) u();
-    sliceUnsubs.clear();
-    for (const u of runUnsubs.values()) u();
-    runUnsubs.clear();
     real = next;
+    unsubReal = next?.subscribe(notify) ?? null;
+    slices.attach(next?.subscribeSlice);
+    runs.attach(next?.subscribeRun);
     if (next) {
-      unsubReal = next.subscribe(notify);
-      for (const slice of sliceListeners.keys()) bindSlice(next, slice);
-      for (const runId of runListeners.keys()) bindRun(next, runId);
       const queued = pending.splice(0, pending.length);
       for (const run of queued) run(next);
     }
     notify();
-    for (const slice of sliceListeners.keys()) notifySlice(slice);
-    for (const runId of runListeners.keys()) notifyRun(runId);
+    slices.notifyAll();
+    runs.notifyAll();
   };
 
   const store = new Proxy(
@@ -145,44 +123,8 @@ export function createBridgeStore(onDemand: () => void): BridgeStoreHandle {
           listeners.delete(listener);
         };
       },
-      subscribeSlice: (slice: LiveSlice, listener: () => void) => {
-        let set = sliceListeners.get(slice);
-        if (!set) {
-          set = new Set();
-          sliceListeners.set(slice, set);
-          if (real) bindSlice(real, slice);
-        }
-        set.add(listener);
-        return () => {
-          const cur = sliceListeners.get(slice);
-          if (!cur) return;
-          cur.delete(listener);
-          if (cur.size === 0) {
-            sliceListeners.delete(slice);
-            sliceUnsubs.get(slice)?.();
-            sliceUnsubs.delete(slice);
-          }
-        };
-      },
-      subscribeRun: (runId: string, listener: () => void) => {
-        let set = runListeners.get(runId);
-        if (!set) {
-          set = new Set();
-          runListeners.set(runId, set);
-          if (real) bindRun(real, runId);
-        }
-        set.add(listener);
-        return () => {
-          const cur = runListeners.get(runId);
-          if (!cur) return;
-          cur.delete(listener);
-          if (cur.size === 0) {
-            runListeners.delete(runId);
-            runUnsubs.get(runId)?.();
-            runUnsubs.delete(runId);
-          }
-        };
-      },
+      subscribeSlice: slices.subscribe,
+      subscribeRun: runs.subscribe,
       sweep: () => (real ? real.sweep() : []),
     } as unknown as StreamsStore,
     {
@@ -327,10 +269,14 @@ export function useStreams<T>(select: (state: StreamsState) => T, isEqual?: (a: 
  * Subscribes ONLY to structural run changes (run start/end, status, tool, step, plan, stopping, retry, work) —
  * completely silent during 60fps `agent.draft` / `agent.reasoning` / `agent.delta` / `agent.tool.output` text streaming.
  */
-export function useStreamsStructural<T>(select: (state: StreamsState) => T, isEqual?: (a: T, b: T) => boolean): T {
+export function useStreamsStructural<T>(
+  select: (state: StreamsState) => T,
+  isEqual?: (a: T, b: T) => boolean,
+  slice: "streamsStructural" | ThreadSlice = "streamsStructural",
+): T {
   return useLiveWithSubscription(
-    (store, l) => store.subscribeSlice("streamsStructural", l),
-    "slice:streamsStructural",
+    (store, l) => store.subscribeSlice(slice, l),
+    `slice:${slice}`,
     (s) => select(s.streams),
     isEqual,
   );

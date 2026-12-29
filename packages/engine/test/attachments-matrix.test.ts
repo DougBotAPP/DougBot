@@ -28,18 +28,13 @@ import {
   zip,
 } from "../src";
 import { PNG, pptxFixture, xlsxFixture } from "./file-fixtures";
-import { type Fixture, setup } from "./fixtures";
+import { type Fixture, setupEach } from "./fixtures";
 
-let f: Fixture;
-afterEach(async () => {
-  const current = f;
-  f = undefined as unknown as Fixture;
-  await current?.close();
-});
+const setup = setupEach(afterEach);
 
 const DRIVE = ["drive:read"].map((scope) => ({ connectionId: null, scope }));
 const bytesOf = (s: string) => new TextEncoder().encode(s);
-const agentActor = (): ArtifactActor => ({ type: "agent", agentId: f.agent.id, channelId: f.general.id });
+const agentActor = (f: Fixture): ArtifactActor => ({ type: "agent", agentId: f.agent.id, channelId: f.general.id });
 
 /** A speech engine that hears one sentence and counts how often it was asked. */
 function fakeSpeech(): SpeechEngine & { calls: number } {
@@ -57,7 +52,7 @@ function fakeSpeech(): SpeechEngine & { calls: number } {
   return engine;
 }
 
-async function runCtx(): Promise<ToolContext> {
+async function runCtx(f: Fixture): Promise<ToolContext> {
   const msg = await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
     body: "@dev oi",
   });
@@ -75,7 +70,7 @@ async function runCtx(): Promise<ToolContext> {
   };
 }
 
-const readArtifact = async (ctx: ToolContext, id: string) => {
+const readArtifact = async (f: Fixture, ctx: ToolContext, id: string) => {
   const outcome = await f.tools?.invoke(ctx, {
     toolUseId: crypto.randomUUID(),
     name: "read_artifact",
@@ -222,21 +217,21 @@ const turn = (content: string, images?: ToolImage[]): ModelMessage[] => [
 
 describe("attachments reach every brain", () => {
   test("read_artifact × file type × brain: shown, read out as text, or the exact cause", async () => {
-    f = await setup({ artifactTools: true, reply: () => ({ chunks: ["ok"] }) });
+    const f = await setup({ artifactTools: true, reply: () => ({ chunks: ["ok"] }) });
     const speech = fakeSpeech();
     f.artifactDeps.speech = () => [speech];
     await grantScopes(f.db, f.org.id, f.agent.id, DRIVE);
-    const ctx = await runCtx();
+    const ctx = await runCtx(f);
     const all = files();
     const matrix: string[] = [];
     for (const file of all) {
-      const a = await createFileArtifact(f.artifactDeps, agentActor(), f.org.id, {
+      const a = await createFileArtifact(f.artifactDeps, agentActor(f), f.org.id, {
         title: file.name,
         name: file.name,
         bytes: file.bytes,
         ...(file.type ? { contentType: file.type } : {}),
       });
-      const out = await readArtifact(ctx, a.id);
+      const out = await readArtifact(f, ctx, a.id);
       expect(out.isError).toBeFalsy();
       expect(out.content).toContain(file.has);
       expect(out.content).not.toContain("Binary: its bytes");
@@ -271,7 +266,7 @@ describe("attachments reach every brain", () => {
     expect(speech.calls).toBe(1);
     const voz = (await f.db.select().from(schema.artifacts).where(eq(schema.artifacts.title, "voz.mp3")))[0];
     if (!voz) throw new Error("no voz.mp3");
-    const again = await fileForModel(f.artifactDeps, agentActor(), f.org.id, voz.id);
+    const again = await fileForModel(f.artifactDeps, agentActor(f), f.org.id, voz.id);
     expect(again.text).toBe("Bom dia, a reunião mudou para as três.");
     expect(speech.calls).toBe(1);
     const [v] = await f.db.select().from(schema.artifactVersions).where(eq(schema.artifactVersions.artifactId, voz.id));
@@ -280,13 +275,13 @@ describe("attachments reach every brain", () => {
   });
 
   test("no speech engine on the server: the audio's exact cause, never an empty file", async () => {
-    f = await setup({ artifactTools: true, reply: () => ({ chunks: ["ok"] }) });
-    const a = await createFileArtifact(f.artifactDeps, agentActor(), f.org.id, {
+    const f = await setup({ artifactTools: true, reply: () => ({ chunks: ["ok"] }) });
+    const a = await createFileArtifact(f.artifactDeps, agentActor(f), f.org.id, {
       title: "nota.m4a",
       name: "nota.m4a",
       bytes: new Uint8Array([0, 0, 0, 0x20, 0x66, 0x74, 0x79, 0x70, 0x4d, 0x34, 0x41]),
     });
-    const out = await fileForModel(f.artifactDeps, agentActor(), f.org.id, a.id);
+    const out = await fileForModel(f.artifactDeps, agentActor(f), f.org.id, a.id);
     expect(out.note).toContain("this server has no speech-to-text set up");
     expect(out.text).toBeUndefined();
   });
@@ -294,7 +289,7 @@ describe("attachments reach every brain", () => {
 
 test("a reply whose file reached a text-only connection carries its way out (meta.filesTextOnly)", async () => {
   let call = 0;
-  f = await setup({
+  const f = await setup({
     reply: () => ({ chunks: ["Não vejo a imagem."], ...(++call === 1 ? { imagesLeftOut: true } : {}) }),
   });
   const reply = async () => {

@@ -1,6 +1,7 @@
-import { boolean, index, integer, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { boolean, index, integer, pgTable, text, uuid } from "drizzle-orm/pg-core";
 import { agents } from "./agents";
 import { channels } from "./chat";
+import { cascadeUuid, timestampNow, uuidV7PrimaryKey } from "./columns";
 import { organizations } from "./tenancy";
 
 export type TeamIncidentKind = "failed" | "stalled" | "could_not_start" | "routine_failed";
@@ -13,18 +14,10 @@ export type TeamIncidentStatus = "reported" | "retried" | "escalated" | "muted" 
 export const teamIncidents = pgTable(
   "team_incidents",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
-    targetAgentId: uuid()
-      .notNull()
-      .references(() => agents.id, { onDelete: "cascade" }),
-    channelId: uuid()
-      .notNull()
-      .references(() => channels.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    orgId: cascadeUuid(() => organizations.id),
+    targetAgentId: cascadeUuid(() => agents.id),
+    channelId: cascadeUuid(() => channels.id),
     threadRootId: uuid(),
     runId: uuid(),
     routineId: uuid(),
@@ -40,8 +33,8 @@ export const teamIncidents = pgTable(
     incidentChannelId: uuid(),
     incidentThreadId: uuid(),
     accountableUserId: text(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
+    updatedAt: timestampNow(),
   },
   (t) => [
     index("team_incidents_org_thread_idx").on(t.orgId, t.channelId, t.threadRootId, t.createdAt),

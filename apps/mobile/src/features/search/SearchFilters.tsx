@@ -1,5 +1,7 @@
 import { type SearchHit, useSearch } from "@dougbot/client";
+import { channelById } from "@dougbot/client/lib/channel-refs";
 import {
+  createSuggestions,
   groupHitsByPlace,
   SEARCH_HAS,
   SEARCH_OPS,
@@ -13,9 +15,7 @@ import {
   searchChipLabel,
   searchFilterInput,
   searchTerms,
-  suggestActors,
-  suggestPlaces,
-  typingOperator,
+  type typingOperator,
 } from "@dougbot/client/lib/search-filters";
 import {
   emptySearchLabel,
@@ -23,6 +23,7 @@ import {
   useSearchAlternative,
   type useSearchChips,
 } from "@dougbot/client/lib/search-recovery";
+import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import Animated, { FadeIn, FadeOut, LayoutAnimationConfig, LinearTransition } from "react-native-reanimated";
@@ -181,20 +182,19 @@ export function SearchOptions({
 
 /** The picker of the operator being typed: people and agents with their faces, channels and DMs, kinds. */
 export function OperatorPicker({
+  typing,
   text,
   directory,
-  words,
   onPick,
 }: {
   text: string;
   directory: SearchDirectory;
-  words: SearchWords;
+  typing: NonNullable<ReturnType<typeof typingOperator>>;
   /** The chip, and the box's text without the operator. */
   onPick: (chip: SearchChip, rest: string) => void;
 }) {
   const { t } = useTranslation();
-  const typing = typingOperator(text, words);
-  if (!typing) return null;
+  const { suggestActors, suggestPlaces } = useMemo(createSuggestions, []);
   const rest = text.slice(0, typing.start);
   const op = typing.op;
   const items =
@@ -325,7 +325,7 @@ export function FilteredResults({
   const hits = useSearch(useOrgId(), text, ["message"], searchFilterInput(chips, sort));
   const pending = hits.isPlaceholderData || hits.isFetching;
   const list = pending || hits.isError ? [] : (hits.data ?? []);
-  const place = (id: string) => directory.places.find((p) => p.id === id);
+  const place = (id: string) => channelById(directory.places, id);
   const placeName = (id: string) => {
     const p = place(id);
     return p ? (p.dm ? t("searchPage.dm", { name: p.name }) : `#${p.name}`) : "";

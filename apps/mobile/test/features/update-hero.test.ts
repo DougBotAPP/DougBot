@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ServerUpdate, ServerUpdateNotice } from "@dougbot/client";
+import { forAll, int } from "@dougbot/ui/testing/property";
 import { MAKER_WORDS } from "../../../../packages/i18n/test/maker-words";
 import {
   dismissUpdateHero,
@@ -10,6 +11,7 @@ import {
   hasUpdateChangelog,
   heroEyeFrame,
   heroOverscroll,
+  heroSubtitle,
   heroTopScrim,
   isUpdateHeroDismissed,
   parseChangelogSections,
@@ -270,8 +272,10 @@ describe("UpdateHero copy & structural guards", () => {
 describe("the dark theme's shade over the hero's top", () => {
   const alpha = (color: string) => Number(/([\d.]+)\)$/.exec(color)?.[1]);
 
-  test("holds AA behind the header's controls, then leaves in short steps, never as a hard band", () => {
-    for (const controls of [60, 84, 104, 111]) {
+  test("b33643e142 holds AA behind the header's controls, then leaves in short steps, never as a hard band", () => {
+    // Cover inset and font scaling including fractional control heights.
+    forAll(int(1, 2048), (quarters) => {
+      const controls = quarters / 4;
       const scrim = heroTopScrim(controls);
       // Held to the row's foot, at the strength the light title needs over the lime.
       expect((scrim.locations[1] ?? 0) * scrim.height).toBeCloseTo(controls, 5);
@@ -284,7 +288,22 @@ describe("the dark theme's shade over the hero's top", () => {
         expect(drop).toBeGreaterThan(0);
         expect(drop).toBeLessThanOrEqual(0.23);
       }
-    }
+    });
     expect(Number.isFinite(heroTopScrim(Number.NaN).height)).toBe(true);
   });
+});
+
+test("953c4e3cb2: an available release is never described as installed, including on pinned servers", () => {
+  for (const locale of ["pt", "pt-BR", "PT-pt", "en", "en-US", undefined]) {
+    const words = updateHeroWords(locale);
+    for (const updating of [true, false])
+      for (const failed of [true, false])
+        for (const pinned of [true, false, undefined]) {
+          const line = heroSubtitle(words, { updating, failed, pinned });
+          if (updating) expect(line).toBe(words.subtitleUpdating);
+          else if (failed) expect(line).toBe(words.subtitleFailed);
+          else if (pinned) expect(line).toMatch(/versão anterior|earlier version/);
+          else expect(line).toMatch(/ainda não|doesn't run it yet/);
+        }
+  }
 });

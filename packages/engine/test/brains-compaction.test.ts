@@ -1,10 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { MACHINE_PROTOCOL_VERSION, SESSION_COMPACTION_PROTOCOL } from "@dougbot/adapters";
+import { SESSION_COMPACTION_PROTOCOL } from "@dougbot/adapters";
 import { eq, schema } from "@dougbot/db";
 import {
-  type Brain,
-  type BrainEvent,
-  type BrainTurn,
   clearPlanLimits,
   compactionModeOf,
   createJobHandlers,
@@ -20,7 +17,7 @@ import {
   resetSessionStartCounts,
 } from "../src";
 import { type Fixture, setup } from "./fixtures";
-import { pairMachine } from "./machine-fixtures";
+import { MAC_RUNNER, pairMachine, scriptedBrain } from "./machine-fixtures";
 
 /**
  * Context compaction & retry notices (docs/adr/doug-0093-stable-cli-session.md §6):
@@ -36,14 +33,7 @@ afterEach(async () => {
   f = undefined;
 });
 
-const RUNNER = {
-  hostname: "mac",
-  os: "darwin" as const,
-  arch: "arm64",
-  version: "0.9.0",
-  protocol: MACHINE_PROTOCOL_VERSION,
-  workspace: "/Users/w/agentes",
-};
+const RUNNER = { ...MAC_RUNNER, version: "0.9.0" };
 
 const statusOf = (machineId: string, over: Partial<MachineStatus> = {}): MachineStatus => ({
   id: machineId,
@@ -61,19 +51,6 @@ const statusOf = (machineId: string, over: Partial<MachineStatus> = {}): Machine
   },
   ...over,
 });
-
-function scriptedBrain(kind: Brain["kind"], script: (turn: BrainTurn, n: number) => BrainEvent[]) {
-  const seen: BrainTurn[] = [];
-  const brain: Brain = {
-    kind,
-    async *run(turn) {
-      const idx = seen.length;
-      seen.push(turn);
-      for (const ev of script(turn, idx)) yield ev;
-    },
-  };
-  return { brain, seen };
-}
 
 async function setupComputerAgent(
   fx: Fixture,

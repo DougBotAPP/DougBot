@@ -2,12 +2,11 @@ import { afterEach, expect, test } from "bun:test";
 import { schema } from "@dougbot/db";
 import { createJobHandlers, drainOutbox, projectRun, workEventsOf } from "../src";
 import { cliAgent, post, scriptedCli, statusOf } from "./cli-session-fixtures";
-import { type Fixture, setup } from "./fixtures";
+import { setupEach } from "./fixtures";
 
 /** Events and projections (docs/adr/doug-0068-agent-as-cli-session.md §9). */
 
-let f: Fixture;
-afterEach(() => f?.close());
+const setup = setupEach(afterEach);
 
 test("the fold: turns, tools, usage, the last turn's state and text", () => {
   const p = projectRun([
@@ -32,7 +31,7 @@ test("the fold: turns, tools, usage, the last turn's state and text", () => {
 });
 
 test("on: a CLI session's turns are logged in order, and their projection agrees with the run", async () => {
-  f = await setup();
+  const f = await setup();
   await cliAgent(f);
   const { brain } = scriptedCli(() => [
     { type: "tool_call", id: "t1", name: "Bash", input: { command: "ls" }, executed: { content: "a.txt" } },

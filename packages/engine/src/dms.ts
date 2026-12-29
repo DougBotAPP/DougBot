@@ -6,7 +6,7 @@ import {
   eq,
   inArray,
   isNull,
-  ne,
+  LEGACY_DM_KEY,
   or,
   rowsOf,
   type SQL,
@@ -14,16 +14,17 @@ import {
   sql,
   type Transaction,
 } from "@dougbot/db";
+import { cutWhole } from "@dougbot/ui/clip";
 import type { Agent } from "./agents";
 import { canTalkTo, managesAgent, speakerOf, talkError } from "./audience";
+import { UUID } from "./authority";
 import { blockedBetween } from "./block-checks";
 import { caches, cachesEnabled } from "./cache";
-import { getChannelCached, getChannelMembersCached } from "./channel-cache";
+import { lastMessageSql, unreadCountSql } from "./conversation-list";
 import { sha256 } from "./crypto";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishChannelEvent, publishUserEvent } from "./events";
-import { followsThreadSql, threadReadAtSql } from "./follows";
-import { landedAfterSql } from "./message-place";
+import { addToGroup } from "./groups";
 import {
   type PreviewMediaKind,
   type PreviewMeta,
@@ -31,11 +32,17 @@ import {
   previewMeta,
   readableBody,
 } from "./message-preview";
-import { quietNoticeSql, silentAutoWorkSql } from "./notices";
-import { emitReadWholeConversation, type NotificationView, readWholeConversationSql } from "./notifications";
+import {
+  emitReadWholeConversation,
+  markedEventsSql,
+  markedInboxSql,
+  type ReadEvent,
+  readWholeConversationSql,
+} from "./notifications";
 import { getMembership, requirePermission } from "./organizations";
+import { readMark } from "./read-mark";
 import { mainTimelineSql } from "./run-scope";
-import { accountInUse, closedRefusal } from "./standing";
+import { accountInUse, closedRefusal, workspaceReaderSql } from "./standing";
 
 const { channels, channelMembers, channelReads, messages, agents, users, organizationMembers } = schema;
 
@@ -53,8 +60,10 @@ export type DmSurface = (typeof DM_SURFACES)[number];
 const TAB_PART = "|x:tab:";
 /** How many of an agent's tabs the list of DMs carries, the latest opened: the rest are in the agent's own directory. */
 const LISTED_TABS = 20;
-const agentKey = (userId: string, agentId: string, surface?: DmSurface) =>
-  keyOf([`u:${userId}`, `a:${agentId}`, ...(surface ? [`x:${surface}`] : [])]);
+// User IDs are opaque and case-sensitive. Only the two UUIDs in this address
+// have alternate spellings. Older servers could store the original spelling.
+const agentKey = (userId: string, agentId: string, surface?: DmSurface, tabId?: string) =>
+  `a:${agentId}|u:${userId}${surface ? `|x:${surface}` : ""}${tabId ? TAB_PART + tabId : ""}`;
 export const CHROME_DM_PART = "x:chrome";
 
 /** True for the key of a person's conversation with an agent in the browser extension. */
@@ -66,25 +75,26 @@ const keyOf = (participants: string[]) => [...new Set(participants)].sort().join
 export const dmPeople = (dmKey: string | null) =>
   (dmKey ?? "").split("|").flatMap((p) => (p.startsWith("u:") ? [p.slice(2)] : []));
 
-/** Of these people, the ones who are members of the workspace and not blocked. */
-async function presentPeople(db: Executor, orgId: string, userIds: string[]) {
-  if (userIds.length === 0) return [];
-  const rows = await db
-    .select({ userId: organizationMembers.userId })
-    .from(organizationMembers)
-    .innerJoin(users, eq(users.id, organizationMembers.userId))
-    .where(and(eq(organizationMembers.orgId, orgId), inArray(organizationMembers.userId, userIds), accountInUse));
-  return rows.map((r) => r.userId);
-}
-
-async function readmit(db: Executor, orgId: string, channelId: string, userIds: string[]) {
-  if (userIds.length === 0) return;
-  const back = await db
-    .insert(channelMembers)
-    .values(userIds.map((userId) => ({ orgId, channelId, userId })))
-    .onConflictDoNothing()
-    .returning({ id: channelMembers.id });
-  if (back.length) caches.channelMembers.delete(`${orgId}:${channelId}`);
+// Opening one DM readmits whoever is still here. Rejoining a workspace requires
+// every named person to be present. Count distinct ids so a repeated token fails closed.
+async function readmit(db: Executor, orgId: string, scope: { channelId: string } | { userId: string }) {
+  const rejoining = "userId" in scope;
+  const target = rejoining
+    ? sql`${`u:${scope.userId}`} = any(string_to_array(c.dm_key,'|'))`
+    : sql`c.id = ${scope.channelId}::uuid`;
+  const added = rowsOf<{ channel_id: string }>(
+    await db.execute(sql`
+      insert into ${channelMembers} (org_id,channel_id,user_id)
+      select c.org_id, c.id, unnest(array_remove(array_agg(users.id),null))
+      from ${channels} c cross join lateral unnest(string_to_array(c.dm_key,'|')) as tokens(part)
+      left join ${organizationMembers} m on m.org_id=c.org_id and m.user_id=substr(part,3)
+      left join ${users} on users.id=m.user_id and ${accountInUse}
+      where c.org_id=${orgId}::uuid and c.kind='dm' and c.deleted_at is null and ${target} and starts_with(part,'u:')
+      group by c.id
+      ${rejoining ? sql`having count(distinct users.id)=count(*)` : sql``}
+      on conflict do nothing returning channel_id`),
+  );
+  for (const id of new Set(added.map((r) => r.channel_id))) caches.channelMembers.delete(`${orgId}:${id}`);
 }
 
 // Same key as older servers. Check duplicates in the *next* statement, after the lock holder commits.
@@ -104,6 +114,29 @@ async function findDm(db: Executor, orgId: string, dmKey: string, noteFrom?: str
   return dm?.channel;
 }
 
+// Only the leading agent UUID is case insensitive. The same expression groups
+// tabs in both directories without folding the user ID or the surface.
+const foldAgent = (key: SQL) =>
+  sql`(case when starts_with(${key},'a:') then lower(left(${key},38)) || substr(${key},39) else ${key} end)`;
+
+// Prefer the exact historical address if two conversations already exist.
+async function findPersonDm(db: Executor, orgId: string, key: string, original?: string, tabId?: string) {
+  if (!original) return findDm(db, orgId, key);
+  const folded = foldAgent(sql`${channels.dmKey}`);
+  const legacy = tabId && UUID.test(tabId) ? sql`left(${folded},-36) || lower(right(${folded},36))` : folded;
+  const rows = await db
+    .select()
+    .from(channels)
+    .where(
+      and(
+        eq(channels.orgId, orgId),
+        or(inArray(channels.dmKey, [original, key]), and(sql.raw(LEGACY_DM_KEY), sql`${legacy} = ${key}`)),
+      ),
+    )
+    .orderBy(channels.createdAt, channels.id);
+  return rows.find((row) => row.dmKey === original) ?? rows.find((row) => row.dmKey === key) ?? rows[0];
+}
+
 /** All three ways to open a DM use the same creation and restoration rules. */
 async function ensureDm(
   db: Executor,
@@ -115,8 +148,8 @@ async function ensureDm(
 ) {
   if (found && !found.archivedAt) {
     // Bring back the people who rejoined the workspace. An active DM needs no write to the channel.
-    const people = dmPeople(dmKey);
-    if (people.length) await readmit(db, orgId, found.id, await presentPeople(db, orgId, people));
+    if (found.deletedAt) throw new NotFoundError("Channel not found");
+    if (dmPeople(dmKey).length) await readmit(db, orgId, { channelId: found.id });
     return { channel: found, created: false };
   }
   return db.transaction(async (tx) => {
@@ -141,7 +174,7 @@ async function ensureDm(
         .where(and(eq(channels.orgId, orgId), eq(channels.id, found.id), isNull(channels.deletedAt)))
         .returning();
       if (!channel) throw new NotFoundError("Channel not found");
-      await readmit(tx, orgId, found.id, await presentPeople(tx, orgId, dmPeople(dmKey)));
+      if (dmPeople(dmKey).length) await readmit(tx, orgId, { channelId: found.id });
       caches.channels.delete(`${orgId}:${found.id}`);
       return { channel, created: false };
     }
@@ -189,6 +222,7 @@ async function openedByTheOther(
     .values({ orgId, channelId: dm.id, userId, lastReadAt: dm.createdAt })
     .onConflictDoNothing()
     .returning({ userId: channelReads.userId });
+  if (seen.length) caches.channelReads.delete(`${orgId}:${dm.id}`);
   return seen.length > 0;
 }
 
@@ -196,17 +230,8 @@ async function openedByTheOther(
  * Someone joining the workspace again goes back into their old DMs whose other people are all still in it, so a
  * colleague writing in the old DM from the sidebar reaches them without anyone opening it anew.
  */
-export async function restoreDms(db: Executor, orgId: string, userId: string) {
-  const dms = await db
-    .select({ id: channels.id, dmKey: channels.dmKey })
-    .from(channels)
-    .where(and(eq(channels.orgId, orgId), eq(channels.kind, "dm"), sql`${channels.dmKey} like ${`%u:${userId}%`}`));
-  for (const dm of dms) {
-    const named = dmPeople(dm.dmKey);
-    if (!named.includes(userId)) continue;
-    const present = await presentPeople(db, orgId, named);
-    if (present.length === named.length) await readmit(db, orgId, dm.id, named);
-  }
+export function restoreDms(db: Executor, orgId: string, userId: string) {
+  return readmit(db, orgId, { userId });
 }
 
 /**
@@ -222,14 +247,16 @@ export async function openDm(
   target: DmTarget,
   options: { pubsub?: PubSub; surface?: DmSurface; tabId?: string } = {},
 ) {
+  orgId = orgId.toLowerCase();
   const membership = await requirePermission(db, actorId, orgId, "post");
-  let other: string;
+  let dmKey: string;
+  let original: string | undefined;
   let blockedAgent: Agent | null = null;
   if ("userId" in target) {
     if (target.userId === actorId) throw new ValidationError("Pick someone else");
     if (!(await getMembership(db, target.userId, orgId)))
       throw new NotFoundError("That person is not in this organization");
-    other = `u:${target.userId}`;
+    dmKey = peopleDmKey(actorId, target.userId);
   } else {
     const [agent] = await db
       .select()
@@ -239,17 +266,20 @@ export async function openDm(
     // Only someone whose roles talk to no agent is kept out, and who manages the agent opens it anyway.
     if (!canTalkTo(agent, actorId, speakerOf(membership)) && !managesAgent(agent, actorId, membership))
       blockedAgent = agent;
-    other = `a:${target.agentId}`;
+    original = agentKey(actorId, target.agentId, options.surface, options.tabId);
+    target = { agentId: agent.id };
+    dmKey = agentKey(
+      actorId,
+      agent.id,
+      options.surface,
+      options.tabId && UUID.test(options.tabId) ? options.tabId.toLowerCase() : options.tabId,
+    );
   }
-  // A tab gets a durable channel so posting, steering, streaming and CLI resume all use the same address.
-  const dmKey =
-    "agentId" in target
-      ? agentKey(actorId, target.agentId, options.surface) + (options.tabId ? TAB_PART + options.tabId : "")
-      : keyOf([`u:${actorId}`, other]);
-  const found = await findDm(db, orgId, dmKey);
+  const found = await findPersonDm(db, orgId, dmKey, original, options.tabId);
   // Being deleted, the workspace opens the DMs it has as they are, bringing nobody back, and starts none (ADR 0088 §7).
   const closed = closedRefusal(membership.standing);
   if (closed) {
+    if (found?.deletedAt) throw new NotFoundError("Channel not found");
     if (!found) throw closed;
     return found;
   }
@@ -274,13 +304,16 @@ export async function openDm(
  * answer when they may talk to it.
  */
 export async function openPersonAgentDm(db: Executor, orgId: string, userId: string, agentId: string) {
-  const dmKey = personAgentDmKey(userId, agentId);
+  orgId = orgId.toLowerCase();
+  const original = agentKey(userId, agentId);
+  agentId = agentId.toLowerCase();
+  const dmKey = agentKey(userId, agentId);
   const { channel, created } = await ensureDm(
     db,
     orgId,
     dmKey,
     [{ userId }, { agentId }],
-    await findDm(db, orgId, dmKey),
+    await findPersonDm(db, orgId, dmKey, original),
   );
   if (created) caches.scopes.deletePrefix(`${orgId}:${agentId}:visible`);
   return channel;
@@ -290,23 +323,24 @@ export async function openPersonAgentDm(db: Executor, orgId: string, userId: str
 export const peopleDmKey = (a: string, b: string) => keyOf([`u:${a}`, `u:${b}`]);
 
 /** The DM key of a conversation between a person and an agent. */
-export const personAgentDmKey = (userId: string, agentId: string) => keyOf([`u:${userId}`, `a:${agentId}`]);
+export const personAgentDmKey = (userId: string, agentId: string) => agentKey(userId, agentId.toLowerCase());
 
 /** The same sorted pair when the agent id comes from a query. */
 export const personAgentDmKeySql = (userId: string, agentId: SQL) => sql`'a:' || ${agentId}::text || ${`|u:${userId}`}`;
 
 export const isPersonAgentDmKey = (dmKey: string | null | undefined, userId: string, agentId: string) => {
-  const base = dmKey?.split(TAB_PART)[0];
+  const base = dmKey?.split(TAB_PART)[0]?.replace(/^a:[^|]+/, (id) => id.toLowerCase());
+  agentId = agentId.toLowerCase();
   return (
-    base === personAgentDmKey(userId, agentId) ||
-    DM_SURFACES.some((surface) => base === agentKey(userId, agentId, surface))
+    base === agentKey(userId, agentId) || DM_SURFACES.some((surface) => base === agentKey(userId, agentId, surface))
   );
 };
 
 /** The tab directory never changes which tab is in front. Include the original DM for its first title. */
 export async function dmTabs(db: Database, userId: string, orgId: string, agentId: string, surface?: DmSurface) {
   await requirePermission(db, userId, orgId, "read");
-  const base = agentKey(userId, agentId, surface);
+  const base = agentKey(userId, agentId.toLowerCase(), surface);
+  const key = foldAgent(sql`c.dm_key`);
   const rows = await db.execute(sql`
     select c.id, c.created_at as "startedAt", n.title as name, left(m.body, 80) as title, m.id is not null as used,
       (select max(l.created_at) from messages l where l.org_id=c.org_id and l.channel_id=c.id and l.deleted_at is null) as "lastAt"
@@ -314,8 +348,8 @@ export async function dmTabs(db: Database, userId: string, orgId: string, agentI
     left join conversation_session_names n on n.org_id=c.org_id and n.channel_id=c.id and n.tab='first'
     left join lateral (select id, body from messages where org_id=c.org_id and channel_id=c.id
       and ${mainTimelineSql()} and deleted_at is null and author_type='person' order by created_at,id limit 1) m on true
-    where c.org_id=${orgId}::uuid and c.kind='dm' and c.archived_at is null
-      and (c.dm_key=${base} or starts_with(c.dm_key,${base + TAB_PART}))
+    where c.org_id=${orgId}::uuid and c.kind='dm' and c.archived_at is null and c.deleted_at is null
+      and (${key}=${base} or starts_with(${key},${base + TAB_PART}))
     order by c.created_at desc`);
   return rowsOf<{
     id: string;
@@ -337,6 +371,30 @@ export const agentDmKey = (a: string, b: string) => keyOf([`a:${a}`, `a:${b}`]);
 /** A DM between agents only: no person reads it, so nobody there can answer a question. */
 export const isAgentOnlyDm = (channel: { kind: string; dmKey: string | null }) =>
   channel.kind === "dm" && channel.dmKey !== null && !channel.dmKey.includes("u:");
+
+export async function cachedChannelKind(db: Executor, orgId: string, channelId: string) {
+  if (cachesEnabled(db)) {
+    const cached = caches.channels.get(`${orgId}:${channelId}`) as
+      | { kind: "channel" | "dm" | "file"; dmKey: string | null }
+      | null
+      | undefined;
+    if (cached !== undefined) return cached;
+  }
+  const [channel] = await db
+    .select({ kind: channels.kind, dmKey: channels.dmKey })
+    .from(channels)
+    .where(and(eq(channels.orgId, orgId), eq(channels.id, channelId)));
+  return channel ?? null;
+}
+
+/** isAgentOnlyDm for SQL columns or expressions. */
+export function agentsOnlySql(kind: SQL, dmKey: SQL) {
+  return sql<boolean>`(${kind} = 'dm' and ${dmKey} is not null and ${dmKey} not like '%u:%')`;
+}
+
+export function agentsOnlyIn(alias: string) {
+  return agentsOnlySql(sql.raw(`${alias}.kind`), sql.raw(`${alias}.dm_key`));
+}
 
 /**
  * Opens the private conversation between two agents (creates it the first
@@ -428,16 +486,24 @@ export async function mostTalkedAgents(db: Database, actorId: string, orgId: str
 }
 
 /** Shared by the DM list and Doug Central. The caller has already checked membership. */
-export const lastDmMessageSql = (orgId: SQL, channelId: SQL) => sql`
-    select m.channel_id, m.id, m.body, m.meta, m.created_at, m.author_type, m.author_agent_id
-    from ${messages} m
-    where m.org_id = ${orgId} and m.channel_id = ${channelId} and m.deleted_at is null
-      and not (m.author_type = 'person' and m.meta->'routine' is not null)
-      and not ${quietNoticeSql(sql`m.meta`)}
-      and m.meta->>'mediaAfter' is null
-      and not ${silentAutoWorkSql(sql`m.meta`)}
-    order by m.created_at desc, m.id desc
-    limit 1`;
+export const lastDmMessageSql = (orgId: SQL, channelId: SQL) => lastMessageSql(orgId, channelId, "dm");
+
+type DmListRow = {
+  id: string;
+  key: string;
+  opened: Date | string;
+  seen: Date | string | null;
+  user_id: string | null;
+  agent_id: string | null;
+  name: string | null;
+  handle: string | null;
+  last_id: string | null;
+  body: string | null;
+  meta: Record<string, unknown> | string | null;
+  posted: Date | string | null;
+  author_type: string | null;
+  unread: number;
+};
 
 /**
  * My direct conversations, newest activity first (one with no message yet sorts by when it began, so a new one is on
@@ -454,162 +520,122 @@ export async function listDms(
   await requirePermission(db, actorId, orgId, "read");
   // The browser extension lists its own conversations with agents and every DM with a person; the apps never list the
   // extension's (addendum 2026-12-18 of doug-0078).
-  const key = sql`coalesce(${channels.dmKey}, '')`;
+  const key = sql`coalesce(c.dm_key, '')`;
   const here = surface
     ? sql`(${key} like ${`%|x:${surface}`} or ${key} not like '%a:%')`
-    : sql`(${key} not like '%|x:%' or ${channels.id} in (
+    : sql`(${key} not like '%|x:%' or c.id in (
         select t.id from (
-          select c.id, row_number() over (partition by split_part(c.dm_key, ${TAB_PART}, 1) order by c.created_at desc, c.id) as n
-          from channels c join channel_members cm on cm.channel_id = c.id and cm.user_id = ${actorId}
-          where c.org_id = ${orgId}::uuid and c.kind = 'dm' and c.archived_at is null
-            and c.dm_key like ${`%${TAB_PART}%`} and c.dm_key not like ${`%|${CHROME_DM_PART}|%`}
+          select b.id, row_number() over (partition by split_part(${foldAgent(sql`b.dm_key`)}, ${TAB_PART}, 1) order by b.created_at desc, b.id) as n
+          from channels b join channel_members m on m.channel_id = b.id and m.user_id = ${actorId}
+          where b.org_id = ${orgId}::uuid and b.kind = 'dm' and b.archived_at is null and b.deleted_at is null
+            and b.dm_key like ${`%${TAB_PART}%`} and b.dm_key not like ${`%|${CHROME_DM_PART}|%`}
         ) t where t.n <= ${LISTED_TABS}))`;
-  const mine = await db
-    .select({
-      id: channels.id,
-      dmKey: channels.dmKey,
-      createdAt: channels.createdAt,
-      createdByUserId: channels.createdByUserId,
-    })
-    .from(channels)
-    .innerJoin(channelMembers, and(eq(channelMembers.channelId, channels.id), eq(channelMembers.userId, actorId)))
-    .where(
-      and(
-        eq(channels.orgId, orgId),
-        eq(channels.kind, "dm"),
-        isNull(channels.archivedAt),
-        // One DM with an agent brings its tabs along, as the list does.
-        only
-          ? or(
-              eq(channels.id, only),
-              sql`(starts_with(${key}, (select o.dm_key from channels o where o.id = ${only}::uuid) || ${TAB_PART}) and ${here})`,
-            )
-          : here,
-      ),
-    );
-  if (mine.length === 0) return [];
-  const ids = mine.map((c) => c.id);
-  const idArray = sql`${`{${ids.join(",")}}`}::uuid[]`;
-  const [others, reads, last, unreadRows] = await Promise.all([
-    db
-      .select({
-        channelId: channelMembers.channelId,
-        userId: channelMembers.userId,
-        agentId: channelMembers.agentId,
-        userName: users.name,
-        agentName: agents.name,
-        agentHandle: agents.handle,
-      })
-      .from(channelMembers)
-      .leftJoin(users, eq(users.id, channelMembers.userId))
-      .leftJoin(agents, eq(agents.id, channelMembers.agentId))
-      .where(
-        and(
-          sql`${channelMembers.channelId} = any(${idArray})`,
-          sql`(${channelMembers.userId} is null or ${channelMembers.userId} <> ${actorId})`,
-        ),
-      ),
-    db
-      .select()
-      .from(channelReads)
-      .where(and(sql`${channelReads.channelId} = any(${idArray})`, eq(channelReads.userId, actorId))),
-    // Lateral `ORDER BY created_at DESC, id DESC LIMIT 1` per DM: probes the `(org_id, channel_id, created_at DESC, id DESC)`
-    // index once per DM instead of scanning and sorting every message across every partition with `DISTINCT ON`.
-    db
-      .execute(sql`select lm.channel_id as "channelId", lm.id, lm.body, lm.meta, lm.created_at as "createdAt", lm.author_type as "authorType"
-        from unnest(${idArray}) as d(cid)
-        join lateral (
-          ${lastDmMessageSql(sql`${orgId}::uuid`, sql`d.cid`)}
-        ) lm on true`)
-      .then((res) =>
-        rowsOf<{
-          channelId: string;
-          id: string;
-          body: string;
-          meta: unknown;
-          createdAt: Date | string;
-          authorType: "person" | "agent" | "system";
-        }>(res),
-      ),
-    // Per-DM unread count capped at 100 (matching `listChannels`) via lateral index scan.
-    db
-      .execute(sql`select d.cid as "channelId", coalesce(un.n, 0)::int as n
-        from unnest(${idArray}) as d(cid)
-        left join ${channelReads} cr on cr.channel_id = d.cid and cr.user_id = ${actorId}
-        left join lateral (
-          select count(*)::int as n from (
-            select 1 from ${messages} u
-            where u.org_id = ${orgId}::uuid and u.channel_id = d.cid and u.deleted_at is null
-              and (u.author_user_id is null or u.author_user_id <> ${actorId})
-              and not ${quietNoticeSql(sql`u.meta`)}
-              and ${landedAfterSql({ createdAt: sql`u.created_at`, id: sql`u.id` }, sql`coalesce(cr.last_read_at, 'epoch'::timestamptz)`)}
-              and (u.thread_id is null or ((${actorId} = any(u.mentioned_user_ids)
-                  or ${followsThreadSql(orgId, actorId, sql`u.thread_id`)})
-                and ${landedAfterSql({ createdAt: sql`u.created_at`, id: sql`u.id` }, threadReadAtSql(actorId, sql`u.thread_id`))}))
-              and u.meta->>'mediaAfter' is null
-              and not ${silentAutoWorkSql(sql`u.meta`)}
-            limit 100
-          ) x
-        ) un on true`)
-      .then((res) => rowsOf<{ channelId: string; n: number }>(res)),
-  ]);
-  const readAt = new Map(reads.map((r) => [r.channelId, r.lastReadAt]));
-  const unread = new Map(unreadRows.map((r) => [r.channelId, r.n]));
-  const lastBy = new Map(last.map((m) => [m.channelId, m]));
-  const otherBy = new Map(others.map((o) => [o.channelId, o]));
-  const rows = mine
-    .flatMap((c) => {
-      const o = otherBy.get(c.id);
-      if (!o) return [];
-      const m = lastBy.get(c.id);
-      if (!m && o.userId && c.createdByUserId !== actorId && !readAt.has(c.id)) return [];
-      const lastMeta =
-        typeof m?.meta === "string"
-          ? (JSON.parse(m.meta) as Record<string, unknown>)
-          : (m?.meta as Record<string, unknown> | null);
-      const lastCreatedAt = m ? (m.createdAt instanceof Date ? m.createdAt : new Date(m.createdAt)) : null;
-      return [
-        {
-          channelId: c.id,
-          with: o.agentId
-            ? { type: "agent" as const, id: o.agentId, name: o.agentName ?? "", handle: o.agentHandle }
-            : { type: "person" as const, id: o.userId ?? "", name: o.userName ?? "", handle: null },
-          lastMessage:
-            m && lastCreatedAt
-              ? {
-                  id: m.id,
-                  body: readableBody(m.body, lastMeta).slice(0, 200),
-                  meta: previewMeta(lastMeta),
-                  mediaKind: previewMediaKind(m.body, lastMeta),
-                  createdAt: lastCreatedAt,
-                  authorType: m.authorType,
-                }
-              : null,
-          unread: unread.get(c.id) ?? 0,
-          lastReadAt: readAt.get(c.id) ?? null,
-          everRead: readAt.has(c.id),
-          openedAt: c.createdAt,
-          dmKey: c.dmKey ?? "",
-          sortAt: lastCreatedAt ?? c.createdAt,
-        },
-      ];
-    })
-    .sort((a, b) => b.sortAt.getTime() - a.sortAt.getTime());
-  const plain = ({ sortAt: _s, dmKey: _k, ...dm }: (typeof rows)[number]): DmSummary => dm;
+  // A direct lookup includes the requested conversation and its listed tabs.
+  const scope = only
+    ? sql`(c.id=${only}::uuid or
+    (starts_with(${foldAgent(key)}, (select ${foldAgent(sql`o.dm_key`)} from channels o where o.org_id=${orgId}::uuid and o.id=${only}::uuid) || ${TAB_PART}) and ${here}))`
+    : here;
+  const rows = rowsOf<DmListRow>(
+    await db.execute(sql`
+    select c.id, ${foldAgent(key)} as key, c.created_at as opened, cr.last_read_at as seen,
+      peer.user_id, peer.agent_id, peer.name, peer.handle,
+      lm.id as last_id, lm.body, lm.meta, lm.created_at as posted, lm.author_type,
+      ${unreadCountSql(orgId, actorId, "dm")} as unread
+    from ${channels} c
+    join ${channelMembers} cm on cm.org_id=c.org_id and cm.channel_id=c.id and cm.user_id=${actorId}
+    join lateral (
+      select m.user_id, m.agent_id, coalesce(a.name,p.name) as name, a.handle
+      from ${channelMembers} m
+      left join ${users} p on p.id=m.user_id
+      left join ${agents} a on a.org_id=m.org_id and a.id=m.agent_id
+      where m.org_id=c.org_id and m.channel_id=c.id and m.id<>cm.id limit 1
+    ) peer on true
+    left join ${channelReads} cr on cr.channel_id=c.id and cr.user_id=${actorId}
+    left join lateral (${lastDmMessageSql(sql`${orgId}::uuid`, sql`c.id`)}) lm on true
+    where c.org_id=${orgId}::uuid and c.kind='dm' and c.archived_at is null and c.deleted_at is null and ${scope}
+      and (lm.id is not null or peer.agent_id is not null or c.created_by_user_id=${actorId} or cr.user_id is not null)
+    order by coalesce(lm.created_at,c.created_at) desc,c.id`),
+  ).map((r) => {
+    const meta = typeof r.meta === "string" ? (JSON.parse(r.meta) as Record<string, unknown>) : r.meta;
+    return {
+      channelId: r.id,
+      dmKey: r.key,
+      with: r.agent_id
+        ? { type: "agent" as const, id: r.agent_id, name: r.name ?? "", handle: r.handle }
+        : { type: "person" as const, id: r.user_id ?? "", name: r.name ?? "", handle: null },
+      lastMessage:
+        r.last_id && r.posted && r.author_type
+          ? {
+              id: r.last_id,
+              body: cutWhole(readableBody(r.body ?? "", meta), 200),
+              meta: previewMeta(meta),
+              mediaKind: previewMediaKind(r.body, meta),
+              createdAt: new Date(r.posted),
+              authorType: r.author_type,
+            }
+          : null,
+      unread: r.unread,
+      lastReadAt: r.seen ? new Date(r.seen) : null,
+      everRead: r.seen !== null,
+      openedAt: new Date(r.opened),
+    };
+  });
+  const plain = ({ dmKey: _k, ...dm }: (typeof rows)[number]): DmSummary => dm;
   if (surface) return rows.map(plain);
-  const asked = only ? rows.find((row) => row.channelId === only) : undefined;
+  const asked = only ? rows.find((row) => row.channelId === only.toLowerCase()) : undefined;
   if (only && (!asked || asked.dmKey.includes(TAB_PART))) return asked ? [plain(asked)] : [];
   const tabsOf = new Map<string, DmTabSummary[]>();
   for (const row of rows) {
     const [base = "", tab] = row.dmKey.split(TAB_PART);
     if (tab === undefined) continue;
     const { with: _w, ...rest } = plain(row);
-    tabsOf.set(base, [...(tabsOf.get(base) ?? []), rest]);
+    addToGroup(tabsOf, base, rest);
   }
   return rows
     .filter((row) => (only ? row === asked : !row.dmKey.includes(TAB_PART)))
     .map((row) => (row.with.type === "agent" ? { ...plain(row), tabs: tabsOf.get(row.dmKey) ?? [] } : plain(row)));
 }
+
+// A deleted channel retains its members until the purge runs. Authorize the write in its own snapshot.
+const readMember = (orgId: string | SQL, channelId: string | SQL, actorId: string | SQL) => sql`
+  select c.kind, c.org_id, c.id, m.user_id, m.created_at from ${channelMembers} m
+  join ${channels} c on c.id = m.channel_id
+  where m.org_id = ${orgId} and m.channel_id = ${channelId} and m.user_id = ${actorId}
+    and c.deleted_at is null and c.archived_at is null and ${workspaceReaderSql(orgId, actorId)}`;
+
+// Viewer IDs and marks are independent: a former participant may still have a stored read.
+type ReceiptRows = { viewers: string[] | null; marks: [string, string][] | null };
+const receiptViewers = sql`(select json_agg(v.user_id) from ${channelMembers} v
+   where v.org_id = c.org_id and v.channel_id = c.id and v.user_id is not null)`;
+// A mark on a regular channel never needs to enumerate the channel's members.
+const receiptFields = (writing: boolean) => sql`
+  ${writing ? sql`case when c.kind = 'dm' then ${receiptViewers} end` : receiptViewers} as viewers,
+  case when c.kind = 'dm' then (select json_agg(json_build_array(r.user_id, r.last_read_at))
+    from ${channelReads} r where r.org_id = c.org_id and r.channel_id = c.id) end as marks`;
+
+function receiptPage(row?: ReceiptRows) {
+  const byUser = new Map<string, string>();
+  for (const [user, at] of row?.marks ?? []) byUser.set(user, new Date(at).toISOString());
+  return { viewers: new Set(row?.viewers), byUser };
+}
+
+const channelMark = (cold: boolean, canonical = true) =>
+  readMark("mark_channel_read", ({ orgId, actorId, id: channelId, at, now }, events) => {
+    const change = readWholeConversationSql(orgId, actorId, channelId, at, now, canonical);
+    return sql`with member as (${readMember(orgId, channelId, actorId)}), mark as (
+        insert into ${channelReads} (org_id, channel_id, user_id, last_read_at)
+        select org_id, id, user_id, ${at} from member
+        on conflict (channel_id, user_id) do update
+          set last_read_at = greatest(channel_reads.last_read_at, excluded.last_read_at)
+        returning last_read_at
+      ), ${markedInboxSql(channelId, change, events)}
+      select c.kind, mark.last_read_at
+        ${markedEventsSql(events)}
+        ${cold ? sql`, ${receiptFields(true)}` : sql``}
+      from member c cross join mark`;
+  });
+const markOnly = channelMark(false);
+const markWithReceipts = channelMark(true);
 
 /**
  * Marks a channel (or DM) read up to now for me. In a DM between people the other one hears it
@@ -625,188 +651,55 @@ export async function markChannelRead(
   at = new Date(),
   pubsub?: PubSub,
 ) {
+  // JSON notification references and pubsub topics use the canonical database UUID.
+  orgId = orgId.toLowerCase();
+  channelId = channelId.toLowerCase();
   const now = new Date();
-  const iso = at.toISOString();
-  const {
-    where: notifWhere,
-    doneAtExpr,
-    readAtExpr,
-    visibleSql,
-  } = readWholeConversationSql(orgId, actorId, channelId, at, now);
-  const mapNotifRow = (n: {
-    id: string;
-    kind: NotificationView["kind"];
-    waiting: boolean;
-    actors: NotificationView["actors"];
-    count: number;
-    source: NotificationView["source"];
-    latest: NotificationView["latest"];
-    read_at: Date | string | null;
-    done_at: Date | string | null;
-    snoozed_until: Date | string | null;
-    created_at: Date | string;
-    updated_at: Date | string;
-  }): NotificationView => ({
-    id: n.id,
-    kind: n.kind,
-    waiting: n.waiting,
-    actors: n.actors,
-    count: n.count,
-    source: n.source,
-    latest: n.latest,
-    readAt: n.read_at ? new Date(n.read_at).toISOString() : null,
-    doneAt: n.done_at ? new Date(n.done_at).toISOString() : null,
-    snoozedUntil: n.snoozed_until ? new Date(n.snoozed_until).toISOString() : null,
-    createdAt: new Date(n.created_at).toISOString(),
-    updatedAt: new Date(n.updated_at).toISOString(),
-  });
-  const read = { type: "channel.read" as const, channelId, userId: actorId, lastReadAt: iso };
-
-  if (cachesEnabled() && !("rollback" in db)) {
-    const [channel, members] = await Promise.all([
-      getChannelCached(db, orgId, channelId),
-      getChannelMembersCached(db, orgId, channelId),
-    ]);
-    if (!channel || !members.some((m) => m.userId === actorId)) throw new NotFoundError("Channel not found");
-    const isDm = channel.kind === "dm";
-    const key = `${orgId}:${channelId}`;
-    const cachedReads = isDm ? caches.channelReads.get(key) : undefined;
-    // Fast path: membership and (for DMs) existing reads are already in RAM — run the lean upsert, notification update,
-    // and (only when any notification changed) post-update inbox counts in one statement.
-    if (!isDm || cachedReads !== undefined) {
-      const [row] = rowsOf<{
-        notifs: Parameters<typeof mapNotifRow>[0][];
-        counts: { unread: number; waiting: number } | null;
-      }>(
-        await db.execute(sql`with mark as (
-            insert into ${channelReads} (org_id, channel_id, user_id, last_read_at)
-            values (${orgId}::uuid, ${channelId}::uuid, ${actorId}, ${iso}::timestamptz)
-            on conflict (channel_id, user_id) do update set last_read_at = excluded.last_read_at
-          ), notif as (
-            update ${schema.notifications}
-            set done_at = ${doneAtExpr}, read_at = ${readAtExpr}
-            where ${notifWhere}
-            returning id, kind, waiting, actors, count, source, latest, read_at, done_at, snoozed_until, created_at, updated_at
-          )
-          select
-            coalesce((select json_agg(n) from notif n), '[]'::json) as notifs,
-            case when exists (select 1 from notif) then (
-              select json_build_object(
-                'unread', (count(*) filter (where c.read_at is null))::int,
-                'waiting', (count(*) filter (where c.waiting))::int
-              )
-              from (
-                select read_at, waiting from ${schema.notifications}
-                where ${visibleSql} and id not in (select id from notif)
-                union all
-                select read_at, waiting from notif
-                where done_at is null and (snoozed_until is null or snoozed_until <= ${now.toISOString()}::timestamptz)
-              ) c
-            ) else null end as counts`),
-      );
-      if (isDm && cachedReads) {
-        const next = new Map(cachedReads);
-        next.set(actorId, iso);
-        caches.channelReads.updateAndNotify(key, next);
-      }
-      const notifs = (row?.notifs ?? []).map(mapNotifRow);
-      // Deliver `channel.read` to peers and other devices immediately alongside notification count updates.
-      await Promise.all([
-        isDm ? publishChannelEvent(pubsub, read) : Promise.resolve(),
-        publishUserEvent(pubsub, orgId, actorId, read),
-        notifs.length > 0
-          ? emitReadWholeConversation({ db, pubsub }, orgId, actorId, channelId, notifs, row?.counts)
-          : Promise.resolve(),
-      ]);
-      return;
-    }
-    // Cold DM cache (first read of this DM): hydrate `channel_reads`, notifications, and counts in one statement.
-    const [row] = rowsOf<{
-      notifs: Parameters<typeof mapNotifRow>[0][];
-      reads: { userId: string; lastReadAt: string }[];
-      counts: { unread: number; waiting: number } | null;
-    }>(
-      await db.execute(sql`with mark as (
-          insert into ${channelReads} (org_id, channel_id, user_id, last_read_at)
-          values (${orgId}::uuid, ${channelId}::uuid, ${actorId}, ${iso}::timestamptz)
-          on conflict (channel_id, user_id) do update set last_read_at = excluded.last_read_at
-          returning user_id, last_read_at
-        ), notif as (
-          update ${schema.notifications}
-          set done_at = ${doneAtExpr}, read_at = ${readAtExpr}
-          where ${notifWhere}
-          returning id, kind, waiting, actors, count, source, latest, read_at, done_at, snoozed_until, created_at, updated_at
-        )
-        select
-          coalesce((select json_agg(n) from notif n), '[]'::json) as notifs,
-          coalesce((
-            select json_agg(json_build_object('userId', cr.user_id, 'lastReadAt', cr.last_read_at))
-            from ${channelReads} cr
-            where cr.org_id = ${orgId}::uuid and cr.channel_id = ${channelId}::uuid
-          ), '[]'::json) as reads,
-          case when exists (select 1 from notif) then (
-            select json_build_object(
-              'unread', (count(*) filter (where c.read_at is null))::int,
-              'waiting', (count(*) filter (where c.waiting))::int
-            )
-            from (
-              select read_at, waiting from ${schema.notifications}
-              where ${visibleSql} and id not in (select id from notif)
-              union all
-              select read_at, waiting from notif
-              where done_at is null and (snoozed_until is null or snoozed_until <= ${now.toISOString()}::timestamptz)
-            ) c
-          ) else null end as counts`),
-    );
-    const next = new Map<string, string>();
-    for (const r of row?.reads ?? []) next.set(r.userId, new Date(r.lastReadAt).toISOString());
-    next.set(actorId, iso);
-    caches.channelReads.updateAndNotify(key, next);
-    const notifs = (row?.notifs ?? []).map(mapNotifRow);
-    await Promise.all([
-      publishChannelEvent(pubsub, read),
-      publishUserEvent(pubsub, orgId, actorId, read),
-      notifs.length > 0
-        ? emitReadWholeConversation({ db, pubsub }, orgId, actorId, channelId, notifs, row?.counts)
-        : Promise.resolve(),
-    ]);
-    return;
+  const key = `${orgId}:${channelId}`;
+  const cache = caches.channelReads;
+  const shared = cachesEnabled(db);
+  const page = shared ? cache.get(key) : undefined;
+  // Retire a stale page before fetching its replacement. Otherwise a peer
+  // could write into that page while our older snapshot is in flight.
+  const missing = !page?.viewers.has(actorId);
+  if (page && missing) cache.apply("delete", key);
+  const cold = shared && missing && (caches.channels.get(key) as { kind?: string } | undefined)?.kind !== "channel";
+  const token = cold ? cache.reserve(key) : undefined;
+  // Legacy callers may supply a UUID spelling with a different prefix length.
+  const mark = UUID.test(channelId) ? (cold ? markWithReceipts : markOnly) : channelMark(cold, false);
+  // Check membership in the same statement as both writes, even when a prior read warmed the cache.
+  const [row] = rowsOf<
+    {
+      kind: string;
+      last_read_at: Date | string;
+      notifs?: ReadEvent[] | null;
+    } & ReceiptRows
+  >(await mark(db, !!pubsub, { orgId, actorId, id: channelId, at, now }));
+  if (!row) {
+    // A missed removal may still authorize both the latest page and its receipts.
+    if (shared) caches.channelMembers.delete(key);
+    throw new NotFoundError("Channel not found");
   }
-
-  // Fallback (caches off or inside a transaction): single atomic statement verifying membership, upserting `channel_reads`,
-  // and marking notifications read/done.
-  const [row] = rowsOf<{
-    kind: string;
-    notifs: Parameters<typeof mapNotifRow>[0][];
-  }>(
-    await db.execute(sql`with member as (
-        select ${channels.kind} as kind from ${channelMembers}
-        join ${channels} on ${channels.id} = ${channelMembers.channelId}
-        where ${channelMembers.orgId} = ${orgId} and ${channelMembers.channelId} = ${channelId}
-          and ${channelMembers.userId} = ${actorId}
-      ), mark as (
-        insert into ${channelReads} (org_id, channel_id, user_id, last_read_at)
-        select ${orgId}::uuid, ${channelId}::uuid, ${actorId}, ${iso}::timestamptz from member
-        on conflict (channel_id, user_id) do update set last_read_at = excluded.last_read_at
-      ), notif as (
-        update ${schema.notifications}
-        set done_at = ${doneAtExpr}, read_at = ${readAtExpr}
-        where exists (select 1 from member) and (${notifWhere})
-        returning id, kind, waiting, actors, count, source, latest, read_at, done_at, snoozed_until, created_at, updated_at
-      )
-      select
-        m.kind,
-        coalesce((select json_agg(n) from notif n), '[]'::json) as notifs
-      from member m`),
-  );
-  if (!row) throw new NotFoundError("Channel not found");
-  const notifs = (row.notifs ?? []).map(mapNotifRow);
+  const isDm = row.kind === "dm";
+  let lastReadAt = new Date(row.last_read_at).toISOString();
+  if (isDm && cachesEnabled()) {
+    // The SELECT sees the pre-upsert snapshot. Overlay RETURNING, even on first insert.
+    if (token && cache.canSeed(key, token)) cache.set(key, receiptPage(row), +now);
+    const current = shared ? cache.get(key) : undefined;
+    if (!current) cache.delete(key);
+    else {
+      const known = current.byUser.get(actorId);
+      if (known && known > lastReadAt) lastReadAt = known;
+      current.byUser.set(actorId, lastReadAt);
+      cache.onInvalidate?.("delete", key);
+    }
+  }
+  if (!pubsub) return;
+  const read = { type: "channel.read" as const, channelId, userId: actorId, lastReadAt };
   await Promise.all([
-    row.kind === "dm" ? publishChannelEvent(pubsub, read) : Promise.resolve(),
+    isDm ? publishChannelEvent(pubsub, read) : Promise.resolve(),
     publishUserEvent(pubsub, orgId, actorId, read),
-    notifs.length > 0
-      ? emitReadWholeConversation({ db, pubsub }, orgId, actorId, channelId, notifs)
-      : Promise.resolve(),
+    row.notifs && emitReadWholeConversation({ db, pubsub }, orgId, actorId, channelId, row.notifs),
   ]);
 }
 
@@ -822,20 +715,18 @@ export async function setChannelMuted(
   muted: boolean,
   pubsub?: PubSub,
 ) {
-  const [member] = await db
-    .select({ id: channelMembers.id, joinedAt: channelMembers.createdAt, kind: channels.kind })
-    .from(channelMembers)
-    .innerJoin(channels, eq(channels.id, channelMembers.channelId))
-    .where(
-      and(eq(channelMembers.orgId, orgId), eq(channelMembers.channelId, channelId), eq(channelMembers.userId, actorId)),
-    );
+  orgId = orgId.toLowerCase();
+  channelId = channelId.toLowerCase();
+  // On first mute the join time is the same fallback listChannels uses. Never advance an existing mark.
+  const [member] = rowsOf<{ kind: string }>(
+    await db.execute(sql`with member as (${readMember(orgId, channelId, actorId)}), changed as (
+      insert into ${channelReads} (org_id, channel_id, user_id, last_read_at, muted)
+      select org_id, id, user_id, created_at, ${muted} from member where kind <> 'dm'
+      on conflict (channel_id, user_id) do update set muted = excluded.muted
+    ) select kind from member`),
+  );
   if (!member) throw new NotFoundError("Channel not found");
   if (member.kind === "dm") throw new ValidationError("Only a channel can be muted", "channel.mute_dm");
-  // Never read yet: the new row reads from my joining (listChannels' fallback), so muting marks nothing read.
-  await db
-    .insert(channelReads)
-    .values({ orgId, channelId, userId: actorId, muted, lastReadAt: member.joinedAt })
-    .onConflictDoUpdate({ target: [channelReads.channelId, channelReads.userId], set: { muted } });
   await publishUserEvent(pubsub, orgId, actorId, { type: "channel.muted", channelId, muted });
 }
 
@@ -849,48 +740,21 @@ export async function dmReads(
   orgId: string,
   channelId: string,
 ): Promise<{ userId: string; lastReadAt: string }[]> {
-  if (cachesEnabled() && !("rollback" in db)) {
-    const [channel, members] = await Promise.all([
-      getChannelCached(db, orgId, channelId),
-      getChannelMembersCached(db, orgId, channelId),
-    ]);
-    if (!channel || !members.some((m) => m.userId === actorId)) throw new NotFoundError("Channel not found");
-    if (channel.kind !== "dm") return [];
-    const byUser = await caches.channelReads.getOrLoad(`${orgId}:${channelId}`, async () => {
-      const rows = await db
-        .select({ userId: channelReads.userId, lastReadAt: channelReads.lastReadAt })
-        .from(channelReads)
-        .where(and(eq(channelReads.orgId, orgId), eq(channelReads.channelId, channelId)));
-      return new Map(rows.map((r) => [r.userId, r.lastReadAt.toISOString()]));
-    });
-    const out: { userId: string; lastReadAt: string }[] = [];
-    for (const [uid, lastReadAt] of byUser) {
-      if (uid !== actorId) out.push({ userId: uid, lastReadAt });
-    }
-    return out;
-  }
-  // My membership and, in a DM, the others' reads, in one statement: no member row, not mine; a member row with no
-  // read joined, nobody else read it yet (or it isn't a DM).
-  const rows = await db
-    .select({ userId: channelReads.userId, lastReadAt: channelReads.lastReadAt })
-    .from(channelMembers)
-    .innerJoin(channels, eq(channels.id, channelMembers.channelId))
-    .leftJoin(
-      channelReads,
-      and(
-        eq(channels.kind, "dm"),
-        eq(channelReads.orgId, orgId),
-        eq(channelReads.channelId, channelMembers.channelId),
-        ne(channelReads.userId, actorId),
+  const load = async () => {
+    const [row] = rowsOf<ReceiptRows>(
+      await db.execute(
+        sql`select ${receiptFields(false)} from ${channels} c where c.org_id = ${orgId} and c.id = ${channelId} and c.deleted_at is null`,
       ),
-    )
-    .where(
-      and(eq(channelMembers.orgId, orgId), eq(channelMembers.channelId, channelId), eq(channelMembers.userId, actorId)),
     );
-  if (rows.length === 0) throw new NotFoundError("Channel not found");
-  return rows.flatMap((r) =>
-    r.userId !== null && r.lastReadAt !== null ? [{ userId: r.userId, lastReadAt: r.lastReadAt.toISOString() }] : [],
-  );
+    return receiptPage(row);
+  };
+  const key = `${orgId}:${channelId}`;
+  const cache = caches.channelReads;
+  const page = cachesEnabled(db) ? (cache.get(key) ?? (await cache.getOrLoad(key, load))) : await load();
+  if (!page.viewers.has(actorId)) throw new NotFoundError("Channel not found");
+  const out: { userId: string; lastReadAt: string }[] = [];
+  for (const [userId, lastReadAt] of page.byUser) if (userId !== actorId) out.push({ userId, lastReadAt });
+  return out;
 }
 
 /** The agents of a DM other than the author (who answers without a mention). */

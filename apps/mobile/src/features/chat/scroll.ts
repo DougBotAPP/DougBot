@@ -12,24 +12,6 @@
  */
 export const STICK_TO_END_THRESHOLD = 0.15;
 
-/**
- * Keys added at the bottom since the previous rows: after the last row both lists share, and new.
- * An older page prepended above, the first load (no previous rows) and a replaced list give none.
- */
-export function appendedKeys(prev: readonly string[], next: readonly string[]): string[] {
-  if (prev.length === 0) return [];
-  const before = new Set(prev);
-  let last = -1;
-  for (let i = next.length - 1; i >= 0; i--) {
-    if (before.has(next[i] as string)) {
-      last = i;
-      break;
-    }
-  }
-  if (last < 0) return [];
-  return next.slice(last + 1).filter((k) => !before.has(k));
-}
-
 export interface ScrollRow {
   key: string;
   /** A message (day dividers, markers and cards of what works never count). */
@@ -44,6 +26,21 @@ export interface ScrollRow {
   silent?: boolean;
   /** Someone else's message that @mentions the person reading: the round button's count turns red. */
   mentionsMe?: boolean;
+}
+
+/** Only posted message rows can anchor an arrival. The permanent work row would mask every append. */
+export function appendedMessages(prev: readonly ScrollRow[], next: readonly ScrollRow[]): ScrollRow[] {
+  if (!prev.length || lastSeenKey(prev) === lastSeenKey(next)) return [];
+  const before = new Set<string>();
+  for (const r of prev) if (r.kind === "message") before.add(r.key);
+  const added: ScrollRow[] = [];
+  for (let i = next.length - 1; i >= 0; i--) {
+    const row = next[i];
+    if (row?.kind !== "message") continue;
+    if (before.has(row.key)) return added.reverse();
+    added.push(row);
+  }
+  return [];
 }
 
 /** The last message row: where the person has read up to when they are at the end. */
@@ -79,7 +76,9 @@ export function unseenBelow(rows: readonly ScrollRow[], seenKey: string | null, 
   const at = rows.findIndex((r) => r.key === seenKey);
   // Its row left (a settled approval): only what was posted since counts.
   if (at < 0 && seenPostedId === undefined) return none;
-  const out: Unseen = { ...none, authors: [], working: [] };
+  const out = none;
+  // Most conversations have only a handful of authors. Index larger groups once.
+  let authors: Set<string> | undefined;
   for (let i = 0; i < rows.length; i++) {
     const r = rows[i] as ScrollRow;
     const postedSince = seenPostedId !== undefined && r.id !== undefined && r.id > seenPostedId;
@@ -88,8 +87,15 @@ export function unseenBelow(rows: readonly ScrollRow[], seenKey: string | null, 
     out.firstKey ??= r.key;
     out.messages++;
     if (r.mentionsMe) out.mentionsMe = true;
-    if (r.who && !out.authors.includes(r.who)) out.authors.push(r.who);
+    if (r.who) {
+      if (authors) authors.add(r.who);
+      else if (!out.authors.includes(r.who)) {
+        out.authors.push(r.who);
+        if (out.authors.length > 16) authors = new Set(out.authors);
+      }
+    }
   }
+  if (authors) out.authors = [...authors];
   return out;
 }
 

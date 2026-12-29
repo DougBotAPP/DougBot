@@ -13,66 +13,9 @@
   position: absolute;
   inset: 0;
 }
-.onb__say {
-  margin: 0;
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-lg) var(--radius-lg) var(--radius-lg) var(--radius-xs);
-  background: var(--raised);
-  box-shadow: var(--e1);
-  color: var(--ink);
-  font-size: 13.5px;
-  line-height: 1.38;
-  text-wrap: pretty;
-  overflow-wrap: anywhere;
-  transition:
-    opacity 0.3s var(--out),
-    transform 0.3s var(--out);
-}
-@starting-style {
-  .onb__say {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-}
-.onb__lodi-who {
-  display: flex;
-  align-items: flex-end;
-  gap: var(--space-1);
-  margin-left: -6px;
-}
-.onb__lodi-who > .ac-chip {
-  margin-bottom: var(--space-2);
-}
-/*
- * One calm column per step: the heading, the answer, its one action right under it. Every step starts at the same
- * top, so nothing a step loads later moves its question. The top is the rail wordmark's line (16px under the rail's
- * 24px padding at the logo's size 22, measured): Back's middle sits on it.
- */
-.onb__body {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-6);
-  flex: 0 1 560px;
-  min-width: 0;
-  padding: calc(40px + var(--desktop-strip-h, 0px)) var(--onb-gutter) 0;
-  text-wrap: pretty;
-  transition:
-    opacity 0.36s var(--out),
-    transform 0.36s var(--out);
-}
-/* Back shows on step 1 only, for someone with another workspace: a row of its height and margins keeps its room on
-   every other step, so the question never moves between steps. A phone keeps its first step under the step bar. */
-@media (min-width: 761px) {
-  .onb__body:not(:has(> .onb__back))::before {
-    content: "";
-    height: var(--control-h-sm);
-    margin: -16px 0 -8px;
-  }
-}
 /* A transition from the starting style, played once on insertion: a keyframe entrance replays whenever something
    resets its `animation`, as password managers do to an input's container (see .auth__step in auth.css). */
 @starting-style {
-  .onb__body,
   .onb__answer,
   .onb__actions {
     opacity: 0;
@@ -82,27 +25,11 @@
 /* Reduced motion: each step fades in where it stands. */
 @media (prefers-reduced-motion: reduce) {
   @starting-style {
-    .onb__body,
     .onb__answer,
-    .onb__actions,
-    .onb__say {
+    .onb__actions {
       transform: none;
     }
   }
-}
-/* Only the onboarding's: this file is unlayered, so an unscoped rule would beat Criar agente's own head (layout.css). */
-.onb--rail .onb__head {
-  gap: 6px;
-  margin: 0;
-}
-.onb--rail .onb__title {
-  outline: none;
-  font-family: inherit;
-  font-size: 26px;
-  font-weight: 650;
-  line-height: 1.15;
-  letter-spacing: -0.02em;
-  overflow-wrap: anywhere;
 }
 .onb__answer {
   display: flex;
@@ -248,22 +175,7 @@
 .onb__actions > .onb__skip {
   padding-bottom: 0;
 }
-.onb__lodi-row {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-2);
-}
-.onb__lodi-row > .onb__say {
-  flex: 1;
-  min-width: 0;
-}
 @media (max-width: 760px) {
-  .onb__body {
-    padding-top: var(--space-6);
-  }
-  .onb--rail .onb__title {
-    font-size: 22px;
-  }
   .onb__plan-faces {
     gap: var(--space-3);
     padding: var(--space-3);

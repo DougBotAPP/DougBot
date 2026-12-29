@@ -1,15 +1,14 @@
 import { afterEach, expect, test } from "bun:test";
-import { browser, createTestServer, joinByInvitation, seedOrg, signUp, type TestServer } from "./harness";
+import { browser, joinByInvitation, seedOrg, serverEach, signUp } from "./harness";
 
 /** An agent's ronda over the API (ADR 9004): read by members, turned on and off by who manages agents. */
 
-let t: TestServer;
-afterEach(() => t.close());
+const createTestServer = serverEach(afterEach);
 
 type Ronda = { schedule: string; routineId: string | null; nextRunAt: string | null; recent: unknown[] };
 
 test("the ronda: off by default, on in the person's time zone, listed in Rotinas, never set by a member", async () => {
-  t = await createTestServer();
+  const t = await createTestServer();
   const owner = browser(t);
   await signUp(owner, "owner@example.com");
   const { orgId } = await seedOrg(owner);

@@ -2,18 +2,15 @@ import { type Approval, useApprovalsDeciding } from "@dougbot/client";
 import {
   approvalDrafts,
   type DraftEntry,
-  type DraftProblem,
   type DraftValues,
-  draftAddresses,
   draftComparison,
-  draftEdits,
   draftEmail,
   draftProblems,
+  draftProblemText,
   editableOf,
-  isDraftAddress,
   useApprovalDraft,
 } from "@dougbot/client/lib/approval-draft";
-import { approvalLetter, approvalLetterTo, draftContext } from "@dougbot/client/lib/approval-words";
+import { draftContext, draftRecipients } from "@dougbot/client/lib/approval-words";
 import { Button, Field, FormStack, Icon, Input, Locked, Select, Textarea } from "@dougbot/ui";
 import type { TFunction } from "i18next";
 import { Fragment, type ReactNode, useMemo, useRef, useState } from "react";
@@ -115,7 +112,7 @@ function SavedDraft({
   const [comparing, setComparing] = useState(false);
   const { fields, count } = useMemo(() => draftComparison(entry), [entry]);
   const email = approval.email && draftEmail(approval.email, entry);
-  const to = recipients(t, approval);
+  const to = draftRecipients(t, approval);
   return (
     <>
       <div className="rq-draft__saved">
@@ -209,40 +206,6 @@ export function draftLine(t: TFunction, locale: string, approval: Approval) {
   return draftContext(approval, locale);
 }
 
-/** Who it goes to, which editing never changes. */
-function recipients(t: TFunction, approval: Approval) {
-  const email = approval.email;
-  if (email) {
-    const to = [...email.to, ...email.cc].join(", ");
-    return to ? t("approval.email.toList", { to }) : "";
-  }
-  const letter = approvalLetter(approval);
-  if (letter) return approvalLetterTo(t, letter);
-  const phone = approval.params.phone;
-  return typeof phone === "string" && phone.trim() ? t("approval.email.toList", { to: phone.trim() }) : "";
-}
-
-function problemText(t: TFunction, problem: DraftProblem | undefined, entry: DraftEntry) {
-  if (!problem) return undefined;
-  const { editable, values } = entry;
-  switch (problem) {
-    case "body_required":
-      return t("errors.approval.bodyRequired");
-    case "body_long":
-      return t("errors.approval.textTooLong", { max: editable.body.maxLength });
-    case "subject_required":
-      return t("errors.approval.subjectRequired");
-    case "subject_long":
-      return t("errors.approval.textTooLong", { max: editable.subject?.maxLength ?? 0 });
-    case "bcc_many":
-      return t("errors.approval.bccTooMany", { max: editable.bcc?.max ?? 0 });
-    case "bcc_invalid":
-      return t("errors.approval.bccInvalid", {
-        value: draftAddresses(values.bcc).find((a) => !isDraftAddress(a)) ?? "",
-      });
-  }
-}
-
 function DraftForm({ approval, entry }: { approval: Approval; entry: DraftEntry }) {
   const { t } = useTranslation();
   const { org } = useOrg();
@@ -250,7 +213,7 @@ function DraftForm({ approval, entry }: { approval: Approval; entry: DraftEntry 
   const { editable, values } = entry;
   const problems = draftProblems(editable, values);
   const limit = useTextLimit(editable.body.maxLength);
-  const to = recipients(t, approval);
+  const to = draftRecipients(t, approval);
   const set = (patch: Partial<DraftEntry["values"]>) => approvalDrafts.set(approval.id, patch);
   return (
     // Escape here is the field's own: it never answers the card.
@@ -283,7 +246,7 @@ function DraftForm({ approval, entry }: { approval: Approval; entry: DraftEntry 
             <Field
               label={t("approval.draft.bcc")}
               example={t("approval.draft.bccExample")}
-              error={problemText(t, problems.bcc, entry)}
+              error={draftProblemText(t, problems.bcc, entry)}
             >
               <Input
                 value={values.bcc}
@@ -295,13 +258,13 @@ function DraftForm({ approval, entry }: { approval: Approval; entry: DraftEntry 
             </Field>
           )}
           {editable.subject && (
-            <Field label={t("approval.draft.subject")} error={problemText(t, problems.subject, entry)}>
+            <Field label={t("approval.draft.subject")} error={draftProblemText(t, problems.subject, entry)}>
               <Input value={values.subject} onChange={(e) => set({ subject: e.target.value })} />
             </Field>
           )}
           <Field
             label={t("approval.draft.body")}
-            error={problems.body === "body_required" ? problemText(t, problems.body, entry) : undefined}
+            error={problems.body === "body_required" ? draftProblemText(t, problems.body, entry) : undefined}
           >
             <Textarea
               className="rq-draft__text"
@@ -331,28 +294,5 @@ function DraftForm({ approval, entry }: { approval: Approval; entry: DraftEntry 
   );
 }
 
-/** Where what is typed for a request stands, for the buttons that approve it. */
-export function useDraftButton(approval: Pick<Approval, "id">) {
-  const entry = useApprovalDraft(approval.id);
-  return {
-    edited: entry ? draftEdits(entry.editable, entry.values) !== undefined : false,
-    blocked: entry ? Object.keys(draftProblems(entry.editable, entry.values)).length > 0 : false,
-  };
-}
-
-/** What approving an edited message does: save a draft, post it, or send it. */
-function editedKind(approval: Pick<Approval, "tool" | "email">): "save" | "publish" | "send" {
-  if (approval.email?.verb === "draft" || /(^|_)draft(_|$)/i.test(approval.tool)) return "save";
-  if (/message|send|reply|forward/i.test(approval.tool)) return "send";
-  return /post|tweet|publish/i.test(approval.tool) ? "publish" : "send";
-}
-
-/** The yes of an edited message, in the button's words and, for high risk, in the hold/slide prompt's. */
-export function editedWords(t: TFunction, approval: Pick<Approval, "tool" | "email">) {
-  const kind = editedKind(approval);
-  return {
-    label: t(`approval.draft.${kind}`),
-    hold: kind === "publish" ? t("approval.draft.holdPublish") : t("approval.draft.holdSend"),
-    slide: kind === "publish" ? t("approval.draft.slidePublish") : t("approval.draft.slideSend"),
-  };
-}
+export { useDraftButton } from "@dougbot/client/lib/approval-draft";
+export { editedWords } from "@dougbot/client/lib/approval-words";

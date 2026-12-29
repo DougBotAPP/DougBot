@@ -6,7 +6,7 @@ setupDom();
 import { act, cleanup, fireEvent, render, within } from "@testing-library/react";
 import { I18nextProvider } from "react-i18next";
 import { ImageZoom } from "@/components/artifacts/ImageZoom";
-import { createI18n } from "@/i18n";
+import { createI18n } from "./i18n";
 
 const STAGE = { w: 1200, h: 700 };
 /**

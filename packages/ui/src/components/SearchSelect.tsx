@@ -1,8 +1,10 @@
 import { Popover as RPopover } from "radix-ui";
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 import { cx } from "../cx";
+import { composes } from "../device";
 import { EDGE_ROOM } from "../floating";
-import { matchesWords } from "../search";
+import { wordMatcher } from "../search";
+import { ComboboxList, useListOpen } from "./ComboboxList";
 import { useFieldControl } from "./Field";
 import { ChosenValue, type SelectOption } from "./Select";
 import { SearchField } from "./Toolbar";
@@ -42,34 +44,6 @@ export interface SearchSelectProps<V extends string = string, O extends SelectOp
   onCloseAutoFocus?: (event: Event) => void;
 }
 
-const defaultMatches = (o: SelectOption, query: string) =>
-  matchesWords(`${o.label} ${o.value} ${o.group ?? ""}`, query);
-
-const defaultRow = (o: SelectOption) => (
-  <>
-    {o.leading && (
-      <span className="ac-menu__leading" aria-hidden="true">
-        {o.leading}
-      </span>
-    )}
-    <span className="ac-menu__label">
-      <span>{o.label}</span>
-      {o.description && <span className="ac-menu__desc">{o.description}</span>}
-    </span>
-  </>
-);
-
-/** Runs of consecutive options by `group`. */
-function groupsOf<O extends SelectOption>(options: O[]) {
-  const out: [string | undefined, O[]][] = [];
-  for (const o of options) {
-    const last = out[out.length - 1];
-    if (last && last[0] === o.group) last[1].push(o);
-    else out.push([o.group, [o]]);
-  }
-  return out;
-}
-
 /**
  * One choice from a long list: our trigger, then a glass dropdown with a search over the options, in their groups,
  * the chosen one checked. Combobox semantics, arrows / Home / End / Page keys / Enter / Esc, `aria-activedescendant`.
@@ -81,7 +55,7 @@ export function SearchSelect<V extends string = string, O extends SelectOption<V
   options,
   labels,
   groupLabel = (group) => group,
-  matches = defaultMatches,
+  matches,
   renderOption,
   renderValue,
   placeholder,
@@ -95,16 +69,18 @@ export function SearchSelect<V extends string = string, O extends SelectOption<V
 }: SearchSelectProps<V, O>) {
   const wiring = useFieldControl({ id });
   const listId = useId();
-  const [open, setOpen] = useState(false);
+  const { open, setOpen, off } = useListOpen(disabled);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const viaKey = useRef(false);
   const all = useMemo(() => (Array.isArray(options) ? options : open ? options() : []), [options, open]);
-  const groups = useMemo(
-    () => groupsOf(query.trim() ? all.filter((o) => o.action || matches(o, query)) : all),
-    [all, query, matches],
-  );
-  const flat = useMemo(() => groups.flatMap(([, list]) => list), [groups]);
+  const flat = useMemo(() => {
+    if (!query.trim()) return all;
+    if (matches) return all.filter((o) => o.action || matches(o, query));
+    const match = wordMatcher(query);
+    return all.filter((o) => o.action || match(`${o.label} ${o.value} ${o.group ?? ""}`));
+  }, [all, query, matches]);
+  const current = Math.min(active, flat.length - 1);
   const optionId = (i: number) => `${listId}-o${i}`;
   const chosen = Array.isArray(options) ? options.find((o) => o.value === value) : undefined;
 
@@ -124,11 +100,11 @@ export function SearchSelect<V extends string = string, O extends SelectOption<V
   useEffect(() => {
     if (!open || !viaKey.current) return;
     viaKey.current = false;
-    document.getElementById(`${listId}-o${active}`)?.scrollIntoView?.({ block: "nearest" });
-  }, [open, active, listId]);
+    document.getElementById(`${listId}-o${current}`)?.scrollIntoView?.({ block: "nearest" });
+  }, [open, current, listId]);
 
   const pick = (o: O | undefined) => {
-    if (!o || o.disabled) return;
+    if (off || !o || o.disabled) return;
     onValueChange(o.value);
     setOpen(false);
   };
@@ -140,32 +116,24 @@ export function SearchSelect<V extends string = string, O extends SelectOption<V
     for (let i = clamped; i >= 0 && i < flat.length; i -= dir) {
       if (!flat[i]?.disabled) return i;
     }
-    return active;
+    return current;
   };
   const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (flat.length === 0) return;
-    if (e.key === "ArrowDown") {
+    if (flat.length === 0 || composes(e.nativeEvent)) return;
+    if (e.key === "Enter") pick(flat[current]);
+    else {
+      const step = { ArrowDown: 1, ArrowUp: -1, PageDown: 10, PageUp: -10 }[e.key];
+      if (typeof step !== "number") return;
       viaKey.current = true;
-      setActive((a) => stepTo(a + 1, 1));
-    } else if (e.key === "ArrowUp") {
-      viaKey.current = true;
-      setActive((a) => stepTo(a - 1, -1));
-    } else if (e.key === "PageDown") {
-      viaKey.current = true;
-      setActive((a) => stepTo(a + 10, 1));
-    } else if (e.key === "PageUp") {
-      viaKey.current = true;
-      setActive((a) => stepTo(a - 10, -1));
-    } else if (e.key === "Enter") pick(flat[active]);
-    else return;
+      setActive(stepTo(current + step, step > 0 ? 1 : -1));
+    }
     e.preventDefault();
   };
 
-  let index = -1;
   return (
     <div className={cx("ac-select", size === "sm" && "ac-select--sm", className)}>
       <RPopover.Root open={open} onOpenChange={setOpen}>
-        <RPopover.Trigger asChild disabled={disabled}>
+        <RPopover.Trigger asChild disabled={off}>
           <button
             type="button"
             className="ac-select__trigger"
@@ -182,7 +150,8 @@ export function SearchSelect<V extends string = string, O extends SelectOption<V
             data-placeholder={value === undefined || (Array.isArray(options) && !chosen) ? "" : undefined}
             onKeyDown={(e) => {
               // The keys that open `Select`'s list open this one too.
-              if (open || !["Enter", " ", "ArrowDown", "ArrowUp"].includes(e.key)) return;
+              if (off || open || composes(e.nativeEvent) || !["Enter", " ", "ArrowDown", "ArrowUp"].includes(e.key))
+                return;
               e.preventDefault();
               setOpen(true);
             }}
@@ -219,7 +188,7 @@ export function SearchSelect<V extends string = string, O extends SelectOption<V
                 aria-expanded="true"
                 aria-controls={listId}
                 aria-autocomplete="list"
-                aria-activedescendant={flat.length ? optionId(active) : undefined}
+                aria-activedescendant={flat.length ? optionId(current) : undefined}
                 placeholder={labels.searchPlaceholder}
                 value={query}
                 onChange={(e) => {
@@ -229,54 +198,18 @@ export function SearchSelect<V extends string = string, O extends SelectOption<V
                 onKeyDown={onKey}
               />
             </div>
-            <div className="ac-tz__list" role="listbox" id={listId} aria-label={labels.list}>
-              {!flat.some((o) => !o.action) && <p className="ac-tz__empty">{labels.noResults}</p>}
-              {groups.map(([group, list], g) => {
-                const rows = list.map((o) => {
-                  index += 1;
-                  const i = index;
-                  const row = (
-                    // biome-ignore lint/a11y/useFocusableInteractive: options are reached through aria-activedescendant
-                    // biome-ignore lint/a11y/useKeyWithClickEvents: the search field handles the keys
-                    <div
-                      key={o.value}
-                      id={optionId(i)}
-                      role="option"
-                      aria-selected={o.value === value}
-                      aria-disabled={o.disabled || undefined}
-                      data-active={i === active || undefined}
-                      className={cx("ac-tz__option", !renderOption && "ac-search__option")}
-                      onPointerMove={() => setActive(i)}
-                      onClick={() => pick(o)}
-                    >
-                      {renderOption ? renderOption(o) : defaultRow(o)}
-                      <span className="ac-tz__check" aria-hidden="true">
-                        {o.value === value && (
-                          <svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true">
-                            <path d="m5.5 10.5 3 3 6-7" fill="none" stroke="currentColor" strokeWidth="2" />
-                          </svg>
-                        )}
-                      </span>
-                    </div>
-                  );
-                  // As in `Select`: a line before the first of the rows that do something rather than choose.
-                  if (!o.action || i === 0 || flat[i - 1]?.action) return row;
-                  return [<div key={`${o.value}-sep`} className="ac-menu__separator" aria-hidden="true" />, row];
-                });
-                return group ? (
-                  // biome-ignore lint/a11y/useSemanticElements: a listbox group
-                  <div key={group} role="group" aria-label={groupLabel(group)}>
-                    <div className="ac-menu__heading" aria-hidden="true">
-                      {groupLabel(group)}
-                    </div>
-                    {rows}
-                  </div>
-                ) : (
-                  // biome-ignore lint/suspicious/noArrayIndexKey: ungrouped runs have nothing else to tell them apart
-                  <div key={`~${g}`}>{rows}</div>
-                );
-              })}
-            </div>
+            <ComboboxList
+              rows={flat}
+              id={listId}
+              label={labels.list}
+              active={current}
+              onActive={setActive}
+              onPick={pick}
+              groupLabel={groupLabel}
+              renderOption={renderOption}
+              value={value}
+              empty={() => labels.noResults}
+            />
           </RPopover.Content>
         </RPopover.Portal>
       </RPopover.Root>

@@ -1,5 +1,6 @@
-import { index, integer, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { index, integer, pgTable, text, uuid } from "drizzle-orm/pg-core";
 import { users } from "./auth";
+import { cascadeText, timestampNow, timestamptz, uuidV7PrimaryKey } from "./columns";
 import { organizations } from "./tenancy";
 
 /**
@@ -10,12 +11,8 @@ import { organizations } from "./tenancy";
 export const feedbackFiles = pgTable(
   "feedback_files",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    userId: text()
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    userId: cascadeText(() => users.id),
     orgId: uuid().references(() => organizations.id, { onDelete: "set null" }),
     name: text().notNull(),
     /** What its first bytes say it is, never what the upload claimed. */
@@ -23,9 +20,9 @@ export const feedbackFiles = pgTable(
     size: integer().notNull(),
     /** SHA-256 of the link's token, set when the feedback is sent. */
     tokenHash: text().unique(),
-    sentAt: timestamp({ withTimezone: true }),
-    expiresAt: timestamp({ withTimezone: true }).notNull(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    sentAt: timestamptz(),
+    expiresAt: timestamptz().notNull(),
+    createdAt: timestampNow(),
   },
   (t) => [index().on(t.userId)],
 );

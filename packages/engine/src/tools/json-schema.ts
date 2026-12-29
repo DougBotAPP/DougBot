@@ -25,15 +25,18 @@ export const SCHEMA_LIMITS = {
 
 export function validateJson(schema: JsonSchema, value: unknown, path = "input", depth = 0): string[] {
   const errors: string[] = [];
-  if (depth > SCHEMA_LIMITS.walkDepth || !isObject(schema)) return errors;
+  if (depth > SCHEMA_LIMITS.walkDepth || !isSchemaObject(schema)) return errors;
   // OpenAPI 3.0 `nullable: true` permits null alongside the declared type and enum.
   if (value === null && schema.nullable === true) return errors;
   const types = schema.type === undefined ? [] : Array.isArray(schema.type) ? schema.type : [schema.type];
   if (types.length > 0 && !types.some((t) => matchesType(String(t), value))) {
     return [`${path}: expected ${types.join(" or ")}`];
   }
-  if (Array.isArray(schema.enum) && !schema.enum.some((e) => JSON.stringify(e) === JSON.stringify(value))) {
-    errors.push(`${path}: must be one of ${schema.enum.map((e) => JSON.stringify(e)).join(", ")}`);
+  if (Array.isArray(schema.enum)) {
+    // JSON object equality ignores key order. Serialize a structured argument at most once.
+    const key = value !== null && typeof value === "object" ? canonicalJson(value) : undefined;
+    if (!schema.enum.some((e) => (key === undefined ? e === value : canonicalJson(e) === key)))
+      errors.push(`${path}: must be one of ${schema.enum.map((e) => JSON.stringify(e)).join(", ")}`);
   }
   if (typeof value === "string") {
     if (typeof schema.minLength === "number" && value.length < schema.minLength)
@@ -54,10 +57,10 @@ export function validateJson(schema: JsonSchema, value: unknown, path = "input",
       });
     }
   }
-  if (isObject(value)) {
-    const properties = (isObject(schema.properties) ? schema.properties : {}) as Record<string, JsonSchema>;
+  if (isSchemaObject(value)) {
+    const properties = schemaProperties(schema);
     for (const key of Array.isArray(schema.required) ? schema.required : []) {
-      if (!(String(key) in value)) errors.push(`${path}.${String(key)}: required`);
+      if (!Object.hasOwn(value, String(key))) errors.push(`${path}.${String(key)}: required`);
     }
     for (const [key, v] of Object.entries(value)) {
       // Its own only: a key like `constructor` names nothing of the schema's.
@@ -73,19 +76,21 @@ export function validateJson(schema: JsonSchema, value: unknown, path = "input",
         schema.oneOf === undefined
       )
         errors.push(`${path}.${key}: not allowed`);
-      else if (isObject(schema.additionalProperties))
+      else if (isSchemaObject(schema.additionalProperties))
         errors.push(...validateJson(schema.additionalProperties as JsonSchema, v, `${path}.${key}`, depth + 1));
     }
   }
   return errors;
 }
 
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+export const isSchemaObject = (v: unknown): v is JsonSchema => typeof v === "object" && v !== null && !Array.isArray(v);
+export const schemaProperties = (schema: JsonSchema) =>
+  (isSchemaObject(schema.properties) ? schema.properties : {}) as Record<string, JsonSchema>;
 
 function matchesType(type: string, value: unknown): boolean {
   switch (type) {
     case "object":
-      return isObject(value);
+      return isSchemaObject(value);
     case "array":
       return Array.isArray(value);
     case "string":
@@ -106,7 +111,7 @@ function matchesType(type: string, value: unknown): boolean {
 /** JSON with object keys sorted at every level: equal values always serialize the same (approval hashes). */
 export function canonicalJson(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
-  if (isObject(value)) {
+  if (isSchemaObject(value)) {
     return `{${Object.keys(value)
       .sort()
       .filter((k) => value[k] !== undefined)
@@ -117,9 +122,11 @@ export function canonicalJson(value: unknown): string {
 }
 
 /** Keywords whose value is a map from names to schemas: its keys are names, whatever they spell. */
-const SCHEMA_MAPS = new Set(["properties", "patternProperties", "dependentSchemas"]);
+const SCHEMA_MAPS = new Set(["properties", "patternProperties", "dependentSchemas", "$defs", "definitions"]);
+export const isSchemaMap = (key: string) => SCHEMA_MAPS.has(key);
 /** Keywords whose value is data, not a schema: a `$ref` in there is a string like any other. */
 const DATA_KEYWORDS = new Set(["enum", "const", "default", "examples", "example", "required"]);
+export const isSchemaData = (key: string) => DATA_KEYWORDS.has(key);
 const REF_KEYWORDS = ["$ref", "$dynamicRef", "$recursiveRef"] as const;
 
 /** What a `$ref` names inside `root` (`#`, or a JSON pointer from it); undefined for anything else. */
@@ -137,10 +144,10 @@ function refTarget(root: JsonSchema, ref: string): JsonSchema | undefined {
       }
       name = i === 0 && first ? first : name.replace(/~1/g, "/").replace(/~0/g, "~");
       if (Array.isArray(at)) at = /^\d+$/.test(name) ? at[Number(name)] : undefined;
-      else if (isObject(at) && Object.hasOwn(at, name)) at = at[name];
+      else if (isSchemaObject(at) && Object.hasOwn(at, name)) at = at[name];
       else return undefined;
     }
-    return isObject(at) ? at : undefined;
+    return isSchemaObject(at) ? at : undefined;
   };
   // `$defs` and `definitions` are one namespace to the servers that mix them up.
   const head = ref.slice(2).split("/")[0];
@@ -192,7 +199,7 @@ function expand(root: JsonSchema, maxHops: number): InlinedSchema & { overflowed
       }
       return value.map((v) => walk(v, depth + 1, hops));
     }
-    if (!isObject(value)) return value;
+    if (!isSchemaObject(value)) return value;
     // Only what refs made counts against the budget: the schema itself is as big as it came.
     if (hops > 0) made++;
     if (made > SCHEMA_LIMITS.expanded) overflowed = true;
@@ -209,10 +216,17 @@ function expand(root: JsonSchema, maxHops: number): InlinedSchema & { overflowed
         ref ??= v;
         continue;
       }
-      if (DATA_KEYWORDS.has(key)) siblings[key] = v;
-      else if (SCHEMA_MAPS.has(key) && isObject(v)) {
+      if (isSchemaData(key)) siblings[key] = v;
+      else if (isSchemaMap(key) && isSchemaObject(v)) {
         siblings[key] = Object.fromEntries(Object.entries(v).map(([name, s]) => [name, walk(s, depth + 2, hops)]));
-      } else siblings[key] = walk(v, depth + 1, hops);
+      } else if (key === "__proto__")
+        Object.defineProperty(siblings, key, {
+          value: walk(v, depth + 1, hops),
+          enumerable: true,
+          configurable: true,
+          writable: true,
+        });
+      else siblings[key] = walk(v, depth + 1, hops);
     }
     let out = siblings;
     if (ref !== undefined) {

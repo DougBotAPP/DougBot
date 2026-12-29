@@ -1,6 +1,13 @@
 import type { OrgRole } from "@dougbot/client";
 import { ApiError, useCreateRole, useUpdateRole } from "@dougbot/client";
-import { isEveryone, newRoleInput, ROLE_TEMPLATES, roleLock, roleName } from "@dougbot/client/lib/roles";
+import {
+  isEveryone,
+  ROLE_NAME_MAX as NAME_MAX,
+  newRoleInput,
+  ROLE_TEMPLATES,
+  roleLock,
+  roleName,
+} from "@dougbot/client/lib/roles";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, View } from "react-native";
@@ -14,8 +21,6 @@ import { TextArea } from "../shared/TextArea";
 import { copiesWhole, copyableRoles } from "./logic";
 import { CargoMark, Gone, rolesHref, useFail, useRolesData, Waiting } from "./parts";
 
-/** A cargo's name: at most this many letters (`ROLE_NAME_MAX` on the server). */
-const NAME_MAX = 40;
 /** The icon grid's cells (P9): four a row. */
 const CELL = 52;
 const PER_ROW = 4;

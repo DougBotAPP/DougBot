@@ -24,7 +24,7 @@ const PAGE = 16;
 /** A piece beside another: its three actions whole. */
 const REVIEW_MIN = 340;
 
-export function ReviewCards({ rows, meId }: { rows: VideoReviewSummary[]; meId: string }) {
+export function ReviewCards({ rows, meId }: { rows: readonly VideoReviewSummary[]; meId: string }) {
   const { t } = useTranslation();
   const [limit, setLimit] = useState(PAGE);
   const { width } = usePane();

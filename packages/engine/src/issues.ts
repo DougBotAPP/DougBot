@@ -15,14 +15,17 @@ import {
   type SQL,
   schema,
   sql,
+  textArray,
 } from "@dougbot/db";
 import type * as AppApi from "@dougbot/ui/app-api";
+import { isTaskDay } from "@dougbot/ui/calendar-days";
+import { cutWhole } from "@dougbot/ui/clip";
 import { plainLine, plainLines } from "@dougbot/ui/markdown";
 import { getAgent } from "./agents";
 import { canTalkTo, speakerFor, talkError } from "./audience";
 import { recordAudit } from "./audit";
 import { runAuthorityById, runPerson } from "./authority";
-import { caches, hasOrgResource, markOrgResource } from "./cache";
+import { caches, markOrgResource } from "./cache";
 import { getChannelCached } from "./channel-cache";
 import { requireChannelAccess } from "./channels";
 import { startOrJoinRun } from "./dispatch";
@@ -35,8 +38,11 @@ import {
   publishUserEvent,
 } from "./events";
 import { cutText } from "./format";
+import { addToGroup, groupBy } from "./groups";
 import {
+  type Assignee,
   assignedSql,
+  assigneeKey,
   assigneesNotIn,
   assigneesOf,
   assigneesOfIssue,
@@ -46,13 +52,14 @@ import {
   sameAssignees,
   setAssignees,
 } from "./issue-assignees";
-import { boardColumns, columnForMove, columnOf, topRank } from "./issue-columns";
+import { announceIssueColumns, boardColumns, columnForMove, columnOf, placeBefore, topRank } from "./issue-columns";
 import { type IssueProjectRef, projectForTask, projectsById } from "./issue-projects";
 import { type IssueWorkMeta, issueStartLine } from "./issue-work";
 import { fileIdsOf, getMessage, insertMessage, type MessageView, messageView, postPersonMessage } from "./messages";
 import { enqueueRunJob } from "./mission-runs";
 import type { Notice } from "./notices";
 import { notifyIssueChanged } from "./notification-producers";
+import { hasRows } from "./org-rows";
 import { can, getMembership, requireActiveMembership } from "./organizations";
 import { membersWhoMaySql } from "./permissions";
 import {
@@ -62,13 +69,22 @@ import {
   isFinalDeliverableFilename,
   type PortalTaskSyncReason,
 } from "./portal-task-sync";
+import { lockList } from "./positions";
 import { personLocale } from "./requester";
 import { queueTaskCheck, queueTaskEnd, tellTaskEnd } from "./right-hand-follow";
 import { fireRoutineEvent } from "./routines";
 import { ACTIVE_RUN_STATUSES } from "./run-inbox";
-import { agentSearchChannels, enqueueIndex, isRightHandAgent } from "./search";
-import { registerDocumentBuilder } from "./search-sources";
-import { AUDIENCE_MAX, type Audience, admitTaskAgents, fileConversationReaderSql, taskSeenSql } from "./task-access";
+import { agentOwnChannels, agentSearchChannels, enqueueIndex, enqueueIndexes, isRightHandAgent } from "./search";
+import { registerTable } from "./search-sources";
+import { accountInUse } from "./standing";
+import {
+  AUDIENCE_MAX,
+  type Audience,
+  admitTaskAgents,
+  fileConversationReaderSql,
+  taskSeenSql,
+  workspaceTaskSql,
+} from "./task-access";
 import {
   ensureTaskConversation,
   linkTaskThread,
@@ -81,6 +97,7 @@ import {
 import { queueJoin, requeueTask } from "./task-queue";
 import { followRepeat } from "./task-repeat";
 import { promptAnswer, promptPoll, toolDetail } from "./tool-detail";
+import { UUID } from "./uuid";
 import { syncWikiLinks, withWikiLinks } from "./wiki-links";
 import { type WorkRow, type WorkView, workViews } from "./works";
 
@@ -102,10 +119,7 @@ const {
 
 export type IssueStatus = "todo" | "in_progress" | "in_review" | "done" | "canceled";
 export type IssuePriority = "low" | "normal" | "high";
-export interface WorkActor {
-  type: "person" | "agent";
-  id: string;
-}
+export type WorkActor = Assignee;
 export type IssueSource =
   | { type: "manual" }
   | { type: "meeting"; sessionId: string }
@@ -218,6 +232,7 @@ export type IssuePatch = Partial<{
   status: IssueStatus;
   /** A board column: the issue takes that column's stage. */
   columnId: string;
+  boardBeforeId: string | null;
   boardRank: number;
   priority: IssuePriority;
   /** The whole list, in order: whoever is left out leaves the task. */
@@ -243,9 +258,6 @@ type AgentActor = { type: "agent"; agentId: string; channelId: string; runId?: s
 type IssueRow = typeof issues.$inferSelect;
 /** The columns that say who sees a task. */
 type TaskScope = Pick<IssueRow, "channelId" | "restricted" | "audienceUserIds">;
-/** What an agent's reach also reads of a task: with its `id`, whether the agent is assigned to it. */
-type TaskRef = TaskScope & Partial<Pick<IssueRow, "id" | "conversationChannelId">>;
-
 const WORKSPACE_SCOPE: TaskScope = { channelId: null, restricted: false, audienceUserIds: [] };
 
 const STATUSES: readonly IssueStatus[] = ["todo", "in_progress", "in_review", "done", "canceled"];
@@ -263,15 +275,13 @@ const actorOf = (a: IssueActor): WorkActor =>
 
 function checkDate(d: string | null | undefined) {
   if (d === undefined || d === null) return d;
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || Number.isNaN(Date.parse(`${d}T00:00:00Z`))) {
-    throw new ValidationError("dueDate must be YYYY-MM-DD");
-  }
+  if (!isTaskDay(d)) throw new ValidationError("dueDate must be YYYY-MM-DD");
   return d;
 }
 
 function cleanLabels(labels: string[] | undefined) {
   if (!labels) return undefined;
-  return [...new Set(labels.map((l) => l.trim().toLowerCase().slice(0, 40)).filter(Boolean))].slice(0, 20);
+  return [...new Set(labels.map((l) => cutText(l.trim().toLowerCase(), 40)).filter(Boolean))].slice(0, 20);
 }
 
 const peopleOf = (list: readonly WorkActor[]) => list.filter((a) => a.type === "person").map((a) => a.id);
@@ -284,20 +294,41 @@ async function checkAssignees(
   list: readonly WorkActor[],
   scope: TaskScope = WORKSPACE_SCOPE,
 ) {
-  for (const a of list) await checkAssignee(db, orgId, a, scope);
-}
-
-async function checkAssignee(db: Database, orgId: string, a: WorkActor, scope: TaskScope) {
-  if (a.type === "agent") {
-    const agent = await getAgent(db, orgId, a.id);
-    if (!agent || agent.archivedAt) throw new ValidationError("That agent does not exist in this organization");
-  } else if (!(await getMembership(db, a.id, orgId))) {
-    throw new ValidationError("That person is not a member of this organization");
-  } else if (!(await personSees(db, a.id, orgId, scope))) {
-    throw new ValidationError(
-      "That person can't see this task. Add them to who sees it first",
-      "issue.assignee_outside",
-    );
+  if (!list.length) return;
+  const ids = agentsOf(list).filter((id) => UUID.test(id));
+  const people = peopleOf(list);
+  const { agents } = schema;
+  const active = ids.length
+    ? await db
+        .select({ id: agents.id })
+        .from(agents)
+        .where(
+          and(eq(agents.orgId, orgId), inArray(agents.id, ids), isNull(agents.deletedAt), isNull(agents.archivedAt)),
+        )
+    : [];
+  // A new task has no issues row yet. Give the same visibility predicate its proposed scope.
+  const members = people.length
+    ? rowsOf<{ id: string; visible: boolean }>(
+        await db.execute(sql`
+    select m.user_id as id, ${scope.restricted || scope.channelId ? taskSeenSql("t", sql`m.user_id`) : sql`true`} as visible
+    from ${organizationMembers} m join ${schema.users} on users.id=m.user_id
+    cross join (select ${orgId}::uuid as org_id, ${scope.channelId}::uuid as channel_id,
+      ${scope.restricted}::boolean as restricted, ${textArray(scope.audienceUserIds)} as audience_user_ids) t
+    where m.org_id=t.org_id and m.user_id=any(${textArray(people)}) and ${accountInUse}`),
+      )
+    : [];
+  const found = new Set(active.map((a) => a.id));
+  const visible = new Map(members.map((m) => [m.id, m.visible]));
+  // Report the first error in the original order, independent of the order of either query.
+  for (const a of list) {
+    if (a.type === "agent") {
+      if (!found.has(a.id)) throw new ValidationError("That agent does not exist in this organization");
+    } else if (!visible.has(a.id)) throw new ValidationError("That person is not a member of this organization");
+    else if (!visible.get(a.id))
+      throw new ValidationError(
+        "That person can't see this task. Add them to who sees it first",
+        "issue.assignee_outside",
+      );
   }
 }
 
@@ -387,104 +418,97 @@ async function chosenScope(
  * Asked to implement an issue, an agent works on it in the requester's DM (`dmId`): from there it sees the
  * issue when that person can see its channel (`channelId`, an SQL expression).
  */
-const seenFromDmSql = (orgId: string, dmId: string, channelId: SQL) => sql`exists (select 1
-    from ${channelMembers} dm_m join ${channels} dm on dm.id = dm_m.channel_id and dm.kind = 'dm'
-    where dm_m.channel_id = ${dmId}::uuid and dm_m.org_id = ${orgId}::uuid and dm_m.user_id is not null
-      and exists (select 1 from ${channelMembers} cm2 where cm2.channel_id = ${channelId} and cm2.user_id = dm_m.user_id))`;
+const seenFromDmSql = (orgId: string, dmId: string, channelId: SQL, restricted?: SQL) => {
+  const member = sql`exists (select 1 from ${channelMembers} cm where cm.channel_id=${channelId}
+    and cm.org_id=dm_m.org_id and cm.user_id=dm_m.user_id)`;
+  return sql`exists (select 1
+    from ${channelMembers} dm_m join ${channels} dm on dm.id=dm_m.channel_id and dm.kind='dm'
+    where dm_m.channel_id=${dmId}::uuid and dm_m.org_id=${orgId}::uuid and dm_m.user_id is not null
+      and ${restricted ? sql`case when ${restricted} then dm_m.user_id=any(issues.audience_user_ids) else ${member} end` : member})`;
+};
 
 /** Whether a person is in a conversation, which for a public channel is everyone. */
 async function inConversation(db: Database, userId: string, orgId: string, channelId: string) {
   const [row] = await db
     .select({ visibility: channels.visibility, kind: channels.kind, memberId: channelMembers.id })
     .from(channels)
-    .leftJoin(channelMembers, and(eq(channelMembers.channelId, channels.id), eq(channelMembers.userId, userId)))
+    .leftJoin(
+      channelMembers,
+      and(
+        eq(channelMembers.channelId, channels.id),
+        eq(channelMembers.userId, userId),
+        eq(channelMembers.orgId, orgId),
+      ),
+    )
     .where(and(eq(channels.id, channelId), eq(channels.orgId, orgId)));
   return !!row && (row.memberId !== null || (row.visibility === "public" && row.kind === "channel"));
 }
 
 /** Whether a person sees a task (ADR 0151). Mirrors `taskSeenSql`. */
-async function personSees(db: Database, userId: string, orgId: string, t: TaskScope) {
+export async function personSees(db: Database, userId: string, orgId: string, t: TaskScope) {
   if (t.restricted ? t.audienceUserIds.includes(userId) : !t.channelId) return true;
   const membership = await getMembership(db, userId, orgId);
   if (membership && can(membership, "administrator")) return true;
   return !t.restricted && !!t.channelId && inConversation(db, userId, orgId, t.channelId);
 }
 
-/** An agent's own reach, whoever it works for: what it may list in any conversation of its own. */
-async function agentReaches(db: Database, actor: AgentActor, orgId: string, t: TaskRef) {
-  if (!t.restricted && !t.channelId) return true;
-  // The right hand reaches every task of its workspace, restricted ones too (docs/adr/doug-0071-doug-reads-everything.md).
-  if (await isRightHandAgent(db, orgId, actor.agentId)) return true;
-  if (t.conversationChannelId && actor.channelId === t.conversationChannelId) return true;
-  const assigned = async () => !!t.id && (await isAssigned(db, t.id, { type: "agent", id: actor.agentId }));
-  if (t.restricted) {
-    if (!(await assigned())) return false;
-    const [row] = rowsOf<{ yes: boolean | string }>(
-      await db.execute(sql`select exists (select 1
-        from ${channelMembers} dm_m join ${channels} dm on dm.id = dm_m.channel_id and dm.kind = 'dm'
-        where dm_m.channel_id = ${actor.channelId}::uuid and dm_m.org_id = ${orgId}::uuid
-          and dm_m.user_id = any(${`{${t.audienceUserIds.join(",")}}`}::text[])) as yes`),
-    );
-    return row?.yes === true || row?.yes === "t";
-  }
-  const channelId = t.channelId as string;
-  if ((await agentSearchChannels(db, orgId, actor.agentId, actor.channelId)).includes(channelId)) return true;
-  // In a task's conversation, an agent of the place it's tied to reads what's tied there (a step made here). One
-  // assigned from outside reaches its own task only.
-  const [sibling] = await db
+/** A conversation may hear a task only when every reader sees it, including a live file's readers (ADR 0199). */
+function sharedIn(channelId: string) {
+  return sql`exists (select 1 from ${channels} c where c.id = ${channelId}::uuid and c.org_id = issues.org_id
+    and c.kind <> 'task' and not (c.kind = 'channel' and c.visibility = 'public')
+    and not exists (select 1 from ${channelMembers} h where h.channel_id = c.id and h.user_id is not null
+      and not ${taskSeenSql("issues", sql`h.user_id`)})
+    and not (c.kind = 'file' and exists (select 1 from organization_members fh where fh.org_id = c.org_id
+      and ${fileConversationReaderSql(sql`c.id`, sql`fh.user_id`)} and not ${taskSeenSql("issues", sql`fh.user_id`)})))`;
+}
+
+// A held thread still has the channel's readers. Only a dedicated task room inherits the task's audience.
+const mayNameTask = (channelId: string) =>
+  or(workspaceTaskSql("issues"), eq(issues.conversationChannelId, channelId), sharedIn(channelId));
+
+export async function nameableIn(db: Database, channelId: string, task: IssueView) {
+  if (task.audience.mode === "everyone") return true;
+  const [row] = await db
     .select({ id: issues.id })
     .from(issues)
-    .innerJoin(channelMembers, and(eq(channelMembers.channelId, channelId), eq(channelMembers.agentId, actor.agentId)))
-    .where(and(eq(issues.conversationChannelId, actor.channelId), eq(issues.channelId, channelId)));
-  if (sibling) return true;
-  if (!(await assigned())) return false;
-  const [row] = rowsOf<{ yes: boolean | string }>(
-    await db.execute(sql`select ${seenFromDmSql(orgId, actor.channelId, sql`${channelId}::uuid`)} as yes`),
+    .where(and(eq(issues.id, task.id), mayNameTask(channelId)));
+  return !!row;
+}
+
+/** A direct lookup follows the requester. A list follows them only where the whole conversation may hear it.
+ * A new step inherits the parent's scope, never an exception for assignment or the parent's own room. */
+async function agentTasks(db: Database, actor: AgentActor, orgId: string, mode: "list" | "direct" | "parent") {
+  const { agentId, channelId } = actor;
+  if (await isRightHandAgent(db, orgId, agentId)) return undefined;
+  const [visible, person] = await Promise.all([
+    agentOwnChannels(db, orgId, agentId, channelId),
+    runPerson(db, orgId, actor.runId),
+  ]);
+  // In a task room only a member of its original channel reaches siblings there.
+  const sibling = sql`${issues.channelId} in (select t.channel_id from ${issues} t
+    join ${channelMembers} cm on cm.channel_id=t.channel_id and cm.org_id=t.org_id and cm.agent_id=${agentId}::uuid
+    where t.org_id=${orgId}::uuid and t.conversation_channel_id=${channelId}::uuid)`;
+  const assigned = and(
+    assignedSql("issues", "agent", sql`${agentId}`),
+    seenFromDmSql(orgId, channelId, sql`${issues.channelId}`, sql`${issues.restricted}`),
   );
-  return row?.yes === true || row?.yes === "t";
-}
-
-/** By id, an agent working for a person also reaches what that person reaches (ADR 0151). */
-export async function canSee(db: Database, actor: IssueActor, orgId: string, t: TaskRef) {
-  if (actor.type === "person") return personSees(db, actor.userId, orgId, t);
-  if (await agentReaches(db, actor, orgId, t)) return true;
-  const person = await runPerson(db, orgId, actor.runId);
-  return person !== null && personSees(db, person, orgId, t);
-}
-
-/**
- * Of `ids`, the tasks an agent may list in its run's conversation for `person`: what it says reaches everyone there,
- * so everyone there must see them. Never in a public channel, read by the whole workspace.
- */
-async function seenByConversation(db: Database, person: string | null, channelId: string, ids: string[]) {
-  if (ids.length === 0) return new Set<string>();
-  const rows = rowsOf<{ id: string }>(
-    await db.execute(sql`select t.id from ${issues} t join ${channels} c on c.id = ${channelId}::uuid
-      where t.id = any(${`{${ids.join(",")}}`}::uuid[]) and c.kind <> 'task'
-        and not (c.kind = 'channel' and c.visibility = 'public')
-        ${person ? sql`and ${taskSeenSql("t", sql`${person}::text`)}` : sql``}
-        and not exists (select 1 from ${channelMembers} h where h.channel_id = c.id and h.user_id is not null
-          and not ${taskSeenSql("t", sql`h.user_id`)})
-        -- A live file's conversation has no people in it: whoever reads the file reads it (ADR 0199).
-        and not (c.kind = 'file' and exists (select 1 from organization_members fh where fh.org_id = c.org_id
-          and ${fileConversationReaderSql(sql`c.id`, sql`fh.user_id`)} and not ${taskSeenSql("t", sql`fh.user_id`)}))`),
+  return or(
+    and(eq(issues.restricted, false), or(isNull(issues.channelId), inArray(issues.channelId, visible), sibling)),
+    mode === "parent" ? undefined : or(eq(issues.conversationChannelId, channelId), assigned),
+    person
+      ? and(taskSeenSql("issues", sql`${person}::text`), mode === "list" ? sharedIn(channelId) : undefined)
+      : undefined,
   );
-  return new Set(rows.map((r) => r.id));
 }
 
-/**
- * Whether what an agent says of a task may name it in a conversation: its own, or one where everyone sees it. A task
- * for the workspace goes anywhere.
- */
-export async function nameableIn(db: Database, channelId: string, task: IssueView) {
-  if (task.audience.mode === "everyone" || task.conversation?.channelId === channelId) return true;
-  return (await seenByConversation(db, null, channelId, [task.id])).has(task.id);
+function memberTasks(userId: string, member: Parameters<typeof can>[0]) {
+  return can(member, "administrator") ? undefined : taskSeenSql("issues", sql`${userId}::text`, { notAdmin: true });
 }
 
-async function requireOrgMember(db: Database, actor: IssueActor, orgId: string) {
-  if (actor.type !== "person") return null;
-  const membership = await requireActiveMembership(db, actor.userId, orgId);
-  return membership;
+async function taskFilter(db: Database, actor: IssueActor, orgId: string, mode: "list" | "direct") {
+  return actor.type === "agent"
+    ? agentTasks(db, actor, orgId, mode)
+    : memberTasks(actor.userId, await requireActiveMembership(db, actor.userId, orgId));
 }
 
 const LIVE_RUN = new Set(["queued", "running", "waiting_approval", "waiting_input"]);
@@ -503,7 +527,7 @@ export async function agentWorkOnIssues(
   assignees: Map<string, WorkActor[]>,
 ): Promise<Map<string, IssueWork>> {
   const out = new Map<string, IssueWork>();
-  const firstAgent = (r: IssueRow) => agentsOf(assignees.get(r.id) ?? [])[0];
+  const firstAgent = (r: IssueRow) => assignees.get(r.id)?.find((a) => a.type === "agent")?.id;
   const withAgent = rows.filter((r) => firstAgent(r) && OPEN_FOR_WORK.has(r.status));
   if (withAgent.length === 0) return out;
   const latest = await db
@@ -573,46 +597,44 @@ export async function agentWorkOnIssues(
         return { runId: st.run_id, kind: st.kind, data, createdAt: new Date(st.created_at) };
       })
     : [];
-  // A permission check's answer, by its call: refused, or waiting on a person until the runner's asking again brings
-  // the person's answer (by its request: Claude Code may ask twice while the card is open).
-  const answers = new Map(
-    steps.flatMap((st) =>
-      st.kind === "tool_result" ? [[st.data.toolUseId, promptAnswer(String(st.data.content ?? ""))] as const] : [],
-    ),
-  );
-  const waiting = new Map<string, IssueWork["steps"]>();
+  // Tool and request IDs are local to a run. Repeated asks share a decision within that run.
   const stepsOf = new Map<string, IssueWork["steps"]>();
-  for (const st of steps) {
-    const name = st.kind === "tool_call" && typeof st.data.name === "string" ? st.data.name : "";
-    const input = st.data.input as Record<string, unknown> | undefined;
-    // A call in a person's own connection is theirs alone, and one task view goes to every reader of the task.
-    if (!name || st.data.personal === true) continue;
-    const answer = name === PERMISSION_TOOL ? answers.get(st.data.toolUseId) : undefined;
-    if (promptPoll(name, input)) {
-      for (const asked of answer?.behavior ? (waiting.get(String(input?.request_id)) ?? []) : []) {
-        if (answer?.behavior === "deny") asked.outcome = "refused";
-        else delete asked.outcome;
+  for (const [runId, trail] of groupBy(steps, (st) => st.runId)) {
+    const answers = new Map<unknown, ReturnType<typeof promptAnswer>>();
+    for (const st of trail)
+      if (st.kind === "tool_result") answers.set(st.data.toolUseId, promptAnswer(String(st.data.content ?? "")));
+    const waiting = new Map<string, IssueWork["steps"]>();
+    const list: IssueWork["steps"] = [];
+    for (const st of trail) {
+      const name = st.kind === "tool_call" && typeof st.data.name === "string" ? st.data.name : "";
+      const input = st.data.input as Record<string, unknown> | undefined;
+      // A call in a person's own connection is theirs alone, and one task view goes to every reader of the task.
+      if (!name || st.data.personal === true) continue;
+      const answer = name === PERMISSION_TOOL ? answers.get(st.data.toolUseId) : undefined;
+      if (promptPoll(name, input)) {
+        for (const asked of answer?.behavior ? (waiting.get(String(input?.request_id)) ?? []) : []) {
+          if (answer?.behavior === "deny") asked.outcome = "refused";
+          else delete asked.outcome;
+        }
+        continue;
       }
-      continue;
+      const detail = toolDetail(name, input);
+      const outcome = answer?.behavior === "deny" ? "refused" : answer?.status === "pending" ? "waiting" : null;
+      const step: IssueWork["steps"][number] = {
+        tool: name,
+        ...(detail ? { detail } : {}),
+        at: st.createdAt.toISOString(),
+        ...(outcome ? { outcome } : {}),
+      };
+      if (outcome === "waiting" && answer?.request_id) addToGroup(waiting, answer.request_id, step);
+      list.push(step);
     }
-    const detail = toolDetail(name, input);
-    const outcome = answer?.behavior === "deny" ? "refused" : answer?.status === "pending" ? "waiting" : null;
-    const step: IssueWork["steps"][number] = {
-      tool: name,
-      ...(detail ? { detail } : {}),
-      at: st.createdAt.toISOString(),
-      ...(outcome ? { outcome } : {}),
-    };
-    if (outcome === "waiting" && answer?.request_id)
-      waiting.set(answer.request_id, [...(waiting.get(answer.request_id) ?? []), step]);
-    const list = stepsOf.get(st.runId) ?? [];
-    list.push(step);
-    stepsOf.set(st.runId, list);
+    stepsOf.set(runId, list.slice(-STEPS_SHOWN));
   }
   for (const r of withAgent) {
     const mine = runOf.get(r.id);
     const agentId = mine?.agentId ?? (firstAgent(r) as string);
-    const runSteps = mine ? (stepsOf.get(mine.id) ?? []).slice(-STEPS_SHOWN) : [];
+    const runSteps = mine ? (stepsOf.get(mine.id) ?? []) : [];
     if (mine && LIVE_RUN.has(mine.status)) {
       out.set(r.id, {
         agentId,
@@ -717,32 +739,42 @@ async function views(db: Database, rows: IssueRow[], reader?: string): Promise<I
   }));
 }
 
-/** The people of the private conversations these tasks are tied to, by channel. */
+/** One workspace per page. Only a confirmed public channel makes a tied task public.
+ * An absent or foreign channel has no recipients besides the workspace administrators. */
 export async function tiedPeople(db: Database, rows: IssueRow[]) {
-  const ids = [...new Set(rows.flatMap((r) => (r.channelId ? [r.channelId] : [])))];
-  const out = new Map<string, string[]>();
-  if (ids.length === 0) return out;
+  const orgId = rows[0]?.orgId;
+  const out = new Map<string, IssueAudience>();
+  for (const r of rows)
+    if (r.channelId && !out.has(r.channelId)) out.set(r.channelId, { mode: "people", userIds: [], channelId: null });
+  if (!orgId || !out.size) return out;
   const found = await db
-    .select({ id: channels.id, userId: channelMembers.userId })
+    .select({ id: channels.id, userId: channelMembers.userId, kind: channels.kind, visibility: channels.visibility })
     .from(channels)
-    .leftJoin(channelMembers, eq(channelMembers.channelId, channels.id))
-    .where(
-      and(inArray(channels.id, ids), sql`not (${channels.kind} = 'channel' and ${channels.visibility} = 'public')`),
-    );
+    .leftJoin(
+      channelMembers,
+      and(
+        eq(channelMembers.channelId, channels.id),
+        eq(channelMembers.orgId, orgId),
+        sql`not (${channels.kind} = 'channel' and ${channels.visibility} = 'public')`,
+      ),
+    )
+    .where(and(eq(channels.orgId, orgId), inArray(channels.id, [...out.keys()])));
   for (const f of found) {
-    const people = out.get(f.id) ?? [];
-    if (f.userId) people.push(f.userId);
-    out.set(f.id, people);
+    if (f.kind === "channel" && f.visibility === "public") {
+      out.delete(f.id);
+      continue;
+    }
+    const audience = out.get(f.id);
+    if (!audience) continue;
+    audience.channelId = f.id;
+    if (f.userId) audience.userIds.push(f.userId);
   }
   return out;
 }
 
-export function taskAudienceOf(r: IssueRow, tied: Map<string, string[]>): IssueAudience {
+export function taskAudienceOf(r: IssueRow, tied: Map<string, IssueAudience>): IssueAudience {
   if (r.restricted) return { mode: "people", userIds: r.audienceUserIds, channelId: null };
-  const people = r.channelId ? tied.get(r.channelId) : undefined;
-  return people
-    ? { mode: "people", userIds: people, channelId: r.channelId }
-    : { mode: "everyone", userIds: [], channelId: null };
+  return (r.channelId && tied.get(r.channelId)) || { mode: "everyone", userIds: [], channelId: null };
 }
 
 /** The newest background work each card tracks (ADR 0121 §4). */
@@ -797,26 +829,17 @@ async function one(db: Database, row: IssueRow, reader?: string) {
   return v;
 }
 
-async function addActivity(
+type IssueEvent = { text: string; event: string; data?: Record<string, unknown> };
+
+async function addEvents(
   tx: Executor,
-  issue: Pick<IssueRow, "id" | "orgId">,
-  entry: { kind: "comment" | "event"; author: WorkActor; text: string; event?: string; data?: Record<string, unknown> },
+  issue: Pick<IssueRow, "orgId" | "id">,
+  author: WorkActor,
+  ...events: IssueEvent[]
 ) {
-  const [row] = await tx
-    .insert(issueActivity)
-    .values({
-      orgId: issue.orgId,
-      issueId: issue.id,
-      kind: entry.kind,
-      authorType: entry.author.type,
-      authorId: entry.author.id,
-      text: entry.text,
-      event: entry.event ?? null,
-      data: entry.data ?? {},
-    })
-    .returning();
-  if (!row) throw new Error("activity insert returned nothing");
-  return row;
+  if (!events.length) return;
+  const common = { orgId: issue.orgId, issueId: issue.id, kind: "event", authorType: author.type, authorId: author.id };
+  await tx.insert(issueActivity).values(events.map((e) => ({ ...common, ...e })));
 }
 
 const activityView = (a: typeof issueActivity.$inferSelect): IssueActivityView => ({
@@ -914,27 +937,27 @@ export interface IssueDeps {
 export async function publishToTaskReaders(
   deps: IssueDeps,
   orgId: string,
-  task: { channelId: string | null; audience: Pick<IssueAudience, "mode" | "userIds"> },
+  audience: IssueAudience,
   event:
     | { type: "issue.created" | "issue.updated"; issue: IssueView }
     | { type: "issue.deleted"; issueId: string; number: number },
 ) {
-  if (task.audience.mode === "everyone") {
+  if (audience.mode === "everyone") {
     await publishOrgEvent(deps.pubsub, { type: "org.broadcast", orgId, event });
     return;
   }
   if (!deps.pubsub) return;
-  if (task.channelId) await publishChannelEvent(deps.pubsub, { ...event, channelId: task.channelId });
+  if (audience.channelId) await publishChannelEvent(deps.pubsub, { ...event, channelId: audience.channelId });
   const admins = rowsOf<{ user_id: string }>(
     await deps.db.execute(membersWhoMaySql(sql`${orgId}::uuid`, "administrator")),
   ).map((r) => r.user_id);
   // The board hears no conversation: a task tied to a DM or a private channel reaches its people on their own topics.
-  const named = task.audience.userIds;
+  const named = audience.userIds;
   for (const userId of new Set([...admins, ...named])) await publishUserEvent(deps.pubsub, orgId, userId, event);
 }
 
 const announce = (deps: IssueDeps, orgId: string, issue: IssueView, type: "issue.created" | "issue.updated") =>
-  publishToTaskReaders(deps, orgId, issue, { type, issue });
+  publishToTaskReaders(deps, orgId, issue.audience, { type, issue });
 
 /**
  * A task's place on its board column, set by the code that owns its order (a portal card's task follows the client's
@@ -966,7 +989,7 @@ export async function clearStalled(
   cleared: boolean,
 ): Promise<IssueView[]> {
   const { db } = deps;
-  await requireOrgMember(db, { type: "person", userId }, orgId);
+  await requireActiveMembership(db, userId, orgId);
   if (issueIds.length === 0) return [];
   const rows = await db
     .update(issues)
@@ -981,6 +1004,12 @@ export async function clearStalled(
     .returning();
   for (const issue of deps.pubsub ? await views(db, rows) : []) await announce(deps, orgId, issue, "issue.updated");
   return views(db, rows, userId);
+}
+
+function issueTitle(text: string) {
+  const title = cutWhole(text.trim(), 300);
+  if (!title) throw new ValidationError("title is required");
+  return title;
 }
 
 /** Creates an issue with the next number of the org. */
@@ -1005,15 +1034,14 @@ export async function createIssue(
   },
 ): Promise<IssueView> {
   const { db } = deps;
-  const membership = await requireOrgMember(db, actor, orgId);
+  const membership = actor.type === "person" ? await requireActiveMembership(db, actor.userId, orgId) : null;
   if (membership && !can(membership, "post")) throw new ForbiddenError();
-  const title = input.title.trim().slice(0, 300);
-  if (!title) throw new ValidationError("title is required");
+  const title = issueTitle(input.title);
   const uploaded = await ownFiles(db, actor, orgId, input.attachmentIds);
   const files = await withLinked(db, orgId, uploaded, input.linkFileIds);
   if (input.priority && !PRIORITIES.includes(input.priority)) throw new ValidationError("invalid priority");
   const criteria = (input.criteria ?? [])
-    .map((text) => text.trim().slice(0, 500))
+    .map((text) => cutText(text.trim(), 500))
     .filter(Boolean)
     .slice(0, 50)
     .map((text) => ({ id: Bun.randomUUIDv7(), text, done: false }));
@@ -1021,9 +1049,17 @@ export async function createIssue(
     ? await db
         .select({ channelId: issues.channelId, restricted: issues.restricted, audienceUserIds: issues.audienceUserIds })
         .from(issues)
-        .where(and(eq(issues.id, input.parentIssueId), eq(issues.orgId, orgId)))
+        .where(
+          and(
+            eq(issues.id, input.parentIssueId),
+            eq(issues.orgId, orgId),
+            actor.type === "agent"
+              ? await agentTasks(db, actor, orgId, "parent")
+              : memberTasks(actor.userId, membership),
+          ),
+        )
     : [];
-  if (input.parentIssueId && (!parent || !(await canSee(db, actor, orgId, parent)))) {
+  if (input.parentIssueId && !parent) {
     throw new ValidationError("The parent issue does not exist");
   }
   // A task never reaches further than where it was made, unless someone chose: an agent's, its run's conversation. A
@@ -1055,7 +1091,7 @@ export async function createIssue(
         orgId,
         number: counter?.last ?? 1,
         title,
-        description: (input.description ?? "").slice(0, 50_000),
+        description: cutText(input.description ?? "", 50_000),
         priority: input.priority ?? "normal",
         boardRank: topRank(),
         projectId: project?.id ?? null,
@@ -1075,10 +1111,8 @@ export async function createIssue(
       .returning();
     markOrgResource(orgId, "issues");
     if (!issue) throw new Error("issue insert returned nothing");
-    await setAssignees(tx, issue, assignees);
-    await addActivity(tx, issue, {
-      kind: "event",
-      author,
+    if (assignees.length) await setAssignees(tx, issue, assignees, true);
+    await addEvents(tx, issue, author, {
       text: "created the issue",
       event: "created",
       ...(files.length ? { data: { attachments: files } } : {}),
@@ -1100,73 +1134,97 @@ export async function createIssue(
   if (peopleOf(assignees).length > 0) {
     await notifyIssueChanged(deps, author, null, row, { added: assignees, removed: [] }).catch(() => {});
   }
-  // Routines on `issue.created` (ADR 0053 §6.5): never for an issue a routine or an unattended run created
-  // (a routine would trigger itself), only for routines whose creator can see the issue, and with its id,
-  // not its title (the run reads it with its own tools).
-  const origin =
-    actor.type === "person"
-      ? "person"
-      : actor.runId
-        ? (await runAuthorityById(db, orgId, actor.runId).catch(() => null))?.kind
-        : "unattended";
-  // An automatic follow-up is never a human trigger for a routine (doug-0241).
-  if (origin === "person" && source.type !== "meeting") {
+  if (source.type !== "meeting") await issueRoutines(deps, actor, row, assignees);
+  return view;
+}
+
+// Human requests only (ADR 0053). A routine must never wake itself or learn a private title.
+async function issueRoutines(
+  deps: IssueDeps,
+  actor: IssueActor,
+  row: IssueRow,
+  assignees: WorkActor[],
+  previous?: IssueStatus,
+) {
+  const { orgId, id, number, status, updatedAt } = row;
+  if (
+    actor.type === "agent" &&
+    (!actor.runId || (await runAuthorityById(deps.db, orgId, actor.runId).catch(() => null))?.kind !== "person")
+  )
+    return;
+  const visibleTo = (userId: string) => personSees(deps.db, userId, orgId, row);
+  const base = { issueId: id, number, origin: "person" };
+  const time = updatedAt.getTime();
+  if (!previous) {
     await fireRoutineEvent(
       deps,
       orgId,
       "issue.created",
-      { summary: `New issue #${view.number} (id ${view.id})`, issueId: view.id, number: view.number, origin },
-      {
-        dedupeKey: `issue:${view.id}`,
-        visibleTo: (userId) => personSees(db, userId, orgId, row),
-      },
+      { ...base, summary: `New issue #${number} (id ${id})` },
+      { dedupeKey: `issue:${id}`, visibleTo },
     ).catch(() => 0);
-    if (assignees.length > 0) {
-      await fireRoutineEvent(
-        deps,
-        orgId,
-        "issue.assigned",
-        {
-          summary: `Issue #${view.number} assigned (id ${view.id})`,
-          issueId: view.id,
-          number: view.number,
-          assignees,
-          origin,
-        },
-        {
-          dedupeKey: `issue.assigned:${view.id}:${assignees.map((a) => `${a.type}:${a.id}`).join(",")}`,
-          visibleTo: (userId) => personSees(db, userId, orgId, row),
-        },
-      ).catch(() => 0);
-    }
+  } else if (previous !== status) {
+    const summary = `Issue #${number} status changed from ${previous} to ${status} (id ${id})`;
+    await fireRoutineEvent(
+      deps,
+      orgId,
+      "issue.status_changed",
+      { ...base, summary, fromStatus: previous, toStatus: status },
+      { dedupeKey: `issue.status_changed:${id}:${status}:${time}`, visibleTo },
+    ).catch(() => 0);
   }
-  return view;
+  if (assignees.length) {
+    const dedupeKey = `issue.assigned:${id}:${assignees.map(assigneeKey).join(",")}${previous ? `:${time}` : ""}`;
+    await fireRoutineEvent(
+      deps,
+      orgId,
+      "issue.assigned",
+      { ...base, summary: `Issue #${number} assigned (id ${id})`, assignees },
+      { dedupeKey, visibleTo },
+    ).catch(() => 0);
+  }
 }
 
 export async function findVisible(
   db: Database,
   actor: IssueActor,
   orgId: string,
-  where: { id?: string; number?: number },
+  where: { id?: string; number?: number; lock?: boolean },
 ) {
-  await requireOrgMember(db, actor, orgId);
-  const [row] = await db
-    .select()
-    .from(issues)
-    .where(
-      and(
-        eq(issues.orgId, orgId),
-        where.id ? eq(issues.id, where.id) : undefined,
-        where.number !== undefined ? eq(issues.number, where.number) : undefined,
-      ),
-    );
-  if (!row || !(await canSee(db, actor, orgId, row))) throw new NotFoundError("Issue not found");
+  const lookup = (seen?: SQL) => {
+    const query = db
+      .select()
+      .from(issues)
+      .where(
+        and(
+          eq(issues.orgId, orgId),
+          where.id ? eq(issues.id, where.id) : undefined,
+          where.number !== undefined ? eq(issues.number, where.number) : undefined,
+          seen,
+        ),
+      )
+      .limit(1);
+    return where.lock ? query.for("update") : query;
+  };
+  // Resolve the run's person and channels only for a protected row, then read it under that predicate.
+  if (actor.type === "agent") {
+    const [row] = await lookup();
+    if (!row) throw new NotFoundError("Issue not found");
+    if ((!row.restricted && !row.channelId) || row.conversationChannelId === actor.channelId) return row;
+  }
+  const [row] = await lookup(await taskFilter(db, actor, orgId, "direct"));
+  if (!row) throw new NotFoundError("Issue not found");
   return row;
 }
 
 const readerOf = (actor: IssueActor) => (actor.type === "person" ? actor.userId : undefined);
 
-export async function getIssue(db: Database, actor: IssueActor, orgId: string, ref: { id?: string; number?: number }) {
+export async function getIssue(
+  db: Database,
+  actor: IssueActor,
+  orgId: string,
+  ref: { id?: string; number?: number; lock?: boolean },
+) {
   return one(db, await findVisible(db, actor, orgId, ref), readerOf(actor));
 }
 
@@ -1180,28 +1238,57 @@ export async function getIssueDetail(
   const row = await findVisible(db, actor, orgId, ref);
   const [view, children] = await Promise.all([
     one(db, row, readerOf(actor)),
-    db
-      .select()
-      .from(issues)
-      .where(and(eq(issues.orgId, orgId), eq(issues.parentIssueId, row.id)))
-      .orderBy(asc(issues.number)),
+    taskFilter(db, actor, orgId, "direct").then((seen) =>
+      db
+        .select({ id: issues.id, number: issues.number, title: issues.title, status: issues.status })
+        .from(issues)
+        .where(and(eq(issues.orgId, orgId), eq(issues.parentIssueId, row.id), seen))
+        .orderBy(asc(issues.number)),
+    ),
   ]);
-  const subIssues: IssueDetailView["subIssues"] = [];
   const assignees = await assigneesOf(
     db,
     children.map((c) => c.id),
   );
-  for (const c of children) {
-    if (!(await canSee(db, actor, orgId, c))) continue;
-    subIssues.push({
-      id: c.id,
-      number: c.number,
-      title: c.title,
-      status: c.status,
-      assignees: assignees.get(c.id) ?? [],
-    });
-  }
+  const subIssues = children.map((c) => ({ ...c, assignees: assignees.get(c.id) ?? [] }));
   return { ...view, subIssues };
+}
+
+const issueOrder = [sql`${issues.status} in ('done', 'canceled')`, desc(issues.updatedAt)];
+
+// A status needs no card details. Apply the supervisor's scope before the page limit (ADR 0148).
+export function teamTasks(
+  db: Database,
+  orgId: string,
+  userId: string,
+  member: Parameters<typeof can>[0],
+  only?: { agentIds: ReadonlySet<string>; channelId: string; shared: boolean },
+) {
+  const agentIds = sql<string[]>`array(select ia.assignee_id from ${issueAssignees} ia
+    where ia.org_id = issues.org_id and ia.issue_id = issues.id and ia.assignee_type = 'agent'
+    order by ia.position, ia.created_at)`;
+  return db
+    .select({
+      number: issues.number,
+      title: issues.title,
+      status: issues.status,
+      updatedAt: issues.updatedAt,
+      agentIds,
+    })
+    .from(issues)
+    .where(
+      and(
+        eq(issues.orgId, orgId),
+        memberTasks(userId, member),
+        only
+          ? sql`issues.id in (select ia.issue_id from ${issueAssignees} ia where ia.org_id = ${orgId}::uuid
+          and ia.assignee_type = 'agent' and ia.assignee_id = any(${textArray([...only.agentIds])}))`
+          : undefined,
+        only?.shared ? mayNameTask(only.channelId) : undefined,
+      ),
+    )
+    .orderBy(...issueOrder)
+    .limit(200);
 }
 
 /** Issues the actor can see, open first then by most recent update. */
@@ -1220,14 +1307,8 @@ export async function listIssues(
     limit?: number;
   } = {},
 ): Promise<IssueView[]> {
-  const membership = await requireOrgMember(db, actor, orgId);
+  const seen = await taskFilter(db, actor, orgId, "list");
   const q = filters.q?.trim();
-  // An administrator sees every task of the workspace: no per-row check for them, and none of the permission
-  // subquery for anyone else (this list is one workspace's, whose membership is already read).
-  const seen =
-    actor.type !== "person" || can(membership, "administrator")
-      ? undefined
-      : taskSeenSql("issues", sql`${actor.userId}::text`, { notAdmin: true });
   const rows = await db
     .select()
     .from(issues)
@@ -1252,21 +1333,9 @@ export async function listIssues(
           : undefined,
       ),
     )
-    .orderBy(sql`${issues.status} in ('done', 'canceled')`, desc(issues.updatedAt))
+    .orderBy(...issueOrder)
     .limit(Math.min(500, filters.limit ?? 200));
-  if (actor.type === "person") return views(db, rows, actor.userId);
-  const person = await runPerson(db, orgId, actor.runId);
-  const shared = person
-    ? await seenByConversation(
-        db,
-        person,
-        actor.channelId,
-        rows.map((r) => r.id),
-      )
-    : new Set<string>();
-  const visible: IssueRow[] = [];
-  for (const r of rows) if (shared.has(r.id) || (await agentReaches(db, actor, orgId, r))) visible.push(r);
-  return views(db, visible);
+  return views(db, rows, readerOf(actor));
 }
 
 /** Mirrors `GITHUB_LINK`, packages/client/src/lib/github-link.ts. */
@@ -1296,6 +1365,8 @@ export async function updateIssue(
   orgId: string,
   issueId: string,
   patch: IssuePatch & {
+    /** A single checkbox click or the set of changes in a tool call or receipt. */
+    checks?: CriterionCheck | CriterionCheck[];
     addPullRequest?: { number: number; url: string };
     /** Files to link, checked by the caller like `createIssue`'s `linkFileIds` (an agent's; Refazer). */
     addFiles?: string[];
@@ -1323,42 +1394,31 @@ export async function updateIssue(
   await checkAssignees(db, orgId, joined, current);
   const author = actorOf(actor);
   const set: Partial<typeof issues.$inferInsert> = { updatedAt: new Date() };
-  const events: { text: string; event: string; data?: Record<string, unknown> }[] = [];
+  const events: IssueEvent[] = [];
   if (patch.title?.trim() && patch.title.trim() !== current.title) {
-    set.title = patch.title.trim().slice(0, 300);
+    set.title = issueTitle(patch.title);
     events.push({ text: "renamed the issue", event: "renamed" });
   }
   if (patch.description !== undefined && patch.description !== current.description) {
-    set.description = patch.description.slice(0, 50_000);
+    set.description = cutText(patch.description, 50_000);
     events.push({ text: "edited the description", event: "description_changed" });
   }
-  let autoAudit: {
-    reason: PortalTaskSyncReason;
-    from: IssueStatus;
-    to: IssueStatus;
-    details?: Record<string, unknown>;
-    actor: { type: "person" | "agent" | "system"; id: string | null };
-  } | null = null;
+  let autoAudit: typeof patch.autoStatus;
   // A board column carries its stage; a bare status lands on top of the stage's first column.
   const column = patch.columnId ? await columnForMove(db, orgId, patch.columnId) : null;
+  if (patch.boardBeforeId !== undefined && !column) throw new ValidationError("An ordered move needs a column");
   const status = column?.stage ?? patch.status;
   if (column) set.columnId = column.id;
   if (status && status !== current.status) {
     set.status = status;
     if (!column) set.columnId = null;
     if (patch.autoStatus) {
+      autoAudit = patch.autoStatus;
       events.push({
         text: autoStatusFallbackText(status, patch.autoStatus.reason),
         event: "status_changed",
         data: { from: current.status, to: status, auto: true, autoReason: patch.autoStatus.reason },
       });
-      autoAudit = {
-        reason: patch.autoStatus.reason,
-        from: current.status,
-        to: status,
-        details: patch.autoStatus.details,
-        actor: patch.autoStatus.auditActor ?? { type: "system", id: null },
-      };
     } else {
       events.push({
         text: `changed the status to ${STATUS_WORDS[status]}`,
@@ -1407,16 +1467,7 @@ export async function updateIssue(
       });
     }
   }
-  if (patch.criteria !== undefined) {
-    const criteria = editedCriteria(current.criteria, patch.criteria);
-    const same =
-      criteria.length === current.criteria.length &&
-      criteria.every((c, k) => c.id === current.criteria[k]?.id && c.text === current.criteria[k]?.text);
-    if (!same) {
-      set.criteria = criteria;
-      events.push({ text: "edited the acceptance criteria", event: "criteria_changed" });
-    }
-  }
+  const criteriaAt = events.length;
   if (patch.addPullRequest) {
     // People open this link from the issue page: only an https address, never javascript:, data: or the like.
     if (!isHttpsUrl(patch.addPullRequest.url))
@@ -1444,12 +1495,13 @@ export async function updateIssue(
       data: { from: current.status, to: "in_review", auto: true },
     });
   }
+  const existing = new Set(patch.addFiles?.length || patch.removeFiles?.length ? current.artifactIds : []);
   const added = await liveFiles(
     db,
     orgId,
-    [...new Set(patch.addFiles ?? [])].filter((id) => !current.artifactIds.includes(id)),
+    [...new Set(patch.addFiles)].filter((id) => !existing.has(id)),
   );
-  const removed = (patch.removeFiles ?? []).filter((id) => current.artifactIds.includes(id));
+  const removed = (patch.removeFiles ?? []).filter((id) => existing.has(id));
   if (added.length || removed.length) {
     set.artifactIds = [...current.artifactIds.filter((id) => !removed.includes(id)), ...added.map((f) => f.id)];
     // Kept apart from `attachments`, which the task's Anexos list.
@@ -1469,29 +1521,17 @@ export async function updateIssue(
   }
   // An assignee (or explicit `finalFiles`) attaching a final deliverable moves creation work to review automatically.
   if (added.length > 0 && !patch.status && !patch.columnId && !set.status) {
-    const finalMatches = patch.finalFiles === true ? added : added.filter((f) => isFinalDeliverableFilename(f.title));
-    if (finalMatches.length > 0 && (patch.finalFiles === true || (await isAssigned(db, current.id, author)))) {
-      const transition = derivePortalTaskTransition({
-        currentStatus: current.status,
-        trigger: { kind: "final_deliverable" },
+    const move = await finalDelivery(db, current, author, added, patch.finalFiles);
+    if (move) {
+      autoAudit = move.autoStatus;
+      set.status = move.status;
+      set.columnId = null;
+      set.boardRank = topRank();
+      events.push({
+        text: autoStatusFallbackText(move.status, autoAudit.reason),
+        event: "status_changed",
+        data: { from: current.status, to: move.status, auto: true, autoReason: autoAudit.reason },
       });
-      if (transition.changed) {
-        set.status = transition.nextStatus;
-        set.columnId = null;
-        set.boardRank = topRank();
-        events.push({
-          text: autoStatusFallbackText(transition.nextStatus, transition.reason),
-          event: "status_changed",
-          data: { from: current.status, to: transition.nextStatus, auto: true, autoReason: transition.reason },
-        });
-        autoAudit = {
-          reason: transition.reason,
-          from: current.status,
-          to: transition.nextStatus,
-          details: { files: finalMatches.map((f) => f.title) },
-          actor: author,
-        };
-      }
     }
   }
   // Put in progress again after it was cleared from the stalled tasks: it may be said stalled again.
@@ -1500,27 +1540,79 @@ export async function updateIssue(
   // task opened again arrives again at the end of every assignee's.
   const reopened = !!set.status && OPEN_FOR_WORK.has(set.status) && !OPEN_FOR_WORK.has(current.status);
   const { row, ended } = await db.transaction(async (tx) => {
+    if (column) {
+      // Repairs can touch both source and destination rows. Take the same list lock as deletion first.
+      const repair = patch.boardBeforeId !== undefined;
+      if (repair) await lockList(tx, orgId, "issue_columns");
+      await columnForMove(tx, orgId, column.id, repair ? "update" : "key share");
+      if (patch.boardBeforeId !== undefined)
+        set.boardRank = await placeBefore(
+          tx,
+          column,
+          current.id,
+          patch.boardBeforeId,
+          await taskFilter(tx, actor, orgId, "list"),
+        );
+    }
+    if (patch.criteria || patch.checks) {
+      // The whole list is one JSON column. Read it under the write lock so unrelated edits compose.
+      const [locked] = await tx
+        .select({ criteria: issues.criteria })
+        .from(issues)
+        .where(eq(issues.id, current.id))
+        .for("update");
+      if (!locked) throw new NotFoundError("Issue not found");
+      const old = locked.criteria;
+      const criteria = patch.criteria ? editedCriteria(old, patch.criteria) : old;
+      if (
+        patch.criteria &&
+        (criteria.length !== old.length || criteria.some((c, k) => c.id !== old[k]?.id || c.text !== old[k]?.text))
+      ) {
+        set.criteria = criteria;
+        events.splice(criteriaAt, 0, { text: "edited the acceptance criteria", event: "criteria_changed" });
+      }
+      if (patch.checks) {
+        const byId = new Map(criteria.map((c) => [c.id, c]));
+        const batch = Array.isArray(patch.checks);
+        for (const check of Array.isArray(patch.checks) ? patch.checks : [patch.checks]) {
+          const c = byId.get(check.id);
+          if (!c) throw new NotFoundError("Criterion not found");
+          if (batch && c.done === check.done) continue;
+          c.done = check.done;
+          c.doneBy = check.done ? author : null;
+          set.criteria = criteria;
+          const text = cutText(c.text, 80);
+          events.push({
+            text: `${c.done ? "checked" : "unchecked"} the criterion "${text}"`,
+            event: "criterion_checked",
+            data: { criterionId: c.id, done: c.done, text },
+          });
+        }
+      }
+    }
     const [updated] = await tx.update(issues).set(set).where(eq(issues.id, current.id)).returning();
     if (!updated) throw new NotFoundError("Issue not found");
     if (assignees && !sameAssignees(assignees, had)) await setAssignees(tx, updated, assignees);
     if (reopened) await requeueTask(tx, updated);
-    for (const e of events) await addActivity(tx, updated, { kind: "event", author, ...e });
+    await addEvents(tx, updated, author, ...events);
     if (autoAudit) {
       await recordAudit(tx, {
         orgId,
-        actor: autoAudit.actor,
+        actor: autoAudit.auditActor ?? { type: "system", id: null },
         action: "issue.status_auto_changed",
         target: { type: "issue", id: updated.id },
         details: {
           number: updated.number,
-          from: autoAudit.from,
-          to: autoAudit.to,
+          from: current.status,
+          to: updated.status,
           reason: autoAudit.reason,
           ...(autoAudit.details ?? {}),
         },
       });
     }
-    await enqueueIndex(tx, { orgId, kind: "issue", sourceId: updated.id });
+    // A standalone checkbox changes no indexed text.
+    if (!patch.checks || Object.keys(patch).length > 1)
+      await enqueueIndex(tx, { orgId, kind: "issue", sourceId: updated.id });
     if (set.description !== undefined && (set.description.includes("[[") || current.description.includes("[["))) {
       await syncWikiLinks(tx, orgId, { type: "issue", id: updated.id, channelId: updated.channelId }, set.description);
     }
@@ -1538,6 +1630,7 @@ export async function updateIssue(
   }
   const view = await one(db, (await reload(db, row)) ?? row);
   await announce(deps, orgId, view, "issue.updated");
+  if (patch.boardBeforeId !== undefined && deps.pubsub) await announceIssueColumns(deps, orgId);
   // The inbox: a new assignee, a status change for whoever follows it.
   if (joined.length > 0 || left.length > 0 || row.status !== current.status) {
     await notifyIssueChanged(deps, author, current, row, { added: joined, removed: left }).catch(() => {});
@@ -1546,53 +1639,7 @@ export async function updateIssue(
   if (row.status !== current.status && row.repeat) await followRepeat(deps, current, row).catch(() => null);
   // After the inbox, so the row of this change is there to be done for them. Its job tells it if this fails.
   if (ended) await tellTaskEnd(deps, orgId, ended).catch(() => {});
-  if (row.status !== current.status || joined.length > 0) {
-    const origin =
-      actor.type === "person"
-        ? "person"
-        : actor.runId
-          ? (await runAuthorityById(db, orgId, actor.runId).catch(() => null))?.kind
-          : "unattended";
-    if (origin === "person") {
-      if (row.status !== current.status) {
-        await fireRoutineEvent(
-          deps,
-          orgId,
-          "issue.status_changed",
-          {
-            summary: `Issue #${view.number} status changed from ${current.status} to ${row.status} (id ${view.id})`,
-            issueId: view.id,
-            number: view.number,
-            fromStatus: current.status,
-            toStatus: row.status,
-            origin,
-          },
-          {
-            dedupeKey: `issue.status_changed:${view.id}:${row.status}:${row.updatedAt.getTime()}`,
-            visibleTo: (userId) => personSees(db, userId, orgId, row),
-          },
-        ).catch(() => 0);
-      }
-      if (joined.length > 0) {
-        await fireRoutineEvent(
-          deps,
-          orgId,
-          "issue.assigned",
-          {
-            summary: `Issue #${view.number} assigned (id ${view.id})`,
-            issueId: view.id,
-            number: view.number,
-            assignees: joined,
-            origin,
-          },
-          {
-            dedupeKey: `issue.assigned:${view.id}:${joined.map((a) => `${a.type}:${a.id}`).join(",")}:${row.updatedAt.getTime()}`,
-            visibleTo: (userId) => personSees(db, userId, orgId, row),
-          },
-        ).catch(() => 0);
-      }
-    }
-  }
+  if (row.status !== current.status || joined.length) await issueRoutines(deps, actor, row, joined, current.status);
   return view;
 }
 
@@ -1606,7 +1653,7 @@ function editedCriteria(current: IssueRow["criteria"], next: { id?: string; text
   const byId = new Map(current.map((c) => [c.id, c]));
   const seen = new Set<string>();
   return next
-    .map((c) => ({ id: c.id, text: c.text.trim().slice(0, 500) }))
+    .map((c) => ({ id: c.id, text: cutText(c.text.trim(), 500) }))
     .filter((c) => c.text)
     .slice(0, 50)
     .map((c) => {
@@ -1626,35 +1673,72 @@ function editedCriteria(current: IssueRow["criteria"], next: { id?: string; text
  */
 async function linkRun(deps: IssueDeps, actor: IssueActor, issue: IssueRow) {
   if (actor.type !== "agent" || !actor.runId) return;
-  await startedWork(deps, issue, actor.agentId, [actor.runId]);
+  await startedWork(deps, issue.orgId, issue.id, actor.agentId, actor.runId);
 }
 
-async function startedWork(deps: IssueDeps, issue: IssueRow, agentId: string, runIds: string[]) {
-  if (runIds.length === 0) return;
-  await deps.db
-    .update(agentRuns)
-    .set({ issueId: issue.id })
-    .where(and(inArray(agentRuns.id, runIds), isNull(agentRuns.issueId), eq(agentRuns.orgId, issue.orgId)));
-  const [current] = await deps.db.select().from(issues).where(eq(issues.id, issue.id));
-  const isMineToStart =
-    current?.status === "todo" && (await isAssigned(deps.db, current.id, { type: "agent", id: agentId }));
-  if (!current || !isMineToStart) return;
-  await deps.db.transaction(async (tx) => {
+async function startedWork(
+  { db }: IssueDeps,
+  orgId: string,
+  issueId: string,
+  agentId: string,
+  runId: string,
+  thread = false,
+) {
+  // A tool may touch several tasks. A thread can start only the task its run actually claims.
+  const task = and(eq(issues.orgId, orgId), eq(issues.id, issueId));
+  await db.transaction(async (tx) => {
+    const link = () =>
+      tx
+        .update(agentRuns)
+        .set({ issueId })
+        .where(
+          and(
+            eq(agentRuns.id, runId),
+            eq(agentRuns.orgId, orgId),
+            eq(agentRuns.agentId, agentId),
+            isNull(agentRuns.issueId),
+          ),
+        )
+        .returning({ id: agentRuns.id });
+    if (thread) {
+      // Lock the assignment too. It may have been removed while we waited for the task.
+      const [open] = await tx
+        .select({ id: issues.id })
+        .from(issues)
+        .innerJoin(
+          issueAssignees,
+          and(
+            eq(issueAssignees.issueId, issues.id),
+            eq(issueAssignees.assigneeType, "agent"),
+            eq(issueAssignees.assigneeId, agentId),
+          ),
+        )
+        .where(and(task, inArray(issues.status, [...OPEN_FOR_WORK])))
+        .for("update");
+      if (!open || !(await link()).length) return;
+    }
     const [updated] = await tx
       .update(issues)
       .set({ status: "in_progress", columnId: null, boardRank: topRank(), updatedAt: new Date() })
-      .where(and(eq(issues.id, current.id), eq(issues.status, "todo")))
-      .returning();
-    if (!updated) return;
-    await addActivity(tx, updated, {
-      kind: "event",
-      author: { type: "agent", id: agentId },
-      text: `changed the status to ${STATUS_WORDS.in_progress} (automatic: the agent started)`,
-      event: "status_changed",
-      data: { from: "todo", to: "in_progress", auto: true },
-    });
+      .where(and(task, eq(issues.status, "todo"), assignedSql("issues", "agent", sql`${agentId}`)))
+      .returning({ id: issues.id, orgId: issues.orgId });
+    // Tools can edit more than one issue. Always take the issue lock before the run lock.
+    if (!thread) await link();
+    if (updated)
+      await addEvents(
+        tx,
+        updated,
+        { type: "agent", id: agentId },
+        {
+          text: `changed the status to ${STATUS_WORDS.in_progress} (automatic: the agent started)`,
+          event: "status_changed",
+          data: { from: "todo", to: "in_progress", auto: true },
+        },
+      );
   });
 }
+
+type CriterionCheck = { id: string; done: boolean };
 
 /** Checks or unchecks one acceptance criterion. */
 export async function setCriterion(
@@ -1665,32 +1749,7 @@ export async function setCriterion(
   criterionId: string,
   done: boolean,
 ): Promise<IssueView> {
-  const current = await findVisible(deps.db, actor, orgId, { id: issueId });
-  const criterion = current.criteria.find((c) => c.id === criterionId);
-  if (!criterion) throw new NotFoundError("Criterion not found");
-  const criteria = current.criteria.map((c) =>
-    c.id === criterionId ? { ...c, done, doneBy: done ? actorOf(actor) : null } : c,
-  );
-  const row = await deps.db.transaction(async (tx) => {
-    const [updated] = await tx
-      .update(issues)
-      .set({ criteria, updatedAt: new Date() })
-      .where(eq(issues.id, current.id))
-      .returning();
-    if (!updated) throw new NotFoundError("Issue not found");
-    await addActivity(tx, updated, {
-      kind: "event",
-      author: actorOf(actor),
-      text: `${done ? "checked" : "unchecked"} the criterion "${cutText(criterion.text, 80)}"`,
-      event: "criterion_checked",
-      data: { criterionId, done, text: cutText(criterion.text, 80) },
-    });
-    return updated;
-  });
-  await linkRun(deps, actor, row);
-  const view = await one(deps.db, (await reload(deps.db, row)) ?? row);
-  await announce(deps, orgId, view, "issue.updated");
-  return view;
+  return updateIssue(deps, actor, orgId, issueId, { checks: { id: criterionId, done } });
 }
 
 export async function listIssueActivity(db: Database, actor: IssueActor, orgId: string, issueId: string) {
@@ -1716,11 +1775,17 @@ async function ownFiles(db: Database, actor: IssueActor, orgId: string, attachme
 
 /** `files` and, after them, the live ones of `linkFileIds` (checked by the caller), each once. */
 async function withLinked(db: Executor, orgId: string, files: { id: string; title: string }[], linkFileIds?: string[]) {
-  const ids = [...new Set(linkFileIds ?? [])].filter((id) => !files.some((f) => f.id === id));
+  const present = new Set(files.map((f) => f.id));
+  const ids = [...new Set(linkFileIds ?? [])].filter((id) => !present.has(id));
   return [...files, ...(await liveFiles(db, orgId, ids))];
 }
 
 /** These files of the org not in the trash, in the order given; `by`: only the ones it uploaded. */
+function inFileOrder<T extends { id: string }>(rows: T[], ids: string[]) {
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  return ids.flatMap((id) => byId.get(id) ?? []);
+}
+
 async function liveFiles(db: Executor, orgId: string, ids: string[], by: WorkActor | null = null) {
   if (ids.length === 0) return [];
   const rows = await db
@@ -1734,7 +1799,7 @@ async function liveFiles(db: Executor, orgId: string, ids: string[], by: WorkAct
         ...(by ? [eq(artifacts.createdByType, by.type), eq(artifacts.createdById, by.id)] : []),
       ),
     );
-  return ids.flatMap((id) => rows.filter((f) => f.id === id));
+  return inFileOrder(rows, ids);
 }
 
 /**
@@ -1769,12 +1834,45 @@ async function keepFilesWithTask(
       ),
     )
     .returning({ id: artifacts.id });
-  for (const f of moved) {
-    caches.artifacts.delete(`${task.orgId}:${f.id}`);
-    await enqueueIndex(db, { orgId: task.orgId, kind: "file", sourceId: f.id });
-  }
-  if (moved.length > 0) await publishListChanged(deps.pubsub, task.orgId, "artifacts");
+  if (!moved.length) return;
+  for (const f of moved) caches.artifacts.delete(`${task.orgId}:${f.id}`);
+  await enqueueIndexes(
+    db,
+    task.orgId,
+    "file",
+    moved.map((f) => f.id),
+  );
+  await publishListChanged(deps.pubsub, task.orgId, "artifacts");
 }
+
+/** Attachments in an edit, comment or chat message follow the same transition and audit rules. */
+async function finalDelivery(
+  db: Database,
+  task: IssueRow,
+  author: WorkActor,
+  files: { title: string }[],
+  explicit = false,
+  messageId?: string,
+) {
+  const titles = files.filter((f) => explicit || isFinalDeliverableFilename(f.title)).map((f) => f.title);
+  if (!titles.length || (!explicit && !(await isAssigned(db, task.id, author, task.orgId)))) return null;
+  const move = derivePortalTaskTransition({ currentStatus: task.status, trigger: { kind: "final_deliverable" } });
+  if (!move.changed) return null;
+  return {
+    status: move.nextStatus,
+    autoStatus: {
+      reason: move.reason,
+      details: { files: titles, ...(messageId ? { messageId } : {}) },
+      auditActor: author,
+    },
+  };
+}
+
+// Two comments can arrive together. Append to the locked row instead of replacing its earlier snapshot.
+const appendFiles = (
+  ids: string[],
+) => sql`${issues.artifactIds} || array(select x from unnest(${textArray([...new Set(ids)])}::uuid[]) x
+  where not x=any(${issues.artifactIds}))`;
 
 /**
  * A comment: a reply in the task's conversation (ADR 0145), on the chat's own path. A person's goes like any
@@ -1791,7 +1889,7 @@ export async function commentIssue(
   /** `linkFileIds`: as `createIssue`'s. `final`: explicitly marks attached files as a final deliverable. */
   options: { attachmentIds?: string[]; linkFileIds?: string[]; final?: boolean } = {},
 ): Promise<IssueActivityView> {
-  const body = text.trim().slice(0, 20_000);
+  const body = cutText(text.trim(), 20_000);
   if (!body && (options.attachmentIds ?? []).length + (options.linkFileIds ?? []).length === 0)
     throw new ValidationError("Comment is empty");
   const issue = await findVisible(deps.db, actor, orgId, { id: issueId });
@@ -1816,33 +1914,16 @@ export async function commentIssue(
     issue,
     uploaded.map((f) => f.id),
   );
-  const linked = [...issue.artifactIds, ...files.map((f) => f.id).filter((id) => !issue.artifactIds.includes(id))];
+
   await deps.db
     .update(issues)
-    .set({ updatedAt: new Date(), ...(files.length ? { artifactIds: linked } : {}) })
+    .set({ updatedAt: new Date(), ...(files.length ? { artifactIds: appendFiles(files.map((f) => f.id)) } : {}) })
     .where(eq(issues.id, issue.id));
   await linkRun(deps, actor, issue);
-  // Final deliverable attached in a comment by an assignee (or explicitly marked final) moves creation work to review.
-  if (files.length > 0) {
-    const author = actorOf(actor);
-    const finalMatches = options.final === true ? files : files.filter((f) => isFinalDeliverableFilename(f.title));
-    if (finalMatches.length > 0 && (options.final === true || (await isAssigned(deps.db, issue.id, author)))) {
-      const fresh = (await reload(deps.db, issue)) ?? issue;
-      const transition = derivePortalTaskTransition({
-        currentStatus: fresh.status,
-        trigger: { kind: "final_deliverable" },
-      });
-      if (transition.changed) {
-        await updateIssue(deps, actor, orgId, issue.id, {
-          status: transition.nextStatus,
-          autoStatus: {
-            reason: transition.reason,
-            details: { files: finalMatches.map((f) => f.title) },
-            auditActor: author,
-          },
-        });
-      }
-    }
+  if (files.length) {
+    const fresh = (await reload(deps.db, issue)) ?? issue;
+    const move = await finalDelivery(deps.db, fresh, actorOf(actor), files, options.final);
+    if (move) await updateIssue(deps, actor, orgId, issue.id, move);
   }
   return {
     id: message.id,
@@ -1887,7 +1968,7 @@ async function postInConversation(
       ? { type: "agent", agentId: actor.agentId, runId: actor.runId, hop: 1 }
       : { type: "agent", agentId: actor.agentId, runId: null, hop: 1, stretchId: null },
     body,
-    ...(refs.length ? { meta: { artifacts: fileIds.flatMap((id) => refs.filter((r) => r.id === id)) } } : {}),
+    ...(refs.length ? { meta: { artifacts: inFileOrder(refs, fileIds) } } : {}),
   });
   const [view] = (await withWikiLinks(deps.db, orgId, [messageView(message)])) as [MessageView];
   await publishMessageCreated(deps.pubsub, view);
@@ -1908,50 +1989,29 @@ export async function announceTaskConversation(deps: IssueDeps, orgId: string, m
     .from(issues)
     .where(and(eq(issues.orgId, orgId), eq(issues.conversationChannelId, message.channelId)));
   if (!issue) return;
-  const files = fileIdsOf(message.meta).filter((id) => !issue.artifactIds.includes(id));
+  const linked = new Set(issue.artifactIds);
+  const files = fileIdsOf(message.meta).filter((id) => !linked.has(id));
   const row = files.length
     ? ((
         await deps.db
           .update(issues)
-          // Appended in SQL: another write to the list meanwhile keeps its own.
-          .set({
-            artifactIds: sql`${issues.artifactIds} || array(select x from unnest(${`{${files.join(",")}}`}::uuid[]) x
-              where not x = any(${issues.artifactIds}))`,
-          })
+          .set({ artifactIds: appendFiles(files) })
           .where(eq(issues.id, issue.id))
           .returning()
       )[0] ?? issue)
     : issue;
-  // When an assignee posts a final deliverable file directly into the task's conversation, move creation work to review.
-  if (files.length > 0) {
-    const sender: WorkActor | null = message.authorUserId
-      ? { type: "person", id: message.authorUserId }
+  if (files.length) {
+    const actor: IssueActor | null = message.authorUserId
+      ? { type: "person", userId: message.authorUserId }
       : message.authorAgentId
-        ? { type: "agent", id: message.authorAgentId }
+        ? { type: "agent", agentId: message.authorAgentId, channelId: message.channelId }
         : null;
-    if (sender && (await isAssigned(deps.db, row.id, sender))) {
+    if (actor) {
       const attached = await liveFiles(deps.db, orgId, files);
-      const finalMatches = attached.filter((f) => isFinalDeliverableFilename(f.title));
-      if (finalMatches.length > 0) {
-        const transition = derivePortalTaskTransition({
-          currentStatus: row.status,
-          trigger: { kind: "final_deliverable" },
-        });
-        if (transition.changed) {
-          const actor: IssueActor =
-            sender.type === "person"
-              ? { type: "person", userId: sender.id }
-              : { type: "agent", agentId: sender.id, channelId: message.channelId };
-          await updateIssue(deps, actor, orgId, row.id, {
-            status: transition.nextStatus,
-            autoStatus: {
-              reason: transition.reason,
-              details: { files: finalMatches.map((f) => f.title), messageId: message.id },
-              auditActor: sender,
-            },
-          });
-          return;
-        }
+      const move = await finalDelivery(deps.db, row, actorOf(actor), attached, false, message.id);
+      if (move) {
+        await updateIssue(deps, actor, orgId, row.id, move);
+        return;
       }
     }
   }
@@ -2027,9 +2087,9 @@ export async function issueFromMessage(
     const found = await findVisible(deps.db, actor, orgId, { id: existing.id }).catch(() => null);
     if (found) return { ...(await one(deps.db, found, userId)), created: false };
   }
-  const firstLine = plainLines(message.body)[0] ?? plainLine(message.body);
+  const title = input.title?.trim() || cutWhole(plainLines(message.body, 1)[0] ?? plainLine(message.body), 120);
   const created = await createIssue(deps, actor, orgId, {
-    title: input.title?.trim() || firstLine.slice(0, 120) || "New issue",
+    title: title || "New issue",
     description: message.body,
     source: { type: "message", channelId: message.channelId, messageId: message.id },
     channelId: made.tiedTo,
@@ -2084,6 +2144,7 @@ export async function askAgentToImplement(
   const pubsub = deps.pubsub;
   const actor: IssueActor = { type: "person", userId };
   const issue = await findVisible(db, actor, orgId, { id: issueId });
+  agentId = agentId.toLowerCase();
   const agent = await getAgent(db, orgId, agentId);
   if (!agent || agent.archivedAt) throw new NotFoundError("Agent not found");
   if (!canTalkTo(agent, userId, await speakerFor(db, orgId, userId))) throw talkError(agent);
@@ -2171,9 +2232,7 @@ export async function askAgentToImplement(
     });
   }
   await db.transaction(async (tx) => {
-    await addActivity(tx, issue, {
-      kind: "event",
-      author,
+    await addEvents(tx, issue, author, {
       text: `asked ${agent.name} to implement`,
       event: "agent_asked",
       data: {
@@ -2196,7 +2255,7 @@ export async function askAgentToImplement(
   });
   // Working in the thread it came from, the start line there already says it (ADR doug-0018).
   if (conversation.rootId !== issue.threadRootId) await announceTaken(deps, issue, card);
-  await startedWork(deps, issue, agentId, runId ? [runId] : []);
+  if (runId) await startedWork(deps, issue.orgId, issue.id, agentId, runId);
   const fresh = await reload(db, issue);
   if (!fresh) return updated;
   const view = await one(db, fresh);
@@ -2267,15 +2326,7 @@ export async function linkRunToIssue(
   run: { id: string; orgId: string; agentId: string },
   issueId: string,
 ) {
-  const [issue] = await deps.db
-    .select()
-    .from(issues)
-    .where(and(eq(issues.id, issueId), eq(issues.orgId, run.orgId)));
-  // The issue's work is its latest linked run: a run in the thread of an agent it was taken from would hide
-  // its assignees'.
-  if (!issue || !OPEN_FOR_WORK.has(issue.status)) return;
-  if (!(await isAssigned(deps.db, issue.id, { type: "agent", id: run.agentId }))) return;
-  await startedWork(deps, issue, run.agentId, [run.id]);
+  await startedWork(deps, run.orgId, issueId, run.agentId, run.id, true);
 }
 
 const OPEN_TASKS_SHOWN = 5;
@@ -2338,11 +2389,7 @@ export async function openTasksBrief(
   /** A personal workspace (ADR 0159): the person, not a team, sees the work. */
   personal = false,
 ) {
-  const any = await hasOrgResource(orgId, "issues", async () => {
-    const [row] = await db.select({ id: issues.id }).from(issues).where(eq(issues.orgId, orgId)).limit(1);
-    return Boolean(row);
-  });
-  if (!any) return null;
+  if (!(await hasRows(db, orgId, "issues"))) return null;
   const visible = await agentSearchChannels(db, orgId, agentId, channelId);
   const visibilityWhere = or(
     and(eq(issues.restricted, false), isNull(issues.channelId)),
@@ -2442,23 +2489,12 @@ export async function openTasksBrief(
   return sections.join("\n\n");
 }
 
-registerDocumentBuilder("issue", async (db, orgId, id) => {
-  const [i] = await db
-    .select()
-    .from(issues)
-    .where(and(eq(issues.id, id), eq(issues.orgId, orgId)));
-  if (!i) return null;
-  return {
-    orgId,
-    kind: "issue",
-    sourceId: i.id,
-    // A limited task is its own scope: only who sees it searches it (`searchForUser`).
-    channelIds: i.restricted ? [i.id] : i.channelId ? [i.channelId] : [],
-    title: `#${i.number} ${i.title}`,
-    body: [i.description, ...i.criteria.map((c) => c.text)].join("\n").slice(0, 20_000),
-    createdAt: i.createdAt,
-  };
-});
+registerTable("issue", issues, (i) => ({
+  // A limited task is its own scope: only who sees it searches it.
+  channelIds: i.restricted ? [i.id] : i.channelId ? [i.channelId] : [],
+  title: `#${i.number} ${i.title}`,
+  body: cutText([i.description, ...i.criteria.map((c) => c.text)].join("\n"), 20_000),
+}));
 
 /**
  * Links a background work to its card (ADR 0121 §4): issue `number` when the agent named one it can see, else the issue
@@ -2552,62 +2588,50 @@ export async function setWorkIssueState(
       .where(eq(issues.id, current.id))
       .returning();
     if (!updated) return null;
-    if (status !== current.status) {
-      await addActivity(tx, updated, {
-        kind: "event",
-        author,
+    const events: IssueEvent[] = [];
+    if (status !== current.status)
+      events.push({
         text: `changed the status to ${STATUS_WORDS[status]} (automatic: background work)`,
         event: "status_changed",
         data: { from: current.status, to: status, auto: true },
       });
-      await queueTaskEnd(tx, updated, author);
-    }
-    if (input.update) {
-      await addActivity(tx, updated, {
-        kind: "event",
-        author,
-        text: input.update,
-        event: "work_update",
-        data: { text: input.update, workId: work.id, auto: true },
-      });
-    }
-    if (ended === "canceled" && view.canceledByUserId) {
-      await addActivity(tx, updated, {
-        kind: "event",
-        author,
-        text: "stopped",
-        event: "work_stopped",
-        data: { byUserId: view.canceledByUserId, workId: work.id, auto: true },
-      });
-    }
+    const data = { workId: work.id, auto: true };
+    if (input.update) events.push({ text: input.update, event: "work_update", data: { ...data, text: input.update } });
+    if (ended === "canceled" && view.canceledByUserId)
+      events.push({ text: "stopped", event: "work_stopped", data: { ...data, byUserId: view.canceledByUserId } });
+    await addEvents(tx, updated, author, ...events);
+    if (status !== current.status) await queueTaskEnd(tx, updated, author);
     return updated;
   });
   if (!row) return;
   await announce(deps, work.orgId, await one(deps.db, row), "issue.updated");
 }
 
-/** A task's steps at every depth (`union`: a loop ends). */
-async function stepsOf(db: Database, task: Pick<IssueRow, "id" | "orgId">) {
-  const tree = rowsOf<{ id: string }>(
-    await db.execute(sql`with recursive tree as (
-        select s.id from ${issues} s where s.parent_issue_id = ${task.id}::uuid and s.org_id = ${task.orgId}::uuid
-        union
-        select s.id from ${issues} s join tree on s.parent_issue_id = tree.id
-      ) select id from tree`),
-  );
-  if (tree.length === 0) return [];
+/** Stay inside the workspace at every edge. UNION visits each id once, including
+ * the seed if a cycle leads back to it. When deleting, stop at each unreadable step. */
+export function stepsOf(db: Database, task: Pick<IssueRow, "id" | "orgId">, reader?: string) {
+  const allowed = reader === undefined ? sql`` : sql`and ${taskSeenSql("s", sql`${reader}::text`)}`;
   return db
     .select()
     .from(issues)
     .where(
-      inArray(
-        issues.id,
-        tree.map((t) => t.id),
+      and(
+        eq(issues.orgId, task.orgId),
+        ne(issues.id, task.id),
+        sql`${issues.id} in (with recursive tree(id) as (
+      select ${task.id}::uuid union
+      select s.id from ${issues} s join tree on s.parent_issue_id=tree.id
+      where s.org_id=${task.orgId}::uuid ${allowed}
+    ) select id from tree)`,
       ),
     );
 }
 
-const sameList = (a: readonly string[], b: readonly string[]) => [...a].sort().join() === [...b].sort().join();
+function sameList(a: readonly string[], b: readonly string[]) {
+  if (a.length !== b.length) return false;
+  const sorted = [...b].sort();
+  return [...a].sort().every((id, i) => id === sorted[i]);
+}
 
 /** Who reads each of these tasks' conversations now, as `channelId userId`. */
 async function conversationReaders(db: Database, orgId: string, ids: string[]) {
@@ -2660,16 +2684,16 @@ export async function setIssueAudience(
       .where(eq(issues.id, current.id))
       .returning();
     if (!updated) throw new NotFoundError("Issue not found");
-    for (const s of steps) {
-      const assigned = peopleOf(stepAssignees.get(s.id) ?? []);
-      await tx
-        .update(issues)
-        .set({ ...scope, audienceUserIds: [...new Set([...scope.audienceUserIds, ...assigned])].sort() })
-        .where(eq(issues.id, s.id));
+    if (steps.length) {
+      const inherited = steps.map((s) => ({
+        id: s.id,
+        readers: [...new Set([...scope.audienceUserIds, ...peopleOf(stepAssignees.get(s.id) ?? [])])].sort(),
+      }));
+      await tx.execute(sql`update ${issues} t set channel_id=null, restricted=true, audience_user_ids=v.readers
+        from jsonb_to_recordset(${JSON.stringify(inherited)}::jsonb) v(id uuid, readers text[])
+        where t.org_id=${orgId}::uuid and t.id=v.id`);
     }
-    await addActivity(tx, updated, {
-      kind: "event",
-      author: actorOf(actor),
+    await addEvents(tx, updated, actorOf(actor), {
       text: audience.mode === "everyone" ? "showed the task to everyone" : "changed who sees the task",
       event: "audience_changed",
       data: { mode: audience.mode, from: current.channelId },
@@ -2681,7 +2705,7 @@ export async function setIssueAudience(
       target: { type: "issue", id: current.id },
       details: { mode: audience.mode, userIds: scope.audienceUserIds },
     });
-    for (const id of changed) await enqueueIndex(tx, { orgId, kind: "issue", sourceId: id });
+    await enqueueIndexes(tx, orgId, "issue", changed);
     await tx.execute(sql`delete from ${notifications} n using ${issues} t
       where n.org_id = ${orgId}::uuid and t.id = any(${`{${changed.join(",")}}`}::uuid[])
         and n.source->>'issueId' = t.id::text and not ${taskSeenSql("t", sql`n.user_id`)}`);

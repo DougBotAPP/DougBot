@@ -1,9 +1,23 @@
-import { and, type Database, desc, type Executor, eq, inArray, isNotNull, isNull, or, schema, sql } from "@dougbot/db";
+import {
+  and,
+  type Database,
+  desc,
+  type Executor,
+  eq,
+  isNotNull,
+  isNull,
+  not,
+  or,
+  rowsOf,
+  schema,
+  sql,
+  textArray,
+} from "@dougbot/db";
 import { cutText } from "./format";
-import { enqueue } from "./outbox";
+import { enqueue, enqueueMany } from "./outbox";
 import { routineJobAlive } from "./routine-state";
 
-const { routines, routineRuns, agentRuns, routineHookCalls } = schema;
+const { routines, routineRuns, routineHookCalls } = schema;
 
 type RoutineRow = typeof routines.$inferSelect;
 
@@ -83,52 +97,54 @@ const coolingSql = (now: Date) =>
   sql<boolean>`coalesce(${routines.active} and ${routines.deletedAt} is null and
     ${routines.lastRunAt} + ${routines.cooldownMinutes} * interval '1 minute' > ${now.toISOString()}::timestamptz, false)`;
 
-async function routineCooling(db: Executor, routineId: string, now: Date): Promise<boolean> {
-  const [row] = await db
-    .select({ id: routines.id })
-    .from(routines)
-    .where(and(eq(routines.id, routineId), coolingSql(now)));
-  return Boolean(row);
-}
-
 /** One writer at a time on a routine's waiting runs. */
 export const lockRoutine = (tx: Executor, routineId: string) =>
   tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`routine-event:${routineId}`}, 0))`);
 
 /** The job that runs a routine run (one per row). */
-export const enqueueRoutineJob = (tx: Executor, row: { id: string; orgId: string }) =>
-  enqueue(tx, {
-    orgId: row.orgId,
-    kind: "routine.run",
-    payload: { routineRunId: row.id },
-    dedupeKey: `routine.run:${row.id}`,
-    maxAttempts: 3,
-  });
+const routineJob = (row: { id: string; orgId: string }, runAt?: Date) => ({
+  orgId: row.orgId,
+  kind: "routine.run",
+  payload: { routineRunId: row.id },
+  dedupeKey: `routine.run:${row.id}`,
+  maxAttempts: 3,
+  runAt,
+});
+
+export const enqueueRoutineJob = (tx: Executor, row: { id: string; orgId: string }) => enqueue(tx, routineJob(row));
+
+/** Keep the caller's slot order across conflicts. Only new queued runs get an outbox entry. */
+export async function insertRoutineSlots(tx: Executor, slots: (typeof routineRuns.$inferInsert)[], runAt?: Date) {
+  const values = slots.map((slot) => ({ ...slot, id: Bun.randomUUIDv7() }));
+  const rows = await tx.insert(routineRuns).values(values).onConflictDoNothing().returning();
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  const inserted = values.flatMap(({ id }) => byId.get(id) ?? []);
+  await enqueueMany(
+    tx,
+    inserted.filter((row) => row.status === "queued").map((row) => routineJob(row, runAt)),
+  );
+  return inserted;
+}
 
 /**
  * A run of this routine is working or about to: being started, started with its agent run still
  * active, or queued with its job alive.
  */
-export async function routineInFlight(db: Executor, routineId: string): Promise<boolean> {
+const inFlight = sql<boolean>`exists (
+  select 1 from routine_runs rr left join agent_runs ar on ar.id=rr.agent_run_id
+  where rr.routine_id=routines.id and rr.finished_at is null and (
+    rr.status='starting'
+    or (rr.status in ('started','reported') and ar.status in ('queued','running','waiting_approval','waiting_input'))
+    or (rr.status='queued' and ${routineJobAlive(sql`rr.id`)})
+  )
+)`;
+
+export async function routineInFlight(db: Executor, routineId: string, cooldownAt?: Date) {
+  const busy = cooldownAt ? or(inFlight, coolingSql(cooldownAt)) : inFlight;
   const [row] = await db
-    .select({ id: routineRuns.id })
-    .from(routineRuns)
-    .leftJoin(agentRuns, eq(agentRuns.id, routineRuns.agentRunId))
-    .where(
-      and(
-        eq(routineRuns.routineId, routineId),
-        isNull(routineRuns.finishedAt),
-        or(
-          eq(routineRuns.status, "starting"),
-          and(
-            inArray(routineRuns.status, ["started", "reported"]),
-            inArray(agentRuns.status, ["queued", "running", "waiting_approval", "waiting_input"]),
-          ),
-          and(eq(routineRuns.status, "queued"), routineJobAlive(routineRuns.id)),
-        ),
-      ),
-    )
-    .limit(1);
+    .select({ id: routines.id })
+    .from(routines)
+    .where(and(eq(routines.id, routineId), busy));
   return Boolean(row);
 }
 
@@ -141,14 +157,7 @@ async function insertRun(
   for (let i = 0; i < 5; i++) {
     const [row] = await tx
       .insert(routineRuns)
-      .values({
-        orgId: routine.orgId,
-        routineId: routine.id,
-        at: new Date(values.at.getTime() + i),
-        trigger: values.trigger,
-        event: values.event,
-        dedupeKey: values.dedupeKey,
-      })
+      .values({ ...values, orgId: routine.orgId, routineId: routine.id, at: new Date(values.at.getTime() + i) })
       .onConflictDoNothing()
       .returning();
     if (row) return row;
@@ -162,6 +171,32 @@ async function insertRun(
     }
   }
   return null;
+}
+
+async function waitingRuns(tx: Executor, id: string) {
+  const waiting = await tx
+    .select({ id: routineRuns.id, event: routineRuns.event, alive: routineJobAlive(routineRuns.id) })
+    .from(routineRuns)
+    .where(and(eq(routineRuns.routineId, id), eq(routineRuns.status, "queued")))
+    .orderBy(desc(routineRuns.createdAt))
+    .for("update");
+  const held = (row: (typeof waiting)[number]) => flag(row.event, "gathered") || flag(row.event, "held");
+  return { live: waiting.find((w) => w.alive && !held(w)), pending: waiting.find(held) };
+}
+
+async function mergeWaiting(
+  tx: Executor,
+  target: { id: string; event: Record<string, unknown> | null },
+  merge: EventMerge,
+  event: RoutineEventPayload,
+  keys: string[],
+  state: { gathered?: boolean; held?: boolean },
+) {
+  const current = target.event ?? {};
+  await tx
+    .update(routineRuns)
+    .set({ event: withState(merge(current, event), [...keysOf(current), ...keys], state) })
+    .where(eq(routineRuns.id, target.id));
 }
 
 /** What became of an event: a new run, joined to a queued one, gathered for later, or a repeat. */
@@ -205,44 +240,27 @@ export async function queueEventRun(
         .limit(1);
       if (seen) return { outcome: "duplicate" as const, runId: seen.id };
     }
-    const waiting = await tx
-      .select({ id: routineRuns.id, event: routineRuns.event, alive: routineJobAlive(routineRuns.id) })
-      .from(routineRuns)
-      .where(and(eq(routineRuns.routineId, routine.id), eq(routineRuns.status, "queued")))
-      .orderBy(desc(routineRuns.createdAt))
-      .for("update");
-    const join = async (row: { id: string; event: Record<string, unknown> | null }, state: { gathered?: boolean }) => {
-      const current = row.event ?? {};
-      const keys = [...keysOf(current), ...(key ? [key] : [])];
-      await tx
-        .update(routineRuns)
-        .set({ event: withState(merge(current, input.event), keys, state) })
-        .where(eq(routineRuns.id, row.id));
-    };
-    const live = waiting.find((w) => w.alive && !flag(w.event, "gathered") && !flag(w.event, "held"));
-    if (live) {
-      await join(live, {});
-      return { outcome: "merged" as const, runId: live.id };
-    }
+    const { live, pending } = await waitingRuns(tx, routine.id);
     const waits =
-      (await routineInFlight(tx, routine.id)) ||
-      (!input.immediate && (await routineCooling(tx, routine.id, input.at ?? new Date())));
-    const pending = waiting.find((w) => flag(w.event, "gathered") || flag(w.event, "held"));
-    if (pending) {
-      await join(pending, { gathered: waits });
-      if (waits) return { outcome: "gathered" as const, runId: pending.id };
-      await enqueueRoutineJob(tx, { id: pending.id, orgId: routine.orgId });
-      return { outcome: "queued" as const, runId: pending.id };
+      !live && (await routineInFlight(tx, routine.id, input.immediate ? undefined : (input.at ?? new Date())));
+    const target = live ?? pending;
+    const state = { gathered: waits };
+    const keys = key ? [key] : [];
+    const row =
+      target ??
+      (await insertRun(tx, routine, {
+        at: input.at ?? new Date(),
+        trigger: "event",
+        event: withState(input.event, keys, state),
+        dedupeKey: key,
+      }));
+    if (target) {
+      await mergeWaiting(tx, target, merge, input.event, keys, state);
+      if (live) return { outcome: "merged", runId: live.id };
     }
-    const row = await insertRun(tx, routine, {
-      at: input.at ?? new Date(),
-      trigger: "event",
-      event: withState(input.event, key ? [key] : [], { gathered: waits }),
-      dedupeKey: key,
-    });
     if (!row) return { outcome: "duplicate" as const, runId: null };
     if (waits) return { outcome: "gathered" as const, runId: row.id };
-    await enqueueRoutineJob(tx, row);
+    await enqueueRoutineJob(tx, { id: row.id, orgId: routine.orgId });
     return { outcome: "queued" as const, runId: row.id };
   });
 }
@@ -259,26 +277,13 @@ export async function holdForNextRun(
 ) {
   await deps.db.transaction(async (tx) => {
     await lockRoutine(tx, routine.id);
-    const waiting = await tx
-      .select({ id: routineRuns.id, event: routineRuns.event, alive: routineJobAlive(routineRuns.id) })
-      .from(routineRuns)
-      .where(and(eq(routineRuns.routineId, routine.id), eq(routineRuns.status, "queued")))
-      .orderBy(desc(routineRuns.createdAt))
-      .for("update");
-    const target =
-      waiting.find((w) => w.alive && !flag(w.event, "gathered") && !flag(w.event, "held")) ??
-      waiting.find((w) => flag(w.event, "gathered") || flag(w.event, "held"));
+    const { live, pending } = await waitingRuns(tx, routine.id);
+    const target = live ?? pending;
     if (target) {
-      const current = target.event ?? {};
-      await tx
-        .update(routineRuns)
-        .set({
-          event: withState(merge(current, event), keysOf(current), {
-            gathered: flag(current, "gathered"),
-            held: flag(current, "held"),
-          }),
-        })
-        .where(eq(routineRuns.id, target.id));
+      await mergeWaiting(tx, target, merge, event, [], {
+        gathered: flag(target.event, "gathered"),
+        held: flag(target.event, "held"),
+      });
       return;
     }
     await insertRun(tx, routine, {
@@ -329,36 +334,43 @@ export async function deferEventRun(
   });
 }
 
-/**
- * A run of the routine ended (§6.3) or its cooldown may be over: the gathered run starts now, unless another one
- * already works or the routine is still cooling down. Returns whether one started.
- */
-export async function startGatheredRun(deps: { db: Database }, routineId: string, now = new Date()): Promise<boolean> {
-  return deps.db.transaction(async (tx) => {
-    await lockRoutine(tx, routineId);
-    if (await routineInFlight(tx, routineId)) return false;
-    if (await routineCooling(tx, routineId, now)) return false;
-    const [gathered] = await tx
-      .select({ id: routineRuns.id, orgId: routineRuns.orgId })
-      .from(routineRuns)
-      .where(
-        and(
-          eq(routineRuns.routineId, routineId),
-          eq(routineRuns.status, "queued"),
-          sql`${routineRuns.event}->>'gathered' = 'true'`,
-        ),
-      )
-      .orderBy(routineRuns.createdAt)
-      .limit(1)
-      .for("update");
-    if (!gathered) return false;
-    await tx
-      .update(routineRuns)
-      .set({ event: sql`${routineRuns.event} - 'gathered'` })
-      .where(eq(routineRuns.id, gathered.id));
-    await enqueueRoutineJob(tx, gathered);
-    return true;
+/** Take locks in a common order. Read again after the wait in a fresh statement, one oldest run per routine. */
+async function releaseGathered(db: Database, ids: string[], now: Date) {
+  return db.transaction(async (tx) => {
+    // A single ending can use a direct primary key lookup, without unnesting a batch.
+    const one = ids.length === 1 ? ids[0] : undefined;
+    const selected = sql`select unnest(${textArray(ids)}::uuid[]) as id order by id`;
+    if (one) await lockRoutine(tx, one);
+    else
+      await tx.execute(
+        sql`select pg_advisory_xact_lock(hashtextextended('routine-event:' || locked.id::text,0)) from (${selected}) locked`,
+      );
+    const match = one ? eq(routines.id, one) : sql`routines.id in (${selected})`;
+    const started = rowsOf<{ id: string; orgId: string }>(
+      await tx.execute(sql`
+        with eligible as materialized (
+          select routines.id from routines where ${match}
+            and not ${coolingSql(now)} and not ${inFlight}
+        )
+        update routine_runs as waiting set event=waiting.event - 'gathered'
+        from eligible cross join lateral (
+          select id from routine_runs where routine_id=eligible.id and status='queued'
+            and event->>'gathered'='true' order by created_at,id limit 1 for update
+        ) oldest
+        where waiting.id=oldest.id
+        returning waiting.id, waiting.org_id as "orgId"`),
+    );
+    await enqueueMany(
+      tx,
+      started.map((row) => routineJob(row)),
+    );
+    return started.length;
   });
+}
+
+/** An ending may release a gathered run even before the next sweep. */
+export async function startGatheredRun(deps: { db: Database }, routineId: string, now = new Date()) {
+  return (await releaseGathered(deps.db, [routineId], now)) > 0;
 }
 
 /**
@@ -378,14 +390,22 @@ export async function startGatheredRuns(
       and(
         eq(routineRuns.status, "queued"),
         sql`${routineRuns.event}->>'gathered' = 'true'`,
+        not(inFlight),
         options.cooldownOnly ? isNotNull(routines.cooldownMinutes) : undefined,
         sql`not ${coolingSql(now)}`,
       ),
     )
     .limit(100);
-  let started = 0;
-  for (const w of waiting) if (await startGatheredRun(deps, w.routineId, now).catch(() => false)) started++;
-  return started;
+  if (!waiting.length) return 0;
+  const ids = waiting.map((w) => w.routineId);
+  try {
+    return await releaseGathered(deps.db, ids, now);
+  } catch {
+    // The whole batch rolled back. Isolate a failing job so the rest can still start.
+    let started = 0;
+    for (const id of ids) if (await startGatheredRun(deps, id, now).catch(() => false)) started++;
+    return started;
+  }
 }
 
 /** Worker tick: what arrived during a cooldown starts, as one run per routine, once the cooldown is over. */

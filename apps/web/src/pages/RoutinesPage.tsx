@@ -6,12 +6,10 @@ import type {
   RoutineEvent,
   RoutineHookCall,
   RoutineHookMethod,
-  RoutineInput,
   RoutinePatch,
   RoutineReport,
   RoutineRun,
   RoutineTarget,
-  RoutineTargetInput,
 } from "@dougbot/client";
 import {
   ROUTINE_HOOK_METHODS,
@@ -30,8 +28,6 @@ import {
   useRoutineRuns,
   useRoutines,
   useRuleDescribe,
-  useRuleParse,
-  useScheduleParse,
   useSetRoutineBrain,
 } from "@dougbot/client";
 import { approvalTitle, ownActionName, routineVaultKey, splitOwnActions } from "@dougbot/client/lib/approval-words";
@@ -46,6 +42,7 @@ import { formatBytes } from "@dougbot/client/lib/files";
 import {
   capitalize,
   clockAt,
+  dateFormat,
   daysBetween,
   formatShortDate,
   formatTime,
@@ -53,26 +50,33 @@ import {
   formatUsd,
   nextLabel,
   relativeDay,
-  relativeTime,
   routineZone,
-  toYmd,
   whenAt,
 } from "@dougbot/client/lib/format";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { can } from "@dougbot/client/lib/permissions";
-import { runClocks, runLabel, upcomingRuns } from "@dougbot/client/lib/recurrence";
-import { blankLeft, ownWords, type RoutineTemplateOption, templateRule } from "@dougbot/client/lib/routine-templates";
+import { runClocks, runLabel } from "@dougbot/client/lib/recurrence";
+import { useRoutineEditor } from "@dougbot/client/lib/routine-editor";
+import { fixFor, nextText as nextTextFor, recentOf, runWords } from "@dougbot/client/lib/routine-labels";
+import { blankLeft, ownWords, type RoutineTemplateOption } from "@dougbot/client/lib/routine-templates";
 import {
   busyOnComputer,
   eventWebhook,
   foldRoutineSearch,
   futureRunsByRoutine,
+  groupRoutines,
+  HORIZON_AHEAD,
+  HORIZON_BACK,
   healthWords,
+  horizonRange,
+  horizonTicks,
+  isEventDriven,
+  isPaused,
   isRunAtWork,
   isStoppable,
   routineMailTrouble as mailTrouble,
-  pausedFix,
   type RoutineFix,
+  RUN_SLOTS,
   routineNeedsAttention,
   routineRunPreview,
   routineStateTime,
@@ -87,13 +91,13 @@ import {
   usageContinueOffered,
   usageParts,
   type Words,
+  weekOfRuns,
   whereItRuns,
 } from "@dougbot/client/lib/routine-view";
 import {
   browserTimezone,
   hookCurl,
   isRefusedHookCall,
-  matchesRoutineKind,
   routineBrainSummary,
   routineHookUrl,
   routineKindOf,
@@ -144,7 +148,6 @@ import {
   Tip,
   Toolbar,
   useAutoGrow,
-  zonedInstant,
 } from "@dougbot/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
@@ -152,7 +155,6 @@ import {
   memo,
   type ReactNode,
   useCallback,
-  useDeferredValue,
   useEffect,
   useId,
   useMemo,
@@ -166,17 +168,11 @@ import { CancelAhead } from "@/components/ApprovalItem";
 import { AskAgentButton } from "@/components/AskAgentButton";
 import { useActors } from "@/components/actors";
 import { type BrainTarget, ModelPickerButton } from "@/components/ai/ModelPicker";
-import {
-  type ConnectorTriggerDraft,
-  ConnectorTriggerFields,
-  cleanConnectorFilter,
-  MILLIONSEND_EMAIL,
-  useEmailEventConnections,
-} from "@/components/ConnectorTrigger";
+import { ConnectorTriggerFields, useEmailEventConnections } from "@/components/ConnectorTrigger";
 import { MenuEntries } from "@/components/DesktopMenus";
 import { DetailsLink } from "@/components/details-link";
 import { EditInPlace, useFocusAtEnd, useSavedFlash, useSent } from "@/components/EditInPlace";
-import { cleanFilter, type EmailTriggerDraft, EmailTriggerFields, INBOX } from "@/components/EmailTrigger";
+import { EmailTriggerFields } from "@/components/EmailTrigger";
 import { EventWebhookSetup } from "@/components/EventWebhookSetup";
 import { useActorFilterOptions, useFilterCopy } from "@/components/filters";
 import { ErrorState, LoadingCards, LoadingList } from "@/components/Loading";
@@ -196,47 +192,30 @@ import { copyText, type MenuEntry } from "@/lib/context-menu";
 import { entityMenu } from "@/lib/entity-menu";
 import { botWhoOf, lookOf } from "@/lib/look";
 import { useOpenParam } from "@/lib/open-param";
-import { defaultRule, fromApiRule, recurrenceLabels, ruleSentence, toApiRule } from "@/lib/recurrence";
+import { recurrenceLabels, ruleSentence, toApiRule } from "@/lib/recurrence";
 import { STORAGE_KEYS, storage } from "@/lib/storage";
 import { useToast } from "@/lib/toast";
 import "./issues.css";
 import "./routines.css";
 
-export const ROUTINE_EVENTS: RoutineEvent[] = [
-  "sentry.issue_created",
-  "github.pr_opened",
-  "issue.created",
-  "issue.status_changed",
-  "issue.assigned",
-  "issue.overdue",
-  "deploy.succeeded",
-  "frameio.comment_created",
-  "frameio.file_uploaded",
-  "telegram.message",
-  "kanban.card_created",
-  "kanban.card_moved",
-  "kanban.card_updated",
-  "kanban.card_stale",
-  "kanban.card_due_soon",
-  "whatsapp.message_received",
-  "whatsapp.needs_person",
-  "whatsapp.chat_unanswered",
-  "calendar.event_starting_soon",
-  "calendar.event_ended",
-  "portal.adjust_requested",
-  "portal.post_approved",
-  "mcp.event",
-];
+import {
+  changedFields,
+  ROUTINE_EVENTS as commonEvents,
+  draftTarget,
+  draftTrigger,
+  isUtc,
+  ruleOf,
+  TARGET_ARTIFACT,
+  TARGET_DM,
+  TARGET_KEEP,
+  targetChoice,
+} from "@dougbot/client/lib/routine-form";
 
-/** Started by something happening (an event, an email, a webhook call), not by the clock. */
-const isEventDriven = (r: Routine) => r.trigger.type !== "schedule" && r.trigger.type !== "once";
+export const ROUTINE_EVENTS: RoutineEvent[] = [...commonEvents, "mcp.event"];
 
 import { hasFired, isDoneOnce, isRunning, routineTitle, useRoutineControls, useWhen } from "./routines-helpers";
 
 export { hasFired, isDoneOnce, routineTitle, useRoutineControls, useWhen };
-
-/** Paused: inactive and not a one-off (a fired one-off is done, or live while its run works). */
-const isPaused = (r: Routine) => !r.active && r.trigger.type !== "once";
 
 /** Says the routine's words (`lib/routine-view`): its key and values, else its fallback key. */
 function useSay() {
@@ -246,9 +225,6 @@ function useSay() {
 }
 
 /** The horizon: the last 4 hours and the next 20. */
-const HORIZON_BACK = 4 * 3_600_000;
-const HORIZON_AHEAD = 20 * 3_600_000;
-const RUN_SLOTS = 14;
 const OPEN_ALIASES: readonly string[] = [];
 type RoutineLayout = "grid" | "list";
 
@@ -479,8 +455,9 @@ export function RoutinesPage({
   const models = useModels(list.some((routine) => routine.brain?.own && routine.brain.kind === "model"));
   const agentNames = useAgentNames();
   const query = foldRoutineSearch(q.trim());
+  const selected = new Set(agents);
   const matches = (routine: Routine) => {
-    if (agents.length && !agents.includes(`agent:${routine.agentId}`)) return false;
+    if (selected.size && !selected.has(`agent:${routine.agentId}`)) return false;
     if (!query) return true;
     const agent = dir.agentById.get(routine.agentId);
     return (
@@ -490,32 +467,7 @@ export function RoutinesPage({
       foldRoutineSearch(when(routine)).includes(query)
     );
   };
-  const shown = list.filter(matches);
-  const unfinished = shown.filter((r) => !isDoneOnce(r));
-  const done = shown.filter(isDoneOnce);
-  // One-off tasks apart from routines that repeat (docs/adr/doug-0153-one-off-scheduled-tasks.md).
-  const kindCounts = {
-    all: unfinished.length + done.length,
-    recurring: unfinished.filter((r) => matchesRoutineKind(r, "recurring")).length,
-    once: unfinished.filter((r) => matchesRoutineKind(r, "once")).length,
-    done: done.length,
-  };
-  const current = kind === "done" ? [] : unfinished.filter((r) => matchesRoutineKind(r, kind === "all" ? "all" : kind));
-  const counts = {
-    all: current.length,
-    active: current.filter((r) => r.active).length,
-    paused: current.filter(isPaused).length,
-    event: current.filter(isEventDriven).length,
-    attention: current.filter(routineNeedsAttention).length,
-  };
-  const byStatus = (r: Routine) =>
-    status === "all" ||
-    (status === "active" && r.active) ||
-    (status === "paused" && isPaused(r)) ||
-    (status === "event" && isEventDriven(r)) ||
-    (status === "attention" && routineNeedsAttention(r));
-  const live = current.filter((r) => byStatus(r) && !isPaused(r));
-  const paused = current.filter((r) => byStatus(r) && isPaused(r));
+  const { live, paused, done, counts, kindCounts } = groupRoutines(list.filter(matches), kind, status);
   const open = list.find((r) => r.id === openId) ?? null;
   const showRoutine = useCallback(
     (id: string | null, runs?: { runId?: string }) => {
@@ -797,88 +749,11 @@ export function RoutinesPage({
  */
 const isWidgetRoutine = (r: Pick<Routine, "target">) => r.target.type === "widget";
 
-/**
- * The one-tap fix a paused routine offers me (`pausedFix`), for who changes it (`canManage`). "Take over the routine"
- * makes it mine, the server's create check (`takeOverRoutine`, ADR 0053 §6.2), so only where I may make one for its
- * agent (`createsRoutinesFor`, the agent's entry in the directory; ADR 0085 addendum of 2026-11-17).
- */
-function fixFor(r: Routine, agent: Agent | undefined): RoutineFix | null {
-  const fix = r.canManage ? pausedFix(r) : null;
-  return fix === "take_over" && !createsRoutinesFor(agent) ? null : fix;
-}
-
-/** A title for the card: a routine made from a chat message may be named with its whole prompt. */
 /** The workspace's agents' stored names, for a title that names them (`shownNamesIn`). */
 function useAgentNames(): string[] {
   const { org } = useOrg();
   const dir = useDirectory(org.id);
   return dir.agents.map((a) => a.name);
-}
-
-/** The runs as words, for the strip's label and the horizon's tooltips. */
-function useRunWords() {
-  const { t, i18n } = useTranslation();
-  return {
-    status: (s: RunStatus) => t(`routines.statusWord.${s}`),
-    caption: (r: Routine, now: Date, runs: ReturnType<typeof runPixels>) => {
-      if (isRunning(r)) return t("routines.runningNow");
-      const last = runs[0];
-      if (!last) return t("routines.neverRan");
-      const silent = runs.filter((x) => x.status === "silent").length;
-      if (last.status === "silent" && silent > 1) return t("routines.silentOf", { count: silent, total: runs.length });
-      const when = relativeTime(t, i18n.language, last.at, now);
-      // A person stopped it: that's no skipped slot (the strip draws both gray).
-      if (r.recentRuns[0]?.status === "canceled" && r.recentRuns[0].at === last.at)
-        return t("routines.lastRun.stopped", { when });
-      return t(`routines.lastRun.${last.status}`, { when });
-    },
-    label: (pixels: ReturnType<typeof runPixels>) => {
-      const runs = pixels.slice(0, RUN_SLOTS);
-      if (runs.length === 0) return t("routines.stripNone");
-      // A sentence per run. The first follows the label's colon, so only the others start with a capital.
-      const list = runs.map((x, i) => {
-        const when = whenAt(t, i18n.language, x.at);
-        return `${i > 0 ? capitalize(when, i18n.language) : when}: ${t(`routines.statusWord.${x.status}`)}`;
-      });
-      return t("routines.stripLabel", { list: list.join(". ") });
-    },
-  };
-}
-
-/** "Próxima em 10 min" (within a day), else "Próxima sex 16 out, 10:00". */
-function useNextText() {
-  const { t, i18n } = useTranslation();
-  return (r: Routine, now: Date, appointment?: string) => {
-    if (!appointment) {
-      if (isRunning(r)) return t("routines.runningNow");
-      if (hasFired(r))
-        return r.lastRun
-          ? t("routines.firedAt", { when: whenAt(t, i18n.language, r.lastRun.at) })
-          : t("routines.canceled");
-      if (!r.active) return t("routines.paused");
-      if (isEventDriven(r)) {
-        const week = r.recentRuns.filter((x) => now.getTime() - new Date(x.at).getTime() < 7 * 86_400_000).length;
-        if (r.trigger.type === "email" || r.trigger.type === "connector")
-          return week > 0 ? t("mail.routine.thisWeek", { count: week }) : t("mail.routine.waiting");
-        if (week > 0) return t("routines.eventThisWeek", { count: week });
-        return t(r.trigger.type === "webhook" ? "routines.webhook.waiting" : "routines.waitingEvent");
-      }
-    }
-    const at = appointment ?? r.nextRunAt;
-    if (!at) return "";
-    const ms = new Date(at).getTime() - now.getTime();
-    if (ms <= 60_000) return t("routines.nextSoon");
-    if (ms < 3_600_000)
-      return t("routines.nextIn", { when: t("format.inMinutes", { count: Math.floor(ms / 60_000) }) });
-    if (ms < 20 * 3_600_000) {
-      const h = Math.floor(ms / 3_600_000);
-      const m = Math.floor((ms % 3_600_000) / 60_000);
-      return t("routines.nextIn", {
-        when: m ? t("routines.hoursMinutes", { h, m }) : t("format.inHours", { count: h }),
-      });
-    }
-    return t("routines.next", { when: nextLabel(i18n.language, at, appointment ? undefined : routineZone(r.trigger)) });
-  };
 }
 
 /** The state as a chip ("Pausada: o agente não está mais no canal", "Falhando (3 seguidas)"…). */
@@ -983,10 +858,10 @@ function RoutineActivity({
 }) {
   const { t, i18n } = useTranslation();
   const say = useSay();
-  const words = useRunWords();
+  const words = runWords(t, i18n.language);
   const [picked, setPicked] = useState<string | null>(null);
   const running = isRunning(routine);
-  const recent = routine.recentRuns.length > 0 ? routine.recentRuns : routine.lastRun ? [routine.lastRun] : [];
+  const recent = recentOf(routine);
   const pixels = runPixels(recent);
   const canBrowse =
     layout === "grid" && !running && pixels.length > 1 && Boolean(recent[0] && !isRunAtWork(recent[0].status));
@@ -1094,14 +969,14 @@ function RoutineRow({
   onEdit: () => void;
   onRuns: (runId?: string) => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const actors = useActors();
   const toast = useToast();
   const controls = useRoutineControls(r);
   const action = controls.action;
   const [deleting, setDeleting] = useState(false);
   const openWidget = useOpenWidget();
-  const nextText = useNextText();
+  const nextText = nextTextFor(t, i18n.language);
   const agent = { type: "agent" as const, id: r.agentId };
   const widget = isWidgetRoutine(r) ? r.widget : null;
   // A widget's routine reads as its widget (ADR 0135 §4). Its agent's name in capitals ("MARK · radar") in display case
@@ -1493,7 +1368,7 @@ function RoutineSpotlight({
     days === 0 || days === 1
       ? capitalize(relativeDay(i18n.language, days), i18n.language)
       : formatShortDate(i18n.language, at, new Date(at).getFullYear() !== now.getFullYear());
-  const nextText = useNextText();
+  const nextText = nextTextFor(t, i18n.language);
   const countdown =
     next && days <= 1 && Date.parse(at) - now.getTime() < HORIZON_AHEAD ? nextText(routine, now, at) : null;
   return (
@@ -1541,10 +1416,7 @@ const RoutineHorizon = memo(function RoutineHorizon({
   const [selection, select] = useState<{ id: string; at: string } | null>(null);
   // The window moves with the minute; the slots are asked once per hour (the calendar caches by start).
   const hour = Math.floor(now.getTime() / 3_600_000);
-  const range = useMemo(() => {
-    const start = new Date(hour * 3_600_000);
-    return { from: start.toISOString(), to: new Date(start.getTime() + HORIZON_AHEAD + 3_600_000).toISOString() };
-  }, [hour]);
+  const range = useMemo(() => horizonRange(new Date(hour * 3_600_000)), [hour]);
   const scheduled = useMemo(() => routines.filter((routine) => routine.active && !isEventDriven(routine)), [routines]);
   const slots = useCalendar(org.id, range.from, range.to, scheduled.length > 0);
   const lanes = useMemo(() => {
@@ -1577,7 +1449,7 @@ const RoutineHorizon = memo(function RoutineHorizon({
   const time = Date.parse;
   const futureOf = futureRunsByRoutine(slots.data?.routines ?? [], now, to);
   const agents = lanes.map((lane) => {
-    const nexts: { routine: Routine; at: string; timestamp: number; times: string[] }[] = [];
+    const nexts: { routine: Routine; at: string; timestamp: number; times: readonly string[] }[] = [];
     for (const routine of lane.mine) {
       const times = futureOf(routine);
       if (times[0]) nexts.push({ routine, at: times[0], timestamp: time(times[0]), times });
@@ -1593,22 +1465,13 @@ const RoutineHorizon = memo(function RoutineHorizon({
   const later = scheduled.length - agents.reduce((total, agent) => total + agent.nexts.length, 0);
   const hours = HORIZON_AHEAD / 3_600_000;
   const pos = (d: Date) => ((d.getTime() - from.getTime()) / (to.getTime() - from.getTime())) * 100;
-  const scale: { at: Date; label: string; day: boolean }[] = [];
-  const first = new Date(from);
-  first.setMinutes(0, 0, 0);
-  first.setHours(Math.ceil(first.getHours() / 3) * 3);
-  for (let d = new Date(first); d <= to; d = new Date(d.getTime() + 3 * 3_600_000)) {
-    const p = pos(d);
-    if (p < 3 || p > 97 || Math.abs(d.getTime() - now.getTime()) < 1.2 * 3_600_000) continue;
-    const midnight = d.getHours() === 0;
-    scale.push({
-      at: d,
-      day: midnight,
-      label: midnight
-        ? new Intl.DateTimeFormat(i18n.language, { weekday: "short" }).format(d).replace(/\./g, "")
-        : formatTime(i18n.language, d.toISOString()),
-    });
-  }
+  const scale = horizonTicks(from, to, now).map(({ at, day }) => ({
+    at,
+    day,
+    label: day
+      ? dateFormat(i18n.language, { weekday: "short" }).format(at).replace(/\./g, "")
+      : formatTime(i18n.language, at.toISOString()),
+  }));
   const nowAt = pos(now);
   const agenda = live
     .filter((lane) => lane.nexts.length > 0)
@@ -2329,23 +2192,10 @@ const WEEK_CELLS = 4;
 function RoutineWeek({ routine: r, runs, now }: { routine: Routine; runs: RoutineRun[]; now: Date }) {
   const { t, i18n } = useTranslation();
   const say = useSay();
-  const words = useRunWords();
+  const words = runWords(t, i18n.language);
   const { color, who } = useLook()(r.agentId);
   const [first, ...rest] = healthWords(r.health) ?? [];
-  const days = Array.from({ length: 7 }, (_, k) => {
-    const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6 + k);
-    const end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 1);
-    const cells = runs.flatMap((x) => {
-      const at = new Date(x.at);
-      const status = at >= start && at < end ? runPixelStatus(x.status) : null;
-      return status ? [status] : [];
-    });
-    return {
-      key: toYmd(start),
-      label: new Intl.DateTimeFormat(i18n.language, { weekday: "short" }).format(start).replace(/\./g, ""),
-      cells: cells.slice(0, WEEK_CELLS),
-    };
-  });
+  const days = weekOfRuns(runs, now, i18n.language, WEEK_CELLS);
   return (
     <div className="routine-week">
       <span className="routine-week__text">
@@ -2401,7 +2251,7 @@ function RoutineStrip({
   const targetLabel = useTargetLabel();
   const whereHint = useWhereHint();
   const when = useWhen(r.trigger.type === "email");
-  const nextText = useNextText();
+  const nextText = nextTextFor(t, i18n.language);
   const [part, setPart] = useState<RoutinePart | null>(null);
   const manage = r.canManage;
   // A widget's routine is paused or resumed here; its agent, schedule and target change from its widget.
@@ -2443,7 +2293,7 @@ function RoutineStrip({
   ];
   const pickTarget = (v: string) => {
     if (v === choice || v === TARGET_KEEP) return;
-    update({ target: targetInputOf(v) });
+    update({ target: draftTarget({ target: v }) });
   };
   const reportLine = (v: RoutineReport) => t(`routines.panel.reportHint.${v}`);
   const role = actors.dir.agentById.get(r.agentId)?.role || undefined;
@@ -3044,58 +2894,15 @@ function HookCallItem({ call: c, run }: { call: RoutineHookCall; run: RoutineRun
   );
 }
 
-const TARGET_DM = "dm";
-const TARGET_ARTIFACT = "artifact";
-/** Editing a routine made in the chat (a thread or DM): keep where it delivers. */
-const TARGET_KEEP = "keep";
 /** A part of a routine its page's aside opens in the form: when it runs, or where it delivers. */
 type RoutinePart = "when" | "where";
 const PART_FIELDS: Record<RoutinePart, (keyof RoutinePatch)[]> = { when: ["trigger"], where: ["target"] };
 
-/** Where a routine delivers, as the form's select value. */
-function targetChoice(target: RoutineTarget | undefined): string {
-  if (!target) return "";
-  if (target.type === "channel") return target.channelId;
-  if (target.type === "dm") return TARGET_DM;
-  if (target.type === "artifact") return TARGET_ARTIFACT;
-  return TARGET_KEEP;
+/** New routines start on Monday on the web. Keep the existing weekday for saved schedules. */
+function formRule(r: Routine | undefined, zone: string): RecurrenceRule {
+  const rule = ruleOf(r, zone);
+  return !r || isEventDriven(r) ? { ...rule, byWeekday: ["MO"], until: null, count: null } : rule;
 }
-
-/** A target picked from the form's or the aside's select (a channel by its id). */
-const targetInputOf = (v: string): RoutineTargetInput =>
-  v === TARGET_DM ? { type: "dm" } : v === TARGET_ARTIFACT ? { type: "artifact" } : { type: "channel", channelId: v };
-
-/** The phrase the routine was written with, as the person wrote it (made with the picker, or new: none). */
-const phraseOf = (r: Routine | undefined) => (r?.trigger.type === "schedule" ? (r.trigger.phrase ?? "") : "");
-
-/** The rule a routine runs on, in `zone` (new, or an old cron-only routine: Mondays at 09:00). */
-function ruleOf(r: Routine | undefined, zone: string): RecurrenceRule {
-  const base = defaultRule(zone);
-  if (r?.trigger.type === "once") return onceRule(r.trigger.at, zone);
-  if (r?.trigger.type === "schedule" && r.trigger.rule)
-    return { ...fromApiRule(r.trigger.rule, base.start), timezone: zone };
-  if (r?.trigger.type === "schedule") return base;
-  const { timezone, start } = base;
-  return {
-    freq: "weekly",
-    interval: 1,
-    byWeekday: ["MO"],
-    times: ["09:00"],
-    timezone,
-    start,
-    until: null,
-    count: null,
-  };
-}
-const zoneOf = (r: Routine | undefined) =>
-  r && (r.trigger.type === "schedule" || r.trigger.type === "once") ? r.trigger.timezone || "UTC" : "";
-
-/** The email trigger a routine has (new, or another kind: none picked yet, the inbox). */
-const emailDraftOf = (r: Routine | undefined): EmailTriggerDraft =>
-  r?.trigger.type === "email"
-    ? { accountId: r.trigger.accountId, folder: r.trigger.folder, filter: r.trigger.filter ?? {} }
-    : { accountId: "", folder: "", filter: {} };
-const isUtc = (z: string) => z === "UTC" || z === "Etc/UTC";
 
 /**
  * "Nova rotina", and one part of a routine opened from its page's aside ("Quando": the trigger and the schedule;
@@ -3133,125 +2940,46 @@ function RoutineDialog({
   const editing = Boolean(routine);
   const shows = (p: RoutinePart) => !part || part === p;
   const myZone = actors.dir.memberById.get(me.user.id)?.timezone || browserTimezone() || "America/Sao_Paulo";
-  const savedZone = zoneOf(routine);
-  const wasUtc = editing && routine !== undefined && !isEventDriven(routine) && isUtc(savedZone);
-  const [agentId, setAgentId] = useState(routine?.agentId ?? "");
-  const [target, setTarget] = useState(targetChoice(routine?.target));
-  const [prompt, setPrompt] = useState(routine?.prompt ?? "");
+  const editor = useRoutineEditor(t, org.id, routine, myZone, open, formRule);
+  const {
+    d: draft,
+    set,
+    setD,
+    phrase,
+    typePhrase,
+    phraseError,
+    zone,
+    zoneTouched,
+    setZone,
+    pickRule,
+    once,
+    oneOff,
+    upcoming,
+    template,
+    applyTemplate,
+  } = editor;
+  const { rule, agentId, target, name, prompt, kind, event, connector, email, report, aiMode } = draft;
   const promptLimit = useTextLimit(FIELD_LIMITS.routinePrompt);
-  const [name, setName] = useState(routine?.name ?? "");
-  // The starting point picked, and one waiting for the person's ok to write over their words.
-  const [template, setTemplate] = useState<RoutineTemplateOption>();
   const [replacing, setReplacing] = useState<RoutineTemplateOption>();
-  const [kind, setKind] = useState<"schedule" | "event" | "email" | "webhook" | "connector">(
-    routine?.trigger.type === "event" ||
-      routine?.trigger.type === "email" ||
-      routine?.trigger.type === "webhook" ||
-      routine?.trigger.type === "connector"
-      ? routine.trigger.type
-      : "schedule",
-  );
-  // "Email no MillionSend" (ADR 0130): shown where the workspace connected MillionSend (or the routine uses it).
-  const [connector, setConnector] = useState<ConnectorTriggerDraft>(() =>
-    routine?.trigger.type === "connector"
-      ? { connectionId: routine.trigger.connectionId, filter: routine.trigger.filter }
-      : { connectionId: "", filter: {} },
-  );
   const eventConnections = useEmailEventConnections(org.id);
   const hasMillionSend = kind === "connector" || eventConnections.length > 0;
-  // "Quando chegar um email": the mailbox, folder and filters.
-  const [email, setEmail] = useState<EmailTriggerDraft>(() => emailDraftOf(routine));
   const mailboxes = useMailAccounts(org.id);
   // "Quando chegar um email" shows where the organization has mailboxes (or the routine already uses one).
   const hasMail = kind === "email" || (mailboxes.data?.length ?? 0) > 0;
-  // What the person typed, in any language: the server reads it (never the browser) and fills the picker.
-  const [phrase, setPhrase] = useState(phraseOf(routine));
-  const [event, setEvent] = useState<RoutineEvent>(
-    routine?.trigger.type === "event" ? routine.trigger.event : "sentry.issue_created",
-  );
-  // When it posts.
-  const [report, setReport] = useState<RoutineReport>(routine?.report ?? "when_new");
-  const [aiMode, setAiMode] = useState<"agent" | "own">(() => (routine?.brain.own ? "own" : "agent"));
   const [draftBrain, setDraftBrain] = useState<RoutineBrainInput | null>(null);
   const chosenAgent = actors.dir.agentById.get(agentId);
   const say = useSay();
   const [touched, setTouched] = useState(false);
-  // One source of truth for "when": the rule (the picker), with the phrase kept in step.
-  const [rule, setRule] = useState<RecurrenceRule>(() => ruleOf(routine, wasUtc ? myZone : savedZone || myZone));
-  // What the routine had, to tell whether "when" changed.
-  const [savedRule] = useState(() => JSON.stringify(toApiRule(ruleOf(routine, savedZone || myZone))));
-  const zone = rule.timezone;
-  // My zone may arrive after the form opens (the people list loads): follow it until a zone is picked.
-  const [zoneTouched, setZoneTouched] = useState(false);
-  const setZone = (z: string) => {
-    setZoneTouched(true);
-    setRule((r) => ({ ...r, timezone: z }));
-  };
-  const followsMyZone = !routine || wasUtc;
   useEffect(() => {
-    if (followsMyZone && !zoneTouched) setRule((r) => (r.timezone === myZone ? r : { ...r, timezone: myZone }));
-  }, [myZone, followsMyZone, zoneTouched]);
-  // The phrase was typed (its parse fills the picker); picking in the picker clears it.
-  const [phraseTyped, setPhraseTyped] = useState(false);
-  const pickRule = (next: RecurrenceRule) => {
-    setRule(next);
-    setPhrase("");
-    setPhraseTyped(false);
-  };
-  const typePhrase = (text: string) => {
-    setPhrase(text);
-    setPhraseTyped(true);
-  };
+    const first = agents[0];
+    if (!agentId && first) setD((x) => ({ ...x, agentId: first.id }));
+  }, [agentId, agents, setD]);
   useEffect(() => {
-    if (!agentId && agents[0]) setAgentId(agents[0].id);
-  }, [agentId, agents]);
-  useEffect(() => {
-    if (!target && channels.data?.[0]) setTarget(channels.data[0].id);
-  }, [target, channels.data]);
-  const typed = useDeferredValue(phrase.trim());
-  const once = rule.freq === "once";
-  const oneOff = kind === "schedule" && once;
-  const parsed = useRuleParse(
-    org.id,
-    typed,
-    open && kind === "schedule" && !once && phraseTyped && typed.length > 0,
-    zone,
-  );
-  // A one-off task's phrase ("amanhã às 17h") is read as one moment (docs/adr/doug-0153-one-off-scheduled-tasks.md).
-  const parsedOnce = useScheduleParse(org.id, typed, open && oneOff && phraseTyped && typed.length > 0, zone, true);
-  const onceAt = parsedOnce.data?.ok && parsedOnce.data.once ? parsedOnce.data.at : null;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: apply each new moment once
-  useEffect(() => {
-    if (onceAt && phraseTyped) setRule((r) => onceRule(onceAt, r.timezone));
-  }, [onceAt]);
-  /** "Tarefa única" or "Rotina recorrente": the first choice of a new one. */
-  const pickTaskType = (next: "once" | "recurring") => {
-    if (next === (oneOff ? "once" : "recurring")) return;
-    setPhrase("");
-    setPhraseTyped(false);
-    setKind("schedule");
-    if (next === "once") {
-      setTemplate(undefined);
-      setReport("always");
-      setRule((r) => onceRule(new Date(Date.now() + HOUR_MS).toISOString(), r.timezone));
-    } else {
-      setReport(routine?.report ?? "when_new");
-      setRule((r) => ruleOf(routine?.trigger.type === "once" ? undefined : routine, r.timezone));
-    }
-  };
-  // A phrase the server understood fills the picker (one source of truth: the rule).
-  const parsedRule = parsed.data?.ok ? parsed.data.rule : null;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: apply each new parse once
-  useEffect(() => {
-    if (parsedRule && phraseTyped) setRule((r) => ({ ...fromApiRule(parsedRule, r.start), timezone: r.timezone }));
-  }, [parsedRule]);
-  const apiRule = kind === "schedule" && !once ? toApiRule(rule) : null;
-  const described = useRuleDescribe(org.id, open ? apiRule : null);
-  const upcoming = upcomingRuns(
-    rule,
-    !described.isPlaceholderData && described.data?.ok ? described.data.nextRuns : undefined,
-  );
-  // The picker opens on demand ("Ajustar"); the sentence and next runs always show.
+    const first = channels.data?.[0];
+    if (!target && first) setD((x) => ({ ...x, target: first.id }));
+  }, [target, channels.data, setD]);
+  const pickTaskType = (next: "once" | "recurring") =>
+    editor.pickTaskType(next, () => formRule(routine?.trigger.type === "once" ? undefined : routine, zone));
   const [pickerOpen, setPickerOpen] = useState(false);
   const defaultAgentId = editing ? (routine?.agentId ?? "") : (agents[0]?.id ?? "");
   const defaultTarget = editing ? targetChoice(routine?.target) : (channels.data?.[0]?.id ?? "");
@@ -3270,92 +2998,10 @@ function RoutineDialog({
     aiMode,
     draftBrain,
   ]);
-  const onceRepeats = oneOff && parsedOnce.data?.ok === true && !parsedOnce.data.once;
-  const phraseFailed =
-    phraseTyped &&
-    typed.length > 0 &&
-    (oneOff ? parsedOnce.data?.ok === false || onceRepeats : parsed.data?.ok === false);
-  const shownZone = zone;
   const scheduleOk =
-    kind === "event" ||
-    kind === "webhook" ||
-    (kind === "connector"
-      ? Boolean(connector.connectionId)
-      : kind === "email"
-        ? Boolean(email.accountId)
-        : (once && !oneOff) || !phraseFailed);
-  const targetValue = (): RoutineTargetInput =>
-    target === TARGET_DM
-      ? { type: "dm" }
-      : target === TARGET_ARTIFACT
-        ? { type: "artifact" }
-        : { type: "channel", channelId: target };
-  const emailTrigger = () => ({
-    type: "email" as const,
-    accountId: email.accountId,
-    folder: email.folder || INBOX,
-    filter: cleanFilter(email.filter),
-  });
-  const connectorTrigger = () => ({
-    type: "connector" as const,
-    connectionId: connector.connectionId,
-    event: MILLIONSEND_EMAIL,
-    inboxId: null,
-    filter: cleanConnectorFilter(connector.filter),
-  });
-  const trigger = (): RoutineInput["trigger"] =>
-    kind === "connector"
-      ? connectorTrigger()
-      : kind === "webhook"
-        ? { type: "webhook" }
-        : kind === "email"
-          ? emailTrigger()
-          : kind === "event"
-            ? { type: "event", event }
-            : once
-              ? {
-                  type: "once",
-                  at: zonedInstant(rule.start, rule.times[0] ?? "09:00", rule.timezone).toISOString(),
-                  timezone: rule.timezone,
-                }
-              : { type: "schedule", rule: toApiRule(rule) };
-  /** What changed against the routine (`PATCH` sends only this). */
+    kind === "connector" ? Boolean(connector.connectionId) : kind === "email" ? Boolean(email.accountId) : editor.valid;
   const changes = (r: Routine): RoutinePatch => {
-    const patch: RoutinePatch = {};
-    if (name.trim() && name.trim() !== r.name) patch.name = name.trim();
-    if (r.prompt !== null && prompt.trim() !== r.prompt) patch.prompt = prompt.trim();
-    if (agentId !== r.agentId) patch.agentId = agentId;
-    if (target !== TARGET_KEEP && target !== targetChoice(r.target)) patch.target = targetValue();
-    const triggerChanged =
-      kind === "connector"
-        ? r.trigger.type !== "connector" ||
-          JSON.stringify(connectorTrigger()) !==
-            JSON.stringify({
-              type: "connector",
-              connectionId: r.trigger.connectionId,
-              event: r.trigger.event,
-              inboxId: null,
-              filter: cleanConnectorFilter(r.trigger.filter),
-            })
-        : kind === "webhook"
-          ? r.trigger.type !== "webhook"
-          : kind === "email"
-            ? r.trigger.type !== "email" ||
-              JSON.stringify(emailTrigger()) !==
-                JSON.stringify({
-                  type: "email",
-                  accountId: r.trigger.accountId,
-                  folder: r.trigger.folder,
-                  filter: cleanFilter(r.trigger.filter ?? {}),
-                })
-            : kind === "event"
-              ? r.trigger.type !== "event" || r.trigger.event !== event
-              : once
-                ? r.trigger.type !== "once" ||
-                  JSON.stringify(trigger()) !== JSON.stringify({ type: "once", at: r.trigger.at, timezone: savedZone })
-                : r.trigger.type !== "schedule" || JSON.stringify(toApiRule(rule)) !== savedRule;
-    if (triggerChanged) patch.trigger = trigger();
-    if (report !== r.report) patch.report = report;
+    const patch = changedFields(r, draft, editor.savedRule, editor.rulePicked);
     if (aiMode === "agent" && r.brain.own) {
       patch.brain = null;
     } else if (aiMode === "own" && (!r.brain.own || draftBrain !== null)) {
@@ -3374,29 +3020,6 @@ function RoutineDialog({
           namesComputer,
         })
       : null;
-  // Only a phrase that wasn't understood says something here; the sentence above already says what was.
-  const phraseError = () => {
-    if (onceRepeats && phraseTyped) return t("routines.form.onceRepeats");
-    const answer = oneOff ? parsedOnce.data : parsed.data;
-    if (phraseFailed && answer && !answer.ok) {
-      const tt = t as unknown as (k: string, o: Record<string, unknown>) => string;
-      const code = answer.code;
-      return code
-        ? tt(`routines.form.parseError.${code.replace(/\./g, "_")}`, { defaultValue: answer.error })
-        : answer.error;
-    }
-    return undefined;
-  };
-  /** A starting point fills the form; everything in it stays the person's to change. */
-  const applyTemplate = (o: RoutineTemplateOption) => {
-    setTemplate(o);
-    setPrompt(o.prompt);
-    setName(o.label);
-    setReport(o.report);
-    setKind(o.template.kind);
-    if (o.template.kind === "event") setEvent(o.template.event);
-    if (o.template.kind === "schedule") pickRule(templateRule(o.template, rule));
-  };
   const unfilled = blankLeft(prompt, template);
   const becameWebhook = (saved: Routine | undefined) => {
     if (saved?.trigger.type === "webhook") onWebhook?.(saved);
@@ -3442,8 +3065,8 @@ function RoutineDialog({
           name: name.trim() || undefined,
           agentId,
           prompt: prompt.trim(),
-          target: targetValue(),
-          trigger: trigger(),
+          target: draftTarget(draft),
+          trigger: draftTrigger(draft),
           report,
           ...(aiMode === "own" ? { brain: draftBrain ?? { model: chosenAgent?.model || "auto" } } : {}),
         },
@@ -3451,9 +3074,8 @@ function RoutineDialog({
       {
         onSuccess: (created) => {
           toast.show(t("routines.form.created"));
-          setTemplate(undefined);
-          setPrompt("");
-          setName("");
+          editor.setTemplate(undefined);
+          set({ prompt: "", name: "" });
           setTouched(false);
           onClose();
           becameWebhook(created as Routine);
@@ -3465,7 +3087,7 @@ function RoutineDialog({
     <Field label={t("routines.form.target")} id="nr-target">
       <Select
         value={target || undefined}
-        onValueChange={setTarget}
+        onValueChange={(target) => set({ target })}
         options={[
           ...(routine && target === TARGET_KEEP ? [{ value: TARGET_KEEP, label: targetLabel(routine.target) }] : []),
           ...(channels.data ?? []).map((c) => ({ value: c.id, label: `#${c.name}` })),
@@ -3526,7 +3148,7 @@ function RoutineDialog({
                   <Select
                     value={agentId || undefined}
                     onValueChange={(nextAgentId) => {
-                      setAgentId(nextAgentId);
+                      set({ agentId: nextAgentId });
                       setDraftBrain((prev) => (prev?.brain?.brain && prev.brain.brain !== "model" ? null : prev));
                     }}
                     options={agents.map((a) => ({
@@ -3561,12 +3183,12 @@ function RoutineDialog({
                     rows={3}
                     value={prompt}
                     limit={promptLimit}
-                    onChange={(e) => setPrompt(e.target.value)}
+                    onChange={(e) => set({ prompt: e.target.value })}
                     placeholder={t("routines.form.whatPlaceholder")}
                   />
                 </Field>
                 <Field label={t("routines.form.name")} id="nr-name">
-                  <Input value={name} onChange={(e) => setName(e.target.value)} />
+                  <Input value={name} onChange={(e) => set({ name: e.target.value })} />
                 </Field>
               </>
             )}
@@ -3577,7 +3199,7 @@ function RoutineDialog({
                     <Segmented
                       label={t("routines.form.when")}
                       value={kind}
-                      onValueChange={setKind}
+                      onValueChange={(kind) => set({ kind })}
                       options={[
                         { value: "schedule" as const, label: t("routines.form.kind.schedule") },
                         { value: "event" as const, label: t("routines.form.kind.event") },
@@ -3590,9 +3212,15 @@ function RoutineDialog({
                     />
                   </Field>
                 )}
-                {kind === "email" && <EmailTriggerFields value={email} onChange={setEmail} agentId={agentId} />}
+                {kind === "email" && (
+                  <EmailTriggerFields value={email} onChange={(email) => set({ email })} agentId={agentId} />
+                )}
                 {kind === "connector" && (
-                  <ConnectorTriggerFields value={connector} onChange={setConnector} agentId={agentId} />
+                  <ConnectorTriggerFields
+                    value={connector}
+                    onChange={(connector) => set({ connector })}
+                    agentId={agentId}
+                  />
                 )}
                 {kind === "webhook" &&
                   (routine?.trigger.type === "webhook" ? (
@@ -3641,7 +3269,7 @@ function RoutineDialog({
                       <Field
                         label={t(oneOff ? "routines.form.onceWhen" : "routines.form.frequency")}
                         id="nr-when"
-                        error={phraseError()}
+                        error={phraseError}
                       >
                         <Input
                           value={phrase}
@@ -3655,10 +3283,10 @@ function RoutineDialog({
                     </Field>
                   </>
                 )}
-                {kind === "schedule" && wasUtc && !isUtc(shownZone) && (
+                {kind === "schedule" && editor.utc && !isUtc(zone) && (
                   <p className="routine-utc-hint small ac-iconline">
                     <Icon name="waiting" size={14} />
-                    <span>{t("routines.form.utcHint", { zone: timezoneName(shownZone, i18n.language) })}</span>
+                    <span>{t("routines.form.utcHint", { zone: timezoneName(zone, i18n.language) })}</span>
                     <button type="button" className="ac-link" onClick={() => setZone("UTC")}>
                       {t("routines.form.keepUtc")}
                     </button>
@@ -3675,7 +3303,7 @@ function RoutineDialog({
                   >
                     <Select
                       value={event}
-                      onValueChange={(v) => setEvent(v as RoutineEvent)}
+                      onValueChange={(v) => set({ event: v as RoutineEvent })}
                       options={ROUTINE_EVENTS.map((e) => ({ value: e, label: t(`routines.event.${e}`) }))}
                     />
                   </Field>
@@ -3712,7 +3340,7 @@ function RoutineDialog({
                     <Segmented
                       label={t("routines.form.report")}
                       value={report}
-                      onValueChange={setReport}
+                      onValueChange={(report) => set({ report })}
                       options={(["always", "when_new"] as const).map((v) => ({
                         value: v,
                         label: t(`routines.report.${v}`),
@@ -3726,7 +3354,7 @@ function RoutineDialog({
                       label={t("routines.ai.label")}
                       value={aiMode}
                       onValueChange={(v) => {
-                        setAiMode(v);
+                        set({ aiMode: v });
                         if (v === "agent") setDraftBrain(null);
                       }}
                       options={[
@@ -3761,14 +3389,14 @@ function RoutineDialog({
                   ? agents.length > 0
                     ? t("routines.form.required")
                     : t("routines.form.noAgents")
-                  : (phraseError() ?? t("routines.form.required"))}
+                  : (phraseError ?? t("routines.form.required"))}
               </p>
             )}
           </DialogBody>
         </Locked>
         <DialogFooter>
           <Button type="button" onClick={onClose}>
-            {t("routines.form.cancel")}
+            {t("common.cancel")}
           </Button>
           <Button
             type="submit"
@@ -3776,7 +3404,7 @@ function RoutineDialog({
             disabled={!agentId || !scheduleOk || overLimit(prompt, promptLimit)}
             loading={action.isPending}
           >
-            {editing ? t("routines.form.save") : t("routines.form.create")}
+            {editing ? t("common.save") : t("routines.form.create")}
           </Button>
         </DialogFooter>
       </form>
@@ -3979,29 +3607,6 @@ function VaultKeys({ routine }: { routine: Routine }) {
       <p className="small muted">{t("routines.vaultKeys.hint")}</p>
     </DetailsSection>
   );
-}
-
-const HOUR_MS = 60 * 60 * 1000;
-
-/** A one-off routine's moment as a rule ("Uma vez", that day and time in its zone). */
-function onceRule(at: string, timezone: string): RecurrenceRule {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: timezone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-  }).formatToParts(new Date(at));
-  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "00";
-  return {
-    freq: "once",
-    interval: 1,
-    times: [`${get("hour")}:${get("minute")}`],
-    timezone,
-    start: `${get("year")}-${get("month")}-${get("day")}`,
-  };
 }
 
 /** The same preview in details and in the editor, including while adjusting the rule. */

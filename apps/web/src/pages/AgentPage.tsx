@@ -1,6 +1,7 @@
 import type { Agent, AgentDetail, AgentInput, AgentSkill } from "@dougbot/client";
 import {
   keys,
+  refreshAgentRoster,
   useAgentAccess,
   useAgentDetail,
   useAgentGroups,
@@ -781,17 +782,17 @@ function AgentProfile({
       setArchiving(false);
       // Desfazer runs after this page closed: the call's own promise, never a mutation's callbacks.
       toast.show(t("agentPage.archive.done", g), "success", {
-        label: t("agentPage.undo"),
+        label: t("common.undo"),
         run: () =>
           void api.agents
             .unarchive(org.id, agent.id)
             .then(async () => {
-              await qc.invalidateQueries({ queryKey: keys.agents(org.id) });
+              await refreshAgentRoster(qc, org.id);
               await navigate({ to: "/org/$orgId/agents/$agentId", params: { orgId: org.id, agentId: agent.id } });
             })
             .catch((e: unknown) => toast.show(errorText(t, e), "error")),
       });
-      void qc.invalidateQueries({ queryKey: keys.agents(org.id) });
+      void refreshAgentRoster(qc, org.id);
       leave();
     },
   });

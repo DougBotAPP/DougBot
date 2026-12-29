@@ -1,0 +1,77 @@
+; Workspace registration and GET /me. Path suffixes are literal OpenAPI strings.
+(declare-const a String)
+(declare-const b String)
+(define-fun path ((suffix String)) String (str.++ "/organizations/{orgId}" suffix))
+(echo "distinct route suffixes remain distinct under the common prefix")
+(push)
+(assert (distinct a b))
+(assert (= (path a) (path b)))
+(check-sat)
+(pop)
+
+; A fixed snapshot of the membership, settings and provider. The default switch is on.
+; For a single portal, only its owner has one. A custom provider may return no portal.
+(declare-const member Bool)
+(declare-const settingPresent Bool)
+(declare-const settingValue Bool)
+(declare-const configured Bool)
+(declare-const single Bool)
+(declare-const available Bool)
+(declare-const embedded Bool)
+(declare-const singleEmbedded Bool)
+(declare-const owner Int)
+(declare-const id Int)
+(define-fun enabled () Bool (ite settingPresent settingValue true))
+(define-fun oldHere () Bool
+  (and member configured enabled (ite single (= owner id) available)))
+(define-fun oldEmbedded () Bool
+  (and oldHere configured enabled (ite single (and singleEmbedded (= owner id)) embedded)))
+
+; An absent key and a false value have different meanings in membershipPortals.
+(declare-datatypes () ((Entry absent bridge local)))
+(define-fun badge ((org Int) (included Bool) (hasPortal Bool) (isLocal Bool)) Entry
+  (ite (or (not configured) (not included) (and settingPresent (not settingValue))) absent
+    (ite single
+      (ite (= org owner) (ite singleEmbedded local bridge) absent)
+      (ite hasPortal (ite isLocal local bridge) absent))))
+(define-fun current () Entry (badge id member available embedded))
+(echo "map membership agrees with the previous portal lookup")
+(push)
+(assert (distinct oldHere (distinct current absent)))
+(check-sat)
+(pop)
+(echo "a local entry agrees with the previous short-circuited embedded lookup")
+(push)
+(assert (distinct oldEmbedded (= current local)))
+(check-sat)
+(pop)
+(echo "a disabled workspace never exposes either badge even if it owns the bridge")
+(push)
+(assert (and settingPresent (not settingValue) (= owner id)))
+(assert (distinct current absent))
+(check-sat)
+(pop)
+(declare-const other Int)
+(echo "a single portal cannot be visible to two different workspaces")
+(push)
+(assert (and single (distinct id other)))
+(assert (and (distinct current absent) (distinct (badge other true true true) absent)))
+(check-sat)
+(pop)
+
+; createWorkspacePortals always provides a portal. An installed bridge may point to a deleted workspace.
+(declare-const hasBridge Bool)
+(define-fun builtIn ((org Int)) Entry
+  (badge org true true (not (and hasBridge (= owner org)))))
+(echo "the built-in provider marks at most one workspace as bridged")
+(push)
+(assert (and (not single) (distinct id other)))
+(assert (and (= (builtIn id) bridge) (= (builtIn other) bridge)))
+(check-sat)
+(pop)
+(echo "without a bridge every enabled built-in portal is embedded")
+(push)
+(assert (and (not single) configured enabled (not hasBridge)))
+(assert (distinct (builtIn id) local))
+(check-sat)
+(pop)

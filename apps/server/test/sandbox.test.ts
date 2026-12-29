@@ -1,11 +1,10 @@
 import { afterEach, expect, test } from "bun:test";
-import { browser, createTestServer, seedOrg, signUp, type TestServer } from "./harness";
+import { browser, seedOrg, serverEach, signUp } from "./harness";
 
-let t: TestServer;
-afterEach(() => t.close());
+const createTestServer = serverEach(afterEach);
 
 test("Run code settings, the agent's computer, and the access tree shows 'Run code'", async () => {
-  t = await createTestServer();
+  const t = await createTestServer();
   const owner = browser(t);
   await signUp(owner, "owner@example.com");
   const { orgId, agentId } = await seedOrg(owner);
@@ -42,7 +41,7 @@ test("Run code settings, the agent's computer, and the access tree shows 'Run co
 });
 
 test("the agent's browser: unavailable without a connected computer; its sites are validated and saved", async () => {
-  t = await createTestServer();
+  const t = await createTestServer();
   const owner = browser(t);
   await signUp(owner, "owner@example.com");
   const { orgId, agentId } = await seedOrg(owner);

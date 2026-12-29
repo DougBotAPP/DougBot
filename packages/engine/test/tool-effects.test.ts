@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { eq, schema, sql } from "@dougbot/db";
+import { countQueries, eq, schema, sql } from "@dougbot/db";
 import { statementsDuring } from "@dougbot/db/testing";
 import { createToolGateway, invokeToolForRun, postPersonMessage } from "../src";
 import { transcriptKeys } from "../src/authority";
@@ -13,15 +13,45 @@ import {
   type ToolSideEffects,
   takeBridgeResult,
 } from "../src/run-tools";
-import { type Fixture, setup } from "./fixtures";
+import { setupEach } from "./fixtures";
+import { forAll } from "./generate";
 
-let f: Fixture | undefined;
-afterEach(async () => {
-  await f?.close();
-  f = undefined;
-});
+const setup = setupEach(afterEach);
 
 describe("files a run's tools leave for its reply", () => {
+  test("66c42e4280 61c7a0c6eb partial bridge deliveries preserve card order, versions and already posted media", () => {
+    forAll(1000, (g) => {
+      const calls = g.list(60, (index) => {
+        const id = g.pick(["__proto__", "a", "b", "c", String(index)]);
+        const artifact = { id, version: g.int(1, 4), title: String(index) };
+        const generation = { id, kind: g.pick(["image", "video"] as const), aspect: g.pick(["1:1", "16:9"]) };
+        return { artifact, generation, generationPosted: g.bool() };
+      });
+      const reply: ToolSideEffects = {};
+      let batch: ToolSideEffects = {};
+      const deliver = () => {
+        const saved = structuredClone(batch);
+        mergeToolEffects(reply, batch);
+        mergeToolEffects(reply, batch);
+        expect(batch).toEqual(saved);
+        batch = {};
+      };
+      for (const call of calls) {
+        absorbToolData(batch, call);
+        if (g.bool(0.2)) deliver();
+      }
+      deliver();
+      const shown = calls.filter((c) => !c.generationPosted);
+      const groups = [...new Set(shown.map((c) => c.artifact.id))].map((id) =>
+        shown.filter((c) => c.artifact.id === id),
+      );
+      expect(reply.generations ?? []).toEqual(groups.map((group) => group.reduce((first) => first).generation));
+      expect(reply.artifacts ?? []).toEqual(
+        groups.map((group) => group.reduce((a, b) => (a.artifact.version > b.artifact.version ? a : b)).artifact),
+      );
+    });
+  });
+
   test("the bridge keeps pending generations in order, even when it has no completed files", () => {
     const first = { id: "g1", kind: "video", aspect: "16:9" } as const;
     const second = { id: "g2", kind: "image", aspect: "1:1" } as const;
@@ -49,13 +79,21 @@ describe("files a run's tools leave for its reply", () => {
     ]);
   });
 
-  test("the engine saving its copy keeps what the bridge left on the run, and never brings back what it took", async () => {
-    f = await setup();
-    const fx = f;
+  test("a46ecf0199 0b09fcde63 concurrent takes consume each call and its exact effects once across stale saves", async () => {
+    const fx = await setup();
     const trigger = await postPersonMessage({ db: fx.db, pubsub: fx.pubsub }, fx.owner.id, fx.org.id, fx.general.id, {
       body: "make the QR screenshot",
     });
-    const kept = { artifacts: [{ id: "file-1", version: 1, title: "qr.png" }] };
+    const generation = {
+      kind: "image" as const,
+      model: "test",
+      quality: null,
+      aspect: null,
+      seconds: null,
+      credits: 2,
+      createdAt: new Date().toISOString(),
+    };
+    const kept = { artifacts: [{ id: "file-1", version: 1, title: "qr.png", generation }] };
     const [run] = await fx.db
       .insert(schema.agentRuns)
       .values({
@@ -68,16 +106,6 @@ describe("files a run's tools leave for its reply", () => {
         hop: 1,
         status: "running",
         startedAt: new Date(),
-        // A run picked up again (a retry, a resume) with what the bridge kept still on it.
-        transcript: {
-          system: [],
-          messages: [],
-          postedUpTo: 0,
-          postedCount: 0,
-          deltaSeq: 0,
-          bridgeEffects: kept,
-          bridgeCalls: 2,
-        },
       })
       .returning();
     if (!run) throw new Error("no run");
@@ -91,30 +119,40 @@ describe("files a run's tools leave for its reply", () => {
         string,
         unknown
       >;
-    // A save of the engine's copy (which knows nothing of it) keeps what the bridge left.
-    await save({ system: [], messages: [{ role: "user", content: "x" }], postedUpTo: 1, postedCount: 0, deltaSeq: 0 });
-    expect((await stored()).bridgeEffects).toEqual(kept);
-    expect((await stored()).bridgeCalls).toBe(2);
-    expect((await stored()).postedUpTo).toBe(1);
-    // Taken once; a later save of a stale copy that still has it doesn't bring it back.
-    expect(await takeBridgeResult(fx.db, run.id)).toEqual({ effects: kept, calls: 2 });
-    await save({
-      system: [],
-      messages: [],
-      postedUpTo: 2,
-      postedCount: 0,
-      deltaSeq: 0,
-      bridgeEffects: kept,
-      bridgeCalls: 2,
-    });
-    expect((await stored()).bridgeEffects).toBeUndefined();
-    expect((await stored()).bridgeCalls).toBeUndefined();
-    expect((await takeBridgeResult(fx.db, run.id)).effects).toBeNull();
+    const grant = { by: fx.owner.id, at: generation.createdAt };
+    for (const calls of [0, 1, 37]) {
+      for (const effects of [kept, null]) {
+        const bridge = { ...(effects && { bridgeEffects: effects }), ...(calls && { bridgeCalls: calls }) };
+        await fx.db
+          .update(schema.agentRuns)
+          .set({ transcript: { ...bridge, usageGrant: grant } })
+          .where(eq(schema.agentRuns.id, run.id));
+        const snapshot = { messages: [{ role: "user", content: "x" }], postedUpTo: calls };
+        await save(snapshot);
+        expect(await stored()).toEqual({ ...snapshot, ...bridge, usageGrant: grant });
+        const stale = { ...snapshot, bridgeEffects: kept, bridgeCalls: 42, postedUpTo: calls + 1 };
+        const { result, queries } = await countQueries(() =>
+          Promise.all([
+            takeBridgeResult(fx.db, run.id),
+            takeBridgeResult(fx.db, run.id),
+            takeBridgeResult(fx.db, run.id),
+            save(stale),
+          ] as const),
+        );
+        const [first, second, third] = result;
+        const taken = [first, second, third].filter((r) => r.calls || r.effects);
+        expect(taken).toEqual(calls || effects ? [{ effects, calls }] : []);
+        expect(await stored()).toEqual({ ...snapshot, usageGrant: grant, postedUpTo: calls + 1 });
+        await save(stale);
+        expect(await takeBridgeResult(fx.db, run.id)).toEqual({ effects: null, calls: 0 });
+        expect(queries).toBe(4);
+      }
+    }
   });
 });
 
 test("concurrent bridge calls keep the history in Postgres and leave each count and file exactly once", async () => {
-  f = await setup();
+  const f = await setup();
   const { db, pubsub, owner, org, general, agent } = f;
   const trigger = await postPersonMessage({ db, pubsub }, owner.id, org.id, general.id, { body: "read the orders" });
   const history = {
@@ -240,7 +278,7 @@ describe("where the agent browsed, for the card after the run", () => {
 });
 
 test("large and inline transcript projections return exactly the requested fields with their original JSON types", async () => {
-  f = await setup();
+  const f = await setup();
   const { db, pubsub, owner, org, general, agent } = f;
   const m = await postPersonMessage({ db, pubsub }, owner.id, org.id, general.id, { body: "get the saved order" });
   const [run] = await db

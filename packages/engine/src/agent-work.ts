@@ -1,5 +1,7 @@
 import { type Executor, rowsOf, type SQL, schema, sql } from "@dougbot/db";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { decidableBySql } from "./approvals";
+import { agentsOnlyIn } from "./dms";
 import { maySql } from "./permissions";
 import { outageIn, outageQuotaIn, replyThreadOf } from "./runs";
 import { secretHoldsRunIn } from "./secret-hold";
@@ -20,40 +22,12 @@ const { approvals } = schema;
  * for room on its computer). A run waiting on its plan or its budget is none: out of office says it. `later`: no run on,
  * a return it set comes at `at` (`pendingReturns`).
  */
-export type AgentWorkState = "you" | "working" | "approval" | "answer" | "computer" | "outage" | "queued" | "later";
+export type AgentWorkState = AppApi.AgentWorkState;
 
-export interface AgentWork {
-  state: AgentWorkState;
-  /** With `you`: what it waits on the viewer for. */
-  ask: "approval" | "answer" | null;
-  /** Working: since the hand-off, else the run's start. Waiting or in line: since the wait began. ISO. */
-  since: string;
-  runId: string;
-  /** Where it shows, when the viewer reads that conversation; null otherwise (and for a routine's work). */
-  channelId: string | null;
-  channelKind: "channel" | "dm" | "task" | "file" | null;
-  /** A channel's name; null for a DM or a task's conversation. */
-  channelName: string | null;
-  /** Null: the conversation's main timeline. */
-  threadId: string | null;
-  /** The reply of the run that handed it off, once posted: where a click lands. */
-  messageId: string | null;
-  /** The agent that handed it off, when the viewer reads where. */
-  forAgentId: string | null;
-  /** A routine's work (or work a routine handed off): it holds no conversation. */
-  routine: boolean;
-  /** How many runs it has on, whatever the viewer reads of them. */
-  count: number;
-  /** With `later`: when it comes back to that conversation. */
-  at?: string;
-  /** With `outage`: it waits on a spent AI quota (docs/adr/doug-0122), with when it renews if the provider said. */
-  quota?: QuotaWait;
-}
+export type AgentWork = AppApi.AgentWork;
 
 /** A parked outage that is a spent quota, as the apps are told it. */
-export interface QuotaWait {
-  until?: string;
-}
+export type QuotaWait = AppApi.QuotaWait;
 
 const OPEN = sql.raw("('queued', 'running', 'waiting_approval', 'waiting_input')");
 
@@ -65,33 +39,28 @@ const OPEN = sql.raw("('queued', 'running', 'waiting_approval', 'waiting_input')
  * first hand-off's: the agent that asked this run, and when.
  */
 export const anchorsSql = (orgId: string, runIds?: readonly string[]): SQL => sql`recursive up(run_id, cur, depth,
-    for_agent, handed_at) as (
-    select r.id, r.id, 0, null::uuid, null::timestamptz from agent_runs r
+    for_agent, handed_at, consultation_id) as (
+    select r.id, r.id, 0, null::uuid, null::timestamptz, null::uuid from agent_runs r
     where r.org_id = ${orgId}::uuid and r.status in ${OPEN}
       ${runIds ? sql`and r.id = any(${`{${runIds.join(",")}}`}::uuid[])` : sql``}
     union all
     select up.run_id, k.asker_run_id, up.depth + 1, coalesce(up.for_agent, k.asker_agent_id),
-      coalesce(up.handed_at, k.created_at)
+      coalesce(up.handed_at, k.created_at), coalesce(up.consultation_id, k.id)
     from up
     join agent_runs ur on ur.id = up.cur and not ur.background
     join channels uc on uc.id = ur.channel_id and uc.kind = 'dm' and uc.dm_key is not null
       and uc.dm_key not like '%u:%' and uc.dm_key not like 'routine|%'
     cross join lateral (
-      select ac.asker_run_id, ac.asker_agent_id, ac.created_at from agent_consultations ac
+      select ac.id, ac.asker_run_id, ac.asker_agent_id, ac.created_at from agent_consultations ac
       where ac.org_id = ${orgId}::uuid and ac.target_run_id = up.cur
-      order by ac.created_at desc limit 1
+      order by ac.created_at desc, ac.id desc limit 1
     ) k
     where up.depth < ${MAX_HANDOFF_LINKS}
   ), anchors as (
-    select distinct on (run_id) run_id, cur as anchor_id, for_agent, handed_at from up order by run_id, depth desc
+    select distinct on (run_id) run_id, cur as anchor_id, for_agent, handed_at, consultation_id from up order by run_id, depth desc
   )`;
 
-/** A conversation only agents are in (`isAgentOnlyDm`), over the channel alias `c`. */
-export function agentsOnlyIn(c: string) {
-  return sql.raw(`(${c}.kind = 'dm' and ${c}.dm_key is not null and ${c}.dm_key not like '%u:%')`);
-}
-
-export { outageIn, outageQuotaIn };
+export { agentsOnlyIn, outageIn, outageQuotaIn };
 
 /** The stored quota of a parked outage (JSON, as text from some drivers); null when the wait is no spent quota. */
 export function quotaWaitOf(value: unknown): QuotaWait | null {

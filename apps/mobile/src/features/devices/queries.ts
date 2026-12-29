@@ -1,22 +1,8 @@
-import { type ApiClient, keys, useApi, useWifiPairState } from "@dougbot/client";
+import { type ApiClient, keys, useApi, useDevices as useDeviceList, useWifiPairState } from "@dougbot/client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useOrgId } from "../shared/hooks";
 
-/**
- * The devices list (`GET …/devices`) and its changes. `devices.changed` refetches `machines`, which holds this key,
- * so the list stays live; `pollMs` adds a refetch while a screen waits on a computer (a phone being plugged in).
- */
-export function useDevices(pollMs: number | false = false) {
-  const api = useApi();
-  const orgId = useOrgId();
-  return useQuery({
-    queryKey: keys.devices(orgId),
-    queryFn: () => api.devices.list(orgId),
-    retry: false,
-    refetchInterval: pollMs,
-    meta: { quiet: true },
-  });
-}
+export const useDevices = (pollMs: number | false = false) => useDeviceList(useOrgId(), pollMs);
 
 /** One change to a device or a request; the devices (and the computers) refetch after it, done or not. */
 export function useDeviceMutation<V, R = unknown>(run: (api: ApiClient, orgId: string, input: V) => Promise<R>) {

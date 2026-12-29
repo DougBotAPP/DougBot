@@ -424,6 +424,8 @@ export function useLabMenus(dougId: string | undefined, onToggleMute?: (channelI
   const openRowMenu = useCallback((r: ConversationRow) => latest.current.rowMenu(r), []);
   const rowActionsOf = useCallback((r: ConversationRow) => latest.current.rowActions(r), []);
   return {
+    pins,
+    groups,
     folders,
     partOrder: view.partOrder,
     openRowMenu,

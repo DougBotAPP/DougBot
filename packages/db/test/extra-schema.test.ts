@@ -45,10 +45,35 @@ test("a statement that fails leaves nothing recorded, so the next boot runs them
 });
 
 test("a migrated database has them recorded, and every one can run twice", async () => {
+  const index = async (name = "usage_records_plan_day_idx") =>
+    rowsOf<{ id: number; definition: string }>(
+      await db.execute(sql`select indexrelid::int as id, pg_get_indexdef(indexrelid) as definition
+      from pg_index where indexrelid = to_regclass(${name}) and indisvalid`),
+    );
+  const first = await index();
+  const wake = await index("autonomy_signals_wake_trigger_idx");
+  expect(wake[0]?.definition).toContain("(org_id, agent_id, message_id) WHERE (kind = 'wake'");
+  expect(first[0]?.definition).toContain("(org_id, COALESCE(brain_account_id, machine_id)");
+  expect(first[0]?.definition).toContain("AT TIME ZONE 'UTC'");
+  expect(first[0]?.definition).toContain("::date)) WHERE (machine_id IS NOT NULL)");
   const [hash] = await recorded();
   expect(hash).toMatch(/^[0-9a-f]{64}$/);
+  await db.execute(
+    sql`create index usage_records_plan_idx on usage_records(org_id, brain_account_id, created_at) where machine_id is not null`,
+  );
   await applyExtraSchema(db, "another journal");
+  const [old] = rowsOf(
+    await db.execute(sql`select 1 from pg_index where indexrelid = to_regclass('usage_records_plan_idx')`),
+  );
+  expect(old).toBeUndefined();
   expect((await recorded())[0]).not.toBe(hash);
+  expect(await index()).toEqual(first);
+  expect(await index("autonomy_signals_wake_trigger_idx")).toEqual(wake);
+  await db.execute(sql`create index usage_records_plan_idx on usage_records(created_at)`);
+  await applyExtraSchema(db, "unrelated index");
+  expect(
+    rowsOf(await db.execute(sql`select 1 from pg_index where indexrelid = to_regclass('usage_records_plan_idx')`)),
+  ).toHaveLength(1);
   // Never CONCURRENTLY: each runs in a transaction.
   expect(EXTRA_COLUMNS.filter((s) => /\bconcurrently\b/i.test(s))).toEqual([]);
 });
@@ -92,3 +117,25 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
     }
   },
 );
+
+test("upgrading card positions preserves every old integer and the order index through repeated boots", async () => {
+  await db.execute(sql`alter table portal_cards alter column "order" type integer using "order"::integer`);
+  await db.execute(sql`with workspace as (insert into organizations(id,name) values (gen_random_uuid(),'Test') returning id)
+ insert into portal_cards(id, org_id,client,"order") select gen_random_uuid(),id,'acme',n from workspace,
+ unnest(array[-2147483648, -1, 0, 1, 2147483647]::int[]) n`);
+  const positions = async () =>
+    rowsOf<{ n: number }>(await db.execute(sql`select "order" as n from portal_cards order by "order"`)).map(
+      (r) => r.n,
+    );
+  const before = await positions();
+  await applyExtraSchema(db, "old cards");
+  expect(await positions()).toEqual(before);
+  await db.execute(sql`update portal_cards set "order"=0.5 where "order"=0`);
+  await applyExtraSchema(db, "later boot");
+  expect(await positions()).toEqual([-2147483648, -1, 0.5, 1, 2147483647]);
+  expect(
+    rowsOf(
+      await db.execute(sql`select 1 from pg_index where indexrelid='portal_cards_org_client'::regclass and indisvalid`),
+    ),
+  ).toHaveLength(1);
+});

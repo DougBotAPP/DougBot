@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { array, forAll, int, pick, record } from "@dougbot/ui/testing/property";
 import type { Message } from "../src/api/types";
 import { changedSpan, editing, rewriteFrame, rewriteRows } from "../src/lib/rewrite";
 
@@ -49,6 +50,8 @@ test("keep both rows for separate answers, other agents, links to originals and 
   for (const patch of [
     { meta: { approvalId: "a" } },
     { pinned: true },
+    { body: `${next.message.body} ::card_2[details]` },
+    { body: `${next.message.body}\n\`\`\`ts` },
     { meta: { files: ["id"] } },
     { threadId: "other" },
     { author: { type: "agent" as const, id: "other" } },
@@ -91,4 +94,82 @@ test("asking one detail back, in either language, folds the agent's next version
       expect(shown[0]?.message.rewrite?.versions[0]?.ask).toBe(said);
     }
   }
+});
+
+test("only a reply immediately after a person can fold, so agent-only histories never need text comparisons", () => {
+  let reads = 0;
+  const rows = Array.from({ length: 500 }, (_, i) => {
+    const original = row(String(i), "");
+    return {
+      ...original,
+      message: {
+        ...original.message,
+        get body() {
+          reads++;
+          return "a long reply";
+        },
+      },
+    };
+  });
+  expect(rewriteRows(rows)).toBe(rows);
+  expect(reads).toBe(0);
+});
+
+test("folding and animation agree with grapheme boundaries even where a common prefix or suffix splits a cluster", () => {
+  const parts = array(
+    pick(["a", "é", "e", "\u0301", "\r", "\n", "👨‍👩‍👧‍👦", "👨", "🇧🇷", "🇧", "🇷", "🏽", "❤", "❤️", "क", "्", "न", "‍"]),
+    { max: 8 },
+  );
+  const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+  const split = (s: string) => Array.from(segmenter.segment(s), (g) => g.segment);
+  forAll(
+    record({ prefix: parts, a: parts, b: parts, suffix: parts }),
+    ({ prefix, a, b, suffix }) => {
+      const value = (middle: string[]) => ["L", ...prefix, ...middle, ...suffix, "R"].join("");
+      const first = value(a),
+        last = value(b);
+      const x = split(first),
+        y = split(last);
+      const left = [],
+        right = [];
+      while (x.length && x[0] === y[0]) {
+        left.push(x.shift());
+        y.shift();
+      }
+      while (x.length && x.at(-1) === y.at(-1)) {
+        right.unshift(x.pop());
+        y.pop();
+      }
+      const span = { left: left.join(""), right: right.join(""), removed: x, added: y };
+      expect(changedSpan(first, last)).toEqual(span);
+      const kept = span.left.length + span.right.length;
+      const should = first !== last && kept >= Math.max(4, Math.max(first.length, last.length) * 0.45);
+      const rows = [row("a", first), ask, row("b", last)];
+      expect(rewriteRows(rows).length).toBe(should ? 2 : 3);
+    },
+    { runs: 800 },
+  );
+});
+
+test("history is private to each projected chain and never accumulates across redraws", () => {
+  forAll(
+    int(1, 70),
+    (length) => {
+      const source = [row("original", "Sale at the cafe, offer number 0")];
+      for (let i = 1; i <= length; i++)
+        source.push(row(`ask${i}`, "Change the number", true), row(`v${i}`, `Sale at the cafe, offer number ${i}`));
+      const once = rewriteRows(source);
+      const expected = source
+        .filter((_, i) => !(i % 2))
+        .slice(0, -1)
+        .map((r) => r.message.id);
+      const versions = once[0]?.message.rewrite?.versions;
+      expect(versions?.map((v) => v.id)).toEqual(expected);
+      const again = rewriteRows(source);
+      expect(again).toEqual(once);
+      expect(again[0]?.message.rewrite?.versions).not.toBe(versions);
+      expect(source.every((r) => !r.message.rewrite)).toBeTrue();
+    },
+    { runs: 30 },
+  );
 });

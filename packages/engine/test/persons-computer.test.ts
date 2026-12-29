@@ -17,15 +17,12 @@ import {
   type ToolContext,
   WEB_SCRAPING_KNOWLEDGE,
 } from "../src";
-import { addMember, type Fixture, setup, withAgentGoal } from "./fixtures";
+import { addMember, type Fixture, mentionContext, setupEach, withAgentGoal } from "./fixtures";
 import { pairMachine } from "./machine-fixtures";
 
 /** Agents on the person's own computer, running their own scripts (docs/adr/doug-0166-agents-on-the-persons-computer.md). */
 
-let f: Fixture;
-afterEach(async () => {
-  await f?.close();
-});
+const setup = setupEach(afterEach);
 
 /** A run of @dev on a message `userId` wrote in #general. */
 async function runFor(fx: Fixture, userId: string, body: string): Promise<ToolContext> {
@@ -35,29 +32,7 @@ async function runFor(fx: Fixture, userId: string, body: string): Promise<ToolCo
     author: { type: "person", userId },
     body,
   });
-  const [run] = await fx.db
-    .insert(schema.agentRuns)
-    .values({
-      orgId: fx.org.id,
-      agentId: fx.agent.id,
-      channelId: fx.general.id,
-      threadRootId: trigger.id,
-      triggerMessageId: trigger.id,
-      trigger: "mention",
-      hop: 1,
-      status: "done",
-    })
-    .returning();
-  if (!run) throw new Error("no run");
-  return {
-    db: fx.db,
-    orgId: fx.org.id,
-    agentId: fx.agent.id,
-    runId: run.id,
-    channelId: fx.general.id,
-    threadRootId: trigger.id,
-    triggerMessageId: trigger.id,
-  };
+  return mentionContext(fx, trigger.id, { status: "done" });
 }
 
 async function propose(fx: Fixture, ctx: ToolContext, input: Record<string, unknown>) {
@@ -89,7 +64,7 @@ const SCOUT = {
 
 describe("propose_agent with the asker's computer", () => {
   test("names a computer the asker connected; another person's, or none, is refused with what it can name", async () => {
-    f = await setup();
+    const f = await setup();
     const pc = await pairMachine({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, { name: "PC da Ana" });
     const bia = await addMember(f.db, f.org.id, "admin", "bia");
     await pairMachine({ db: f.db, pubsub: f.pubsub }, bia.id, f.org.id, { name: "Note da Bia" });
@@ -127,7 +102,7 @@ describe("propose_agent with the asker's computer", () => {
   });
 
   test("its AI is an account on that computer, never one signed in elsewhere", async () => {
-    f = await setup();
+    const f = await setup();
     const pc = await pairMachine({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, { name: "PC", exec: true });
     const mac = await pairMachine({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, { name: "Mac", exec: true });
     await f.db.insert(schema.machineAccounts).values({
@@ -165,7 +140,7 @@ describe("propose_agent with the asker's computer", () => {
   });
 
   test("only who connected it gives it: another admin creates the agent, and the computer waits for its owner", async () => {
-    f = await setup();
+    const f = await setup();
     const pc = await pairMachine({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, { name: "PC da Ana" });
     const out = await propose(f, await runFor(f, f.owner.id, "roda meus scripts no meu pc"), {
       ...SCOUT,
@@ -183,7 +158,7 @@ describe("propose_agent with the asker's computer", () => {
 
 describe("the Doug knows the person's own computer", () => {
   test("in their DM only, the computers they connected, with what to do there", async () => {
-    f = await setup();
+    const f = await setup();
     await ensureRightHand(f.db, f.org.id);
     const [doug] = await f.db
       .select()

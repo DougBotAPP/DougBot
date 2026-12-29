@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
-import { customType, index, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { customType, index, jsonb, pgTable, text, uuid } from "drizzle-orm/pg-core";
+import { timestampNow, uuidV7PrimaryKey } from "./columns";
 
 /** Postgres's 64-bit transaction id, which never wraps around. Read back as its decimal text. */
 const xid8 = customType<{ data: string }>({ dataType: () => "xid8" });
@@ -13,9 +14,7 @@ const xid8 = customType<{ data: string }>({ dataType: () => "xid8" });
 export const operatorEvents = pgTable(
   "operator_events",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
+    id: uuidV7PrimaryKey(),
     type: text().notNull(),
     orgId: uuid(),
     /** The person the event is about or who acted. */
@@ -26,7 +25,7 @@ export const operatorEvents = pgTable(
      * when a row became visible; the feed is ordered by this and served only below the commit horizon.
      */
     xactId: xid8().notNull().default(sql`pg_current_xact_id()`),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
   },
   (t) => [index().on(t.xactId, t.id), index().on(t.createdAt)],
 );

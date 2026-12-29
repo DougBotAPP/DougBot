@@ -1,5 +1,5 @@
-import { type Message, useMe, useMessages, usePostMessage } from "@dougbot/client";
-import { dougCentralClientId, dougPulse } from "@dougbot/client/lib/doug-central-view";
+import { useMe, useMessages, usePostMessage } from "@dougbot/client";
+import { dougCentralClientId, dougPulse, shownInCentralChat } from "@dougbot/client/lib/doug-central-view";
 import { Button, Composer, DougTileLogo, Icon, Skeleton } from "@dougbot/ui";
 import { withoutStrayDirectives } from "@dougbot/ui/answer/cards";
 import { DOUG_COLOR_HEX } from "@dougbot/ui/brand/doug-colors";
@@ -40,7 +40,7 @@ export function DougChat({
     >
       <header className="dgc-chat__head">
         <Button variant="ghost" size="sm" icon="chevronLeft" onClick={onBack}>
-          {t("dougCentral.chat.back")}
+          {t("common.back")}
         </Button>
         <span className="dgc-chat__who">
           <DougTileLogo color={workspace.color} size={28} />
@@ -91,10 +91,6 @@ export function DougChat({
   );
 }
 
-/** What a list of the DM shows: its main messages with words, never a run's quiet first line or another's thread. */
-const shownInChat = (m: Message) =>
-  m.threadId === null && m.body.trim().length > 0 && !(m.meta as { ack?: unknown } | undefined)?.ack;
-
 function Conversation({ workspace, channelId }: { workspace: CentralWorkspace; channelId: string }) {
   const { t } = useTranslation();
   const me = useMe().data;
@@ -110,7 +106,7 @@ function Conversation({ workspace, channelId }: { workspace: CentralWorkspace; c
   useEffect(() => {
     requestRealtime();
   }, []);
-  const list = (messages.data ?? []).filter(shownInChat);
+  const list = (messages.data ?? []).filter(shownInCentralChat);
   const last = list[list.length - 1]?.id;
   useLayoutEffect(() => {
     const el = feed.current;

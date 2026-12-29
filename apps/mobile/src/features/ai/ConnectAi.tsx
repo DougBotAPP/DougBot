@@ -14,6 +14,7 @@ import { type ConnectAiStep, connectAiDone } from "@dougbot/client/lib/action-ca
 import { CUSTOM_PROVIDER } from "@dougbot/client/lib/endpoints";
 import { errorText, keyRefusal } from "@dougbot/client/lib/errors";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
+import { machineForAgent } from "@dougbot/client/lib/machines";
 import {
   aiStateOf,
   choiceOfIntent,
@@ -211,7 +212,8 @@ export function ConnectAiSheet() {
   }));
   // The agents a plan was connected for here: they think with it before the AI status says so.
   const [linked, setLinked] = useState<string[]>([]);
-  const hasAi = (id: string) => linked.includes(id) || (aiStateOf(status.data, id) ?? "no_ai") !== "no_ai";
+  const linkedIds = new Set(linked);
+  const hasAi = (id: string) => linkedIds.has(id) || (aiStateOf(status.data, id) ?? "no_ai") !== "no_ai";
   const firstView = () =>
     viewOf(PLAN_CHOICES.find((c) => c === params.plan) ?? choiceOfIntent(params.intent as ConnectIntent | undefined));
   const [view, setView] = useState<FlowView>(firstView);
@@ -222,7 +224,7 @@ export function ConnectAiSheet() {
   const what = params.intent as ConnectAiStep | undefined;
   const waiting = several.filter(
     (a) =>
-      !linked.includes(a.id) &&
+      !linkedIds.has(a.id) &&
       !connectAiDone(
         { kind: "connect_ai", forUserId: null, why: "", what, agentIds: [a.id] },
         status.data,
@@ -234,7 +236,7 @@ export function ConnectAiSheet() {
       account,
       from,
       waiting.map((a) => a.id),
-      (id) => machines.data?.find((m) => m.agents.some((a) => a.id === id))?.id,
+      (id) => machineForAgent(machines.data, id)?.id,
     );
     if (!account || to.length === 0) return;
     setSharing(true);

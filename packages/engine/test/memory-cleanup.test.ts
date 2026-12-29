@@ -9,10 +9,9 @@ import {
   proposeMemoryCleanup,
   revertMemoryCleanup,
 } from "../src";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, setupEach } from "./fixtures";
 
-let f: Fixture;
-afterEach(() => f?.close());
+const setup = setupEach(afterEach);
 
 describe("one-time reversible memory cleanup", () => {
   test("propose is read-only, filters protected items even if model targets them, and apply + revert restores byte-for-byte", async () => {
@@ -37,7 +36,7 @@ describe("one-time reversible memory cleanup", () => {
       ruleNote: "",
     };
 
-    f = await setup({
+    const f = await setup({
       reply: () => ({
         chunks: [
           JSON.stringify({
@@ -274,7 +273,7 @@ describe("one-time reversible memory cleanup", () => {
   });
 
   test("only administrators can propose, view, apply, or revert cleanup", async () => {
-    f = await setup();
+    const f = await setup();
     const member = await addMember(f.db, f.org.id, "member", "Bia");
     await expect(proposeMemoryCleanup(f.context, member.id, f.org.id, f.agent.id)).rejects.toThrow(ForbiddenError);
     await expect(latestMemoryCleanupProposal(f.db, member.id, f.org.id, f.agent.id)).rejects.toThrow(ForbiddenError);

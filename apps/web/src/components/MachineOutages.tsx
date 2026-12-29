@@ -9,6 +9,7 @@ import {
   type BrainUnavailable,
   brainName,
   brainsOf,
+  editionAllowsSwitch,
   outageKey,
   outageOf,
   targetBlock,
@@ -154,7 +155,7 @@ function OutageNotice({
           </Link>
         </Button>
         {here && <ReconnectThisMacButton orgId={org.id} primary />}
-        {edition === "selfhost" && (
+        {editionAllowsSwitch(edition) && (
           <Button variant={here ? "ghost" : "primary"} size="sm" onClick={() => setOpen(true)}>
             {t("outage.switch")}
           </Button>
@@ -278,7 +279,7 @@ export function SwitchComputerDialog({
       onOpenChange={onOpenChange}
       title={t("outage.dialog.title")}
       description={t("outage.dialog.text", { count: o.agents.length, name: o.name, names })}
-      closeLabel={t("outage.dialog.close")}
+      closeLabel={t("common.close")}
       width={520}
       className="outage-dialog"
     >
@@ -341,11 +342,11 @@ export function WaitingCard({ notice, agentId }: { notice: BrainUnavailable; age
   const { t } = useTranslation();
   const { org } = useOrg();
   // Only where people connect their own computers: a Cloud workspace has one, and nothing while that isn't known.
-  const selfHost = useComputerEdition(org.id) === "selfhost";
+  const edition = useComputerEdition(org.id);
   // Who manages the agent moves it (ADR 0085 addendum of 2026-11-17).
   const who = notice.agentId ?? agentId;
   const agent = useDirectory(org.id).agentById.get(who ?? "");
-  const switches = selfHost && managesAgent(agent);
+  const switches = editionAllowsSwitch(edition) && managesAgent(agent);
   const [open, setOpen] = useState(false);
   const { outages, outage, mine, state, name } = useWaitState(notice, agentId);
   const waiting = mine ? waitingText(t, mine.waiting) : null;

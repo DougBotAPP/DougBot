@@ -1,4 +1,4 @@
-import { chipFitsDm, DM_SEARCH_OPS, inDmOnly, parseSearch, searchChipKey } from "@dougbot/client/lib/search-filters";
+import { chipFitsDm, DM_SEARCH_OPS, inDmOnly, searchChipKey } from "@dougbot/client/lib/search-filters";
 import { modeKey } from "@dougbot/client/lib/workspace-mode";
 import { Button } from "@dougbot/ui";
 import { type ReactNode, useEffect, useRef, useState } from "react";
@@ -134,11 +134,7 @@ export function HeaderSearch({
       onClear={ws.clear}
       directory={ws.directory}
       words={ws.words}
-      recent={
-        dm && place
-          ? ws.recent.filter((r) => parseSearch(r, ws.directory, ws.words).chips.every((c) => chipFitsDm(c, place.id)))
-          : ws.recent
-      }
+      recent={dm && place ? ws.recent.filter((r) => r.chips.every((c) => chipFitsDm(c, place.id))) : ws.recent}
       onPickRecent={ws.pickRecent}
       onClearRecent={() => ws.saveRecent([])}
       {...(sheetBox ? {} : { onEscape: () => close(true), onLeave: () => close(false) })}

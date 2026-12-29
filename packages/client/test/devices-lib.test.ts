@@ -1,22 +1,26 @@
 import { describe, expect, test } from "bun:test";
 import { resources } from "@dougbot/i18n";
+import { array, forAll, int, pick, tuple } from "@dougbot/ui/testing/property";
 import i18next, { type TFunction } from "i18next";
-import type { ComputerDevice, DeviceAudience, PhoneDevice } from "../src/api/types";
+import type { ComputerDevice, DeviceAudience, DeviceStatus, PhoneDevice } from "../src/api/types";
 import {
+  ANDROID_STEPS,
   ANDROID_USB_DRIVERS,
+  type AndroidStage,
   androidNotShowing,
   androidStage,
   androidSteps,
   audienceWords,
   controlRefusalText,
-  deviceCounts,
+  type DeviceRow,
+  deviceDirectory,
   deviceNoticeOf,
-  deviceRows,
   deviceWaitEventOf,
   deviceWaitOf,
   failedOnLocalNetwork,
   fixText,
   IPHONE_RESTART_MS,
+  IPHONE_STEPS,
   type IphoneRestartMemo,
   type IphoneSeen,
   iosOf,
@@ -31,16 +35,19 @@ import {
   NO_IPHONE_RESTART,
   narrowsAudience,
   newComputerOf,
+  otherDevices,
   permissionWaitLines,
   phoneCloseState,
   phoneScreenCover,
   phoneScreenUrl,
   reasonText,
+  sameAudience,
   screenGesture,
   shareInternetText,
   statusDetail,
   statusPill,
   statusSentence,
+  tooOldVersion,
   waitEndedText,
   waitText,
   wifiHosts,
@@ -170,18 +177,19 @@ describe("the list", () => {
     computer({ id: "w", machineKind: "managed", name: "Workspace computer", os: "linux" }),
     computer({ id: "b", name: "build-box", os: "linux" }),
   ];
+  const directory = deviceDirectory(list);
   test("the workspace computer first, phones under their host", () => {
-    expect(deviceRows(list, "all").map((r) => r.device.id)).toEqual(["w", "m", "p1", "p2", "b"]);
-    expect(deviceRows(list, "computers").map((r) => r.device.id)).toEqual(["w", "m", "b"]);
-    expect(deviceRows(list, "phones").map((r) => [r.device.id, r.kind === "phone" && r.nested])).toEqual([
+    expect(directory.rows("all").map((r) => r.device.id)).toEqual(["w", "m", "p1", "p2", "b"]);
+    expect(directory.rows("computers").map((r) => r.device.id)).toEqual(["w", "m", "b"]);
+    expect(directory.rows("phones").map((r) => [r.device.id, r.kind === "phone" && r.nested])).toEqual([
       ["p1", false],
       ["p2", false],
     ]);
-    expect(deviceCounts(list)).toEqual({ all: 5, computers: 3, phones: 2 });
+    expect(directory.counts).toEqual({ all: 5, computers: 3, phones: 2 });
   });
   test("a search keeps a matching phone under its host", () => {
-    expect(deviceRows(list, "all", "iphone").map((r) => r.device.id)).toEqual(["m", "p2"]);
-    expect(deviceRows(list, "all", "BUILD").map((r) => r.device.id)).toEqual(["b"]);
+    expect(directory.rows("all", "iphone").map((r) => r.device.id)).toEqual(["m", "p2"]);
+    expect(directory.rows("all", "BUILD").map((r) => r.device.id)).toEqual(["b"]);
   });
 });
 
@@ -765,4 +773,284 @@ describe("permission waits (ADR 0255)", () => {
     expect(noTrigger.title).toContain("Accessibility");
     expect(noTrigger.asked).toBeNull();
   });
+});
+
+test("user and role grants form separate sets, including repeated ids", () => {
+  const lists = [[], ["a"], ["a", "a"], ["b"], ["a", "b"], ["b", "a"]];
+  const rules: DeviceAudience[] = lists.flatMap((userIds) =>
+    lists.map((roleIds) => ({ mode: "people", userIds, roleIds })),
+  );
+  const grants = (a: DeviceAudience) =>
+    new Set([...a.userIds.map((x) => `user:${x}`), ...a.roleIds.map((x) => `role:${x}`)]);
+  for (const a of rules)
+    for (const b of rules) {
+      const left = grants(a),
+        right = grants(b);
+      const subset = [...right].every((x) => left.has(x));
+      expect(narrowsAudience(a, b)).toBe(subset);
+      expect(sameAudience(a, b)).toBe(subset && left.size === right.size);
+      expect(sameAudience(a, b)).toBe(sameAudience(b, a));
+    }
+});
+
+test("equivalent device drafts are mutually narrowing regardless of order, mode or repeated picks", () => {
+  const ids = array(pick(["user", "role", "constructor", "__proto__", "other"]));
+  const rule = tuple(pick(["owner", "everyone", "people"] as const), ids, ids);
+  forAll(tuple(rule, rule, rule), (rows) => {
+    const [a, b, c] = rows.map(([mode, userIds, roleIds]) => ({ mode, userIds, roleIds })) as [
+      DeviceAudience,
+      DeviceAudience,
+      DeviceAudience,
+    ];
+    expect(sameAudience(a, b)).toBe(narrowsAudience(a, b) && narrowsAudience(b, a));
+    if (narrowsAudience(a, b) && narrowsAudience(b, c)) expect(narrowsAudience(a, c)).toBe(true);
+    expect(
+      sameAudience(a, { ...a, userIds: [...a.userIds, ...a.userIds].reverse(), roleIds: [...new Set(a.roleIds)] }),
+    ).toBe(true);
+  });
+});
+
+test("8cf88b77c0: the disconnect cause applies only with a timestamp and yields to the phone's host", () => {
+  forAll(tuple(pick(["stopped", "unresponsive", "dropped"] as const), int(0, 23), int(0, 59)), ([cause, h, m]) => {
+    const off = { kind: "offline", lastSeenAt: at(h, m), cause } as const;
+    for (const format of [statusDetail, statusSentence]) {
+      const text = (s: DeviceStatus) => format(t, "en-US", s, { now: NOW, host: "Sam" });
+      expect(text(off)).not.toBe(text({ kind: "offline", lastSeenAt: off.lastSeenAt }));
+      expect(text({ ...off, lastSeenAt: null })).toBe(text({ kind: "offline", lastSeenAt: null }));
+      expect(text({ ...off, withHost: true })).toBe(text({ kind: "offline", lastSeenAt: null, withHost: true }));
+    }
+  });
+});
+
+test("868a85934b: an iPhone behind Xcode needs the phone update, not a Mac update", () => {
+  forAll(tuple(int(17, 30), int(0, 9), pick(["usb", "wifi"] as const)), ([version, minor, transport]) => {
+    const host = computer({ toolchains: { xcode: `${version + 1}.0` } });
+    const p = phone({
+      platform: "ios",
+      transport,
+      osVersion: `${version}.${minor}`,
+      status: { kind: "needs_you", reason: "ios_behind_xcode" },
+    });
+    expect(iphoneSteps(host, p)).toMatchObject({ xcode: "done", helper: "needs" });
+    expect(reasonText(t, "ios_behind_xcode")).not.toBe(reasonText(t, "xcode_too_old"));
+  });
+});
+
+test("5af6508dc4: cable steps follow observable progress, manual ticks and the requested expansion", () => {
+  for (const kind of ["looking", "driver", "allow", "ready"] as const)
+    for (let mask = 0; mask < 16; mask++) {
+      const ticked = new Set(ANDROID_STEPS.filter((_, i) => mask & (1 << i)));
+      const done = [
+        kind !== "looking" || !!(mask & 1),
+        kind !== "looking" || !!(mask & 2),
+        kind === "allow" || kind === "ready",
+        kind === "ready",
+      ];
+      const first = done.indexOf(false);
+      for (const asked of [null, ...ANDROID_STEPS]) {
+        const stage = kind === "looking" ? { kind } : { kind, phone: phone({}) };
+        const { states, now, open, byHand } = androidSteps(stage, ticked, asked);
+        expect(now).toBe(ANDROID_STEPS[first] ?? "allow");
+        expect(open).toBe(asked ?? now);
+        expect([...byHand]).toEqual(kind === "looking" ? ANDROID_STEPS.slice(0, 2).filter((s) => ticked.has(s)) : []);
+        expect(ANDROID_STEPS.map((id) => states[id])).toEqual(
+          done.map((d, i) => (d ? "done" : i !== first ? "waiting" : kind === "looking" ? "current" : "needs")),
+        );
+      }
+    }
+  for (const os of ["win32", "windows", "Windows", "darwin", "linux", "macos", null]) {
+    expect(androidNotShowing(os).includes("driver")).toBe(["win32", "windows", "Windows"].includes(os ?? ""));
+  }
+});
+
+test("9be00f0bf3: accounts preserve physical progress and a failed helper always has an actionable step", () => {
+  for (const reason of [
+    "apple_account_missing",
+    "apple_team_missing",
+    "helper_missing",
+    "helper_expired",
+    "future",
+    "toString",
+    "constructor",
+    "__proto__",
+  ])
+    for (const kind of ["needs_you", "preparing"] as const) {
+      const p = phone({ platform: "ios", status: { kind, reason } });
+      const states = iphoneSteps(computer({}), p);
+      const current = reason.startsWith("apple_") ? "account" : "helper";
+      expect(IPHONE_STEPS.filter((id) => states[id] === "needs" || states[id] === "current")).toEqual([current]);
+      expect(states[current]).toBe(kind === "needs_you" ? "needs" : "current");
+      for (const id of ["connected", "trust", "developerMode"] as const) expect(states[id]).toBe("done");
+    }
+});
+
+test("144c996c12: an old iPhone with no reported version has a readable fallback", () => {
+  for (const version of ["", "15", "16.0", "16.7.11"]) {
+    expect(tooOldVersion(t, version)).toBe(version || "16 or older");
+    const status = { kind: "unsupported", reason: "os_too_old" } as const;
+    expect(iphoneSteps(computer({}), phone({ platform: "ios", osVersion: version, status })).connected).toBe("needs");
+    expect(statusDetail(t, "en", status, { ios: version })).toContain(version || "16 or older");
+  }
+});
+
+test("8de887f939 and a389392e5d: a Mac blocked after a fix stays actionable for either Xcode cause", () => {
+  for (const blocked of ["command_line_tools", "license", "unrecognized", "toString", ""])
+    for (const version of ["", "27.0"]) {
+      const host = computer({ toolchains: { xcode: version, xcodeBlocked: blocked } });
+      const recognized = blocked === "license" || blocked === "command_line_tools";
+      expect(xcodeBlockedOf(host)).toBe(!version && recognized ? blocked : null);
+      for (const mayFix of [false, true])
+        for (const terminal of [false, true])
+          for (const kind of ["select", "update"] as const) {
+            const result = xcodeFixStage({ kind, state: "failed", still: blocked }, "select", { mayFix, terminal });
+            expect(result).toBe(
+              !mayFix || terminal ? "terminal" : kind === "update" ? "offer" : blocked ? "still" : "failed",
+            );
+          }
+    }
+});
+
+test("device search preserves stable host order, nesting and unfiltered counts for every filter", () => {
+  const names = ["", "MÁC", "SÃO", "phone", "A", "B", "Área", "pc"];
+  const norm = (value: string) =>
+    value
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "");
+  forAll(
+    array(tuple(pick(["managed", "host", "connected"] as const), pick(names), array(pick(names), { max: 4 })), {
+      max: 10,
+    }),
+    (data) => {
+      const list = data.map(([machineKind, name, phones], i) =>
+        computer({
+          id: `m${i}`,
+          machineKind,
+          name,
+          hostname: `h${i}`,
+          os: i % 2 ? "darwin" : "linux",
+          phones: phones.map((name, j) => phone({ id: `${i}p${j}`, name, model: `Pixel ${j}` })),
+        }),
+      );
+      const directory = deviceDirectory(list);
+      const original = structuredClone(list);
+      const ordered = [
+        ...list.filter((d) => d.machineKind === "managed"),
+        ...list.filter((d) => d.machineKind !== "managed"),
+      ];
+      const totalPhones = list.flatMap((d) => d.phones).length;
+      expect(directory.counts).toEqual({ computers: list.length, phones: totalPhones, all: list.length + totalPhones });
+      for (const search of ["", " Mac ", "são", "ÁreA", "h2", "a B", "PIXEL 2", "DARWIN", "missing"])
+        for (const filter of ["all", "computers", "phones"] as const) {
+          const contains = (s: string) => norm(s).includes(norm(search.trim()));
+          const expected: DeviceRow[] = [];
+          for (const d of ordered) {
+            const self = [d.name, d.hostname, d.os].some(contains);
+            const selected = d.phones.filter((p) => self || [p.model, p.name].some(contains));
+            if ((self || selected.length) && filter !== "phones") expected.push({ kind: "computer", device: d });
+            if (filter !== "computers")
+              for (const p of selected) expected.push({ kind: "phone", device: p, host: d, nested: filter === "all" });
+          }
+          expect(directory.rows(filter, search)).toEqual(expected);
+        }
+      expect(list).toEqual(original);
+    },
+    { runs: 96 },
+  );
+});
+
+test("an unchanged device view does not reread rows, and a new snapshot cannot reuse stale names", () => {
+  let reads = 0;
+  const list = Array.from({ length: 200 }, (_, i) => ({
+    ...computer({ id: String(i) }),
+    get name() {
+      reads++;
+      return `computer${i}`;
+    },
+  }));
+  const view = deviceDirectory(list);
+  const first = view.rows("all", "computer");
+  for (let i = 0; i < 8; i++) expect(view.rows("all", "computer")).toBe(first);
+  expect(view.rows("phones", "pixel")).toEqual([]);
+  expect(view.rows("all", "computer1").length).toBeGreaterThan(0);
+  expect(reads).toBe(list.length);
+  const updated = deviceDirectory(list.map((d) => ({ ...d, name: "new" })));
+  expect(updated.rows("all", "computer")).toHaveLength(0);
+  expect(first).toHaveLength(list.length);
+});
+
+test("only permitted devices that can take work now are alternatives, with an id before a legacy name", () => {
+  const statuses: DeviceStatus[] = [
+    { kind: "ready" },
+    { kind: "busy", running: 1, max: 1 },
+    { kind: "in_use", agentId: null, agentName: null, userId: "u", userName: "user", since: at(12, 0) },
+    { kind: "paused", until: null },
+    { kind: "needs_you", reason: "locked" },
+    { kind: "preparing", reason: "booting" },
+    { kind: "unsupported", reason: "os_too_old" },
+    { kind: "offline", lastSeenAt: null },
+  ];
+  for (const status of statuses)
+    for (const mayUse of [false, true])
+      for (const id of [null, "original", "second"]) {
+        const alternative = phone({ id: "second", name: "shared", status, mayUse });
+        const host = computer({ id: "host", name: "other", status, mayUse, phones: [alternative] });
+        const usable = mayUse && ["in_use", "ready", "busy"].includes(status.kind);
+        expect(otherDevices([host], id, "shared")).toEqual(
+          usable ? (id === "original" ? [host, alternative] : [host]) : [],
+        );
+      }
+});
+
+test("Android detection prioritizes authorization, then drivers and finally a new real phone, in source order", () => {
+  forAll(array(pick(["old", "new", "offline", "driver", "allow", "ios", "emulator"] as const)), (kinds) => {
+    const phones = kinds.map((kind, i) =>
+      phone({
+        id: String(i),
+        platform: kind === "ios" ? "ios" : "android",
+        phoneKind: kind === "emulator" ? "emulator" : "device",
+        status:
+          kind === "offline"
+            ? { kind: "offline", lastSeenAt: null }
+            : kind === "driver" || kind === "allow"
+              ? { kind: "needs_you", reason: kind === "driver" ? "no_driver" : "unauthorized" }
+              : { kind: "ready" },
+      }),
+    );
+    const known = new Set(phones.filter((_, i) => kinds[i] !== "new").map((p) => p.id));
+    const first = (["allow", "driver", "new"] as const).find((kind) => kinds.includes(kind));
+    const match = first && phones[kinds.indexOf(first)];
+    const expected: AndroidStage =
+      first && match ? { kind: first === "new" ? "ready" : first, phone: match } : { kind: "looking" };
+    expect(androidStage(computer({ phones }), known)).toEqual(expected);
+  });
+});
+
+test("e0cc75e865: either pairing method explains Local Network only for discovery failures on Macs", () => {
+  for (const reason of ["same_wifi", "mdns_off", "timed_out", "refused", "outdated"] as const)
+    for (const way of ["qr", "code"] as const)
+      for (const mac of [true, false]) {
+        const failure = { state: "failed", way, reason } as const;
+        const discovery = ["same_wifi", "mdns_off", "timed_out"].includes(reason);
+        expect(failedOnLocalNetwork(failure)).toBe(discovery);
+        expect(wifiPairText(t, failure, "Host", mac).includes("Local Network")).toBe(mac && discovery);
+      }
+});
+
+test("an Android driver prompt suppresses new-device lookups but a later Allow still wins", () => {
+  let lookups = 0;
+  const known = new Set<string>();
+  known.has = () => {
+    lookups++;
+    return false;
+  };
+  const driver = phone({ id: "driver", status: { kind: "needs_you", reason: "no_driver" } });
+  const allow = phone({ id: "allow", status: { kind: "needs_you", reason: "unauthorized" } });
+  for (const n of [0, 1, 50, 1000]) {
+    const phones = [driver, ...Array.from({ length: n }, (_, i) => phone({ id: String(i) }))];
+    expect(androidStage(computer({ phones }), known)).toEqual({ kind: "driver", phone: driver });
+    phones.push(allow);
+    expect(androidStage(computer({ phones }), known)).toEqual({ kind: "allow", phone: allow });
+    expect(lookups).toBe(0);
+  }
 });

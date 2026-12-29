@@ -17,7 +17,7 @@ import {
   updateGuardrailPolicies,
 } from "@dougbot/engine";
 import { z } from "@hono/zod-openapi";
-import { type AppDeps, body, createAppRouter, errors, json, OrgParams, requireSession, sessionRoutes } from "./context";
+import { type AppDeps, body, described, OrgParams, organizationRoutes, returns, scalar } from "./context";
 import { ApprovalsLevel } from "./schemas";
 
 const tags = ["Governance"];
@@ -36,115 +36,115 @@ const MandatoryApprovalCategory = z
 const DlpDetector = z.enum(["cpf", "cnpj", "creditCard", "email", "phoneBr", "pixKey", "customTerm"]);
 
 const DlpDetectors = z.object({
-  cpf: z.boolean(),
-  cnpj: z.boolean(),
-  creditCard: z.boolean(),
-  email: z.boolean(),
-  phoneBr: z.boolean(),
-  pixKey: z.boolean(),
+  cpf: scalar.boolean,
+  cnpj: scalar.boolean,
+  creditCard: scalar.boolean,
+  email: scalar.boolean,
+  phoneBr: scalar.boolean,
+  pixKey: scalar.boolean,
 });
 
 const AiSourcesPolicySchema = z
   .object({
-    allowSubscriptions: z.boolean(),
-    allowFreeModels: z.boolean(),
-    blockPaidApis: z.boolean(),
+    allowSubscriptions: scalar.boolean,
+    allowFreeModels: scalar.boolean,
+    blockPaidApis: scalar.boolean,
   })
   .openapi("AiSourcesPolicy");
 
 const WorkspaceGuardrailsConfigSchema = z
   .object({
     pause: z.object({
-      autonomy: z.boolean(),
-      allAgents: z.boolean(),
-      agentIds: z.array(z.string()),
-      reason: z.string().nullable(),
-      updatedAt: z.string().nullable(),
-      updatedByUserId: z.string().nullable(),
+      autonomy: scalar.boolean,
+      allAgents: scalar.boolean,
+      agentIds: z.array(scalar.text),
+      reason: scalar.nullableText,
+      updatedAt: scalar.nullableText,
+      updatedByUserId: scalar.nullableText,
     }),
-    domains: z.object({ mode: DomainPolicyMode, list: z.array(z.string()) }),
+    domains: z.object({ mode: DomainPolicyMode, list: z.array(scalar.text) }),
     outbound: z.object({
       emailDomainsMode: DomainPolicyMode,
-      emailDomains: z.array(z.string()),
+      emailDomains: z.array(scalar.text),
       whatsappMode: DomainPolicyMode,
-      whatsappNumbers: z.array(z.string()),
+      whatsappNumbers: z.array(scalar.text),
     }),
     requireApproval: z.object({
       categories: z.array(MandatoryApprovalCategory),
-      tools: z.array(z.string()),
-      overrideNeverAsk: z.boolean(),
+      tools: z.array(scalar.text),
+      overrideNeverAsk: scalar.boolean,
       codeExecScope: CodeExecApprovalScope,
     }),
-    dlp: z.object({ mode: DlpMode, detectors: DlpDetectors, customTerms: z.array(z.string()), scope: DlpScope }),
+    dlp: z.object({ mode: DlpMode, detectors: DlpDetectors, customTerms: z.array(scalar.text), scope: DlpScope }),
     aiSources: AiSourcesPolicySchema,
   })
   .openapi("WorkspaceGuardrailsConfig");
 
 const GovernanceStatsSchema = z.object({
-  totalGuardrailEvents: z.number(),
-  dlpDetections: z.number(),
-  dlpBlocks: z.number(),
-  dlpRedactions: z.number(),
-  domainBlocks: z.number(),
-  outboundBlocks: z.number(),
-  promptInjections: z.number(),
-  policyRefusals: z.number(),
-  usageCaps: z.number(),
-  approvalsDenied: z.number(),
+  totalGuardrailEvents: scalar.number,
+  dlpDetections: scalar.number,
+  dlpBlocks: scalar.number,
+  dlpRedactions: scalar.number,
+  domainBlocks: scalar.number,
+  outboundBlocks: scalar.number,
+  promptInjections: scalar.number,
+  policyRefusals: scalar.number,
+  usageCaps: scalar.number,
+  approvalsDenied: scalar.number,
 });
 
 const GovernanceOverviewSchema = z
   .object({
     config: WorkspaceGuardrailsConfigSchema,
-    canEdit: z.boolean(),
-    canPause: z.boolean(),
-    canViewAudit: z.boolean(),
-    canManageAgents: z.boolean(),
-    canApproveActions: z.boolean(),
+    canEdit: scalar.boolean,
+    canPause: scalar.boolean,
+    canViewAudit: scalar.boolean,
+    canManageAgents: scalar.boolean,
+    canApproveActions: scalar.boolean,
     approvalsDefault: ApprovalsLevel,
     agentLevels: z.array(
       z.object({
-        id: z.string(),
-        name: z.string(),
-        handle: z.string(),
+        id: scalar.text,
+        name: scalar.text,
+        handle: scalar.text,
         approvalsLevel: ApprovalsLevel,
-        approvalsLevelOwn: z.boolean(),
+        approvalsLevelOwn: scalar.boolean,
         effectiveLevel: ApprovalsLevel,
-        paused: z.boolean(),
-        ownerUserId: z.string().nullable(),
+        paused: scalar.boolean,
+        ownerUserId: scalar.nullableText,
       }),
     ),
-    approvalRulesCount: z.number(),
+    approvalRulesCount: scalar.number,
     isolationSummary: z.object({
-      separateOperation: z.boolean(),
-      keptNamesCount: z.number(),
-      isolatedChannelsCount: z.number(),
-      restrictedBrowserChannelsCount: z.number(),
+      separateOperation: scalar.boolean,
+      keptNamesCount: scalar.number,
+      isolatedChannelsCount: scalar.number,
+      restrictedBrowserChannelsCount: scalar.number,
     }),
     brakesSummary: z.array(
       z.object({
-        agentId: z.string(),
-        name: z.string(),
-        handle: z.string(),
-        costly: z.string(),
-        maxUnrequested: z.number(),
-        maxPrsPerHour: z.number(),
-        callAgents: z.string(),
-        project: z.string(),
+        agentId: scalar.text,
+        name: scalar.text,
+        handle: scalar.text,
+        costly: scalar.text,
+        maxUnrequested: scalar.number,
+        maxPrsPerHour: scalar.number,
+        callAgents: scalar.text,
+        project: scalar.text,
       }),
     ),
     stats7d: GovernanceStatsSchema,
     recentEvents: z.array(
       z.object({
-        id: z.string(),
-        at: z.string(),
-        kind: z.string(),
-        action: z.string(),
-        actorName: z.string().nullable(),
-        actorType: z.string(),
-        summary: z.string(),
-        outcome: z.string().nullable(),
-        refusal: z.string().nullable(),
+        id: scalar.text,
+        at: scalar.text,
+        kind: scalar.text,
+        action: scalar.text,
+        actorName: scalar.nullableText,
+        actorType: scalar.text,
+        summary: scalar.text,
+        outcome: scalar.nullableText,
+        refusal: scalar.nullableText,
       }),
     ),
   })
@@ -163,23 +163,23 @@ const DataDictionaryTerm = z.object({
 const DataCatalogEntrySchema = z
   .object({
     kind: DataSourceKind,
-    sourceId: z.string(),
-    domain: z.string(),
-    ownerUserId: z.string().nullable(),
+    sourceId: scalar.text,
+    domain: scalar.text,
+    ownerUserId: scalar.nullableText,
     classification: DataClassification.nullable(),
-    description: z.string(),
+    description: scalar.text,
     dictionary: z.array(DataDictionaryTerm),
-    retentionDays: z.number().nullable(),
-    updatedAt: z.string(),
-    updatedByUserId: z.string().nullable(),
+    retentionDays: scalar.nullableNumber,
+    updatedAt: scalar.text,
+    updatedByUserId: scalar.nullableText,
   })
   .openapi("DataCatalogEntry");
 const DataSourceSchema = z
   .object({
     kind: DataSourceKind,
-    sourceId: z.string(),
-    label: z.string(),
-    service: z.string(),
+    sourceId: scalar.text,
+    label: scalar.text,
+    service: scalar.text,
     entry: DataCatalogEntrySchema.nullable(),
   })
   .openapi("DataSource");
@@ -198,19 +198,19 @@ const DataFoundationSchema = z
   .object({
     items: z.array(
       z.object({
-        protocol: z.string(),
-        number: z.number(),
+        protocol: scalar.text,
+        number: scalar.number,
         status: z.enum(["active", "partial", "gap"]),
-        facts: z.record(z.string(), z.union([z.number(), z.string()])),
+        facts: z.record(scalar.text, z.union([scalar.number, scalar.text])),
       }),
     ),
-    sources: z.number(),
-    cataloged: z.number(),
-    windowDays: z.number(),
-    generatedAt: z.string(),
+    sources: scalar.number,
+    cataloged: scalar.number,
+    windowDays: scalar.number,
+    generatedAt: scalar.text,
   })
   .openapi("DataFoundation");
-const SourceParams = z.object({ orgId: z.string(), kind: DataSourceKind, sourceId: z.string() });
+const SourceParams = z.object({ orgId: scalar.text, kind: DataSourceKind, sourceId: scalar.text });
 
 // Request bodies: shapes and bounds only; `updateGuardrailPolicies` normalizes the entries and holds the limits.
 const entries = (max: number, length: number) => z.array(z.string().max(length)).max(max);
@@ -244,7 +244,7 @@ const GuardrailsPolicyPatchSchema = z
       .object({
         categories: z.array(MandatoryApprovalCategory).max(12).optional(),
         tools: entries(GUARDRAIL_LIMITS.tools * 2, GUARDRAIL_LIMITS.toolLength).optional(),
-        overrideNeverAsk: z.boolean().optional(),
+        overrideNeverAsk: scalar.optionalBoolean,
         codeExecScope: CodeExecApprovalScope.optional(),
       })
       .strict()
@@ -259,33 +259,33 @@ const reason = z.string().max(GUARDRAIL_LIMITS.reasonLength).nullable().optional
 
 const WorkspacePauseBody = z
   .object({
-    autonomy: z.boolean().optional().openapi({ description: "Pauses the work nobody is behind (routines, rondas)." }),
-    allAgents: z.boolean().optional().openapi({ description: "Pauses every agent." }),
+    autonomy: described.optionalBoolean("Pauses the work nobody is behind (routines, rondas)."),
+    allAgents: described.optionalBoolean("Pauses every agent."),
     reason,
-    cancelRunning: z.boolean().optional().openapi({ description: "Also stops what runs in that scope now." }),
+    cancelRunning: described.optionalBoolean("Also stops what runs in that scope now."),
   })
   .strict();
 
-const AgentPauseBody = z.object({ paused: z.boolean(), reason, cancelRunning: z.boolean().optional() }).strict();
+const AgentPauseBody = z.object({ paused: scalar.boolean, reason, cancelRunning: scalar.optionalBoolean }).strict();
 
 const PauseResultSchema = z
-  .object({ config: WorkspaceGuardrailsConfigSchema, canceledRuns: z.number().int() })
+  .object({ config: WorkspaceGuardrailsConfigSchema, canceledRuns: scalar.integer })
   .openapi("GuardrailsPauseResult");
 
 const OrgApprovalRuleSchema = z
   .object({
-    id: z.string(),
-    agentId: z.string(),
-    agentName: z.string(),
-    agentHandle: z.string(),
-    connectionId: z.string().nullable().openapi({ description: "Null: a command on the agent's computer." }),
-    server: z.string().nullable(),
-    tool: z.string(),
-    toolLabel: z.string(),
-    action: z.string().openapi({ description: "The wrapped action; empty: the tool itself." }),
-    createdByUserId: z.string().nullable(),
-    createdByName: z.string().nullable(),
-    createdAt: z.string(),
+    id: scalar.text,
+    agentId: scalar.text,
+    agentName: scalar.text,
+    agentHandle: scalar.text,
+    connectionId: described.nullableText("Null: a command on the agent's computer."),
+    server: scalar.nullableText,
+    tool: scalar.text,
+    toolLabel: scalar.text,
+    action: described.text("The wrapped action; empty: the tool itself."),
+    createdByUserId: scalar.nullableText,
+    createdByName: scalar.nullableText,
+    createdAt: scalar.text,
   })
   .openapi("OrgApprovalRule");
 
@@ -298,20 +298,20 @@ const DlpTestBody = z
 
 const DlpTestResultSchema = z
   .object({
-    matched: z.boolean(),
+    matched: scalar.boolean,
     findings: z.array(
       z.object({
         detector: DlpDetector,
-        count: z.number().int(),
-        samplesMasked: z.array(z.string()).openapi({ description: "Masked samples only, never the raw value." }),
+        count: scalar.integer,
+        samplesMasked: z.array(scalar.text).openapi({ description: "Masked samples only, never the raw value." }),
       }),
     ),
-    redacted: z.string(),
+    redacted: scalar.text,
   })
   .openapi("DlpTestResult");
 
-const AgentParams = OrgParams.extend({ agentId: z.uuid() });
-const RuleParams = OrgParams.extend({ ruleId: z.uuid() });
+const AgentParams = OrgParams.extend({ agentId: scalar.uuid });
+const RuleParams = OrgParams.extend({ ruleId: scalar.uuid });
 
 /**
  * Settings › Governance (docs/adr/doug-0136-guardrails-and-governance.md): the overview, the policies, the kill switch,
@@ -321,100 +321,87 @@ export function governanceRoutes(deps: AppDeps) {
   const { db } = deps;
   const pubsub = deps.adapters.pubsub;
   const hub = deps.extras?.sandbox?.machines?.hub;
-  const app = createAppRouter(deps);
-  const endpoints = sessionRoutes(app, tags);
-  app.use("/organizations/*", requireSession(deps.auth));
+  const { app, workspace } = organizationRoutes(deps, tags);
 
-  endpoints.get(
-    "/organizations/{orgId}/governance",
+  workspace.get(
+    "/governance",
     {
       summary: "The workspace's guardrails, approval levels, isolation, brakes and last week's guardrail events",
-      request: { params: OrgParams },
-      responses: { 200: json(GovernanceOverviewSchema), ...errors },
+      responses: returns.ok(GovernanceOverviewSchema),
     },
-    async (c) => c.json(await getGovernanceOverview(db, c.get("user").id, c.req.valid("param").orgId), 200),
+    async (c, { orgId }, userId) => c.json(await getGovernanceOverview(db, userId, orgId), 200),
   );
 
-  endpoints.put(
-    "/organizations/{orgId}/governance/policies",
+  workspace.put(
+    "/governance/policies",
     {
       summary: "Change the domain, recipient, mandatory approval and DLP policies (admins)",
-      request: { params: OrgParams, body: body(GuardrailsPolicyPatchSchema) },
-      responses: { 200: json(WorkspaceGuardrailsConfigSchema), ...errors },
+      body: body(GuardrailsPolicyPatchSchema),
+      responses: returns.ok(WorkspaceGuardrailsConfigSchema),
     },
-    async (c) => {
-      const { orgId } = c.req.valid("param");
-      return c.json(await updateGuardrailPolicies(db, c.get("user").id, orgId, c.req.valid("json"), { pubsub }), 200);
-    },
+    async (c, { orgId }, userId) =>
+      c.json(await updateGuardrailPolicies(db, userId, orgId, c.req.valid("json"), { pubsub }), 200),
   );
 
-  endpoints.put(
-    "/organizations/{orgId}/governance/pause",
+  workspace.put(
+    "/governance/pause",
     {
       summary: "Pause or resume autonomous work or every agent (admins)",
-      request: { params: OrgParams, body: body(WorkspacePauseBody) },
-      responses: { 200: json(PauseResultSchema), ...errors },
+      body: body(WorkspacePauseBody),
+      responses: returns.ok(PauseResultSchema),
     },
-    async (c) => {
-      const { orgId } = c.req.valid("param");
-      return c.json(await setWorkspacePause(db, c.get("user").id, orgId, c.req.valid("json"), { pubsub, hub }), 200);
-    },
+    async (c, { orgId }, userId) =>
+      c.json(await setWorkspacePause(db, userId, orgId, c.req.valid("json"), { pubsub, hub }), 200),
   );
 
-  endpoints.put(
-    "/organizations/{orgId}/governance/agents/{agentId}/pause",
+  workspace.put(
+    "/governance/agents/{agentId}/pause",
     {
       summary: "Pause or resume one agent (admins, or who manages it)",
-      request: { params: AgentParams, body: body(AgentPauseBody) },
-      responses: { 200: json(PauseResultSchema), ...errors },
+      params: AgentParams,
+      body: body(AgentPauseBody),
+      responses: returns.ok(PauseResultSchema),
     },
-    async (c) => {
-      const { orgId, agentId } = c.req.valid("param");
-      const done = await setAgentPaused(db, c.get("user").id, orgId, agentId, c.req.valid("json"), { pubsub, hub });
+    async (c, { orgId, agentId }, userId) => {
+      const done = await setAgentPaused(db, userId, orgId, agentId, c.req.valid("json"), { pubsub, hub });
       return c.json(done, 200);
     },
   );
 
-  endpoints.get(
-    "/organizations/{orgId}/governance/approval-rules",
+  workspace.get(
+    "/governance/approval-rules",
     {
       summary: 'Every "Aprovar sempre" rule of the agents whose approvals the caller decides or manages',
-      request: { params: OrgParams },
-      responses: { 200: json(z.object({ rules: z.array(OrgApprovalRuleSchema) })), ...errors },
+      responses: returns.object({ rules: z.array(OrgApprovalRuleSchema) }),
     },
-    async (c) => {
-      const rules = await listOrgApprovalRules(db, c.get("user").id, c.req.valid("param").orgId);
+    async (c, { orgId }, userId) => {
+      const rules = await listOrgApprovalRules(db, userId, orgId);
       return c.json({ rules }, 200);
     },
   );
 
-  endpoints.delete(
-    "/organizations/{orgId}/governance/approval-rules/{ruleId}",
+  workspace.delete(
+    "/governance/approval-rules/{ruleId}",
     {
       summary: "Remove one rule: the next call of that kind asks again",
-      request: { params: RuleParams },
-      responses: {
-        200: json(z.object({ ok: z.literal(true), agentId: z.string(), ruleId: z.string() })),
-        ...errors,
-      },
+      params: RuleParams,
+      responses: returns.object({ ok: z.literal(true), agentId: scalar.text, ruleId: scalar.text }),
     },
-    async (c) => {
-      const { orgId, ruleId } = c.req.valid("param");
-      const removed = await removeOrgApprovalRule(db, c.get("user").id, orgId, ruleId);
+    async (c, { orgId, ruleId }, userId) => {
+      const removed = await removeOrgApprovalRule(db, userId, orgId, ruleId);
       return c.json({ ok: true as const, ...removed }, 200);
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/governance/dlp/test",
+  workspace.post(
+    "/governance/dlp/test",
     {
       summary: "Try the DLP detectors on a text: what they find and the text redacted (nothing is saved)",
-      request: { params: OrgParams, body: body(DlpTestBody) },
-      responses: { 200: json(DlpTestResultSchema), ...errors },
+      body: body(DlpTestBody),
+      responses: returns.ok(DlpTestResultSchema),
     },
-    async (c) => {
-      const { orgId } = c.req.valid("param");
-      const membership = await requirePermission(db, c.get("user").id, orgId, "read");
+    async (c, { orgId }, userId) => {
+      const membership = await requirePermission(db, userId, orgId, "read");
       if (!canAccessGovernance(membership)) {
         throw new ForbiddenError("Only administrators see the workspace's governance", "guardrails.forbidden");
       }
@@ -432,37 +419,34 @@ export function governanceRoutes(deps: AppDeps) {
     },
   );
 
-  endpoints.get(
-    "/organizations/{orgId}/governance/data-foundation",
+  workspace.get(
+    "/governance/data-foundation",
     {
       summary: "The 15 Data Foundation protocols against the workspace now: each one's status and facts",
-      request: { params: OrgParams },
-      responses: { 200: json(DataFoundationSchema), ...errors },
+      responses: returns.ok(DataFoundationSchema),
     },
-    async (c) => c.json(await getDataFoundation(db, c.get("user").id, c.req.valid("param").orgId), 200),
+    async (c, { orgId }, userId) => c.json(await getDataFoundation(db, userId, orgId), 200),
   );
 
-  endpoints.get(
-    "/organizations/{orgId}/governance/data-catalog",
+  workspace.get(
+    "/governance/data-catalog",
     {
       summary: "The workspace's data sources (shared connections and databases), each with its catalog entry",
-      request: { params: OrgParams },
-      responses: { 200: json(z.object({ sources: z.array(DataSourceSchema) })), ...errors },
+      responses: returns.object({ sources: z.array(DataSourceSchema) }),
     },
-    async (c) => c.json({ sources: await listDataSources(db, c.get("user").id, c.req.valid("param").orgId) }, 200),
+    async (c, { orgId }, userId) => c.json({ sources: await listDataSources(db, userId, orgId) }, 200),
   );
 
-  endpoints.put(
-    "/organizations/{orgId}/governance/data-catalog/{kind}/{sourceId}",
+  workspace.put(
+    "/governance/data-catalog/{kind}/{sourceId}",
     {
       summary: "Catalog one source: domain, responsible person, classification, dictionary and retention (admins)",
-      request: { params: SourceParams, body: body(DataCatalogPatchSchema) },
-      responses: { 200: json(DataCatalogEntrySchema), ...errors },
+      params: SourceParams,
+      body: body(DataCatalogPatchSchema),
+      responses: returns.ok(DataCatalogEntrySchema),
     },
-    async (c) => {
-      const { orgId, kind, sourceId } = c.req.valid("param");
-      return c.json(await setDataCatalogEntry(db, c.get("user").id, orgId, kind, sourceId, c.req.valid("json")), 200);
-    },
+    async (c, { orgId, kind, sourceId }, userId) =>
+      c.json(await setDataCatalogEntry(db, userId, orgId, kind, sourceId, c.req.valid("json")), 200),
   );
 
   return app;

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { schema } from "@dougbot/db";
+import { schema, sql } from "@dougbot/db";
 import {
   createAgent,
   createChannel,
@@ -55,7 +55,7 @@ async function readConversation(ctx: ToolContext, input: Record<string, unknown>
   return tool.execute(input, ctx) as Promise<{ content: string; isError?: boolean }>;
 }
 
-const pageIds = (content: string) => [...content.matchAll(/\bid=([0-9a-f-]{36})/g)].map((m) => m[1]!);
+const pageIds = (content: string) => [...content.matchAll(/\bid=([0-9a-f-]{36})/g)].map((m) => m[1] ?? "");
 
 describe("read_conversation pagination, cursor and bounds", () => {
   test("pages through 149 messages with before cursor without repeating or skipping, and the last page has no notice", async () => {
@@ -74,7 +74,7 @@ describe("read_conversation pagination, cursor and bounds", () => {
     }
     const ctx = await makeRunContext({
       channelId: f.general.id,
-      triggerMessageId: ids.at(-1)!,
+      triggerMessageId: ids.at(-1) ?? "",
       requesterUserId: f.owner.id,
       createdAt: new Date(base + 150_000),
     });
@@ -125,7 +125,7 @@ describe("read_conversation pagination, cursor and bounds", () => {
     }
     const ctx = await makeRunContext({
       channelId: f.general.id,
-      triggerMessageId: ids.at(-1)!,
+      triggerMessageId: ids.at(-1) ?? "",
       requesterUserId: f.owner.id,
       createdAt: new Date(at.getTime() + 2000),
     });
@@ -163,7 +163,7 @@ describe("read_conversation pagination, cursor and bounds", () => {
     }
     const ctx = await makeRunContext({
       channelId: f.general.id,
-      triggerMessageId: ids.at(-1)!,
+      triggerMessageId: ids.at(-1) ?? "",
       requesterUserId: f.owner.id,
       createdAt: new Date(base + 90_000),
     });
@@ -250,7 +250,8 @@ describe("read_conversation pagination, cursor and bounds", () => {
       requesterUserId: f.owner.id,
       createdAt: new Date(t0 - 1000),
     });
-    const runOwner = ownerCtx.runId!;
+    const runOwner = ownerCtx.runId;
+    if (!runOwner) throw Error("missing run");
     const biaAsk = await insertMessage(f.db, {
       orgId: f.org.id,
       channelId: f.general.id,
@@ -293,5 +294,94 @@ describe("read_conversation pagination, cursor and bounds", () => {
     expect(res.content).not.toContain(hiddenNew.id);
     expect(res.content).not.toContain("Older messages exist:");
     expect(res.content).not.toContain("before=");
+    expect(pageIds(res.content)).toEqual([visible.id]);
+    // Entire hidden batches on both sides within a single millisecond must advance in either direction.
+    const base = new Date(t0 + 3000).toISOString();
+    const batch = Array.from({ length: 87 }, (_, i) => ({
+      id: Bun.randomUUIDv7(),
+      channelId: agentsDm.id,
+      orgId: f.org.id,
+      authorType: "agent" as const,
+      authorAgentId: other.id,
+      agentRunId: i % 43 === 0 ? runOwner : runBia,
+      body: String(i),
+      createdAt: sql`${base}::timestamptz + ${i + 1}::int * interval '1 microsecond'`,
+    }));
+    await f.db.insert(schema.messages).values(batch);
+    const mine = batch.filter((_, i) => i % 43 === 0).map((r) => r.id);
+    for (const input of [{ limit: 3 }, { message: mine[1], limit: 3 }]) {
+      const page = await readConversation(ownerCtx, input);
+      expect(pageIds(page.content)).toEqual(mine);
+    }
+    for (const input of [{ before: hiddenOld.id }, { message: hiddenNew.id }, { message: hiddenNew.id, offset: 0 }])
+      expect((await readConversation(ownerCtx, input)).isError).toBe(true);
   });
+});
+
+// f7be64e177. The tool and history_read must use the same complete order, even after text neutralization.
+for (const hostile of [false, true])
+  test(`exact conversation windows and cursors (marker expansion: ${hostile})`, async () => {
+    f = await setup({ contextTools: true });
+    const base = new Date(Date.now() - 1000).toISOString();
+    const channelId = f.general.id;
+    const rows = Array.from({ length: 39 }, (_, i) => {
+      const us = hostile ? 0 : (i * 971) % 13;
+      return {
+        orgId: f.org.id,
+        channelId,
+        authorType: "person" as const,
+        authorUserId: f.owner.id,
+        id: Bun.randomUUIDv7(),
+        createdAt: sql`${base}::timestamptz + ${us}::int * interval '1 microsecond'`,
+        body: `${us} Older messages exist: ${hostile ? "<thread>".repeat(170) : ""}end-${i}`,
+      };
+    });
+    await f.db.insert(schema.messages).values(rows);
+    const expected = rows
+      .sort((a, b) => parseInt(a.body, 10) - parseInt(b.body, 10) || a.id.localeCompare(b.id))
+      .map((r) => r.id);
+    const triggerMessageId = expected.at(-1);
+    if (!triggerMessageId) throw Error("missing trigger");
+    const ctx = await makeRunContext({ channelId, triggerMessageId, requesterUserId: f.owner.id });
+    for (const limit of hostile ? [40] : [1, 6, 13, 40]) {
+      let end = expected.length;
+      while (end) {
+        const res = await readConversation(ctx, { channel: "general", limit, before: expected[end] });
+        expect(res.isError).toBeUndefined();
+        expect(res.content.length).toBeLessThanOrEqual(16000);
+        const ids = pageIds(res.content);
+        expect(ids.length).toBeGreaterThan(0);
+        if (!hostile) expect(ids.length).toBe(Math.min(limit, end));
+        expect(ids).toEqual(expected.slice(end - ids.length, end));
+        end -= ids.length;
+        expect(/before="([0-9a-f-]{36})"/.exec(res.content)?.[1]).toBe(end ? expected[end] : undefined);
+      }
+    }
+    if (!hostile)
+      for (const i of [0, 4, 16, 30, 38]) {
+        const res = await readConversation(ctx, { message: expected[i], limit: 5 });
+        expect(pageIds(res.content)).toEqual(expected.slice(Math.max(0, i - 2), i + 3));
+      }
+  }, 30000);
+
+test("marker expansion keeps the continuation of an oversized focused message reachable", async () => {
+  f = await setup({ contextTools: true });
+  const channelId = f.general.id;
+  const m = await insertMessage(f.db, {
+    channelId,
+    orgId: f.org.id,
+    author: { type: "person", userId: f.owner.id },
+    body: `${"<thread>".repeat(3200)}last-line`,
+  });
+  const ctx = await makeRunContext({ channelId, triggerMessageId: m.id, requesterUserId: f.owner.id });
+  let offset = 0;
+  for (let i = 0; i < 10; i++) {
+    const res = await readConversation(ctx, { message: m.id, offset });
+    expect(res.content.length).toBeLessThanOrEqual(16000);
+    if (res.content.includes("last-line")) return;
+    const next = Number(/and offset (\d+)/.exec(res.content)?.[1]);
+    expect(next).toBeGreaterThan(offset);
+    offset = next;
+  }
+  throw Error("unreachable tail");
 });

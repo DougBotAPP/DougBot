@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import {
   boolean,
   check,
+  doublePrecision,
   index,
   integer,
   jsonb,
@@ -9,11 +10,11 @@ import {
   primaryKey,
   real,
   text,
-  timestamp,
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 import { users } from "./auth";
+import { cascadeUuid, timestampNow, timestamptz, uuidV7PrimaryKey } from "./columns";
 import { organizations } from "./tenancy";
 
 /**
@@ -35,12 +36,8 @@ export interface PortalContact {
 export const portalClients = pgTable(
   "portal_clients",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    orgId: cascadeUuid(() => organizations.id),
     /** The id the board and the agents call it by ("acme"). */
     client: text().notNull(),
     /** The name people read ("Padaria Aurora"). */
@@ -58,8 +55,8 @@ export const portalClients = pgTable(
      */
     locale: text(),
     createdBy: text().references(() => users.id, { onDelete: "set null" }),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
+    updatedAt: timestampNow(),
   },
   (t) => [uniqueIndex("portal_clients_org_client").on(t.orgId, t.client)],
 );
@@ -71,21 +68,15 @@ export const portalClients = pgTable(
 export const portalClientLinks = pgTable(
   "portal_client_links",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
-    clientId: uuid()
-      .notNull()
-      .references(() => portalClients.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    orgId: cascadeUuid(() => organizations.id),
+    clientId: cascadeUuid(() => portalClients.id),
     tokenHash: text().notNull(),
     createdBy: text().references(() => users.id, { onDelete: "set null" }),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    lastUsedAt: timestamp({ withTimezone: true }),
+    createdAt: timestampNow(),
+    lastUsedAt: timestamptz(),
     /** Set when the team revokes it: the address answers nothing from then on. */
-    revokedAt: timestamp({ withTimezone: true }),
+    revokedAt: timestamptz(),
   },
   (t) => [
     uniqueIndex("portal_client_links_token").on(t.tokenHash),
@@ -100,12 +91,8 @@ export const portalClientLinks = pgTable(
 export const portalPosts = pgTable(
   "portal_posts",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    orgId: cascadeUuid(() => organizations.id),
     /** The client's id (`portal_clients.client`). */
     client: text().notNull(),
     title: text().notNull().default(""),
@@ -119,17 +106,17 @@ export const portalPosts = pgTable(
     /** The post's own kind, read from its files: a video plays in the client's page. */
     video: boolean().notNull().default(false),
     version: integer().notNull().default(1),
-    scheduledFor: timestamp({ withTimezone: true }),
+    scheduledFor: timestamptz(),
     /** Released for publication at `scheduledFor`: never released twice. */
     released: boolean().notNull().default(false),
-    publishedAt: timestamp({ withTimezone: true }),
+    publishedAt: timestamptz(),
     postUrl: text(),
     /** The card this post finished, once it is tied to it. */
     card: text(),
     /** When the client last looked at it. */
-    seenAt: timestamp({ withTimezone: true }),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    seenAt: timestamptz(),
+    createdAt: timestampNow(),
+    updatedAt: timestampNow(),
   },
   (t) => [index("portal_posts_client").on(t.orgId, t.client, t.updatedAt)],
 );
@@ -138,15 +125,9 @@ export const portalPosts = pgTable(
 export const portalPostFiles = pgTable(
   "portal_post_files",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
-    postId: uuid()
-      .notNull()
-      .references(() => portalPosts.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    orgId: cascadeUuid(() => organizations.id),
+    postId: cascadeUuid(() => portalPosts.id),
     /** The version it belongs to. */
     version: integer().notNull().default(1),
     /** Its place in the carousel: lower first. */
@@ -158,7 +139,7 @@ export const portalPostFiles = pgTable(
     size: integer().notNull().default(0),
     blobKey: text().notNull(),
     storageConfigId: uuid(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
   },
   (t) => [index("portal_post_files_post").on(t.postId, t.version, t.role, t.position)],
 );
@@ -170,15 +151,9 @@ export const portalPostFiles = pgTable(
 export const portalPostNotes = pgTable(
   "portal_post_notes",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
-    postId: uuid()
-      .notNull()
-      .references(() => portalPosts.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    orgId: cascadeUuid(() => organizations.id),
+    postId: cascadeUuid(() => portalPosts.id),
     /** The post's version it is on. */
     version: integer().notNull().default(1),
     /** Where in a video, in seconds; null: not a point in time. */
@@ -194,7 +169,7 @@ export const portalPostNotes = pgTable(
     by: text(),
     /** `approve` or `adjust`: what the note came with. */
     kind: text().$type<"approve" | "adjust">(),
-    at: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    at: timestampNow(),
     /**
      * A point the client marked and hasn't sent yet (docs/adr/doug-0105-client-portal-loop.md §4): only the client's
      * page shows it, until "Enviar ajustes" sends every draft of the version as one request (or the page's own clock
@@ -243,15 +218,9 @@ export interface PortalNoteAttachment {
 export const portalPostEvents = pgTable(
   "portal_post_events",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
-    postId: uuid()
-      .notNull()
-      .references(() => portalPosts.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    orgId: cascadeUuid(() => organizations.id),
+    postId: cascadeUuid(() => portalPosts.id),
     client: text().notNull(),
     kind: text()
       .$type<"sent" | "seen" | "adjust_requested" | "new_version" | "approved" | "scheduled" | "published">()
@@ -260,8 +229,8 @@ export const portalPostEvents = pgTable(
     by: text(),
     /** A new version's note, the team's words. */
     text: text(),
-    at: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    clientReadAt: timestamp({ withTimezone: true }),
+    at: timestampNow(),
+    clientReadAt: timestamptz(),
   },
   (t) => [
     index("portal_post_events_post").on(t.postId, t.at),
@@ -273,12 +242,8 @@ export const portalPostEvents = pgTable(
 export const portalCards = pgTable(
   "portal_cards",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    orgId: cascadeUuid(() => organizations.id),
     client: text().notNull(),
     title: text().notNull().default(""),
     type: text().$type<"reel" | "carousel" | "image" | "story">().notNull().default("image"),
@@ -296,7 +261,7 @@ export const portalCards = pgTable(
     /** The schedule's list it is in. */
     list: uuid(),
     /** Its place in the list: lower first. */
-    order: integer().notNull().default(0),
+    order: doublePrecision().notNull().default(0),
     description: text().notNull().default(""),
     labels: jsonb().$type<string[]>().notNull().default([]),
     members: jsonb().$type<string[]>().notNull().default([]),
@@ -307,8 +272,8 @@ export const portalCards = pgTable(
     /** The workspace task that stands for it. */
     task: text(),
     done: boolean().notNull().default(false),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
+    updatedAt: timestampNow(),
   },
   (t) => [index("portal_cards_org_client").on(t.orgId, t.client, t.order)],
 );
@@ -317,12 +282,8 @@ export const portalCards = pgTable(
 export const portalLists = pgTable(
   "portal_lists",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    orgId: cascadeUuid(() => organizations.id),
     client: text().notNull(),
     name: text().notNull(),
     kind: text().$type<"plan" | "materials" | "finance">().notNull().default("plan"),
@@ -335,7 +296,7 @@ export const portalLists = pgTable(
     /** The workers' one pass took its week from its cards (`backfillListWeeks`); null: not yet. */
     weekBackfilled: boolean().default(true),
     position: integer().notNull().default(0),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
   },
   (t) => [index("portal_lists_org_client").on(t.orgId, t.client, t.position)],
 );
@@ -344,15 +305,11 @@ export const portalLists = pgTable(
 export const portalLabels = pgTable(
   "portal_labels",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    orgId: cascadeUuid(() => organizations.id),
     name: text().notNull(),
     color: text().notNull().default("gray"),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
   },
   (t) => [index("portal_labels_org").on(t.orgId, t.createdAt)],
 );
@@ -364,12 +321,8 @@ export const portalLabels = pgTable(
 export const portalJobs = pgTable(
   "portal_jobs",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    orgId: cascadeUuid(() => organizations.id),
     state: text().$type<"sending" | "done" | "failed">().notNull().default("done"),
     client: text().notNull(),
     item: text(),
@@ -378,7 +331,7 @@ export const portalJobs = pgTable(
     error: text(),
     /** The idempotency key of the send that made it. */
     key: text(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
   },
   (t) => [uniqueIndex("portal_jobs_key").on(t.orgId, t.key)],
 );
@@ -387,18 +340,14 @@ export const portalJobs = pgTable(
 export const portalUploads = pgTable(
   "portal_uploads",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    orgId: cascadeUuid(() => organizations.id),
     name: text().notNull(),
     contentType: text().notNull(),
     size: integer().notNull().default(0),
     blobKey: text().notNull(),
     storageConfigId: uuid(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
   },
   (t) => [index("portal_uploads_org").on(t.orgId, t.createdAt)],
 );
@@ -413,12 +362,8 @@ export const portalUploads = pgTable(
 export const portalNotices = pgTable(
   "portal_notices",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    orgId: cascadeUuid(() => organizations.id),
     /** The client's id (`portal_clients.client`). */
     client: text().notNull(),
     /** `email` or `whatsapp`: the way it went. */
@@ -427,7 +372,7 @@ export const portalNotices = pgTable(
     contactId: text(),
     postId: uuid(),
     version: integer(),
-    at: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    at: timestampNow(),
   },
   (t) => [
     index("portal_notices_client").on(t.orgId, t.client, t.at),
@@ -443,12 +388,8 @@ export const portalNotices = pgTable(
 export const portalCardArchives = pgTable(
   "portal_card_archives",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    orgId: cascadeUuid(() => organizations.id),
     /** The portal card id (bridge `c-…` or embedded UUID). */
     cardId: text().notNull(),
     client: text().notNull(),
@@ -459,7 +400,7 @@ export const portalCardArchives = pgTable(
     files: jsonb().$type<{ id: string; name: string }[]>().notNull().default([]),
     snapshot: jsonb().$type<Record<string, unknown>>().notNull(),
     archivedBy: text(),
-    archivedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    archivedAt: timestampNow(),
   },
   (t) => [
     uniqueIndex("portal_card_archives_org_card").on(t.orgId, t.cardId),
@@ -474,12 +415,8 @@ export const portalCardArchives = pgTable(
 export const portalCardFileBackups = pgTable(
   "portal_card_file_backups",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    orgId: cascadeUuid(() => organizations.id),
     client: text().notNull(),
     cardId: text().notNull(),
     cardTitle: text().notNull().default(""),
@@ -490,8 +427,8 @@ export const portalCardFileBackups = pgTable(
     blobKey: text(),
     reason: text().notNull(),
     by: text(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    restoredAt: timestamp({ withTimezone: true }),
+    createdAt: timestampNow(),
+    restoredAt: timestamptz(),
   },
   (t) => [
     index("portal_card_file_backups_org_card").on(t.orgId, t.cardId, t.createdAt),
@@ -509,13 +446,11 @@ export const portalPostArchive = pgTable(
     postId: uuid()
       .primaryKey()
       .references(() => portalPosts.id, { onDelete: "cascade" }),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
     client: text().notNull(),
     archivedBy: text(),
     reason: text(),
-    archivedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    archivedAt: timestampNow(),
   },
   (t) => [index("portal_post_archive_org_client").on(t.orgId, t.client, t.archivedAt)],
 );
@@ -537,20 +472,18 @@ export type PortalCardEventKind = "stage_changed" | "external_approved" | "deliv
 export const portalCardWorkflow = pgTable(
   "portal_card_workflow",
   {
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
     client: text().notNull(),
     cardId: text().notNull(),
     stage: text().notNull(),
     approvalChannel: text().$type<PortalApprovalChannel>(),
     approvalNote: text(),
     approvedByUserId: text().references(() => users.id, { onDelete: "set null" }),
-    approvedAt: timestamp({ withTimezone: true }),
+    approvedAt: timestamptz(),
     deliveredByUserId: text().references(() => users.id, { onDelete: "set null" }),
-    deliveredAt: timestamp({ withTimezone: true }),
+    deliveredAt: timestamptz(),
     updatedByUserId: text().references(() => users.id, { onDelete: "set null" }),
-    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestampNow(),
   },
   (t) => [primaryKey({ columns: [t.orgId, t.cardId] }), index("portal_card_workflow_org_client").on(t.orgId, t.client)],
 );
@@ -562,12 +495,8 @@ export const portalCardWorkflow = pgTable(
 export const portalCardEvents = pgTable(
   "portal_card_events",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    orgId: cascadeUuid(() => organizations.id),
     client: text().notNull(),
     cardId: text().notNull(),
     kind: text().$type<PortalCardEventKind>().notNull(),
@@ -576,7 +505,7 @@ export const portalCardEvents = pgTable(
     channel: text().$type<PortalApprovalChannel>(),
     note: text(),
     byUserId: text().references(() => users.id, { onDelete: "set null" }),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
   },
   (t) => [index("portal_card_events_org_card").on(t.orgId, t.cardId, t.createdAt)],
 );
@@ -592,7 +521,7 @@ export const instancePortalBridge = pgTable(
   {
     id: integer().primaryKey().default(1),
     workspaceId: uuid().notNull(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
   },
   (t) => [check("instance_portal_bridge_one_row", sql`${t.id} = 1`)],
 );

@@ -1,5 +1,6 @@
-import { index, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { index, jsonb, pgTable, text, uuid } from "drizzle-orm/pg-core";
 import { users } from "./auth";
+import { cascadeUuid, timestampNow, timestamptz } from "./columns";
 import { machines } from "./machines";
 import { organizations } from "./tenancy";
 
@@ -19,12 +20,8 @@ export const machineCalibrations = pgTable(
   "machine_calibrations",
   {
     id: uuid().primaryKey().defaultRandom(),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
-    machineId: uuid()
-      .notNull()
-      .references(() => machines.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
+    machineId: cascadeUuid(() => machines.id),
     /** `running`, `done`, `failed`, `canceled`, `unsupported` (`CALIBRATION_STATES`). */
     status: text().notNull().default("running"),
     area: text().notNull(),
@@ -38,10 +35,10 @@ export const machineCalibrations = pgTable(
     appliedLimits: jsonb().$type<CalibrationLimitsColumn>(),
     /** The runner's limits before any level was applied there: carried from row to row until undone. */
     previousLimits: jsonb().$type<CalibrationLimitsColumn>(),
-    appliedAt: timestamp({ withTimezone: true }),
+    appliedAt: timestamptz(),
     requestedBy: text().references(() => users.id, { onDelete: "set null" }),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    finishedAt: timestamp({ withTimezone: true }),
+    createdAt: timestampNow(),
+    finishedAt: timestamptz(),
   },
   (t) => [index("machine_calibrations_machine").on(t.machineId, t.createdAt)],
 );

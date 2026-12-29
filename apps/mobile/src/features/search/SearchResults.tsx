@@ -1,10 +1,11 @@
 import { useChannels, useDms, useSearch } from "@dougbot/client";
+import { channelById } from "@dougbot/client/lib/channel-refs";
 import { frontOf } from "@dougbot/client/lib/dm-tabs";
 import { previewBody, searchHitText } from "@dougbot/client/lib/message-body";
 import { makesAgents } from "@dougbot/client/lib/permissions";
 import { searchTerms } from "@dougbot/client/lib/search-filters";
 import { alternativeLabel, useSearchChange } from "@dougbot/client/lib/search-recovery";
-import type { ReactNode } from "react";
+import { type ReactNode, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
@@ -18,6 +19,7 @@ import { useDirectory, useOrgId, useWhen } from "../shared/hooks";
 import { previewOf } from "../shared/logic";
 import { ActionList, Tile } from "../shared/parts";
 import {
+  createChatPickers,
   filterResults,
   hitHref,
   isEmpty,
@@ -61,13 +63,19 @@ export function SearchResults({
     newTask: t("mobile.find.action.newTask"),
     newAgent: t("mobile.find.action.newAgent"),
   };
-  const found = searchResults(q, {
-    actionLabels: labels,
-    agents: dir.agents,
-    channels: (channels.data ?? []).filter((x) => x.isMember),
-    dms: dms.data ?? [],
-    hits: hits.isPlaceholderData || hits.isError ? [] : (hits.data ?? []),
-  });
+  const joined = useMemo(() => (channels.data ?? []).filter((c) => c.isMember), [channels.data]);
+  const pick = useMemo(createChatPickers, []);
+  const found = searchResults(
+    q,
+    {
+      actionLabels: labels,
+      agents: dir.agents,
+      channels: joined,
+      dms: dms.data ?? [],
+      hits: hits.isPlaceholderData || hits.isError ? [] : (hits.data ?? []),
+    },
+    pick,
+  );
   // "Novo agente" only for who may create one (ADR 0085).
   const allowed = createsAgents ? found : { ...found, actions: found.actions.filter((a) => a !== "newAgent") };
   // A chip of the search in place keeps one kind (Conversas, Mensagens, Arquivos).
@@ -90,7 +98,7 @@ export function SearchResults({
     else if (a === "newAgent") createAgent();
     else router.navigate("/agents");
   };
-  const channelName = (id: string | undefined) => (id ? channels.data?.find((x) => x.id === id)?.name : undefined);
+  const channelName = (id: string | undefined) => (id ? channelById(channels.data, id)?.name : undefined);
   // The app's own viewer (a document, an image), never the browser.
   const openFile = (id: string) => router.push({ pathname: "/file/[id]", params: { id } });
   const words = Boolean(q.trim());

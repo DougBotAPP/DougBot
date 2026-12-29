@@ -1,17 +1,22 @@
 import type { PubSub } from "@dougbot/adapters";
-import { and, type Database, desc, type Executor, eq, gte, isNull, lt, ne, schema, sql } from "@dougbot/db";
+import { and, type Database, desc, type Executor, eq, gte, isNull, lte, type SQL, schema, sql } from "@dougbot/db";
 import { runAuthorityById } from "./authority";
-import { readableChannelIds, requireChannelAccess } from "./channels";
+import { preparedFor } from "./cache";
+import { type ChannelLeaver, readableChannelIds, readableChannelsQuery, requireChannelAccess } from "./channels";
 import { findMember, plainName } from "./chat-tools";
 import { consultedFor, NO_PERSON_READS } from "./consultations";
 import { isAgentOnlyDm } from "./dms";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishChannelEvent } from "./events";
 import { hasQuestionMark } from "./format";
+import { groupBy } from "./groups";
 import type { ResourcefulDeps } from "./hand-off";
+import { leftChannel } from "./notification-access";
 import { notifyQuestion, resolveQuestionNotifications } from "./notification-producers";
-import { enqueue } from "./outbox";
+import { publishRemoved } from "./notifications";
+import { enqueueMany } from "./outbox";
 import type { ToolDefinition, ToolSource } from "./tools/types";
+import { uuidFromText } from "./uuid";
 import { holdForVaultContact } from "./vault/contact-ask";
 import type { VaultDeps } from "./vault/service";
 
@@ -237,16 +242,58 @@ export function questionResult(q: AgentQuestionRow | undefined): { content: stri
   };
 }
 
-/** Writes the current state of the question into its chat message (`meta.question`), keeping `withdrawn`. */
-export async function syncQuestionMessage(db: Executor, q: AgentQuestionRow, view: AgentQuestion = questionView(q)) {
-  if (!q.messageId) return;
-  await db
-    .update(messages)
-    .set({
-      meta: sql`jsonb_set(${messages.meta}, '{question}', coalesce(${messages.meta}->'question', '{}'::jsonb) || ${JSON.stringify(view)}::jsonb)`,
-    })
-    .where(and(eq(messages.id, q.messageId), eq(messages.orgId, q.orgId)));
+/** Keep the agent's reason and any earlier withdrawal marker when synchronizing a card. */
+function patchCards(db: Executor, view: SQL) {
+  return db.update(messages).set({
+    meta: sql`jsonb_set(${messages.meta}, '{question}', coalesce(${messages.meta}->'question', '{}'::jsonb) || ${view})`,
+  });
 }
+
+export async function syncQuestionMessage(db: Executor, q: AgentQuestionRow, view: AgentQuestion = questionView(q)) {
+  if (q.messageId)
+    await patchCards(db, sql`${JSON.stringify(view)}::jsonb`).where(
+      and(eq(messages.id, q.messageId), eq(messages.orgId, q.orgId)),
+    );
+}
+
+export async function syncQuestionMessages(db: Executor, rows: AgentQuestionRow[], view = questionView) {
+  const [only] = rows;
+  if (only && rows.length === 1) return syncQuestionMessage(db, only, view(only));
+  const cards = rows.filter((q) => q.messageId).map((q) => ({ org: q.orgId, card: q.messageId, view: view(q) }));
+  if (!cards.length) return;
+  await patchCards(db, sql`patch.view`)
+    .from(sql`jsonb_to_recordset(${JSON.stringify(cards)}::jsonb) patch(org uuid, card uuid, view jsonb)`)
+    .where(sql`${messages.orgId}=patch.org and ${messages.id}=patch.card`);
+}
+
+type QuestionDeps = { db: Database; pubsub?: PubSub };
+type Change =
+  | { status: "answered" | "dismissed"; answer?: string; answeredByUserId: string; answeredAt: Date }
+  | { status: "expired" | "canceled" }
+  | { requestedForUserId: null };
+
+/** Change only still-open rows. The card and any resume job commit with the question. */
+async function changeQuestions(deps: QuestionDeps, change: Change, scope: SQL, ...conditions: (SQL | undefined)[]) {
+  // Here "canceled" means the agent withdrew its own question. Stopping a run uses cancelRun instead.
+  const view = "status" in change && change.status === "canceled" ? withdrawnView : questionView;
+  const rows = await deps.db.transaction(async (tx) => {
+    const changed = await tx
+      .update(agentQuestions)
+      .set(change)
+      .where(and(eq(agentQuestions.status, "open"), scope, ...conditions))
+      .returning();
+    await syncQuestionMessages(tx, changed, view);
+    if ("status" in change) await enqueueMany(tx, changed.map(resumeJob));
+    return changed;
+  });
+  if ("status" in change && change.status === "expired") {
+    for (const row of rows) await publishQuestion(deps.pubsub, row, "question.answered");
+    await resolveStaleQuestionNotifications(deps).catch(() => {});
+  } else await publishQuestionChanges(deps, rows, view);
+  return rows;
+}
+
+const withdrawnView = (q: AgentQuestionRow) => ({ ...questionView(q), withdrawn: true as const });
 
 const resumeJob = (q: AgentQuestionRow) => ({
   orgId: q.orgId,
@@ -266,234 +313,159 @@ export async function publishQuestion(
 }
 
 /**
- * Only the person a question is for closes it, and admins are no exception: it asks what they alone know, as a
- * secret request does, and it closes by itself at `QUESTION_TTL_MS`.
- */
-function requireAddressee(q: AgentQuestionRow, actorId: string) {
-  if (q.requestedForUserId && q.requestedForUserId !== actorId) {
-    throw new ForbiddenError("This question is for someone else");
-  }
-}
-
-/**
  * A person answers a question from the card (`choice`) or with text; both
  * can come together. Anyone who can read the channel may answer, unless it is for
  * one person. The run resumes with the answer as the tool result.
  */
-export async function answerQuestion(
-  deps: { db: Database; pubsub?: PubSub },
+export function answerQuestion(
+  deps: QuestionDeps,
   actorId: string,
   orgId: string,
   questionId: string,
   input: { choice?: string; text?: string },
 ): Promise<AgentQuestion> {
-  const { db } = deps;
-  const [current] = await db
-    .select()
-    .from(agentQuestions)
-    .where(and(eq(agentQuestions.id, questionId), eq(agentQuestions.orgId, orgId)));
-  if (!current) throw new NotFoundError("Question not found");
-  await requireChannelAccess(db, actorId, orgId, current.channelId);
-  requireAddressee(current, actorId);
-  const choice = input.choice?.trim() || null;
-  const text = input.text?.trim() || null;
-  if (!choice && !text) throw new ValidationError("Send a choice or a text answer");
-  if (choice && !(current.choices ?? []).includes(choice)) throw new ValidationError("That is not one of the choices");
-  const answer = choice && text ? `${choice} (${text})` : (choice ?? text ?? "");
-  return closeByPerson(deps, current, { status: "answered", answer, answeredByUserId: actorId });
+  return closeByPerson(deps, actorId, orgId, questionId, input);
 }
 
-/** A person closes an open question (answer or skip): the card changes, the run resumes, the inbox clears. */
+/** A skip has the same addressee and deadline as a written answer. */
+export function dismissQuestion(deps: QuestionDeps, actorId: string, orgId: string, questionId: string) {
+  return closeByPerson(deps, actorId, orgId, questionId);
+}
+
 async function closeByPerson(
-  deps: { db: Database; pubsub?: PubSub },
-  current: AgentQuestionRow,
-  set: { status: "answered" | "dismissed"; answer?: string; answeredByUserId: string },
-): Promise<AgentQuestion> {
-  const closed = await deps.db.transaction(async (tx) => {
-    const [row] = await tx
-      .update(agentQuestions)
-      .set({ ...set, answeredAt: new Date() })
-      .where(
-        and(
-          eq(agentQuestions.id, current.id),
-          eq(agentQuestions.status, "open"),
-          sql`${agentQuestions.expiresAt} > now()`,
-        ),
-      )
-      .returning();
-    if (!row) return null;
-    await syncQuestionMessage(tx, row);
-    await enqueue(tx, resumeJob(row));
-    return row;
-  });
-  if (!closed) throw new ConflictError("This question was already answered or expired");
-  await publishQuestion(deps.pubsub, closed, "question.answered");
-  await resolveQuestionNotifications(deps, closed.orgId, closed.id).catch(() => {});
-  return questionView(closed);
-}
-
-/** A person skips a question: it closes without an answer and the run goes on. Whoever may answer it may skip it. */
-export async function dismissQuestion(
-  deps: { db: Database; pubsub?: PubSub },
+  deps: QuestionDeps,
   actorId: string,
   orgId: string,
   questionId: string,
-): Promise<AgentQuestion> {
-  const { db } = deps;
-  const [current] = await db
-    .select()
-    .from(agentQuestions)
-    .where(and(eq(agentQuestions.id, questionId), eq(agentQuestions.orgId, orgId)));
-  if (!current) throw new NotFoundError("Question not found");
-  await requireChannelAccess(db, actorId, orgId, current.channelId);
-  requireAddressee(current, actorId);
-  return closeByPerson(deps, current, { status: "dismissed", answeredByUserId: actorId });
+  input?: { choice?: string; text?: string },
+) {
+  const current = await getQuestion(deps.db, actorId, orgId, questionId);
+  if (current.requestedForUserId && current.requestedForUserId !== actorId)
+    throw new ForbiddenError("This question is for someone else");
+  const choice = input?.choice?.trim() || null;
+  const text = input?.text?.trim() || null;
+  if (input && !choice && !text) throw new ValidationError("Send a choice or a text answer");
+  if (choice && !(current.choices ?? []).includes(choice)) throw new ValidationError("That is not one of the choices");
+  const answer = choice && text ? `${choice} (${text})` : (choice ?? text ?? "");
+  const [closed] = await changeQuestions(
+    deps,
+    {
+      status: input ? "answered" : "dismissed",
+      answer: input ? answer : undefined,
+      answeredByUserId: actorId,
+      answeredAt: new Date(),
+    },
+    eq(agentQuestions.id, current.id),
+    eq(agentQuestions.orgId, orgId),
+    sql`${agentQuestions.expiresAt} > now()`,
+  );
+  if (!closed) throw new ConflictError("This question was already answered or expired");
+  return questionView(closed);
+}
+
+/** Clear old recipients before notifying any new ones when a question goes back to the room. */
+export async function publishQuestionChanges(deps: QuestionDeps, rows: AgentQuestionRow[], view = questionView) {
+  for (const row of rows)
+    await publishQuestion(deps.pubsub, row, row.status === "open" ? "question.asked" : "question.answered", view(row));
+  for (const [orgId, group] of groupBy(rows, (q) => q.orgId)) {
+    const ids = group.map((q) => q.id);
+    await resolveQuestionNotifications(deps, orgId, ids).catch(() => {});
+  }
+  for (const row of rows)
+    if (row.status === "open") await notifyQuestion(deps, row, { released: true }).catch(() => {});
 }
 
 /**
  * After a person's message that answered a question in the same statement
  * (see `insertMessageWithRuns`): sync the card and tell the channel.
  */
-export async function afterReplyAnswered(deps: { db: Database; pubsub?: PubSub }, orgId: string, questionId: string) {
+export async function afterReplyAnswered(deps: QuestionDeps, orgId: string, questionId: string) {
   const [row] = await deps.db
     .select()
     .from(agentQuestions)
     .where(and(eq(agentQuestions.id, questionId), eq(agentQuestions.orgId, orgId)));
-  if (!row) return;
+  if (row?.status !== "answered") return;
   await syncQuestionMessage(deps.db, row);
-  await publishQuestion(deps.pubsub, row, "question.answered");
-  await resolveQuestionNotifications(deps, orgId, row.id).catch(() => {});
+  await publishQuestionChanges(deps, [row]);
 }
 
-/** The agent withdraws its own open question (`withdraw_request`): the card closes and a run waiting on it goes on. */
-export async function withdrawQuestion(deps: { db: Database; pubsub?: PubSub }, agentId: string, questionId: string) {
-  const withdrawn = await deps.db.transaction(async (tx) => {
-    const [row] = await tx
-      .update(agentQuestions)
-      .set({ status: "canceled" })
-      .where(
-        and(eq(agentQuestions.id, questionId), eq(agentQuestions.agentId, agentId), eq(agentQuestions.status, "open")),
-      )
-      .returning();
-    if (!row) return null;
-    await syncQuestionMessage(tx, row, { ...questionView(row), withdrawn: true });
-    await enqueue(tx, resumeJob(row));
-    return row;
-  });
-  if (withdrawn) {
-    await publishQuestion(deps.pubsub, withdrawn, "question.answered", { ...questionView(withdrawn), withdrawn: true });
-    await resolveQuestionNotifications(deps, withdrawn.orgId, withdrawn.id).catch(() => {});
-  }
-  return withdrawn;
+/** Withdrawing a question wakes its run. Canceling the run itself does not. */
+export async function withdrawQuestion(deps: QuestionDeps, agentId: string, questionId: string) {
+  const [q] = await changeQuestions(
+    deps,
+    { status: "canceled" },
+    eq(agentQuestions.id, questionId),
+    eq(agentQuestions.agentId, agentId),
+  );
+  return q ?? null;
 }
 
 /**
  * The person open questions wait on left (`channelId`, or the whole workspace): each goes back to the room, or
  * nobody could answer it until it expires.
  */
-export async function releaseQuestionsOf(
-  deps: { db: Database; pubsub?: PubSub },
+export function releaseQuestionsOf(
+  deps: QuestionDeps,
   orgId: string,
-  userId: string,
+  target: string | readonly ChannelLeaver[],
   channelId?: string,
 ) {
-  const released = await deps.db.transaction(async (tx) => {
-    const rows = await tx
-      .update(agentQuestions)
-      .set({ requestedForUserId: null })
-      .where(
-        and(
-          eq(agentQuestions.orgId, orgId),
-          eq(agentQuestions.requestedForUserId, userId),
-          eq(agentQuestions.status, "open"),
-          channelId ? eq(agentQuestions.channelId, channelId) : undefined,
-        ),
+  return typeof target === "string"
+    ? releaseQuestions(
+        deps,
+        orgId,
+        eq(agentQuestions.requestedForUserId, target),
+        channelId ? eq(agentQuestions.channelId, channelId) : undefined,
       )
-      .returning();
-    for (const row of rows) await syncQuestionMessage(tx, row);
-    return rows;
-  });
-  for (const row of released) {
-    await publishQuestion(deps.pubsub, row, "question.asked");
-    await resolveQuestionNotifications(deps, orgId, row.id).catch(() => {});
-    await notifyQuestion(deps, row).catch(() => {});
-  }
+    : releaseQuestions(deps, orgId, leftChannel(target, "questions"));
 }
 
-/**
- * The questions waiting on a person who can no longer read where they were asked, though they never left it: an
- * administrator demoted reads a channel only as a member (ADR 0151). Each goes back to the room.
- */
-export async function releaseQuestionsOutOfReach(
-  deps: { db: Database; pubsub?: PubSub },
-  orgId: string,
-  userId: string,
-) {
-  const open = await deps.db
-    .selectDistinct({ channelId: agentQuestions.channelId })
-    .from(agentQuestions)
-    .where(
-      and(
-        eq(agentQuestions.orgId, orgId),
-        eq(agentQuestions.requestedForUserId, userId),
-        eq(agentQuestions.status, "open"),
-      ),
-    );
-  if (open.length === 0) return;
-  const readable = await readableChannelIds(
-    deps.db,
-    orgId,
-    userId,
-    open.map((q) => q.channelId),
-  );
-  for (const { channelId } of open) {
-    if (!readable.has(channelId)) await releaseQuestionsOf(deps, orgId, userId, channelId);
-  }
+async function releaseQuestions(deps: QuestionDeps, orgId: string, ...conditions: (SQL | undefined)[]) {
+  await changeQuestions(deps, { requestedForUserId: null }, eq(agentQuestions.orgId, orgId), ...conditions);
 }
 
-/** Closes questions past their deadline and resumes their runs (worker, every minute). */
-export async function expireQuestions(deps: { db: Database; pubsub?: PubSub }, now = new Date()) {
-  const expired = await deps.db.transaction(async (tx) => {
-    const rows = await tx
-      .update(agentQuestions)
-      .set({ status: "expired" })
-      .where(and(eq(agentQuestions.status, "open"), lt(agentQuestions.expiresAt, now)))
-      .returning();
-    for (const row of rows) {
-      await syncQuestionMessage(tx, row);
-      await enqueue(tx, resumeJob(row));
-    }
-    return rows;
-  });
-  for (const row of expired) {
-    await publishQuestion(deps.pubsub, row, "question.answered");
-    await resolveQuestionNotifications(deps, row.orgId, row.id).catch(() => {});
-  }
-  await resolveStaleQuestionNotifications(deps).catch(() => {});
+/** A demoted administrator may still belong to some rooms. Check access in the release itself. */
+export function releaseQuestionsOutOfReach(deps: QuestionDeps, orgId: string, userId: string) {
+  const readable = readableChannelsQuery(deps.db, orgId, userId, eq(schema.channels.id, agentQuestions.channelId));
+  return releaseQuestions(deps, orgId, eq(agentQuestions.requestedForUserId, userId), sql`not exists (${readable})`);
+}
+
+/** The minute sweep covers both this batch and previous closes interrupted before notification. */
+export async function expireQuestions(deps: QuestionDeps, now = new Date()) {
+  const expired = await changeQuestions(deps, { status: "expired" }, lte(agentQuestions.expiresAt, now));
   return expired.length;
 }
 
-/**
- * A question's notification left waiting after the question closed (a run stopped before this release resolved
- * them, a crash between the close and the inbox): done, so nothing waits on a person for an answer nobody can give.
- */
-export async function resolveStaleQuestionNotifications(deps: { db: Database; pubsub?: PubSub }) {
-  const stale = await deps.db
-    .select({ orgId: notifications.orgId, questionId: agentQuestions.id })
-    .from(notifications)
-    .innerJoin(
-      agentQuestions,
+// Start at the partial inbox index and probe question IDs, including on an idle tick.
+// A matching UUID suffix alone does not identify a question notification.
+const staleQuestions = preparedFor((db) =>
+  db
+    .update(notifications)
+    .set({ doneAt: sql`statement_timestamp()` })
+    .from(agentQuestions)
+    .where(
       and(
+        sql`${notifications.kind} = 'agent_question' and ${notifications.doneAt} is null`,
+        sql`${agentQuestions.status} <> 'open'`,
         eq(agentQuestions.orgId, notifications.orgId),
+        eq(agentQuestions.id, uuidFromText(sql`right(${notifications.groupKey}, 36)`)),
         sql`${notifications.groupKey} = 'agent_question:' || ${agentQuestions.id}`,
       ),
     )
-    .where(
-      and(eq(notifications.kind, "agent_question"), isNull(notifications.doneAt), ne(agentQuestions.status, "open")),
-    )
-    .groupBy(notifications.orgId, agentQuestions.id);
-  for (const row of stale) await resolveQuestionNotifications(deps, row.orgId, row.questionId);
-  return stale.length;
+    .returning({
+      id: notifications.id,
+      orgId: notifications.orgId,
+      userId: notifications.userId,
+      groupKey: notifications.groupKey,
+    })
+    .prepare("stale_questions"),
+);
+
+/** What a crash between closing a question and clearing its notices left behind. Count only actual removals. */
+export async function resolveStaleQuestionNotifications(deps: QuestionDeps) {
+  const removed = await staleQuestions(deps.db).execute();
+  await publishRemoved(deps, removed);
+  return new Set(removed.map((n) => n.groupKey)).size;
 }
 
 export async function getQuestion(db: Database, actorId: string, orgId: string, questionId: string) {

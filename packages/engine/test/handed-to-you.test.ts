@@ -4,45 +4,19 @@ import type { ModelRequest } from "@dougbot/providers";
 import { systemText } from "@dougbot/providers";
 import { createAgent, drainOutbox, insertMessage, openDm, postPersonMessage, type ToolContext } from "../src";
 import { handedToYou } from "../src/handed-to-you";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, type Fixture, mentionContext, setupEach } from "./fixtures";
 
-let f: Fixture;
-afterEach(async () => {
-  const current = f;
-  f = undefined as unknown as Fixture;
-  await current?.close();
-});
+const setup = setupEach(afterEach);
 
 /** A run of @dev in #general asked by `userId`, and its tool context. */
-async function devRunFor(userId: string, body: string): Promise<ToolContext> {
+async function devRunFor(f: Fixture, userId: string, body: string): Promise<ToolContext> {
   const trigger = await insertMessage(f.db, {
     orgId: f.org.id,
     channelId: f.general.id,
     author: { type: "person", userId },
     body,
   });
-  const [run] = await f.db
-    .insert(schema.agentRuns)
-    .values({
-      orgId: f.org.id,
-      agentId: f.agent.id,
-      channelId: f.general.id,
-      threadRootId: trigger.id,
-      triggerMessageId: trigger.id,
-      trigger: "mention",
-      hop: 1,
-    })
-    .returning();
-  if (!run) throw new Error("no run");
-  return {
-    db: f.db,
-    orgId: f.org.id,
-    agentId: f.agent.id,
-    runId: run.id,
-    channelId: f.general.id,
-    threadRootId: trigger.id,
-    triggerMessageId: trigger.id,
-  };
+  return mentionContext(f, trigger.id);
 }
 
 const NOTE = "Pedido da Ana: corrigir 5 pontos da página de vídeo achados no teste de QA.";
@@ -50,7 +24,7 @@ const NOTE = "Pedido da Ana: corrigir 5 pontos da página de vídeo achados no t
 describe("what other agents handed you (ADR 0034 addendum 2026-12-09)", () => {
   test("asked in the DM whether the QA findings came, the agent reads the note another run of its own is fixing", async () => {
     const prompts: string[] = [];
-    f = await setup({
+    const f = await setup({
       askAgent: true,
       reply: (req: ModelRequest) => {
         if (JSON.stringify(req.messages.at(-1)?.content).includes("recebendo os erros")) {
@@ -75,7 +49,7 @@ describe("what other agents handed you (ADR 0034 addendum 2026-12-09)", () => {
     const bob = await addMember(f.db, f.org.id, "member", "bob");
 
     // The Doug's run (here @dev), asked by the owner, hands the findings to @junin agent to agent.
-    const asker = await devRunFor(f.owner.id, "@dev passa os erros do QA pro junin");
+    const asker = await devRunFor(f, f.owner.id, "@dev passa os erros do QA pro junin");
     const told = await f.tools?.invoke(asker, {
       toolUseId: "tu_note",
       name: "tell_agent",
@@ -136,7 +110,7 @@ describe("what other agents handed you (ADR 0034 addendum 2026-12-09)", () => {
   });
 
   test("an answered note says so, with what was answered", async () => {
-    f = await setup({ askAgent: true });
+    const f = await setup({ askAgent: true });
     const junin = await createAgent(
       f.db,
       f.owner.id,
@@ -150,7 +124,7 @@ describe("what other agents handed you (ADR 0034 addendum 2026-12-09)", () => {
       },
       { model: "claude-sonnet-5-5" },
     );
-    const asker = await devRunFor(f.owner.id, "@dev passa os erros do QA pro junin");
+    const asker = await devRunFor(f, f.owner.id, "@dev passa os erros do QA pro junin");
     await f.tools?.invoke(asker, {
       toolUseId: "tu_note",
       name: "tell_agent",

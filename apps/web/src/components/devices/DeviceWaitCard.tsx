@@ -1,5 +1,5 @@
 import type { Message } from "@dougbot/client";
-import { type DeviceWait, waitEndedText, waitText } from "@dougbot/client/lib/devices";
+import { type DeviceWait, otherDevices, waitEndedText, waitText } from "@dougbot/client/lib/devices";
 import { errorText } from "@dougbot/client/lib/errors";
 import { clockAt } from "@dougbot/client/lib/format";
 import { computerKind } from "@dougbot/client/lib/machines";
@@ -21,9 +21,7 @@ export function DeviceWaitCard({ wait, message }: { wait: DeviceWait; message: P
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const toast = useToast();
-  const devices = useDevices(org.id);
   const act = useDeviceWait(org.id);
-  const actions = useChannelActions();
   const dir = useDirectory(org.id);
   const agent = message.author.type === "agent" && message.author.id ? dir.agentById.get(message.author.id) : undefined;
   const owner = wait.ownerUserId ? (dir.memberById.get(wait.ownerUserId)?.name ?? null) : null;
@@ -43,10 +41,6 @@ export function DeviceWaitCard({ wait, message }: { wait: DeviceWait; message: P
   const run = (action: "retry" | "stop") =>
     wait.runId &&
     act.mutate({ runId: wait.runId, action }, { onError: (err) => toast.show(errorText(t, err), "error") });
-  // Devices the people here may point agents at, besides the one it waits for, that can take work now.
-  const others = (devices.data?.devices ?? [])
-    .flatMap((d) => [d, ...d.phones])
-    .filter((d) => d.mayUse && d.id !== wait.deviceId && d.status.kind !== "offline" && d.status.kind !== "needs_you");
   return (
     <RequestOpen
       mine={false}
@@ -62,31 +56,7 @@ export function DeviceWaitCard({ wait, message }: { wait: DeviceWait; message: P
               label={t("devices.wait.useAnother")}
               trigger={<EventPillAction>{t("devices.wait.useAnother")}</EventPillAction>}
             >
-              {others.length === 0 ? (
-                <MenuNote>{t("devices.wait.noOther")}</MenuNote>
-              ) : (
-                others.map((d) => (
-                  <MenuItem
-                    key={d.id}
-                    leading={
-                      "platform" in d ? (
-                        <Icon name="phone" size={16} />
-                      ) : (
-                        <ComputerIcon kind={computerKind(d.os)} size={16} />
-                      )
-                    }
-                    onSelect={() =>
-                      actions?.resend(
-                        agent
-                          ? t("devices.wait.useInstead", { handle: agent.handle, name: d.name })
-                          : t("devices.wait.useInsteadPlain", { name: d.name }),
-                      )
-                    }
-                  >
-                    {d.name}
-                  </MenuItem>
-                ))
-              )}
+              <DeviceChoices wait={wait} handle={agent?.handle} />
             </Menu>
             <EventPillAction disabled={act.isPending} onClick={() => run("stop")}>
               {t("devices.wait.stop")}
@@ -104,4 +74,31 @@ export function DeviceWaitCard({ wait, message }: { wait: DeviceWait; message: P
       {title}
     </RequestOpen>
   );
+}
+
+/** The menu mounts its content only while open. A conversation full of old waits needs no device query. */
+function DeviceChoices({ wait, handle }: { wait: DeviceWait; handle?: string | null }) {
+  const { t } = useTranslation();
+  const { org } = useOrg();
+  const actions = useChannelActions();
+  const devices = useDevices(org.id);
+  if (devices.isLoading) return <MenuNote>{t("common.loading")}</MenuNote>;
+  if (devices.isError && !devices.data) return <MenuNote>{errorText(t, devices.error)}</MenuNote>;
+  const others = otherDevices(devices.data?.devices ?? [], wait.deviceId, wait.deviceName);
+  if (!others.length) return <MenuNote>{t("devices.wait.noOther")}</MenuNote>;
+  return others.map((d) => (
+    <MenuItem
+      key={d.id}
+      leading={"platform" in d ? <Icon name="phone" size={16} /> : <ComputerIcon kind={computerKind(d.os)} size={16} />}
+      onSelect={() =>
+        actions?.resend(
+          handle
+            ? t("devices.wait.useInstead", { handle, name: d.name })
+            : t("devices.wait.useInsteadPlain", { name: d.name }),
+        )
+      }
+    >
+      {d.name}
+    </MenuItem>
+  ));
 }

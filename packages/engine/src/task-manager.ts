@@ -3,12 +3,10 @@ import { planOf as codingPlan, PLAN_IDS, planModel } from "@dougbot/providers/pl
 import { CONSULT_SUBJECT_CHARS, consultSubject } from "@dougbot/ui/agent-talk";
 import type * as AppApi from "@dougbot/ui/app-api";
 import {
-  type AgentWorkState,
   agentsOnlyIn,
   anchorsSql,
   outageIn,
   outageQuotaIn,
-  type QuotaWait,
   quotaWaitOf,
   waitSinceIn,
   waitsOnViewerIn,
@@ -17,12 +15,13 @@ import {
 import { ACCESS_COLUMNS, managesAgentSql } from "./audience";
 import { runAuthorityById } from "./authority";
 import { AUTOMATIC_PICK } from "./automatic-pick";
+import { batchRows } from "./batch-by-id";
 import type { ModelScope } from "./brains/select";
 import { TtlCache } from "./cache";
-import { computerQueue as lineOfComputer, seesRunSql } from "./computer-queue";
+import { computerLines, seesRunSql } from "./computer-queue";
 import { isAgentOnlyDm } from "./dms";
 import { NotFoundError } from "./errors";
-import { type CanceledReturn, canceledReturns, type PendingReturn, pendingReturns } from "./follow-through";
+import { canceledReturns, pendingReturns } from "./follow-through";
 import { replyExcerpt } from "./messages";
 import { requireActiveMembership, requirePermission } from "./organizations";
 import { pendingIds } from "./recovery";
@@ -31,7 +30,7 @@ import { secretHoldsRunIn } from "./secret-hold";
 import { channelReaderSql } from "./task-access";
 import { canViewCost } from "./usage";
 import { mayContinuePause } from "./usage-pause";
-import { type UsageSummary, usageForRuns } from "./usage-summary";
+import { usageForRuns } from "./usage-summary";
 
 /**
  * The task manager (ADR 0128): every task the caller may see, what each one uses right now, each agent's activity
@@ -65,188 +64,25 @@ export const ACTIVITY_MINUTES = 60;
 /** What a task uses right now: its latest tool call (the same fields as the chat's live chip, `agent.tool`). */
 export type TaskNow = AppApi.TaskNow;
 
-export type TaskStatus = "queued" | "running" | "waiting_approval" | "waiting_input";
+export type TaskStatus = AppApi.TaskStatus;
 
 /** What a `waiting_input` run waits on, as its transcript has it (`waitingForBrain`), for the apps to say why. */
-export interface TaskWait {
-  /** The wait's code: `usage_pause`, `plan_limit`, `budget`, `busy`, `work_queue`, or what keeps its computer away. */
-  code: string;
-  /** Runs with the same key wait on the same plan or budget (`usageWaitKey`). */
-  key: string | null;
-  /** The plan in words ("Claude"); null for a budget. */
-  plan: string | null;
-  /** A plan wait on one model's refusal (its own limit, the region it needs, switched off): the model's name, and which. */
-  model: string | null;
-  scope: ModelScope | null;
-  /** That model is one "Automático" picked: the apps name "Automático", never it (`model` says the same). */
-  auto?: true;
-  /** Long work paused near a limit (`usage_pause`): how far along, and the plan's window. */
-  percent: number | null;
-  window: string | null;
-  /** When the limit resets; null when unknown. */
-  resetsAt: string | null;
-  /** When it began waiting on its plan or budget (`usageWait.since`, across its re-parks); null when unknown. */
-  since: string | null;
-  /** The caller may press Continuar agora (`mayContinuePause`; the server checks again). */
-  canContinue: boolean;
-}
+export type TaskWait = AppApi.TaskWait;
 
 /** Work one agent asked of another, in their private conversation (`ask_agent`, `tell_agent`, ADR 0034, ADR 0095). */
-export interface TaskDelegation {
-  /** The agent that asked. */
-  agentId: string;
-  /** What started the chain: a person, a routine, or an agent on its own. */
-  origin: { kind: "person"; userId: string; name: string } | { kind: "routine"; name: string } | { kind: "agent" };
-  /**
-   * Where it was handed off (`anchorsSql`), when the caller reads that conversation: its thread and the reply that
-   * handed it, once posted. Null: they don't, or nobody does (a routine's room).
-   */
-  from: {
-    channelId: string;
-    channelKind: "channel" | "dm" | "task" | "file";
-    channelName: string | null;
-    threadId: string | null;
-    messageId: string | null;
-    /** The thread's title (≤ 80, plain text), never a message's words (`labelOf`); null without one. */
-    label: string | null;
-  } | null;
-}
+export type TaskDelegation = AppApi.TaskDelegation;
 
-export interface ManagedTask {
-  runId: string;
-  agentId: string;
-  channelId: string;
-  channelKind: "channel" | "dm";
-  /** Null for a DM (and a routine's room). */
-  channelName: string | null;
-  /** A conversation only agents are in: nobody can open it, its steps say what happens there. */
-  betweenAgents: boolean;
-  /** Null: the main timeline. */
-  threadId: string | null;
-  status: TaskStatus;
-  startedAt: string | null;
-  createdAt: string;
-  /** What it works on: the long work's title, else the thread's, never its first message's words (≤ 80, plain text). */
-  label: string | null;
-  /** A routine's background run. */
-  background: boolean;
-  /** The routine behind it, for a background run. */
-  routine: { id: string; name: string } | null;
-  /** Long work (ADR 0121): its plan's progress. */
-  plan: { done: number; total: number } | null;
-  /** Expected finish of the long work, when the agent supplied one. */
-  estimateAt?: string | null;
-  /** Who asked: a person's name, or null (another agent, a routine, an event). */
-  requester: { userId: string; name: string } | null;
-  /** Another agent asked it, in their private conversation. */
-  delegation: TaskDelegation | null;
-  /**
-   * What the latest agent to ask it asked, one line (`consultSubject`): what its row is called by. Null unless the caller
-   * reads where it was handed off (`delegation.from`): the question's words come from a conversation they may not read.
-   */
-  subject: string | null;
-  /** What it asked of other agents and is still on or not started, all the way down: they stop with it in one action. */
-  helpers: number;
-  /** The brain it thinks with (`model`, `claude_code`, `codex`, `cursor`); null before its first turn. */
-  brain: string | null;
-  /** The agent's computer, for a computer brain or computer tools. */
-  machine: { id: string; name: string } | null;
-  now: TaskNow | null;
-  /** Tool calls so far. */
-  steps: number;
-  /** Messages sent to it while it works that it hasn't read yet. */
-  pendingMessageIds: string[];
-  /** The caller may stop it (`mayStopRun`: who asked, the agent's owner, an admin; the server checks again). */
-  canStop: boolean;
-  /**
-   * What a `waiting_input` run waits on when it isn't a person: its computer with no room for the turn
-   * (`computer_busy`), its computer away (`computer_offline`), its plan's limit (`plan`) or the agent's budget
-   * (`budget`). Null: it waits on a person's answer, or it isn't waiting.
-   */
-  held: "computer_busy" | "computer_offline" | "plan" | "budget" | null;
-  /**
-   * Its place in its computer's line for room (`computer_busy`, ADR 0032 "Calm waits"), as the line's own view gives
-   * it (`computerQueue`). `people`: a person waits on it (it goes before agents' work).
-   */
-  line: {
-    machineId: string;
-    position: number;
-    of: number;
-    people: boolean;
-    /** When it should start, from the line's estimates; null with no basis. */
-    estimatedStartAt: string | null;
-  } | null;
-  /** Why a `waiting_input` run waits on no person's answer yet; null for any other run. */
-  wait: TaskWait | null;
-  /**
-   * How it stands for the caller, as an agent's line says it (`workStateOf`, ADR 0084 addendum): waiting on them, at
-   * work, a wait on someone or something else, or in line, and since when by the lists' clock (work another agent
-   * handed it from the hand-off, a wait from its own start, a card's when it waits on a person). Null: it waits on its
-   * plan or budget (`held` says which).
-   */
-  work: {
-    state: AgentWorkState;
-    since: string;
-    /** The card it waits on, when it waits on a person (the oldest): its message, where its row opens. */
-    card: string | null;
-    /** With `outage`: it waits on a spent AI quota, with when it renews if known (`AgentWork.quota`). */
-    quota?: QuotaWait;
-  } | null;
-  /** What its model calls used so far: tokens, and the cost only for who may see money. Absent: no call yet. */
-  usage?: UsageSummary;
-}
+export type ManagedTask = AppApi.ManagedTask;
 
 /** A computer with work on it or a line for its room: the task manager's computers row and "Ver fila". */
 export type ComputerSummary = AppApi.ComputerSummary;
 
-export interface EndedTask {
-  runId: string;
-  agentId: string;
-  channelId: string;
-  channelKind: "channel" | "dm";
-  channelName: string | null;
-  betweenAgents: boolean;
-  threadId: string | null;
-  status: "done" | "failed" | "canceled";
-  label: string | null;
-  background: boolean;
-  routine: { id: string; name: string } | null;
-  startedAt: string | null;
-  finishedAt: string;
-  /** Stopped by a person: who, and the agent that stopped it at their word (the right hand). */
-  stoppedBy: { userId: string; name: string; agentId?: string } | null;
-  /** What its model calls used: tokens, and the cost only for who may see money. Absent: no call. */
-  usage?: UsageSummary;
-}
+export type EndedTask = AppApi.EndedTask;
 
 /** The workspace's work the caller may not see: how much, never what. */
-export interface HiddenTasks {
-  /** Tasks still on. */
-  total: number;
-  /** Of them, running now. */
-  working: number;
-  /** Per agent: its tasks still on. */
-  byAgent: Record<string, number>;
-}
+export type HiddenTasks = AppApi.HiddenTasks;
 
-export interface TaskManagerView {
-  tasks: ManagedTask[];
-  ended: EndedTask[];
-  hidden: HiddenTasks;
-  /** The workspace's computers with turns running or waiting: counts only (everyone sees the line, not its content). */
-  computers: ComputerSummary[];
-  /** Per agent with work in the last hour: tool calls per minute, `ACTIVITY_MINUTES` points, oldest first. */
-  activity: Record<string, number[]>;
-  /** "Retornos": the returns agents set that are still to come, where the caller reads (`pendingReturns`). */
-  followUps: PendingReturn[];
-  /** The returns canceled since `since` ("Terminadas hoje"), the latest first. */
-  canceledFollowUps: CanceledReturn[];
-  /**
-   * The caller's tasks done since `since`, all of them (`ended` stops at `TASK_MANAGER_ENDED_MAX`). Only when asked
-   * (`doneToday: true`): a count over every finished run, which callers polling for the tasks alone never show.
-   */
-  doneToday?: number;
-}
+export type TaskManagerView = AppApi.TaskManagerView;
 
 /** Where a run of a raw row answers (`replyThreadOf`). */
 const threadOfRow = (r: { thread_root_id: string; trigger_message_id: string; reply_in_thread: boolean | string }) =>
@@ -289,7 +125,6 @@ type Row = TaskListRow & {
   requester_id: string | null;
   requester_name: string | null;
   asker_agent_id: string | null;
-  question: string | null;
   estimate_at: string | Date | null;
   work_plan: { state: string }[] | string | null;
   steps: number | string | null;
@@ -389,7 +224,6 @@ function visibleRunsSql(userId: string, orgId: string, which: TaskList, central 
         array_to_json(r.pending_message_ids || r.after_message_ids) as pending, r.brain,
         a.owner_user_id, a.machine_id, mc.name as machine_name,
         trig.author_user_id as requester_id, ru.name as requester_name, trig.author_agent_id as asker_agent_id,
-        ${which.active ? sql`consult.question` : sql`null`} as question,
         w.plan as work_plan, w.estimate_at,
         ${which.active ? sql`(select count(*) from ${agentRunSteps} s where s.run_id = r.id and s.kind = 'tool_call')` : sql`0`} as steps,
         su.name as stopper_name,
@@ -417,15 +251,6 @@ function visibleRunsSql(userId: string, orgId: string, which: TaskList, central 
         where m.org_id = ${orgId}::uuid and m.id = r.trigger_message_id
         limit 1
       ) trig on true
-      ${
-        which.active
-          ? sql`left join lateral (
-        select left(ac.question, ${CONSULT_SUBJECT_CHARS * 8}::int) as question from ${agentConsultations} ac
-        where ac.org_id = ${orgId}::uuid and ac.target_run_id = r.id
-        order by ac.created_at desc limit 1
-      ) consult on true`
-          : sql``
-      }
       left join ${users} ru on ru.id = trig.author_user_id
       left join ${users} su on su.id = ${canceledBySql(sql`r.error`)}
       left join lateral (
@@ -496,12 +321,16 @@ async function hiddenTasks(db: Database, userId: string, orgId: string): Promise
 // ponytail: per-process, a minute stale at most: the list asks again every few seconds for every viewer.
 const originCache = new TtlCache<TaskDelegation["origin"]>(60_000);
 
+const originPeople = batchRows((db, _orgId, ids) =>
+  db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, ids)),
+);
+
 /** What started a run's chain. */
 const originOf = (db: Database, orgId: string, runId: string) =>
-  originCache.getOrLoad(runId, async (): Promise<TaskDelegation["origin"]> => {
+  originCache.getOrLoad(`${orgId}:${runId}`, async (): Promise<TaskDelegation["origin"]> => {
     const a = await runAuthorityById(db, orgId, runId);
     if (a.kind === "person") {
-      const [person] = await db.select({ name: users.name }).from(users).where(eq(users.id, a.personId));
+      const person = await originPeople(db, orgId, a.personId);
       return { kind: "person", userId: a.personId, name: person?.name ?? "" };
     }
     return a.brief ? { kind: "routine", name: a.brief.name } : { kind: "agent" };
@@ -520,20 +349,23 @@ async function delegationsOf(db: Database, userId: string, orgId: string, rows: 
     ),
   ]);
   return new Map(
-    asked.map((r, i): [string, TaskDelegation] => [
-      r.id,
-      {
+    asked.map((r, i) => {
+      const place = places.get(r.id);
+      const delegation: TaskDelegation = {
         agentId: r.asker_agent_id as string,
         origin: origins[i] as TaskDelegation["origin"],
-        from: places.get(r.id) ?? null,
-      },
-    ]),
+        from: place?.from ?? null,
+      };
+      return [r.id, { delegation, subject: place?.subject ?? null }] as const;
+    }),
   );
 }
 
 /** Where each of these runs was handed off, for runs whose place `userId` reads (`channelReaderSql`), by run id. */
 async function handedFrom(db: Database, userId: string, orgId: string, runIds: string[]) {
-  if (runIds.length === 0) return new Map<string, NonNullable<TaskDelegation["from"]>>();
+  type Place = { from: NonNullable<TaskDelegation["from"]>; subject: string | null };
+  if (runIds.length === 0) return new Map<string, Place>();
+  // Read the authorized anchor and its question in one snapshot. A newer hand-off can join during a page read.
   const rows = rowsOf<{
     run_id: string;
     channel_id: string;
@@ -544,28 +376,33 @@ async function handedFrom(db: Database, userId: string, orgId: string, runIds: s
     reply_in_thread: boolean | string;
     reply_message_id: string | null;
     title: string | null;
+    question: string;
   }>(
     await db.execute(sql`with ${anchorsSql(orgId, runIds)}
       select an.run_id, c.id as channel_id, c.kind, c.name, a.thread_root_id, a.trigger_message_id, a.reply_in_thread,
         a.reply_message_id,
-        t.title
+        t.title, left(ac.question, ${CONSULT_SUBJECT_CHARS * 8}::int) as question
       from anchors an
-      join ${agentRuns} a on a.id = an.anchor_id
-      join ${channels} c on c.id = a.channel_id
+      join ${agentConsultations} ac on ac.org_id = ${orgId}::uuid and ac.id = an.consultation_id
+      join ${agentRuns} a on a.id = an.anchor_id and a.org_id = ac.org_id
+      join ${channels} c on c.id = a.channel_id and c.org_id = ac.org_id
       left join ${threads} t on t.org_id = ${orgId}::uuid and t.root_message_id = a.thread_root_id
       where a.id <> an.run_id and not a.background and c.archived_at is null and not ${agentsOnlyIn("c")}
         and ${channelReaderSql(sql`c.id`, sql`${userId}::text`)}`),
   );
-  return new Map(
+  return new Map<string, Place>(
     rows.map((r) => [
       r.run_id,
       {
-        channelId: r.channel_id,
-        channelKind: r.kind,
-        channelName: r.kind === "channel" ? r.name : null,
-        threadId: threadOfRow(r),
-        messageId: r.reply_message_id,
-        label: replyExcerpt(r.title?.trim() ?? "", 80) || null,
+        subject: consultSubject(r.question) || null,
+        from: {
+          channelId: r.channel_id,
+          channelKind: r.kind,
+          channelName: r.kind === "channel" ? r.name : null,
+          threadId: threadOfRow(r),
+          messageId: r.reply_message_id,
+          label: replyExcerpt(r.title?.trim() ?? "", 80) || null,
+        },
       },
     ]),
   );
@@ -573,44 +410,50 @@ async function handedFrom(db: Database, userId: string, orgId: string, runIds: s
 
 /**
  * The workspace's open asks as edges, by the run that asked: the run each waits on, or the ask itself while no run took
- * it yet (`waking`: its wake waits for room, or a stretch holds it). A stop takes those too.
+ * it yet (its wake waits for room, or a stretch holds it). A stop takes those too.
  */
 async function openAsks(db: Database, orgId: string) {
   const rows = await db
-    .select({ id: agentConsultations.id, asker: agentConsultations.askerRunId, target: agentConsultations.targetRunId })
+    .select({
+      id: agentConsultations.id,
+      asker: agentConsultations.askerRunId,
+      target: agentConsultations.targetRunId,
+      active: agentRuns.id,
+    })
     .from(agentConsultations)
-    .where(and(eq(agentConsultations.orgId, orgId), eq(agentConsultations.status, "open")));
-  const edges = new Map<string, string[]>();
-  for (const r of rows) edges.set(r.asker, [...(edges.get(r.asker) ?? []), r.target ?? r.id]);
-  return { edges, waking: rows.flatMap((r) => (r.target ? [] : [r.id])) };
-}
-
-/** Of these runs, the ones still on. */
-async function runsStillOn(db: Database, orgId: string, ids: string[]) {
-  if (ids.length === 0) return new Set<string>();
-  const rows = await db
-    .select({ id: agentRuns.id })
-    .from(agentRuns)
-    .where(
+    .leftJoin(
+      agentRuns,
       and(
-        eq(agentRuns.orgId, orgId),
-        inArray(agentRuns.id, ids),
+        eq(agentRuns.orgId, agentConsultations.orgId),
+        eq(agentRuns.id, agentConsultations.targetRunId),
         inArray(agentRuns.status, ["queued", "running", "waiting_approval", "waiting_input"]),
       ),
-    );
-  return new Set(rows.map((r) => r.id));
-}
-
-/** The runs asked from `runId`, all the way down, each once (a run that ended still leads to what it handed on). */
-function runsBelow(edges: Map<string, string[]>, runId: string) {
-  const seen = new Set<string>();
-  const next = [...(edges.get(runId) ?? [])];
-  for (let id = next.pop(); id !== undefined; id = next.pop()) {
-    if (seen.has(id) || id === runId) continue;
-    seen.add(id);
-    next.push(...(edges.get(id) ?? []));
+    )
+    .where(and(eq(agentConsultations.orgId, orgId), eq(agentConsultations.status, "open")));
+  const edges = new Map<string, string[]>();
+  const on = new Set<string>();
+  for (const { id, asker, target, active } of rows) {
+    const child = target ?? `ask:${id}`;
+    const children = edges.get(asker);
+    if (children) children.push(child);
+    else edges.set(asker, [child]);
+    if (active || !target) on.add(child);
   }
-  return seen;
+  // An ended run still leads to what it handed on. Count active descendants once, even in a cycle.
+  return (runId: string) => {
+    const children = edges.get(runId);
+    if (!children) return 0;
+    const seen = new Set([runId]);
+    let count = 0;
+    for (const id of seen) {
+      for (const child of edges.get(id) ?? []) {
+        if (seen.has(child)) continue;
+        seen.add(child);
+        if (on.has(child)) count++;
+      }
+    }
+    return count;
+  };
 }
 
 /** What a run waiting on no person waits on (`waitingForBrain`: the executor's wait for its computer or plan). */
@@ -736,7 +579,7 @@ export async function taskManager(
   const membership = await requireActiveMembership(db, userId, orgId);
   const now = options.now ?? new Date();
   const since = options.since ?? new Date(now.getTime() - 24 * 3600_000);
-  const [active, ended, hidden, asks, followUps, canceledFollowUps, doneToday] = await Promise.all([
+  const [active, ended, hidden, helperCount, followUps, canceledFollowUps, doneToday] = await Promise.all([
     visibleRuns(db, userId, orgId, { active: true }),
     visibleRuns(db, userId, orgId, { active: false, since }),
     hiddenTasks(db, userId, orgId),
@@ -746,32 +589,28 @@ export async function taskManager(
     options.doneToday ? doneSince(db, userId, orgId, since) : undefined,
   ]);
   const delegations = await delegationsOf(db, userId, orgId, active);
-  const { edges, waking } = asks;
-  const on = new Set([...(await runsStillOn(db, orgId, [...edges.values()].flat())), ...waking]);
-  const where = (r: Row) => ({
+  const taskOf = (r: Row) => ({
+    runId: r.id,
+    agentId: r.agent_id,
     channelId: r.channel_id,
     channelKind: r.kind,
     channelName: r.kind === "dm" ? null : r.name,
     betweenAgents: betweenAgents(r),
     threadId: threadOfRow(r),
-  });
-  const routineOf = (r: Row) => (r.routine_id ? { id: r.routine_id, name: r.routine_name ?? "" } : null);
-  const tasks: ManagedTask[] = active.map((r) => ({
-    runId: r.id,
-    agentId: r.agent_id,
-    ...where(r),
-    status: r.status as TaskStatus,
     startedAt: iso(r.started_at),
-    createdAt: iso(r.created_at) as string,
     label: labelOf(r),
     background: truthy(r.background),
-    routine: routineOf(r),
+    routine: r.routine_id ? { id: r.routine_id, name: r.routine_name ?? "" } : null,
+  });
+  const tasks: ManagedTask[] = active.map((r) => ({
+    ...taskOf(r),
+    status: r.status as TaskStatus,
+    createdAt: iso(r.created_at) as string,
     plan: planOf(r.work_plan),
     ...(r.estimate_at ? { estimateAt: iso(r.estimate_at) } : {}),
     requester: r.requester_id ? { userId: r.requester_id, name: r.requester_name ?? "" } : null,
-    delegation: delegations.get(r.id) ?? null,
-    subject: delegations.get(r.id)?.from ? consultSubject(r.question) || null : null,
-    helpers: [...runsBelow(edges, r.id)].filter((id) => on.has(id)).length,
+    ...(delegations.get(r.id) ?? { delegation: null, subject: null }),
+    helpers: helperCount(r.id),
     brain: r.brain,
     machine: r.machine_id ? { id: r.machine_id, name: r.machine_name ?? "" } : null,
     now: nowOf(r),
@@ -796,6 +635,7 @@ export async function taskManager(
         .from(agents)
         .where(and(eq(agents.orgId, orgId), inArray(agents.id, pausedIds)))
     : [];
+  const byId = new Map(pausedAgents.map((a) => [a.id, a]));
   await Promise.all(
     paused.map(async ({ r, wait }) => {
       wait.canContinue = await mayContinuePause(db, userId, membership, {
@@ -804,13 +644,15 @@ export async function taskManager(
         ownerUserId: r.owner_user_id,
         routineId: r.routine_id,
         routineCreatorId: r.routine_creator,
-        agent: pausedAgents.find((a) => a.id === r.agent_id),
+        agent: byId.get(r.agent_id),
       });
     }),
   );
   const waitingOn = [
     ...new Set(
-      active.flatMap((r) => (heldOf(r) === "computer_busy" && r.waiting_machine_id ? [r.waiting_machine_id] : [])),
+      active.flatMap((r, i) =>
+        tasks[i]?.held === "computer_busy" && r.waiting_machine_id ? [r.waiting_machine_id] : [],
+      ),
     ),
   ];
   const [lines, computers] = await Promise.all([
@@ -824,14 +666,8 @@ export async function taskManager(
   const endedTasks: EndedTask[] = ended.map((r) => {
     const stop = personStopOf(r.error);
     return {
-      runId: r.id,
-      agentId: r.agent_id,
-      ...where(r),
+      ...taskOf(r),
       status: r.status as EndedTask["status"],
-      label: labelOf(r),
-      background: truthy(r.background),
-      routine: routineOf(r),
-      startedAt: iso(r.started_at),
       finishedAt: iso(r.finished_at) as string,
       stoppedBy: stop
         ? { userId: stop.userId, name: r.stopper_name ?? "", ...(stop.agentId ? { agentId: stop.agentId } : {}) }
@@ -841,17 +677,14 @@ export async function taskManager(
   // Tokens and money per task: one read for the whole page, and only amounts the reader may see. A task with no call
   // yet gets none, and the row shows no line.
   const money = await canViewCost(db, userId, orgId);
+  const all = [...tasks, ...endedTasks];
   const usage = await usageForRuns(
     db,
     orgId,
-    [...tasks, ...endedTasks].map((t) => t.runId),
+    all.map((t) => t.runId),
     money,
   );
-  for (const task of tasks) {
-    const used = usage.get(task.runId);
-    if (used) task.usage = used;
-  }
-  for (const task of endedTasks) {
+  for (const task of all) {
     const used = usage.get(task.runId);
     if (used) task.usage = used;
   }
@@ -867,48 +700,25 @@ export async function taskManager(
   };
 }
 
-const IN_LINE = sql`r.waiting_machine_id is not null and (r.status = 'running'
-  or (r.status = 'waiting_input' and r.transcript->'waitingForBrain'->>'code' = 'busy'))`;
-/** The computer a running turn is on: the one it asked for room (`roomAsk`), as the line's view counts it. */
-const RUNS_ON = sql`r.transcript->'roomAsk'->>'machineId'`;
-
-/**
- * Each task's place in its computer's line, from the line's own view (`computerQueue` in computer-queue.ts, ADR 0032
- * "Calm waits"): the same order and estimates the line shows, keyed by run id. Only the computers a task waits on.
- */
-async function computerLines(db: Database, userId: string, orgId: string, machineIds: string[]) {
-  const places = new Map<string, NonNullable<ManagedTask["line"]>>();
-  const queues = await Promise.all(machineIds.map((id) => lineOfComputer(db, userId, orgId, id).catch(() => null)));
-  for (const queue of queues) {
-    if (!queue) continue;
-    for (const w of queue.waiting) {
-      places.set(w.runId, {
-        machineId: queue.machineId,
-        position: w.position,
-        of: queue.waiting.length,
-        people: w.people,
-        estimatedStartAt: w.estimatedStartAt,
-      });
-    }
-  }
-  return places;
-}
-
 /** The workspace's computers with a turn running or waiting for room. */
 async function computerSummaries(db: Database, orgId: string): Promise<ComputerSummary[]> {
-  const rows = rowsOf<{ id: string; name: string; working: number | string; in_line: number | string }>(
-    await db.execute(sql`select m.id, m.name,
-        (select count(*) from ${agentRuns} r join ${agents} a on a.id = r.agent_id
-          where r.org_id = ${orgId}::uuid and r.status = 'running'
-            and r.waiting_machine_id is null and ${RUNS_ON} = m.id::text) as working,
-        (select count(*) from ${agentRuns} r
-          where r.org_id = ${orgId}::uuid and ${IN_LINE} and r.waiting_machine_id = m.id) as in_line
-      from ${machines} m
+  // Group active turns once. A running ask still in line belongs to its waiting machine alone.
+  const rows = rowsOf<{ id: string; name: string; working: number | null; in_line: number | null }>(
+    await db.execute(sql`select m.id, m.name, totals.working, totals.in_line
+      from ${machines} m left join (
+        select coalesce(r.waiting_machine_id::text, r.transcript->'roomAsk'->>'machineId') as machine,
+          count(*) filter (where r.waiting_machine_id is null and a.id is not null)::int as working,
+          count(r.waiting_machine_id)::int as in_line
+        from ${agentRuns} r left join ${agents} a on a.id = r.agent_id
+        where r.org_id = ${orgId}::uuid and (r.status = 'running' or (r.status = 'waiting_input'
+          and r.waiting_machine_id is not null and r.transcript->'waitingForBrain'->>'code' = 'busy'))
+        group by 1
+      ) totals on totals.machine = m.id::text
       where m.org_id = ${orgId}::uuid`),
   );
-  return rows
-    .map((r) => ({ id: r.id, name: r.name, working: Number(r.working), inLine: Number(r.in_line) }))
-    .filter((c) => c.working > 0 || c.inLine > 0);
+  return rows.flatMap((r) =>
+    r.working || r.in_line ? [{ id: r.id, name: r.name, working: r.working ?? 0, inLine: r.in_line ?? 0 }] : [],
+  );
 }
 
 /**

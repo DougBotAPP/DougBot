@@ -1,5 +1,5 @@
 import { type ReviewScene, timecode, type VideoReviewNote } from "@dougbot/client";
-import { useCommentSteps } from "@dougbot/client/lib/review-comments";
+import { useCommentSteps, useVisibleMarks } from "@dougbot/client/lib/review-comments";
 import { useEventListener } from "expo";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { type ComponentRef, type MutableRefObject, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
@@ -8,7 +8,7 @@ import { Button, Icon, IconButton, Text } from "@/ui";
 import { usePane } from "@/ui/pane";
 import { useColors, useErrorToast } from "../shared/hooks";
 import { tapHaptic } from "../shared/parts";
-import { fraction, pictureBox, REVIEW_FPS, ringsAt } from "./logic";
+import { fraction, pictureBox, REVIEW_FPS } from "./logic";
 import { ownSource, useReviewWords } from "./media";
 import { StudioArea, StudioMark } from "./StudioMark";
 import { StudioPlayer } from "./StudioThumbnails";
@@ -201,7 +201,7 @@ export function ReviewStage({
     seek(player.currentTime * 1000 + by);
   };
   const frame = 1000 / REVIEW_FPS;
-  const rings = ringsAt(notes, ms);
+  const rings = useVisibleMarks(notes, ms, "rings");
 
   return (
     <View style={[styles.wrap, studio && { gap: 4 }]}>
@@ -275,7 +275,8 @@ export function ReviewStage({
 
       <Timeline
         value={duration > 0 ? ms / duration : 0}
-        marks={duration > 0 ? notes.filter((n) => n.atMs !== null).map((n) => (n.atMs ?? 0) / duration) : []}
+        notes={notes}
+        duration={duration}
         label={w.scrub}
         scene={scene && duration > 0 ? { from: scene.startMs / duration, to: scene.endMs / duration } : undefined}
         onSeek={(f) => (studio ? jump(f * duration) : seek(f * duration))}
@@ -391,14 +392,16 @@ function Key({
 /** The timeline: a touch or a drag moves through the video; a tick marks every note's moment. */
 function Timeline({
   value,
-  marks,
+  notes,
+  duration,
   label,
   onSeek,
   scene,
 }: {
   scene?: { from: number; to: number };
   value: number;
-  marks: number[];
+  notes: VideoReviewNote[];
+  duration: number;
   label: string;
   onSeek: (fraction: number) => void;
 }) {
@@ -411,6 +414,21 @@ function Timeline({
     return width > 0 ? fraction((e.nativeEvent.pageX - x) / width) : 0;
   };
   const shown = fraction(drag ?? value);
+  const ticks = useMemo(
+    () =>
+      duration > 0 &&
+      notes.map(
+        (n) =>
+          n.atMs !== null && (
+            <View
+              key={n.id}
+              pointerEvents="none"
+              style={[styles.mark, { left: `${fraction(n.atMs / duration) * 100}%`, backgroundColor: c.amber }]}
+            />
+          ),
+      ),
+    [notes, duration, c.amber],
+  );
   return (
     <View
       ref={box}
@@ -458,14 +476,7 @@ function Timeline({
           }}
         />
       ) : null}
-      {marks.map((m, i) => (
-        <View
-          // biome-ignore lint/suspicious/noArrayIndexKey: the ticks of one timeline, in the notes' order
-          key={i}
-          pointerEvents="none"
-          style={[styles.mark, { left: `${fraction(m) * 100}%`, backgroundColor: c.amber }]}
-        />
-      ))}
+      {ticks}
       <View style={[styles.knob, { left: `${shown * 100}%`, backgroundColor: c.ink, borderColor: c.raised }]} />
     </View>
   );

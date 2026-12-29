@@ -1,4 +1,4 @@
-import { and, eq, isNull, schema } from "@dougbot/db";
+import { and, eq, exists, isNull, schema } from "@dougbot/db";
 import { steeredInChannels, UUID } from "../authority";
 import { ownTyped } from "../message-origin";
 import { answeredByOthers } from "../personal-use";
@@ -16,7 +16,27 @@ export const OWNER_ONLY =
 
 export function interactivePerson(ctx: ToolContext): Promise<string | null> {
   if (ctx.background || !UUID.test(ctx.runId) || !UUID.test(ctx.triggerMessageId)) return Promise.resolve(null);
-  return onceInListing(`interactive:${ctx.orgId}:${ctx.agentId}:${ctx.runId}:${ctx.triggerMessageId}`, async () => {
+  const key = JSON.stringify([
+    ctx.orgId,
+    ctx.channelId,
+    ctx.agentId,
+    ctx.runId,
+    ctx.triggerMessageId,
+    !!ctx.personalControl,
+    ctx.personalControl?.machineId,
+  ]);
+  return onceInListing(`interactive:${key}`, async () => {
+    const activeAuthor = ctx.db
+      .select({ id: users.id })
+      .from(organizationMembers)
+      .innerJoin(users, eq(users.id, organizationMembers.userId))
+      .where(
+        and(
+          eq(organizationMembers.orgId, ctx.orgId),
+          eq(organizationMembers.userId, messages.authorUserId),
+          accountInUse,
+        ),
+      );
     const [trigger] = await ctx.db
       .select({
         builtin: agents.builtin,
@@ -29,14 +49,9 @@ export function interactivePerson(ctx: ToolContext): Promise<string | null> {
       .from(agentRuns)
       .innerJoin(messages, and(eq(messages.orgId, agentRuns.orgId), eq(messages.id, agentRuns.triggerMessageId)))
       .innerJoin(agents, and(eq(agents.orgId, agentRuns.orgId), eq(agents.id, agentRuns.agentId)))
-      .innerJoin(
-        organizationMembers,
-        and(eq(organizationMembers.orgId, agentRuns.orgId), eq(organizationMembers.userId, messages.authorUserId)),
-      )
-      .innerJoin(users, eq(users.id, organizationMembers.userId))
       .where(
         and(
-          accountInUse,
+          exists(activeAuthor),
           isNull(agents.archivedAt),
           isNull(agents.deletedAt),
           eq(agentRuns.orgId, ctx.orgId),

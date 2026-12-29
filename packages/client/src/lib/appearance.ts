@@ -1,6 +1,6 @@
-/** Stable preference IDs. Defaults leave each platform's original materials untouched. */
-export const ACCENTS = ["default", "lime", "violet", "teal", "rose", "blue", "amber", "coral", "mint"] as const;
-export const PALETTES = ["default", "graphite", "sand", "ocean", "forest", "plum"] as const;
+import { CHAT_ACCENTS as ACCENTS, CHAT_PALETTES as PALETTES } from "@dougbot/ui/chat-prefs";
+
+export { ACCENTS, PALETTES };
 export type Accent = (typeof ACCENTS)[number];
 export type Palette = (typeof PALETTES)[number];
 type Scheme = "light" | "dark";

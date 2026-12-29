@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { createJobHandlers, drainOutbox, postPersonMessage } from "../src";
 import { cliAgent, scriptedCli, statusOf } from "./cli-session-fixtures";
-import { type Fixture, setup } from "./fixtures";
+import { setupEach } from "./fixtures";
 import { GOAL, INSTRUCTION, keep, MEMORY, ownedAgent } from "./workings-fixtures";
 
 /**
@@ -9,16 +9,11 @@ import { GOAL, INSTRUCTION, keep, MEMORY, ownedAgent } from "./workings-fixtures
  * resumes its owner's (docs/adr/doug-0201-agents-answer-the-whole-team.md §3), in a conversation they share too.
  */
 
-let f: Fixture;
-afterEach(async () => {
-  const current = f;
-  f = undefined as unknown as Fixture;
-  await current?.close();
-});
+const setup = setupEach(afterEach);
 
 /** Four messages in one thread, the owner's and Bia's in turn, and what each turn of the CLI received. */
 async function inTurns(cliSession: boolean) {
-  f = await setup();
+  const f = await setup();
   const { bia } = await ownedAgent(f);
   await keep(f, `The owner's calendar: ${MEMORY}.`);
   await cliAgent(f, { cliSession });

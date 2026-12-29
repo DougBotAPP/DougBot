@@ -7,12 +7,12 @@ import {
   namesParts,
   type OutageAgentLike,
   type OutageLike,
-  type OutageTargetLike,
   outageNotice,
   type TargetOption,
   type WaitCardState,
 } from "@dougbot/client/lib/machine-outages";
 import { computerKind } from "@dougbot/client/lib/machines";
+import { BRAIN_NAME } from "@dougbot/client/lib/outages";
 import type { TFunction } from "i18next";
 
 /**
@@ -22,51 +22,15 @@ import type { TFunction } from "i18next";
  * `@dougbot/client/lib/machine-outages`.
  */
 
-// ── The API (mobile-local until the shared client has it; see queries.ts) ──
-
-export interface MachineOutageAgent {
-  agentId: string;
-  name: string;
-  brain: ComputerBrain;
-  waiting: { routines: number; conversations: number };
-}
-export interface MachineOutage {
-  machineId: string;
-  name: string;
-  platform: string;
-  /** The workspace's own computer (ADR 0056 §10). */
-  managed?: boolean;
-  offlineSince: string;
-  agents: MachineOutageAgent[];
-  waitingRuns: number;
-}
-export type MachineOutageTarget = OutageTargetLike;
-/** `GET …/machines/outages`. */
-export interface MachineOutages {
-  outages: MachineOutage[];
-  targets: MachineOutageTarget[];
-}
-/** `POST …/machines/{machineId}/move-agents`. */
-export interface MoveAgentsResult {
-  moved: string[];
-  skipped: { agentId: string; reason: string }[];
-  resumed: number;
-  stillWaiting: number;
-}
-
-/** How often the outages are asked again while one shows. */
+export type {
+  MachineOutage,
+  MachineOutages,
+  MoveAgentsResult,
+  OutageAgent as MachineOutageAgent,
+} from "@dougbot/client";
+export type { OutageTargetLike as MachineOutageTarget } from "@dougbot/client/lib/machine-outages";
+export { BRAIN_NAME };
 export const OUTAGES_POLL_MS = 30_000;
-
-/** The brains' product names (not translated). */
-export const BRAIN_NAME: Record<ComputerBrain, string> = {
-  claude_code: "Claude Code",
-  codex: "Codex",
-  cursor: "Cursor",
-  opencode: "OpenCode",
-  grok: "Grok Build",
-  antigravity: "Antigravity CLI",
-  devin: "Devin CLI",
-};
 
 // ── Words ───────────────────────────────────────────────────────────────────
 

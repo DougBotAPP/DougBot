@@ -15,10 +15,9 @@ import {
   revokeAtProvider,
   startOAuth,
 } from "../src";
-import { type Fixture, setup } from "./fixtures";
+import { setupEach } from "./fixtures";
 
-let f: Fixture;
-afterEach(() => f?.close());
+const setup = setupEach(afterEach);
 
 describe("one-click MCP connectors", () => {
   test("presets are official https servers with unique ids; matched by canonical URL", () => {
@@ -139,7 +138,7 @@ describe("one-click MCP connectors", () => {
       }
       return new Response("not found", { status: 404 });
     }) as unknown as typeof fetch;
-    f = await setup();
+    const f = await setup();
     const deps = {
       db: f.db,
       keyWrappers: [f.keyWrapper],
@@ -180,7 +179,7 @@ describe("one-click MCP connectors", () => {
       }
       return docs[url] ? Response.json(docs[url]) : new Response("not found", { status: 404 });
     }) as unknown as typeof fetch;
-    f = await setup();
+    const f = await setup();
     const deps = {
       db: f.db,
       keyWrappers: [f.keyWrapper],
@@ -202,7 +201,7 @@ describe("one-click MCP connectors", () => {
 
 describe("GitHub with our OAuth app", () => {
   test("disconnecting also revokes the grant at GitHub (basic auth with the app); API keys are left alone", async () => {
-    f = await setup();
+    const f = await setup();
     const calls: { url: string; method: string; auth: string | null; body: string }[] = [];
     const http = (async (url: string, init: RequestInit = {}) => {
       calls.push({

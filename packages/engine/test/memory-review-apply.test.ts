@@ -11,10 +11,9 @@ import {
   selectReviewedMemories,
   writerCanRevise,
 } from "../src";
-import { type Fixture, setup } from "./fixtures";
+import { type Fixture, setupEach } from "./fixtures";
 
-let f: Fixture;
-afterEach(() => f?.close());
+const setup = setupEach(afterEach);
 
 async function seedMemory(fixture: Fixture, overrides: Partial<typeof schema.contextItems.$inferInsert> = {}) {
   const [row] = await fixture.db
@@ -40,7 +39,7 @@ async function seedMemory(fixture: Fixture, overrides: Partial<typeof schema.con
 
 describe("memory review prompts, guards, and atomic apply", () => {
   test("protects person-written, userControlled, rule, concurrently modified, unseen, and redacted items", async () => {
-    f = await setup();
+    const f = await setup();
     const personItem = await seedMemory(f, { content: "Manual fact", createdByKind: "person" });
     const controlledItem = await seedMemory(f, { content: "Pinned choice", userControlled: true });
     const ruleItem = await seedMemory(f, { content: "Always reply in pt-BR", kind: "rule" });
@@ -125,7 +124,7 @@ describe("memory review prompts, guards, and atomic apply", () => {
   });
 
   test("aborts all writes atomically if memory_review_epoch changed during review", async () => {
-    f = await setup();
+    const f = await setup();
     const item = await seedMemory(f, { content: "Keep me" });
     const readAt = new Date(Date.now() + 1_000);
     await bumpMemoryReviewEpoch(f.db, f.org.id, f.agent.id);
@@ -161,7 +160,7 @@ describe("memory review prompts, guards, and atomic apply", () => {
   });
 
   test("enforces essential 8 KB budget, 200-item cap (forget frees room for add), and Right Hand DM isolation", async () => {
-    f = await setup();
+    const f = await setup();
     // Fill essential budget near 8,000 chars.
     await seedMemory(f, { content: "a".repeat(ESSENTIAL_MEMORY_BUDGET_CHARS - 10), inclusion: "essential" });
 

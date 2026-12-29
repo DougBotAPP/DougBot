@@ -13,10 +13,9 @@ import {
   ISSUES_SORTS as APP_SORTS,
   ISSUE_COLUMN_WIDTHS as APP_WIDTHS,
 } from "../../../packages/client/src/lib/issues-view";
-import { browser, createTestServer, joinByInvitation, signUp, type TestServer } from "./harness";
+import { browser, joinByInvitation, serverEach, signUp } from "./harness";
 
-let t: TestServer;
-afterEach(() => t?.close());
+const createTestServer = serverEach(afterEach);
 
 test("Tarefas' view: the engine and the apps know the same parts and start from the same default", () => {
   expect([...APP_FIELDS]).toEqual([...ISSUE_CARD_FIELDS]);
@@ -61,7 +60,7 @@ const mine = {
 };
 
 test("Tarefas' view: each person's own, per workspace, on every device; known parts only", async () => {
-  t = await createTestServer();
+  const t = await createTestServer();
   const owner = browser(t);
   await signUp(owner, "owner@example.com");
   const orgId = await workspace(owner, "Acme");

@@ -1,4 +1,5 @@
 import { and, desc, type Executor, eq, rowsOf, schema, sql } from "@dougbot/db";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
 import { ConflictError, NotFoundError, ValidationError } from "./errors";
@@ -47,7 +48,7 @@ const { missions, missionDeliveries, missionDecisions, missionReviews, machineTa
  * the note to the main session). Each person checks the checklist alone.
  */
 
-export type DeliveryStatus = "pending" | "accepted" | "changes_requested" | "superseded";
+export type DeliveryStatus = AppApi.MissionDelivery["status"];
 
 export const DELIVERY_LIMITS = { summary: 4000, checklist: 12, item: 200, note: 4000, paths: 10 } as const;
 
@@ -56,25 +57,7 @@ const DONE_CHECK_RETRIES = 10;
 
 type DeliveryRow = typeof missionDeliveries.$inferSelect;
 
-export interface DeliveryView {
-  id: string;
-  missionId: string;
-  taskId: string | null;
-  messageId: string | null;
-  /** Made by us: every item done and no `complete_mission`. */
-  auto: boolean;
-  summary: string;
-  artifactIds: string[];
-  paths: string[];
-  /** "O que conferir", with who checked each item. */
-  checklist: { id: string; text: string; checkedBy: string[] }[];
-  status: DeliveryStatus;
-  note: string | null;
-  saveToWiki: boolean;
-  decidedBy: string | null;
-  decidedAt: string | null;
-  createdAt: string;
-}
+export type DeliveryView = AppApi.MissionDelivery;
 
 export function deliveryView(row: DeliveryRow): DeliveryView {
   const checks = row.checks ?? {};

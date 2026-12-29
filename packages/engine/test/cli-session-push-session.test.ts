@@ -1,15 +1,14 @@
 import { afterEach, expect, test } from "bun:test";
 import { eq, schema } from "@dougbot/db";
 import { earlierSessionOf, postPersonMessage, startSession } from "../src";
-import { type Fixture, setup } from "./fixtures";
+import { setupEach } from "./fixtures";
 
 /** Which session a push's message belongs to (docs/adr/doug-0068-agent-as-cli-session.md, addendum 2026-11-27). */
 
-let f: Fixture;
-afterEach(() => f?.close());
+const setup = setupEach(afterEach);
 
 test("a message of an earlier session names it (first by name); the current session's names none", async () => {
-  f = await setup();
+  const f = await setup();
   const say = (body: string) =>
     postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, { body });
   const before = await say("antes da sessão nova");

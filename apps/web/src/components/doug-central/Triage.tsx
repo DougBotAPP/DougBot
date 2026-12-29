@@ -1,16 +1,18 @@
 import { useDecideDougCentral } from "@dougbot/client";
-import { type DougCentralUrgency, dougCentralUrgency } from "@dougbot/client/lib/doug-central";
+import { useCentralTriage } from "@dougbot/client/lib/central-triage";
 import {
   approveNeedsConfirm,
   type CentralFollowUpGroup,
   decisionPlace,
   delegateGroups,
+  dueText,
+  stepDecision,
 } from "@dougbot/client/lib/doug-central-view";
 import { errorText } from "@dougbot/client/lib/errors";
 import { Button, DougTileLogo, Icon, type IconName, Menu, MenuItem, TabPanel, Tabs } from "@dougbot/ui";
 import { DOUG_COLOR_HEX } from "@dougbot/ui/brand/doug-colors";
-import type { TFunction } from "i18next";
-import { type CSSProperties, useEffect, useMemo, useState } from "react";
+
+import { type CSSProperties, memo, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useToast } from "@/lib/toast";
 import { ActivityList, type ActivityTab } from "./Activity";
@@ -27,26 +29,13 @@ const KIND_ICON: Record<CentralDecision["kind"], IconName> = {
   portal: "portalHouse",
 };
 
-/** "Até 10h", "Até 22 dez", "Atrasada": how soon a decision is due, in the person's language. */
-export function dueText(t: TFunction, locale: string, dueAt: string | null, now = new Date()) {
-  const urgency = dougCentralUrgency(dueAt, now);
-  if (urgency === "none" || !dueAt) return null;
-  if (urgency === "overdue") return { urgency, text: t("dougCentral.triage.due.overdue") };
-  const at = new Date(dueAt);
-  if (urgency === "later") {
-    const date = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" }).format(at);
-    return { urgency, text: t("dougCentral.triage.due.byDate", { date }) };
-  }
-  const time = new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit" }).format(at);
-  return { urgency, text: t("dougCentral.triage.due.byTime", { time }) };
-}
+export { dueText };
 
-function DueBadge({ dueAt }: { dueAt: string | null }) {
-  const { t, i18n } = useTranslation();
-  const due = dueText(t, i18n.language, dueAt);
-  if (!due) return null;
+type Due = Partial<NonNullable<ReturnType<typeof dueText>>>;
+function DueBadge(due: Due) {
+  if (!due.urgency) return null;
   return (
-    <span className="dgc-due" data-urgency={due.urgency satisfies DougCentralUrgency}>
+    <span className="dgc-due" data-urgency={due.urgency}>
       <Icon name="clock" size={14} />
       {due.text}
     </span>
@@ -80,27 +69,10 @@ export function Triage({
   const { t, i18n } = useTranslation();
   const decide = useDecideDougCentral();
   const toast = useToast();
-  const [heroKey, setHeroKey] = useState<string | null>(null);
-  const [selecting, setSelecting] = useState(false);
-  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+  const triage = useCentralTriage(t, i18n.language, decisions, workspaces);
+  const { hero, index: heroIndex, setHeroKey, queue, byOrg, eligible, delegable, selecting, stopSelecting } = triage;
   const [sheet, setSheet] = useState<DecisionSheet | null>(null);
   const openPlace = useOpenPlace();
-  const heroIndex = Math.max(
-    0,
-    decisions.findIndex((d) => d.key === heroKey),
-  );
-  const hero = decisions[heroIndex] ?? null;
-  const queue = decisions.filter((d) => d !== hero);
-  const byOrg = useMemo(() => new Map(workspaces.map((w) => [w.orgId, w])), [workspaces]);
-
-  // A decided or delegated decision leaves the list: the selection keeps only what is still there.
-  useEffect(() => {
-    setSelected((s) => {
-      const still = new Set([...s].filter((k) => decisions.some((d) => d.key === k)));
-      return still.size === s.size ? s : still;
-    });
-  }, [decisions]);
-
   // ← and → through the decisions, Esc back to the first (or out of selecting): never while typing or in a sheet.
   useEffect(() => {
     if (tab !== "decisions") return;
@@ -119,18 +91,17 @@ export function Triage({
         if (decisions.length < 2 || selecting) return;
         e.preventDefault();
         const step = e.key === "ArrowRight" ? 1 : -1;
-        const next = decisions[(heroIndex + step + decisions.length) % decisions.length];
+        const next = stepDecision(decisions, heroIndex, step);
         if (next) setHeroKey(next.key);
       } else if (e.key === "Escape") {
         if (selecting) {
-          setSelecting(false);
-          setSelected(new Set());
+          stopSelecting();
         } else setHeroKey(null);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [tab, decisions, heroIndex, selecting]);
+  }, [tab, decisions, heroIndex, selecting, setHeroKey, stopSelecting]);
 
   // The press on Aprovar is the yes for a plain decision; a sensitive one, or one with a draft, asks once more.
   const act = (kind: "approve" | "adjust" | "refuse" | "delegate", d: CentralDecision) => {
@@ -145,16 +116,6 @@ export function Triage({
       );
     else setSheet({ kind, decision: d });
   };
-  const toggle = (key: string) =>
-    setSelected((s) => {
-      const next = new Set(s);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
-  const chosen = decisions.filter((d) => selected.has(d.key));
-  const delegable = chosen.filter((d) => d.actions.includes("delegate"));
-
   return (
     <section className="dgc-triage" aria-label={t("dougCentral.triage.label")}>
       <Tabs
@@ -178,15 +139,12 @@ export function Triage({
           },
         ]}
       >
-        {tab === "decisions" && decisions.length > 1 && (
+        {tab === "decisions" && eligible.size > 0 && (selecting || decisions.length > 1) && (
           <div className="dgc-triage__select">
             <Button
               size="sm"
               variant={selecting ? "default" : "ghost"}
-              onClick={() => {
-                setSelecting((v) => !v);
-                setSelected(new Set());
-              }}
+              onClick={selecting ? stopSelecting : triage.startSelecting}
             >
               {selecting ? t("dougCentral.triage.cancelSelect") : t("dougCentral.triage.select")}
             </Button>
@@ -211,32 +169,20 @@ export function Triage({
               <ul className="dgc-queue" aria-label={t("dougCentral.triage.queue")}>
                 {decisions.map((d) => (
                   <li key={d.key}>
-                    <QueueRow
-                      d={d}
-                      w={byOrg.get(d.orgId)}
-                      checked={selected.has(d.key)}
-                      disabled={!d.actions.includes("delegate")}
-                      onPress={() => d.actions.includes("delegate") && toggle(d.key)}
-                    />
+                    <QueueRow {...triage.row(d)} />
                   </li>
                 ))}
               </ul>
               <div className="dgc-batch vd-card" role="toolbar" aria-label={t("dougCentral.triage.delegateSelected")}>
                 <span className="dgc-batch__count" aria-live="polite">
-                  {t("dougCentral.triage.selected", { count: chosen.length })}
+                  {t("dougCentral.triage.selected", { count: delegable.length })}
                 </span>
                 <span className="dgc-batch__orgs">
-                  {delegateGroups(chosen, workspaces).map((g) =>
+                  {delegateGroups(delegable, workspaces).map((g) =>
                     g.color ? <DougTileLogo key={g.orgId} color={g.color} size={20} label={g.name} /> : null,
                   )}
                 </span>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() =>
-                    setSelected(new Set(decisions.filter((d) => d.actions.includes("delegate")).map((d) => d.key)))
-                  }
-                >
+                <Button size="sm" variant="ghost" onClick={triage.selectAll}>
                   {t("dougCentral.triage.selectAll")}
                 </Button>
                 <Button
@@ -262,7 +208,7 @@ export function Triage({
                   onOpen={() => openPlace(decisionPlace(hero))}
                   onTalk={onTalk}
                   onStep={(step) => {
-                    const next = decisions[(heroIndex + step + decisions.length) % decisions.length];
+                    const next = stepDecision(decisions, heroIndex, step);
                     if (next) setHeroKey(next.key);
                   }}
                 />
@@ -272,7 +218,7 @@ export function Triage({
                     <ul className="dgc-queue">
                       {queue.map((d) => (
                         <li key={d.key}>
-                          <QueueRow d={d} w={byOrg.get(d.orgId)} onPress={() => setHeroKey(d.key)} />
+                          <QueueRow {...triage.row(d)} />
                         </li>
                       ))}
                     </ul>
@@ -288,13 +234,11 @@ export function Triage({
         </TabPanel>
       </Tabs>
       <DecisionDialogs
+        eligible={eligible}
         sheet={sheet}
         workspaces={workspaces}
         onClose={() => setSheet(null)}
-        onDone={() => {
-          setSelecting(false);
-          setSelected(new Set());
-        }}
+        onDone={stopSelecting}
       />
     </section>
   );
@@ -323,7 +267,7 @@ function HeroDecision({
   onTalk: (orgId: string) => void;
   onStep: (step: 1 | -1) => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const color = w?.color ?? "green";
   const style = { "--dgc-doug": DOUG_COLOR_HEX[color] } as CSSProperties;
   const can = (a: CentralDecision["actions"][number]) => d.actions.includes(a);
@@ -349,7 +293,7 @@ function HeroDecision({
             />
             <Icon name="chevronRight" size={14} />
           </button>
-          <DueBadge dueAt={d.dueAt} />
+          <DueBadge {...dueText(t, i18n.language, d.dueAt)} />
         </div>
         <span className="dgc-hero__kindname">
           {t(`dougCentral.triage.kinds.${d.kind}`)}
@@ -443,18 +387,19 @@ function HeroDecision({
   );
 }
 
-function QueueRow({
+const QueueRow = memo(function QueueRow({
   d,
   w,
   checked,
   disabled,
   onPress,
-}: {
+  ...due
+}: Due & {
   d: CentralDecision;
   w: CentralWorkspace | undefined;
   checked?: boolean;
   disabled?: boolean;
-  onPress: () => void;
+  onPress: (key: string) => void;
 }) {
   const { t } = useTranslation();
   const color = w?.color ?? "green";
@@ -465,7 +410,7 @@ function QueueRow({
       type="button"
       className="dgc-item vd-card"
       style={style}
-      onClick={onPress}
+      onClick={() => onPress(d.key)}
       disabled={disabled}
       aria-pressed={selecting ? checked : undefined}
       data-risk={d.risk}
@@ -488,12 +433,12 @@ function QueueRow({
         </small>
       </span>
       <span className="dgc-item__end">
-        <DueBadge dueAt={d.dueAt} />
+        <DueBadge {...due} />
         {!selecting && <Icon name="chevronRight" size={16} />}
       </span>
     </button>
   );
-}
+});
 
 /** "Você está em dia.": the calm end of the triage, with the way to what the Dougs are doing. */
 function CaughtUp({ working, onTab }: { working: number; onTab: (tab: TriageTab) => void }) {

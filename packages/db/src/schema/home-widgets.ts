@@ -8,11 +8,11 @@ import {
   pgTable,
   primaryKey,
   text,
-  timestamp,
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 import { users } from "./auth";
+import { cascadeText, cascadeUuid, timestampNow, timestamptz, uuidV7PrimaryKey } from "./columns";
 import { organizations } from "./tenancy";
 
 /**
@@ -31,15 +31,9 @@ export type HomeWidgetManifestRow = {
 export const homeWidgets = pgTable(
   "home_widgets",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
-    ownerUserId: text()
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    orgId: cascadeUuid(() => organizations.id),
+    ownerUserId: cascadeText(() => users.id),
     agentId: uuid(),
     title: text().notNull(),
     prompt: text().notNull().default(""),
@@ -60,7 +54,7 @@ export const homeWidgets = pgTable(
     permission: text().notNull().default("none"),
     permissionRev: integer().notNull().default(0),
     permissionHash: text(),
-    permissionAt: timestamp({ withTimezone: true }),
+    permissionAt: timestamptz(),
     /** A widened revision waiting for "Allow"; the active spec stays until then. */
     pendingSpec: jsonb().$type<HomeWidgetSpecRow>(),
     pendingManifest: jsonb().$type<HomeWidgetManifestRow>(),
@@ -69,8 +63,8 @@ export const homeWidgets = pgTable(
     example: boolean().notNull().default(false),
     createdByUserId: text().references(() => users.id, { onDelete: "set null" }),
     createdByRunId: uuid(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
+    updatedAt: timestampNow(),
   },
   (t) => [
     index("home_widgets_org_owner_idx").on(t.orgId, t.ownerUserId, t.createdAt),
@@ -81,12 +75,8 @@ export const homeWidgets = pgTable(
 export const homeWidgetVersions = pgTable(
   "home_widget_versions",
   {
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
-    widgetId: uuid()
-      .notNull()
-      .references(() => homeWidgets.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
+    widgetId: cascadeUuid(() => homeWidgets.id),
     rev: integer().notNull(),
     spec: jsonb().$type<HomeWidgetSpecRow>().notNull(),
     prompt: text().notNull().default(""),
@@ -94,7 +84,7 @@ export const homeWidgetVersions = pgTable(
     note: text().notNull().default(""),
     createdByUserId: text(),
     createdByRunId: uuid(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
   },
   (t) => [
     primaryKey({ columns: [t.orgId, t.widgetId, t.rev] }),
@@ -105,15 +95,9 @@ export const homeWidgetVersions = pgTable(
 export const homeWidgetUpdates = pgTable(
   "home_widget_updates",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
-    widgetId: uuid()
-      .notNull()
-      .references(() => homeWidgets.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    orgId: cascadeUuid(() => organizations.id),
+    widgetId: cascadeUuid(() => homeWidgets.id),
     status: text().notNull().default("ok"),
     summary: text().notNull().default(""),
     data: jsonb().$type<Record<string, unknown>>().notNull().default({}),
@@ -121,40 +105,32 @@ export const homeWidgetUpdates = pgTable(
     failureCode: text(),
     costNanoUsd: bigint({ mode: "number" }).notNull().default(0),
     tokens: integer().notNull().default(0),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
   },
   (t) => [index("home_widget_updates_widget_idx").on(t.widgetId, t.createdAt)],
 );
 
 export const homeWidgetState = pgTable("home_widget_state", {
-  orgId: uuid()
-    .notNull()
-    .references(() => organizations.id, { onDelete: "cascade" }),
+  orgId: cascadeUuid(() => organizations.id),
   widgetId: uuid()
     .primaryKey()
     .references(() => homeWidgets.id, { onDelete: "cascade" }),
   values: jsonb().$type<Record<string, unknown>>().notNull().default({}),
   stateRev: bigint({ mode: "number" }).notNull().default(0),
-  updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestampNow(),
   updatedByInstallId: uuid(),
 });
 
 export const homeWidgetStateOps = pgTable(
   "home_widget_state_ops",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
-    widgetId: uuid()
-      .notNull()
-      .references(() => homeWidgets.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    orgId: cascadeUuid(() => organizations.id),
+    widgetId: cascadeUuid(() => homeWidgets.id),
     actorKey: text().notNull(),
     opId: text().notNull(),
     ops: jsonb().$type<unknown[]>().notNull().default([]),
-    receivedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    receivedAt: timestampNow(),
   },
   (t) => [
     uniqueIndex("home_widget_state_ops_unique").on(t.orgId, t.widgetId, t.actorKey, t.opId),
@@ -165,18 +141,10 @@ export const homeWidgetStateOps = pgTable(
 export const homeWidgetInstalls = pgTable(
   "home_widget_installs",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
-    widgetId: uuid()
-      .notNull()
-      .references(() => homeWidgets.id, { onDelete: "cascade" }),
-    userId: text()
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    orgId: cascadeUuid(() => organizations.id),
+    widgetId: cascadeUuid(() => homeWidgets.id),
+    userId: cascadeText(() => users.id),
     deviceId: text().notNull(),
     platform: text().notNull().default("web"),
     appVersion: text(),
@@ -186,13 +154,13 @@ export const homeWidgetInstalls = pgTable(
     tokenHash: text().notNull(),
     tokenHint: text().notNull().default(""),
     permissionRev: integer().notNull().default(0),
-    lastSeenAt: timestamp({ withTimezone: true }),
-    lastSnapshotAt: timestamp({ withTimezone: true }),
-    removedAt: timestamp({ withTimezone: true }),
-    revokedAt: timestamp({ withTimezone: true }),
+    lastSeenAt: timestamptz(),
+    lastSnapshotAt: timestamptz(),
+    removedAt: timestamptz(),
+    revokedAt: timestamptz(),
     /** Deactivated on its device: keeps definition/state and pauses the routine when it was the last active one. */
-    pausedAt: timestamp({ withTimezone: true }),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    pausedAt: timestamptz(),
+    createdAt: timestampNow(),
   },
   (t) => [
     uniqueIndex("home_widget_installs_token_hash").on(t.tokenHash),
@@ -204,15 +172,9 @@ export const homeWidgetInstalls = pgTable(
 export const homeWidgetRequests = pgTable(
   "home_widget_requests",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
-    widgetId: uuid()
-      .notNull()
-      .references(() => homeWidgets.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    orgId: cascadeUuid(() => organizations.id),
+    widgetId: cascadeUuid(() => homeWidgets.id),
     installId: uuid().references(() => homeWidgetInstalls.id, { onDelete: "set null" }),
     userId: text(),
     kind: text().notNull().default("ask"),
@@ -221,27 +183,25 @@ export const homeWidgetRequests = pgTable(
     requestHash: text(),
     status: text().notNull().default("done"),
     answer: text(),
-    answerExpiresAt: timestamp({ withTimezone: true }),
+    answerExpiresAt: timestamptz(),
     costNanoUsd: bigint({ mode: "number" }).notNull().default(0),
     tokens: integer().notNull().default(0),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
   },
   (t) => [index("home_widget_requests_widget_idx").on(t.orgId, t.widgetId, t.kind, t.createdAt)],
 );
 
 export const homeWidgetRoutines = pgTable("home_widget_routines", {
-  orgId: uuid()
-    .notNull()
-    .references(() => organizations.id, { onDelete: "cascade" }),
+  orgId: cascadeUuid(() => organizations.id),
   widgetId: uuid()
     .primaryKey()
     .references(() => homeWidgets.id, { onDelete: "cascade" }),
   schedule: text().notNull().default("hour"),
-  nextRunAt: timestamp({ withTimezone: true }),
+  nextRunAt: timestamptz(),
   pausedReason: text(),
-  lastRunAt: timestamp({ withTimezone: true }),
+  lastRunAt: timestamptz(),
   lastStatus: text(),
   lastFailureCode: text(),
-  createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-  updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  createdAt: timestampNow(),
+  updatedAt: timestampNow(),
 });

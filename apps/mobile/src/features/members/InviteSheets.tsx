@@ -11,6 +11,7 @@ import { SheetTitle } from "../shared/PromptForm";
 import { type ActionItem, ActionList, copyText, successHaptic } from "../shared/parts";
 import { useSheet } from "../shared/SheetHost";
 import { invitationExpired, sentWords } from "./logic";
+import { useInviteGuard } from "./useInviteGuard";
 
 /**
  * A sent invitation's actions (ADR 0090, 0184): its link at any time, the same as the email's, sent again with that
@@ -21,14 +22,14 @@ import { invitationExpired, sentWords } from "./logic";
 export function InvitationSheet({
   invitation: inv,
   line,
-  resent,
+  resentUntil,
   onResent,
 }: {
   invitation: InvitationWithStatus;
   /** Its roles, who sent it and when it stops working. */
   line: string;
   /** Sent again from here already. */
-  resent: boolean;
+  resentUntil?: string;
   onResent: (id: string, until: string) => void;
 }) {
   const { t, i18n } = useTranslation();
@@ -41,13 +42,15 @@ export function InvitationSheet({
   const words = sentWords(emails);
   const email = inv.email;
   const url = inv.url ?? null;
-  const expired = invitationExpired(inv) && !resent;
+  const usable = useInviteGuard(sheet.close);
+  const current = resentUntil ? { expiresAt: resentUntil } : inv;
+  const expired = invitationExpired(current);
   const failed = (e: unknown) => toast({ title: errorText(t, e, i18n.language), icon: "x" });
 
   // Toasts wait for the sheet to go: they'd sit under its modal. Awaited, not `mutate`'s callbacks, which an unmounted
   // sheet would never run.
   const copy = async () => {
-    if (!url || !(await copyText(url))) return;
+    if (!url || !usable(current) || !(await copyText(url))) return;
     sheet.close();
     successHaptic();
     toast({ title: t(`members.invitations.${words.copied}`, { email }) });
@@ -127,6 +130,7 @@ export function InvitationSheet({
             icon: "share" as const,
             label: t("mobile.joinRequests.share"),
             onPress: () =>
+              usable(current) &&
               void Share.share({ message: t("mobile.onb.shareMessage", { org: org?.name ?? "", url }) })
                 .catch(() => undefined)
                 .finally(sheet.close),
@@ -140,7 +144,7 @@ export function InvitationSheet({
             key: "again",
             icon: emails ? ("send" as const) : ("replay" as const),
             label: emails ? t("mobile.invitePeople.sendAgain") : t("members.invitations.renew"),
-            disabled: resent || resend.isPending,
+            disabled: Boolean(resentUntil) || resend.isPending,
             onPress: () => void sendAgain(),
           },
         ]

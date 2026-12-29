@@ -1,4 +1,6 @@
 import type { AnswerCard } from "@dougbot/ui/answer/cards";
+import type * as AppApi from "@dougbot/ui/app-api";
+import { addToGroup, groupBy } from "@dougbot/ui/groups";
 import type {
   ActiveRun,
   BrowserProfileWait,
@@ -46,14 +48,7 @@ export interface RunSteeredEvent {
 }
 
 /** `agent.run.read`: the run read these messages sent while it worked ("Leu seu recado"). */
-export interface RunReadEvent {
-  type: "agent.run.read";
-  channelId: string;
-  threadId: string | null;
-  runId: string;
-  agentId: string;
-  messageIds: string[];
-}
+export type RunReadEvent = AppApi.RunReadEvent;
 
 /** `run.continued`: "Continuar" under the stopped reply `messageId`; `newRunId` picks up where `runId` stopped. */
 export interface RunContinuedEvent {
@@ -272,117 +267,42 @@ export interface LiveOutput {
 export const OUTPUT_LIMIT = 20_000;
 
 /** The PC's output while code runs (expected from the backend). */
-export interface AgentToolOutputEvent {
-  type: "agent.tool.output";
-  channelId: string;
-  threadId: string | null;
-  runId: string;
-  agentId: string;
-  toolUseId?: string;
-  stream: "stdout" | "stderr";
-  text: string;
-}
+export type AgentToolOutputEvent = AppApi.AgentToolOutputEvent;
 
 /** Appends output, merging with the last chunk of the same stream and keeping the last OUTPUT_LIMIT chars. */
 export function appendOutput(list: LiveOutput[], chunk: LiveOutput, limit = OUTPUT_LIMIT): LiveOutput[] {
-  const last = list[list.length - 1];
-  const next =
-    last && last.stream === chunk.stream
-      ? [...list.slice(0, -1), { stream: last.stream, text: last.text + chunk.text }]
-      : [...list, chunk];
-  let total = next.reduce((n, o) => n + o.text.length, 0);
-  while (total > limit && next.length > 0) {
-    const first = next[0] as LiveOutput;
-    const over = total - limit;
-    if (first.text.length <= over) {
-      next.shift();
-      total -= first.text.length;
-    } else {
-      next[0] = { stream: first.stream, text: first.text.slice(over) };
-      total = limit;
+  const last = list.at(-1);
+  const merge = last?.stream === chunk.stream;
+  const tail = merge ? { stream: chunk.stream, text: last.text + chunk.text } : chunk;
+  const end = list.length - Number(merge);
+  // Walk only the retained suffix. UTF-16 offsets may land between two halves of an emoji.
+  const kept: LiveOutput[] = [];
+  let left = limit;
+  for (let i = end; i >= 0; i--) {
+    const part = i === end ? tail : list[i];
+    if (!part) continue;
+    if (part.text.length > left) {
+      const text = part.text.slice(part.text.length - left).replace(/^[\uDC00-\uDFFF]/, "");
+      if (text) kept.push({ stream: part.stream, text });
+      break;
     }
+    kept.push(part);
+    left -= part.text.length;
   }
-  return next;
+  return kept.reverse();
 }
 
-/**
- * "Theo está consultando o GitHub…": the tool an agent is calling. Not sent
- * by the backend yet (packages/engine/src/events.ts has no tool event); the
- * client handles it as soon as it exists. `tool: null` = the call ended.
- */
-export interface AgentToolEvent {
-  type: "agent.tool";
-  channelId: string;
-  threadId: string;
-  runId: string;
-  agentId: string;
-  tool: string | null;
-  connector?: string | null;
-  /** The service it works in (`gmail`, `github`, `postgres`…) and a custom server's own icon, for its logo. */
-  service?: string | null;
-  serviceIcon?: string | null;
-  /** E.g. the skill being opened by `load_skill`. */
-  detail?: string | null;
-  /** On the start: what the agent wrote right before this call, as one short line. */
-  said?: string | null;
-  /** The code it runs (`run_code`, skill scripts), expected from the backend. */
-  code?: LiveCode | null;
-  /** `permission_prompt`: the whole command it checks (credentials masked). */
-  command?: string | null;
-  toolUseId?: string;
-  /** On the end (`tool: null`): the tool answered with an error. */
-  failed?: boolean;
-  /** On an end that answered: what it delivered in a few words (a file's title), never its output. */
-  result?: string | null;
-  /** On an end that did work: its counts ("3 cartões movidos" once put in words). */
-  outcome?: StepOutcome | null;
-  /** On a failed end: its arguments were refused, the tool never ran. */
-  slip?: boolean;
-  /** On the end: it didn't run, it waits on a person. */
-  held?: boolean;
-  /** On the end: a rule ("Aprovar sempre") let it run without asking. */
-  autoApproved?: { by: string | null; reads: boolean } | null;
-  /** On the end of a permission check that refused its command: the policy's reason, and its code. */
-  why?: string | null;
-  refusal?: string | null;
-  /**
-   * A permission check waiting on a person: on its `held` end, its request; with no `toolUseId`, the person's
-   * answer to that request (`failed` when they said no), which ends the line that waited for it.
-   */
-  requestId?: string | null;
-}
+/** The tool an agent is calling. A null tool ends the call. */
+export type AgentToolEvent = AppApi.AgentToolEvent<string, null>;
 
 /** A computer brain's plan for the run, whole, each time it changes (`run-plan.ts`). */
-export interface AgentPlanEvent {
-  type: "agent.plan";
-  channelId: string;
-  threadId: string;
-  runId: string;
-  agentId: string;
-  plan: RunPlanItem[];
-}
+export type AgentPlanEvent = AppApi.AgentPlanEvent<string>;
 
 /** A computer brain's own call (Claude Code's Read, Codex's shell) that ended with no `agent.tool`: its step line. */
-export interface AgentStepEvent {
-  type: "agent.step";
-  channelId: string;
-  threadId: string;
-  runId: string;
-  agentId: string;
-  tool: string;
-  said?: string | null;
-}
+export type AgentStepEvent = AppApi.AgentStepEvent<string, null>;
 
 /** The model's live reasoning/thinking fragment (`agent.reasoning`, never stored). */
-export interface AgentReasoningEvent {
-  type: "agent.reasoning";
-  channelId: string;
-  threadId: string;
-  runId: string;
-  agentId: string;
-  text: string;
-  reset?: true;
-}
+export type AgentReasoningEvent = AppApi.AgentReasoningEvent<string>;
 
 export interface StreamsState {
   runs: Record<string, LiveRun>;
@@ -396,7 +316,7 @@ export interface StreamsState {
 
 export const emptyStreams: StreamsState = { runs: {}, finished: {} };
 
-const provisionalId = (agentId: string, threadId: string) => `pending:${agentId}:${threadId}`;
+export const provisionalId = (agentId: string, threadId: string) => `pending:${agentId}:${threadId}`;
 
 /** The message a "pensando…" answers: the one that asked in a thread, or the top-level one it hangs off. */
 export const guessedFrom = (r: Pick<LiveRun, "threadId" | "triggerMessageId">) => r.triggerMessageId ?? r.threadId;
@@ -407,26 +327,42 @@ export const guessedFrom = (r: Pick<LiveRun, "threadId" | "triggerMessageId">) =
  */
 export function expectReply(
   state: StreamsState,
-  event: { channelId: string; threadId: string; agentId: string; messageId?: string },
+  event: { channelId: string; threadId: string; messageId?: string; direct?: boolean } & (
+    | { agentId: string }
+    | { agentIds: readonly string[] }
+  ),
   now = Date.now(),
 ) {
-  const input = { channelId: event.channelId, threadId: event.threadId, agentId: event.agentId };
-  const runId = provisionalId(input.agentId, input.threadId);
-  const alreadyLive = Object.values(state.runs).some(
-    (r) => !r.provisional && r.agentId === input.agentId && r.threadId === input.threadId,
-  );
-  if (alreadyLive || state.runs[runId]) return state;
-  const run: LiveRun = {
-    ...input,
-    runId,
-    status: "thinking",
-    provisional: true,
-    since: now,
-    startedAt: now,
-    workingSince: now,
-    ...(event.messageId && event.messageId !== input.threadId ? { triggerMessageId: event.messageId } : {}),
-  };
-  return { ...state, runs: { ...state.runs, [runId]: run } };
+  const { channelId, threadId, messageId } = event;
+  let runs = state.runs;
+  for (const agentId of "agentId" in event ? [event.agentId] : event.agentIds) {
+    const runId = provisionalId(agentId, threadId);
+    if (runs[runId]) continue;
+    // A card holds only its own task (doug-0152). New messages steer into
+    // active work in this thread, or anywhere in the same direct conversation.
+    const taken = agentRuns(state, agentId).some((r) => {
+      if (r.provisional || r.channelId !== channelId) return false;
+      if (!messageId) return r.threadId === threadId;
+      return (
+        guessedFrom(r) === messageId || ((event.direct || r.threadId === threadId) && agentStateOfRun(r) !== "idle")
+      );
+    });
+    if (taken) continue;
+    if (runs === state.runs) runs = { ...runs };
+    runs[runId] = {
+      channelId,
+      threadId,
+      agentId,
+      runId,
+      status: "thinking",
+      provisional: true,
+      since: now,
+      startedAt: now,
+      workingSince: now,
+      ...(messageId && messageId !== threadId ? { triggerMessageId: messageId } : {}),
+    };
+  }
+  return runs === state.runs ? state : { ...state, runs };
 }
 
 /** Drops the provisional row of an agent/thread once the server reports on it. */
@@ -435,6 +371,18 @@ function settleProvisional(state: StreamsState, agentId: string, threadId: strin
   if (!state.runs[id]) return state;
   const { [id]: _p, ...runs } = state.runs;
   return { ...state, runs };
+}
+
+/** Remove matching guesses with a single copy, leaving live rows and other guesses alone. */
+function dropGuesses(state: StreamsState, matches: (row: LiveRun) => boolean) {
+  let runs = state.runs;
+  for (const id in state.runs) {
+    const row = state.runs[id];
+    if (!row?.provisional || !matches(row)) continue;
+    if (runs === state.runs) runs = { ...runs };
+    delete runs[id];
+  }
+  return runs === state.runs ? state : { ...state, runs };
 }
 
 /**
@@ -447,21 +395,7 @@ function settleAfterRun(
   event: { agentId: string; channelId: string; threadId: string | null },
 ): StreamsState {
   if (event.threadId) return settleProvisional(state, event.agentId, event.threadId);
-  let hasMatch = false;
-  for (const id in state.runs) {
-    const r = state.runs[id];
-    if (r?.provisional && r.agentId === event.agentId && r.channelId === event.channelId) {
-      hasMatch = true;
-      break;
-    }
-  }
-  if (!hasMatch) return state;
-  const runs: Record<string, LiveRun> = {};
-  for (const id in state.runs) {
-    const r = state.runs[id] as LiveRun;
-    if (!(r.provisional && r.agentId === event.agentId && r.channelId === event.channelId)) runs[id] = r;
-  }
-  return { ...state, runs };
+  return dropGuesses(state, (r) => r.agentId === event.agentId && r.channelId === event.channelId);
 }
 
 function upsert(
@@ -484,6 +418,9 @@ function upsert(
       }
     }
   }
+  // Replaying the same waiting card cannot settle a later message beside it.
+  if (patch.status === "waiting_approval" && state.runs[event.runId]?.status === "waiting_approval")
+    provisional = undefined;
   let base = provisional ? settleAfterRun(state, event) : state;
   // A new run of the same agent in the channel: its earlier failure is old news, not the latest word.
   if (!base.runs[event.runId] && patch.status !== "failed") {
@@ -523,17 +460,7 @@ function reopen(state: StreamsState, runId: string): StreamsState {
   return { ...state, finished };
 }
 
-type StreamEvent =
-  | ChannelEvent
-  | AgentToolEvent
-  | AgentStepEvent
-  | AgentPlanEvent
-  | AgentReasoningEvent
-  | AgentToolOutputEvent
-  | RunCanceledEvent
-  | RunSteeredEvent
-  | RunReadEvent
-  | RunContinuedEvent;
+type StreamEvent = ChannelEvent | RunCanceledEvent | RunSteeredEvent | RunReadEvent | RunContinuedEvent;
 
 const MAX_LIVE_REASONING = 8000;
 
@@ -550,6 +477,24 @@ function backgroundRun(state: StreamsState, event: StreamEvent): StreamsState | 
   if (!runId || state.background?.[runId]) return state;
   const { [runId]: _row, ...runs } = state.runs;
   return { ...state, runs, background: { ...state.background, [runId]: true } };
+}
+
+/** These upserts can only touch the named row when neither guesses nor older failures need retiring.
+ * Flat conversations can settle several guesses, and a new run may clear old failures. Scan those in full. */
+export function onlyChangedRun({ runs }: StreamsState, event: ChannelEvent): string | undefined {
+  switch (event.type) {
+    case "agent.tool.output":
+      return event.runId;
+    case "agent.step":
+    case "agent.plan":
+    case "agent.tool":
+    case "agent.draft":
+    case "agent.reasoning":
+    case "agent.typing":
+    case "agent.delta":
+      if (event.threadId && runs[event.runId] && !runs[provisionalId(event.agentId, event.threadId)])
+        return event.runId;
+  }
 }
 
 export function applyChannelEvent(state: StreamsState, event: StreamEvent, now = Date.now()): StreamsState {
@@ -584,18 +529,16 @@ function applyEvent(state: StreamsState, event: StreamEvent, now: number): Strea
       const r = state.runs[event.runId];
       if (!r) return state;
       const seen = new Set((r.work ?? []).flatMap((w) => (w.kind === "steer" ? [w.messageId] : [])));
-      const fresh = event.messageIds.filter((id) => !seen.has(id));
-      if (fresh.length === 0) return state;
-      // What it wrote stays where it is: the reply goes on from it, and the saved message holds both.
-      const work: LiveWork[] = [
-        ...(r.work ?? []),
-        ...fresh.map((messageId) => ({
-          kind: "steer" as const,
-          messageId,
-          ...(r.steerNow?.includes(messageId) ? { now: true } : {}),
-        })),
-      ];
-      const steerNow = (r.steerNow ?? []).filter((id) => !fresh.includes(id));
+      const pending = new Set(r.steerNow);
+      const added: LiveWork[] = [];
+      for (const messageId of event.messageIds) {
+        if (seen.has(messageId)) continue;
+        seen.add(messageId);
+        added.push({ kind: "steer", messageId, ...(pending.delete(messageId) ? { now: true } : {}) });
+      }
+      if (!added.length) return state;
+      const work = [...(r.work ?? []), ...added];
+      const steerNow = [...pending];
       return { ...state, runs: { ...state.runs, [event.runId]: { ...r, work, steerNow } } };
     }
     case "run.continued": {
@@ -643,35 +586,32 @@ function applyEvent(state: StreamsState, event: StreamEvent, now: number): Strea
       }
       if (newCall) {
         // A new call means the previous ones ended.
-        work = [
-          ...work.map((w) => (w.kind === "call" && w.running ? end(w) : w)),
-          {
-            kind: "call" as const,
-            since: Date.now(),
-            id: event.toolUseId ?? `call-${work.length}`,
-            tool: event.tool ?? "",
-            connector: event.connector ?? null,
-            ...(event.service ? { service: event.service } : {}),
-            ...(event.serviceIcon ? { serviceIcon: event.serviceIcon } : {}),
-            detail: event.detail ?? null,
-            code: event.code ?? null,
-            ...(event.command ? { command: event.command } : {}),
-            output: [],
-            running: true,
-          },
-        ];
-      } else {
-        // The call ended: that one (by id), else the last running one.
-        const named = event.toolUseId && work.some((w) => w.kind === "call" && w.id === event.toolUseId);
-        let done = false;
-        work = [...work].reverse().map((w) => {
-          if (!done && w.kind === "call" && w.running && (!named || w.id === event.toolUseId)) {
-            done = true;
-            return end(w, event);
-          }
-          return w;
+        work = work.map((w) => (w.kind === "call" && w.running ? end(w) : w));
+        work.push({
+          kind: "call" as const,
+          since: Date.now(),
+          id: event.toolUseId ?? `call-${work.length}`,
+          tool: event.tool ?? "",
+          connector: event.connector ?? null,
+          ...(event.service ? { service: event.service } : {}),
+          ...(event.serviceIcon ? { serviceIcon: event.serviceIcon } : {}),
+          detail: event.detail ?? null,
+          code: event.code ?? null,
+          ...(event.command ? { command: event.command } : {}),
+          output: [],
+          running: true,
         });
-        work.reverse();
+      } else {
+        // An older call's delayed end must never close a newer one. Only
+        // fall back to the last running call for an unknown or missing id.
+        const id = event.toolUseId;
+        let target = lastCall(work, (w) => w.running && (!id || w.id === id));
+        if (!target && id && !work.some((w) => w.kind === "call" && w.id === id))
+          target = lastCall(work, (w) => w.running);
+        if (target) {
+          work = work.slice();
+          work[target.index] = end(target.call, event);
+        }
       }
       return upsert(state, event, {
         // A call means the provider answered: a retry it was on is over.
@@ -691,11 +631,11 @@ function applyEvent(state: StreamsState, event: StreamEvent, now: number): Strea
     }
     case "agent.plan": {
       if (state.finished[event.runId] || !state.runs[event.runId]) return state;
-      return upsert(state, event, { plan: event.plan });
+      return upsert(state, event, { plan: event.plan }, now);
     }
     case "agent.step": {
       if (state.finished[event.runId] || !state.runs[event.runId]) return state;
-      return upsert(state, event, { step: { tool: event.tool, ...(event.said ? { said: event.said } : {}) } });
+      return upsert(state, event, { step: { tool: event.tool, ...(event.said ? { said: event.said } : {}) } }, now);
     }
     case "agent.tool.output": {
       if (state.finished[event.runId]) return state;
@@ -705,17 +645,9 @@ function applyEvent(state: StreamsState, event: StreamEvent, now: number): Strea
       const output = appendOutput(current.output ?? [], chunk);
       // Into its call (by id, else the last running one).
       const work = [...(current.work ?? [])];
-      let at = -1;
-      for (let i = work.length - 1; i >= 0; i--) {
-        const w = work[i];
-        if (w?.kind === "call" && (event.toolUseId ? w.id === event.toolUseId : w.running)) {
-          at = i;
-          break;
-        }
-      }
-      const call = work[at];
-      if (call?.kind === "call") work[at] = { ...call, output: appendOutput(call.output, chunk) };
-      return { ...state, runs: { ...state.runs, [event.runId]: { ...current, output, work } } };
+      const target = lastCall(work, (w) => (event.toolUseId ? w.id === event.toolUseId : w.running));
+      if (target) work[target.index] = { ...target.call, output: appendOutput(target.call.output, chunk) };
+      return { ...state, runs: { ...state.runs, [event.runId]: { ...current, output, work, lastEventAt: now } } };
     }
     case "message.created": {
       const m = event.message;
@@ -770,7 +702,7 @@ function applyEvent(state: StreamsState, event: StreamEvent, now: number): Strea
     }
     case "agent.thinking": {
       // Announced at post time, before the run exists.
-      if (event.runId === null) return expectReply(state, event);
+      if (event.runId === null) return expectReply(state, event, now);
       const s = reopen(state, event.runId);
       return upsert(
         s,
@@ -852,21 +784,7 @@ function applyEvent(state: StreamsState, event: StreamEvent, now: number): Strea
     case "message.routed": {
       // Agents the router didn't pick won't answer: drop their "pensando…".
       const picked = new Set(event.pickedBy);
-      let drop = false;
-      for (const id in state.runs) {
-        const r = state.runs[id];
-        if (r?.provisional && guessedFrom(r) === event.messageId && !picked.has(r.agentId)) {
-          drop = true;
-          break;
-        }
-      }
-      if (!drop) return state;
-      const runs: Record<string, LiveRun> = {};
-      for (const id in state.runs) {
-        const r = state.runs[id] as LiveRun;
-        if (!(r.provisional && guessedFrom(r) === event.messageId && !picked.has(r.agentId))) runs[id] = r;
-      }
-      return { ...state, runs };
+      return dropGuesses(state, (r) => guessedFrom(r) === event.messageId && !picked.has(r.agentId));
     }
     case "agent.delta": {
       // From a server that still streams: its words wait for the message, the delta only says the agent writes.
@@ -906,7 +824,7 @@ export const QUIET_AFTER_MS = 3 * 60_000;
 export const isQuiet = (r: LiveRun, now = Date.now()) =>
   !r.provisional &&
   r.status !== "failed" &&
-  (r.work ?? []).filter((w) => w.kind === "call").at(-1)?.held !== true &&
+  lastCall(r.work)?.call.held !== true &&
   now - (r.lastEventAt ?? r.startedAt ?? now) >= QUIET_AFTER_MS;
 
 /** "Atualizar" found the run still active: quiet again for another while. */
@@ -937,71 +855,88 @@ export function reconcileRuns(
   now = Date.now(),
   askedAt = now,
 ): StreamsState {
-  // A routine's background runs show nowhere in the conversation.
-  const known = new Set(active.filter((a) => isActiveStatus(a.status) && !a.background).map((a) => a.runId));
-  let s = state;
-  for (const r of runsInChannel(state, channelId)) {
-    if (r.provisional || r.status === "failed" || known.has(r.runId)) continue;
-    // News after we asked: the list may be older than this run.
-    if ((r.lastEventAt ?? 0) > askedAt) continue;
-    s = finish(s, r.runId);
+  // One snapshot per list. Copy each record on its first write, even if hundreds of runs changed.
+  let { runs, finished } = state;
+  function rows() {
+    if (runs === state.runs) runs = { ...runs };
+    return runs;
   }
-  for (const a of active) {
-    if (!known.has(a.runId) || a.channelId !== channelId) continue;
-    // Heard to stop, yet listed by a read asked since: it stopped to wait, and went on while we weren't listening.
-    const stopped = s.finished[a.runId];
+  function stops() {
+    if (finished === state.finished) finished = { ...finished };
+    return finished;
+  }
+  function close(id: string) {
+    delete rows()[id];
+    stops()[id] = now;
+  }
+
+  const listed = active.filter((a) => a.channelId === channelId && !a.background && isActiveStatus(a.status));
+  const known = new Set(listed.map((a) => a.runId));
+  const guesses = new Map<string, LiveRun[]>();
+  const failed = new Map<string, LiveRun[]>();
+  for (const r of runsInChannel(state, channelId)) {
+    if (r.provisional || r.status === "failed") {
+      addToGroup(r.provisional ? guesses : failed, r.agentId, r);
+    } else if (!known.has(r.runId) && (r.lastEventAt ?? 0) <= askedAt) close(r.runId);
+  }
+  for (const a of listed) {
+    const { runId, agentId, threadId } = a;
+    const stopped = finished[runId];
     if (stopped) {
       if (stopped >= askedAt || a.status === "waiting_approval") continue;
-      s = reopen(s, a.runId);
+      delete stops()[runId];
     }
+    const current = runs[runId];
+    if (!current && a.status === "waiting_approval") continue;
     const startedAt = a.startedAt ? Date.parse(a.startedAt) : undefined;
-    const heartbeat = a.heartbeatAt ? Date.parse(a.heartbeatAt) : undefined;
     const served =
       typeof a.workingMs === "number" ? Math.round((askedAt + now) / 2) - Math.max(0, a.workingMs) : undefined;
-    const r = s.runs[a.runId];
-    if (r) {
-      const mine = workingSinceOf(r);
-      // Heard from the run after the moment the server counts from: this device was listening when that stretch
-      // began and chose its own count (a message it took for one posted on the way), so it keeps it.
-      const heardSince = served !== undefined && (r.lastEventAt ?? 0) >= served;
-      const missed = served !== undefined && (mine === undefined || (served - mine > WORK_MISSED_MS && !heardSince));
+    let next: LiveRun;
+    if (current) {
+      // A server start never rewinds the local count. Only a stretch missed while offline can replace it.
+      const mine = workingSinceOf(current);
+      const missed =
+        served !== undefined &&
+        (mine === undefined || (served - mine > WORK_MISSED_MS && (current.lastEventAt ?? 0) < served));
       const workingSince = missed ? served : mine;
-      // What the server knows better: where it started, and that it's alive.
-      const lastEventAt = Math.max(r.lastEventAt ?? 0, heartbeat ?? 0) || r.lastEventAt;
-      s = {
-        ...s,
-        runs: {
-          ...s.runs,
-          [a.runId]: {
-            ...r,
-            // Its steps so far, when this device heard none of them (a reload, a reconnect after a long gap).
-            ...(!r.work?.length && a.work?.length ? { work: liveWorkOf(a.work) } : {}),
-            ...(!r.plan?.length && a.plan?.length ? { plan: a.plan } : {}),
-            ...(a.triggerMessageId ? { triggerMessageId: a.triggerMessageId } : {}),
-            ...(a.replyInThread !== undefined ? { replyInThread: a.replyInThread } : {}),
-            ...(startedAt ? { startedAt } : {}),
-            ...(workingSince !== undefined ? { workingSince } : {}),
-            ...(lastEventAt ? { lastEventAt } : {}),
-          },
-        },
+      const heartbeat = a.heartbeatAt ? Date.parse(a.heartbeatAt) : 0;
+      next = { ...current };
+      if (startedAt) next.startedAt = startedAt;
+      if (workingSince !== undefined) next.workingSince = workingSince;
+      if (heartbeat > (current.lastEventAt ?? 0)) next.lastEventAt = heartbeat;
+    } else {
+      // Like a live start, take over its provisional anchor and dismiss this agent's earlier failures.
+      const pending = threadId
+        ? runs[provisionalId(agentId, threadId)]
+        : guesses.get(agentId)?.find((g) => runs[g.runId]);
+      if (pending) {
+        if (threadId) delete rows()[pending.runId];
+        else {
+          for (const g of guesses.get(agentId) ?? []) delete rows()[g.runId];
+          guesses.delete(agentId);
+        }
+      }
+      for (const r of failed.get(agentId) ?? []) close(r.runId);
+      failed.delete(agentId);
+      next = {
+        runId,
+        agentId,
+        threadId,
+        channelId,
+        status: "thinking",
+        startedAt: startedAt ?? now,
+        workingSince: served ?? startedAt ?? now,
+        lastEventAt: now,
       };
-      continue;
+      if (pending) next.triggerMessageId = guessedFrom(pending);
     }
-    // Waiting for an approval: the card shows it, not a live row.
-    if (a.status === "waiting_approval") continue;
-    s = upsert(s, a, {
-      status: "thinking",
-      startedAt: startedAt ?? now,
-      // A server from before `workingMs` only knows the run's first start.
-      workingSince: served ?? startedAt ?? now,
-      lastEventAt: now,
-      ...(a.triggerMessageId ? { triggerMessageId: a.triggerMessageId } : {}),
-      ...(a.replyInThread !== undefined ? { replyInThread: a.replyInThread } : {}),
-      ...(a.work?.length ? { work: liveWorkOf(a.work) } : {}),
-      ...(a.plan?.length ? { plan: a.plan } : {}),
-    });
+    if (!next.work?.length && a.work?.length) next.work = liveWorkOf(a.work);
+    if (!next.plan?.length && a.plan?.length) next.plan = a.plan;
+    if (a.triggerMessageId) next.triggerMessageId = a.triggerMessageId;
+    if (a.replyInThread !== undefined) next.replyInThread = a.replyInThread;
+    rows()[runId] = next;
   }
-  return s;
+  return runs === state.runs && finished === state.finished ? state : { ...state, runs, finished };
 }
 
 /** A run's calls as the server listed them, as the live events would have built them (`ActiveRun.work`). */
@@ -1045,24 +980,109 @@ export const inMainTimeline = (
 export const repliesUnder = (r: LiveRun, messageId: string) =>
   r.threadId === messageId && r.replyInThread !== false && !r.provisional && r.status !== "failed";
 
-/** The agents replying under each message of the main timeline (`repliesUnder`) whose thread has no line yet. */
+/** One entry per agent under the root it answers, in order of first appearance. */
 export function replyingUnder(
   runs: readonly LiveRun[],
-  topLevelIds: ReadonlySet<string>,
-  lined: { has: (threadId: string) => boolean },
+  topLevelIds?: ReadonlySet<string>,
+  lined?: { has: (threadId: string) => boolean },
+  visible?: (run: LiveRun) => boolean,
 ): Map<string, string[]> {
-  const out = new Map<string, string[]>();
+  const groups = new Map<string, Set<string>>();
   for (const r of runs) {
-    if (!topLevelIds.has(r.threadId) || lined.has(r.threadId) || !repliesUnder(r, r.threadId)) continue;
-    const ids = out.get(r.threadId) ?? [];
-    if (!ids.includes(r.agentId)) out.set(r.threadId, [...ids, r.agentId]);
+    const id = r.threadId;
+    if (
+      !id ||
+      !repliesUnder(r, id) ||
+      (topLevelIds && !topLevelIds.has(id)) ||
+      lined?.has(id) ||
+      (visible && !visible(r))
+    )
+      continue;
+    const agents = groups.get(id);
+    if (agents) agents.add(r.agentId);
+    else groups.set(id, new Set([r.agentId]));
   }
+  const out = new Map<string, string[]>();
+  for (const [id, agents] of groups) out.set(id, [...agents]);
   return out;
 }
 
-/** Runs to show in a channel, oldest first. */
-export const runsInChannel = (state: StreamsState, channelId: string) =>
-  Object.values(state.runs).filter((r) => r.channelId === channelId);
+type RepliesByRoot = ReadonlyMap<string, readonly string[]>;
+
+/** Preserve each unchanged row, and the list's extraData on tool steps or unrelated updates. */
+export function keepReplies(previous: RepliesByRoot, next: RepliesByRoot): RepliesByRoot {
+  if (previous === next) return previous;
+  let changed = previous.size !== next.size;
+  const kept = new Map<string, readonly string[]>();
+  for (const [id, ids] of next) {
+    const old = previous.get(id);
+    if (old && old.length === ids.length && ids.every((agent, i) => old[i] === agent)) kept.set(id, old);
+    else {
+      changed = true;
+      kept.set(id, ids);
+    }
+  }
+  return changed ? kept : previous;
+}
+
+// Reducers replace the runs record on writes. All the rows and avatars reading
+// the same snapshot share each index, built only if that dimension is queried.
+function groupedRuns(key: "agentId" | "channelId") {
+  const indexes = new WeakMap<StreamsState["runs"], Map<string, LiveRun[]>>();
+  const none: readonly LiveRun[] = [];
+  return ({ runs }: StreamsState, id: string): readonly LiveRun[] => {
+    let groups = indexes.get(runs);
+    if (!groups) {
+      groups = groupBy(Object.values(runs), (run) => run[key]);
+      indexes.set(runs, groups);
+    }
+    return groups.get(id) ?? none;
+  };
+}
+
+const agentRuns = groupedRuns("agentId");
+const channelRuns = groupedRuns("channelId");
+
+export interface ThreadActivity {
+  readonly workers: ReadonlyMap<string, string>;
+  readonly replying: RepliesByRoot;
+}
+
+// Channel arrays are private snapshots. The panel and all rows share the same index.
+// A provisional run can light a worker's orbit but never announces a reply.
+const activity = new WeakMap<readonly LiveRun[], ThreadActivity>();
+export function threadActivityIn(state: StreamsState, channelId: string): ThreadActivity {
+  const runs = channelRuns(state, channelId);
+  let index = activity.get(runs);
+  if (!index) {
+    const workers = new Map<string, string>();
+    for (const run of runs) {
+      if (run.threadId && run.status !== "failed" && !workers.has(run.threadId)) workers.set(run.threadId, run.agentId);
+    }
+    // Established thread lines and the panel only ask for workers.
+    let replying: RepliesByRoot | undefined;
+    index = {
+      workers,
+      get replying() {
+        replying ??= replyingUnder(runs);
+        return replying;
+      },
+    };
+    activity.set(runs, index);
+  }
+  return index;
+}
+
+// A reconciliation often reads only its own channel once before replacing the
+// snapshot. Defer building all the other lists until there is another reader.
+const channelRead = new WeakSet<StreamsState["runs"]>();
+
+/** Runs to show in a channel, oldest first. Return a fresh list for callers that sort it. */
+export function runsInChannel(state: StreamsState, channelId: string) {
+  if (channelRead.has(state.runs)) return channelRuns(state, channelId).slice();
+  channelRead.add(state.runs);
+  return Object.values(state.runs).filter((r) => r.channelId === channelId);
+}
 
 /**
  * A channel's runs that aren't over: a failed one stays in memory for its card in the conversation, and anything that
@@ -1075,7 +1095,7 @@ export const runsAtWork = (state: StreamsState, channelId: string) =>
 export const runningAgents = (state: StreamsState) =>
   new Set(
     Object.values(state.runs)
-      .filter((r) => r.status === "running" || r.status === "queued" || r.status === "thinking")
+      .filter((r) => agentStateOfRun(r) !== "idle")
       .map((r) => r.agentId),
   );
 
@@ -1084,36 +1104,42 @@ export function staleProvisional(state: StreamsState, now: number, maxAgeMs: num
   return Object.values(state.runs).filter((r) => r.provisional && now - (r.since ?? now) >= maxAgeMs);
 }
 
-/** Drops provisional rows of these threads. */
-export function dropProvisional(state: StreamsState, threadIds: Set<string>): StreamsState {
-  const runs = Object.fromEntries(
-    Object.entries(state.runs).filter(([, r]) => !(r.provisional && threadIds.has(r.threadId))),
-  );
-  return { ...state, runs };
-}
-
 /**
  * The optimistic message got its server id: its "pensando…" rows move there. The server's run can be
  * faster than the POST answer (the run starts with the insert); then the real run already shows and the
  * guess just goes, or the conversation would show the agent twice.
  */
-export function retargetProvisional(state: StreamsState, fromId: string, toId: string): StreamsState {
+export function retargetProvisional(
+  state: StreamsState,
+  fromId: string,
+  toId: string,
+  picked?: ReadonlySet<string>,
+): StreamsState {
+  // Avoid rebuilding every live row when the message had no guessed replies.
+  if (fromId === toId || !Object.values(state.runs).some((r) => r.provisional && guessedFrom(r) === fromId))
+    return state;
   const runs: Record<string, LiveRun> = {};
   for (const [id, r] of Object.entries(state.runs)) {
     if (!(r.provisional && guessedFrom(r) === fromId)) {
       runs[id] = r;
       continue;
     }
+    // A routing event can arrive before the send response, while this row still has its local id.
+    if (picked && !picked.has(r.agentId)) continue;
     if (r.threadId !== fromId) {
       runs[id] = { ...r, triggerMessageId: toId };
       continue;
     }
-    const answered = Object.values(state.runs).some(
+    const answered = agentRuns(state, r.agentId).some(
       (o) =>
         !o.provisional &&
-        o.agentId === r.agentId &&
         o.channelId === r.channelId &&
-        (o.triggerMessageId === toId || o.threadId === toId || (o.startedAt ?? 0) >= (r.since ?? 0) - 2000),
+        (o.triggerMessageId === toId ||
+          o.threadId === toId ||
+          (!o.threadId &&
+            !o.triggerMessageId &&
+            agentStateOfRun(o) !== "idle" &&
+            (o.startedAt ?? 0) >= (r.since ?? 0) - 2000)),
     );
     if (answered) continue;
     const moved = { ...r, threadId: toId, runId: provisionalId(r.agentId, toId) };
@@ -1132,12 +1158,12 @@ export function agentStateOfRun(r: LiveRun): "idle" | "thinking" | "writing" {
   return "idle";
 }
 
-/** Where the agent is working now (a run thinking or writing), or null. */
-export function agentWorkingIn(state: StreamsState, agentId: string): string | null {
-  for (const r of Object.values(state.runs))
-    if (r.agentId === agentId && agentStateOfRun(r) !== "idle") return r.channelId;
-  return null;
-}
+/** First active run in snapshot order, even when a later run is already writing. */
+export const firstWorkingRun = (state: StreamsState, agentId: string) =>
+  agentRuns(state, agentId).find((r) => agentStateOfRun(r) !== "idle");
+
+export const agentWorkingIn = (state: StreamsState, agentId: string) =>
+  firstWorkingRun(state, agentId)?.channelId ?? null;
 
 /** An agent's state across its live runs (optionally in one channel): writing beats thinking beats idle. */
 export function agentStateIn(
@@ -1146,8 +1172,8 @@ export function agentStateIn(
   channelId?: string,
 ): "idle" | "thinking" | "writing" {
   let best: "idle" | "thinking" | "writing" = "idle";
-  for (const r of Object.values(state.runs)) {
-    if (r.agentId !== agentId || (channelId && r.channelId !== channelId)) continue;
+  for (const r of agentRuns(state, agentId)) {
+    if (channelId && r.channelId !== channelId) continue;
     const s = agentStateOfRun(r);
     if (s === "writing") return "writing";
     if (s === "thinking") best = "thinking";
@@ -1163,14 +1189,21 @@ export function agentStateIn(
  */
 export type RunBotState = "pensando" | "trabalhando" | "pedindo";
 
+function lastCall(work?: readonly LiveWork[], accept?: (call: Extract<LiveWork, { kind: "call" }>) => boolean) {
+  if (!work) return;
+  for (let index = work.length - 1; index >= 0; index--) {
+    const call = work[index];
+    if (call?.kind === "call" && (!accept || accept(call))) return { index, call };
+  }
+}
+
 export function botStateOfRun(r: LiveRun): RunBotState | null {
   if (r.status === "waiting_approval") return "pedindo";
   if (r.status !== "running" && r.status !== "queued" && r.status !== "thinking") return null;
-  const calls = (r.work ?? []).filter((w) => w.kind === "call");
-  const last = calls.at(-1);
-  if (last?.kind === "call" && last.held) return "pedindo";
+  const last = lastCall(r.work)?.call;
+  if (last?.held) return "pedindo";
   // A call can run before the run says it writes (`agent.tool` keeps `thinking`).
-  if (last?.kind === "call" && last.running) return "trabalhando";
+  if (last?.running) return "trabalhando";
   if (r.step?.tool) return "trabalhando";
   // Running with no call: its words are on their way (`agent.typing`, `agent.draft`), the line says "escrevendo".
   // Thinking (before a call, or between calls) keeps `thinking` until then.
@@ -1179,13 +1212,17 @@ export function botStateOfRun(r: LiveRun): RunBotState | null {
 
 const BOT_RANK: Record<RunBotState, number> = { pensando: 1, trabalhando: 2, pedindo: 3 };
 
+export function strongerBotState(previous: RunBotState | undefined | null, next: RunBotState): RunBotState {
+  return previous && BOT_RANK[previous] >= BOT_RANK[next] ? previous : next;
+}
+
 /** An agent's face across its live runs (optionally in one channel): asking beats working beats thinking. */
 export function botStateIn(state: StreamsState, agentId: string, channelId?: string): RunBotState | null {
   let best: RunBotState | null = null;
-  for (const r of Object.values(state.runs)) {
-    if (r.agentId !== agentId || (channelId && r.channelId !== channelId)) continue;
+  for (const r of agentRuns(state, agentId)) {
+    if (channelId && r.channelId !== channelId) continue;
     const s = botStateOfRun(r);
-    if (s && (!best || BOT_RANK[s] > BOT_RANK[best])) best = s;
+    if (s) best = strongerBotState(best, s);
   }
   return best;
 }

@@ -7,6 +7,7 @@ import { recordAudit } from "../audit";
 import { actingFor } from "../audit-chain";
 import { openSecret, type SealedSecret, sealSecret, sha256 } from "../crypto";
 import { ConflictError, NotFoundError, ValidationError } from "../errors";
+import { addToGroup } from "../groups";
 import { assertPublicHttpsUrl, type ResolveHost } from "../net-guard";
 import { requireChangePermission, requirePermission } from "../organizations";
 import { ROLE_COLORS } from "../permissions";
@@ -105,7 +106,7 @@ async function channelsOf(db: Database, appIds: string[]) {
         .orderBy(channels.name)
     : [];
   const out = new Map<string, { channelId: string; canPost: boolean }[]>();
-  for (const r of rows) out.set(r.appId, [...(out.get(r.appId) ?? []), { channelId: r.channelId, canPost: r.canPost }]);
+  for (const r of rows) addToGroup(out, r.appId, { channelId: r.channelId, canPost: r.canPost });
   return out;
 }
 

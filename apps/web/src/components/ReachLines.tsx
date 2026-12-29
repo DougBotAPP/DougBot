@@ -1,11 +1,11 @@
-import { type Message, useAddChannelMember, useChannels } from "@dougbot/client";
+import { type Message, useAddChannelMember, useChannels, useReachConsultation } from "@dougbot/client";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { can } from "@dougbot/client/lib/permissions";
 import { type ReachEntry, reachKey, reachOf, reachOpens } from "@dougbot/client/lib/reach";
 import { calmChat } from "@dougbot/client/lib/simple-mode";
 import { Icon } from "@dougbot/ui";
 import { Trans, useTranslation } from "react-i18next";
-import { ConsultPairRow, useConsultById } from "@/components/ConsultGroup";
+import { ConsultPairRow } from "@/components/ConsultGroup";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useToast } from "@/lib/toast";
@@ -31,14 +31,7 @@ export function ReachLines({ message }: { message: Message }) {
     // biome-ignore lint/a11y/useSemanticElements: a labelled group inside a message, not a fieldset
     <div className="ag-rcs ag-rcs--stack" role="group" aria-label={t("reach.group")}>
       {list.map((e) => (
-        <ReachRow
-          key={e.agentId}
-          entry={e}
-          authorId={message.author.id ?? ""}
-          channelId={message.channelId}
-          place={place}
-          addable={!!channel}
-        />
+        <ReachRow key={e.agentId} entry={e} message={message} place={place} addable={!!channel} />
       ))}
     </div>
   );
@@ -46,20 +39,19 @@ export function ReachLines({ message }: { message: Message }) {
 
 function ReachRow({
   entry: e,
-  authorId,
-  channelId,
+  message,
   place,
   addable,
 }: {
   entry: ReachEntry;
-  /** The agent whose message @named it. */
-  authorId: string;
-  channelId: string;
+  message: Message;
   place: string;
   addable: boolean;
 }) {
   const { t } = useTranslation();
   const { org } = useOrg();
+  const channelId = message.channelId;
+  const authorId = message.author.id ?? "";
   const dir = useDirectory(org.id);
   const toast = useToast();
   const add = useAddChannelMember(org.id);
@@ -67,7 +59,7 @@ function ReachRow({
   const g = agentGrammar(agent?.name ?? `@${e.handle}`);
   const values = { ...g, place };
   const handed = Boolean(e.consultationId);
-  const talk = useConsultById(channelId, reachOpens(e) ? e.consultationId : undefined);
+  const talk = useReachConsultation(org.id, message, reachOpens(e) ? e.consultationId : undefined);
   const detail = [
     !handed && e.outside ? t("reach.outside", { place }) : null,
     e.routine ? t("reach.routine", { name: e.routine.name }) : null,

@@ -26,7 +26,7 @@ import {
 import { deliverNotice } from "../src/delivery";
 import { retryDelayMs } from "../src/outbox";
 import { pauseStretch, refusedAtLimit } from "../src/stretch";
-import { addMember, type Fixture, setup, withMicroseconds } from "./fixtures";
+import { addMember, type Fixture, setupEach, withMicroseconds } from "./fixtures";
 
 /**
  * Agents keep going until the work is done (ADR 0089): no cap on hand-offs between them, a judge that reads intent
@@ -38,10 +38,7 @@ import { addMember, type Fixture, setup, withMicroseconds } from "./fixtures";
 
 setDefaultTimeout(60_000);
 
-let f: Fixture;
-afterEach(async () => {
-  await f?.close();
-});
+const setup = setupEach(afterEach);
 
 /** Whose model call it is: its prompt names the agent, never its words. */
 const isFor = (req: ModelRequest, name: string, handle: string) =>
@@ -146,7 +143,7 @@ describe("Ada's question back wakes Theo, and a thanks wakes nobody", () => {
   for (const [language, flow] of Object.entries(flows)) {
     test(`in ${language}: hops 1, 2 and 3, then nothing, and Ada only mentioned on Theo's last message`, async () => {
       // Theo asks Ada (0.1: needs her), Ada answers and asks Theo back (0.1), Theo thanks her and asks nothing (0.9).
-      f = await setup({ judge: inOrder([0.1, 0.1, 0.9]), reply: lines(flow) });
+      const f = await setup({ judge: inOrder([0.1, 0.1, 0.9]), reply: lines(flow) });
       const { theo, ada } = await team(f);
       const asked = await ask(f, flow.ask);
       await drain(f);
@@ -170,7 +167,7 @@ describe("Ada's question back wakes Theo, and a thanks wakes nobody", () => {
 
 describe("the fuse: 50 runs agents start on their own, then one card with Continuar", () => {
   test("a judge that always hands off: exactly 50, one card; Continuar starts the held hand-off once", async () => {
-    f = await setup({ judge: (kind) => (kind === "mention_needs_nothing" ? 0.1 : undefined), reply: pingPong });
+    const f = await setup({ judge: (kind) => (kind === "mention_needs_nothing" ? 0.1 : undefined), reply: pingPong });
     const { theo, ada } = await team(f);
     const asked = await ask(f, "@theo começa a revisão do PR #12");
     await drain(f);
@@ -224,7 +221,7 @@ describe("the fuse: 50 runs agents start on their own, then one card with Contin
   });
 
   test("a judge that fails: a message that opens with @name still wakes, and the count still stops it", async () => {
-    f = await setup({
+    const f = await setup({
       judge: (kind) => {
         if (kind === "mention_needs_nothing") throw new Error("judge down");
         return undefined;
@@ -243,7 +240,7 @@ describe("the fuse: 50 runs agents start on their own, then one card with Contin
   });
 
   test("work nobody asked for (a routine's report) gets 10", async () => {
-    f = await setup({ judge: (kind) => (kind === "mention_needs_nothing" ? 0.1 : undefined), reply: pingPong });
+    const f = await setup({ judge: (kind) => (kind === "mention_needs_nothing" ? 0.1 : undefined), reply: pingPong });
     const { theo } = await team(f);
     // The agents' owner never joined #general.
     const bia = await addMember(f.db, f.org.id, "member", "bia");
@@ -278,7 +275,7 @@ describe("the fuse: 50 runs agents start on their own, then one card with Contin
 });
 
 test("an agent past 20% of its monthly budget in the stretch stops; the other one still wakes", async () => {
-  f = await setup({
+  const f = await setup({
     judge: (kind) => (kind === "mention_needs_nothing" ? 0.1 : undefined),
     // Ada's one answer costs US$ 12 at the model's price, past 20% of the US$ 50 default budget.
     reply: (req) =>
@@ -311,7 +308,7 @@ test("an agent past 20% of its monthly budget in the stretch stops; the other on
 });
 
 test("a person's message read mid-run sets hop 1 and a new stretch: the count starts over", async () => {
-  f = await setup({
+  const f = await setup({
     judge: (kind) => (kind === "mention_needs_nothing" ? 0.1 : undefined),
     reply: lines({ theo: ["@ada pode conferir o deploy?"], ada: ["Conferi: está no ar."] }),
   });
@@ -351,7 +348,7 @@ test("a person's message read mid-run sets hop 1 and a new stretch: the count st
 });
 
 test("follow-up wakes in a row all run, and the last one still acts for Ana 30 links down", async () => {
-  f = await setup({
+  const f = await setup({
     followUps: true,
     reply: (req) =>
       JSON.stringify(req.messages.at(-1)?.content).includes("tool_result")
@@ -383,7 +380,7 @@ test("follow-up wakes in a row all run, and the last one still acts for Ana 30 l
 
 test("a tool refused at the limit: the agent says what is left, and the run Continuar starts reads that it may go on", async () => {
   const lastText = (req: ModelRequest) => JSON.stringify(req.messages.at(-1)?.content);
-  f = await setup({
+  const f = await setup({
     askAgent: true,
     reply: (req) => {
       if (req.outputSchema) return { chunks: ['{"needs_agent":0,"scores":[],"reason":"none"}'] };
@@ -433,7 +430,7 @@ test("a tool refused at the limit: the agent says what is left, and the run Cont
 
 test("a tool refused for the spend of the agent it would wake: the card names that agent, Continuar wakes the asker", async () => {
   const lastText = (req: ModelRequest) => JSON.stringify(req.messages.at(-1)?.content);
-  f = await setup({
+  const f = await setup({
     askAgent: true,
     reply: (req) => {
       if (req.outputSchema) return { chunks: ['{"needs_agent":0,"scores":[],"reason":"none"}'] };
@@ -494,7 +491,7 @@ test("a tool refused for the spend of the agent it would wake: the card names th
 });
 
 test("a wake-up held inside the agents' DM: its card goes where the person asked, and Continuar starts it in the DM", async () => {
-  f = await setup({ reply: lines({ theo: [], ada: [] }) });
+  const f = await setup({ reply: lines({ theo: [], ada: [] }) });
   const { theo } = await team(f);
   const asked = await ask(f, "@dev investiga o deploy de staging");
   const [dev] = await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.triggerMessageId, asked.id));
@@ -539,7 +536,7 @@ test("a wake-up held inside the agents' DM: its card goes where the person asked
 });
 
 test("one card per stretch: Ada's refused tool in her long work's thread joins the card under Theo's hand-off", async () => {
-  f = await setup({ reply: lines({ theo: [], ada: [] }) });
+  const f = await setup({ reply: lines({ theo: [], ada: [] }) });
   const { theo, ada } = await team(f);
   const asked = await ask(f, "@theo organiza o lançamento");
   await fillStretch(f, theo.id, asked.id, asked.id);
@@ -604,7 +601,7 @@ test("one card per stretch: Ada's refused tool in her long work's thread joins t
 });
 
 test("Continuar starts every wake-up the card holds, also one held there after the card was read", async () => {
-  f = await setup({ reply: lines({ theo: [], ada: [] }) });
+  const f = await setup({ reply: lines({ theo: [], ada: [] }) });
   const { theo, ada } = await team(f);
   const max = await agentIn(f, "Max", "max");
   const root = await ask(f, "Deploy de hoje");
@@ -643,7 +640,7 @@ test("Continuar starts every wake-up the card holds, also one held there after t
 });
 
 test("Continuar while the agent still works there: that run writes from hop 1 in the new stretch, and handed on unread nothing holds it", async () => {
-  f = await setup({ reply: lines({ theo: [], ada: [] }) });
+  const f = await setup({ reply: lines({ theo: [], ada: [] }) });
   const root = await ask(f, "Deploy de staging");
   const asked = await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
     body: "@dev investiga",
@@ -699,7 +696,7 @@ test("Continuar while the agent still works there: that run writes from hop 1 in
 });
 
 test("a held wake-up's card keeps trying for hours: a database outage doesn't leave the work stopped with no card", async () => {
-  f = await setup({});
+  const f = await setup({});
   await pauseStretch(f.db, f.org.id, {
     stretchId: crypto.randomUUID(),
     channelId: f.general.id,

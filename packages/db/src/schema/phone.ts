@@ -1,6 +1,7 @@
-import { boolean, index, integer, jsonb, pgTable, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+import { boolean, index, integer, jsonb, pgTable, text, unique, uuid } from "drizzle-orm/pg-core";
 import { agents } from "./agents";
 import { users } from "./auth";
+import { cascadeUuid, timestampNow, timestamptz } from "./columns";
 import { organizations } from "./tenancy";
 
 /**
@@ -24,7 +25,7 @@ export const phoneLines = pgTable("phone_lines", {
   engines: jsonb().$type<string[]>().notNull().default(["gpt-live"]),
   /** Capabilities reported by the calling service (`live`, `end`, `takeover_relay`, `takeover_phone`, `recording`, `caller_id`). */
   capabilities: jsonb().$type<string[]>().notNull().default([]),
-  updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestampNow(),
 });
 
 export interface PhoneCallLine {
@@ -41,12 +42,8 @@ export const phoneCalls = pgTable(
   "phone_calls",
   {
     id: uuid().primaryKey(),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
-    agentId: uuid()
-      .notNull()
-      .references(() => agents.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
+    agentId: cascadeUuid(() => agents.id),
     runId: uuid(),
     channelId: uuid().notNull(),
     threadId: uuid(),
@@ -70,14 +67,14 @@ export const phoneCalls = pgTable(
     /** Credits charged for it (a house voice only); null until charged. */
     credits: integer(),
     lines: jsonb().$type<PhoneCallLine[]>().notNull().default([]),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    answeredAt: timestamp({ withTimezone: true }),
+    createdAt: timestampNow(),
+    answeredAt: timestamptz(),
     takenOverBy: text().references(() => users.id, { onDelete: "set null" }),
-    takenOverAt: timestamp({ withTimezone: true }),
+    takenOverAt: timestamptz(),
     recordingBlobKey: text(),
     recordingStorageConfigId: uuid(),
     recordingMime: text(),
-    endedAt: timestamp({ withTimezone: true }),
+    endedAt: timestamptz(),
     /**
      * A call on the house line through DougBot's wallet relay (docs/adr/doug-0135-doug-wallet.md, addendum 2026-12-11):
      * the last of the relay's events this server has applied, so a restart never applies one twice. Null on every
@@ -99,20 +96,20 @@ export const personPhones = pgTable("person_phones", {
     .primaryKey()
     .references(() => users.id, { onDelete: "cascade" }),
   number: text().notNull(),
-  verifiedAt: timestamp({ withTimezone: true }),
+  verifiedAt: timestamptz(),
   verifyLineUrl: text(),
   useAsCallerId: boolean().notNull().default(true),
   verifyNumber: text(),
   verifyCode: text(),
   verifyHookHash: text(),
-  verifyExpiresAt: timestamp({ withTimezone: true }),
+  verifyExpiresAt: timestamptz(),
   /**
    * A check of the number on the house line through DougBot's wallet relay (docs/adr/doug-0135-doug-wallet.md, addendum
    * 2026-12-11): the relay's id for it and the workspace it was asked in, so the workers read its outcome there.
    */
   verifyRelayId: uuid(),
   verifyRelayOrg: uuid(),
-  updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestampNow(),
 });
 
 /**
@@ -143,9 +140,9 @@ export const walletRelayPhoneCalls = pgTable(
     recordingPath: text(),
     billedSeconds: integer(),
     credits: integer(),
-    chargedAt: timestamp({ withTimezone: true }),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    endedAt: timestamp({ withTimezone: true }),
+    chargedAt: timestamptz(),
+    createdAt: timestampNow(),
+    endedAt: timestamptz(),
   },
   (t) => [index("wallet_relay_phone_calls_installation_index").on(t.installationId, t.createdAt)],
 );
@@ -156,13 +153,11 @@ export const walletRelayPhoneEvents = pgTable(
   {
     id: uuid().primaryKey(),
     seq: integer().notNull(),
-    callId: uuid()
-      .notNull()
-      .references(() => walletRelayPhoneCalls.id, { onDelete: "cascade" }),
+    callId: cascadeUuid(() => walletRelayPhoneCalls.id),
     /** `event` (live) or `report` (the end). */
     kind: text().notNull(),
     payload: jsonb().$type<Record<string, unknown>>().notNull(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
   },
   (t) => [unique("wallet_relay_phone_events_call_seq").on(t.callId, t.seq)],
 );
@@ -179,7 +174,7 @@ export const walletRelayPhoneVerifications = pgTable(
     /** `pending`, `verified` or `failed`. */
     status: text().notNull().default("pending"),
     payload: jsonb().$type<Record<string, unknown>>(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
   },
   // A call's verified number is looked up per installation and workspace: a number one workspace verified is its own.
   (t) => [index("wallet_relay_phone_verifications_lookup").on(t.installationId, t.remoteOrgId, t.number, t.status)],

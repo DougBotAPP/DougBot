@@ -1,4 +1,5 @@
 import type { WhatsAppAccount, WhatsAppChat, WhatsAppMessage } from "@dougbot/client";
+import { chatCounts, chatTitle, matchesChatFilter, previewOf } from "@dougbot/client/lib/whatsapp-chats";
 import { mediaKindOf } from "@dougbot/client/lib/whatsapp-media-kind";
 import { type WhatsAppSenderFacts, whatsappSender } from "@dougbot/client/lib/whatsapp-runs";
 import type { WhatsAppWords } from "./words";
@@ -23,27 +24,7 @@ export function accountsInOrder(accounts: readonly WhatsAppAccount[]): WhatsAppA
   return [...accounts].sort((a, b) => Number(b.mine) - Number(a.mine) || a.label.localeCompare(b.label));
 }
 
-/** A number as WhatsApp writes it: "+55 11 99999-0000" for a Brazilian one, "+<digits>" for anyone else. */
-export function showPhone(digits: string | null | undefined): string {
-  if (!digits) return "";
-  const br = /^55(\d{2})(\d{4,5})(\d{4})$/.exec(digits);
-  return br ? `+55 ${br[1]} ${br[2]}-${br[3]}` : `+${digits}`;
-}
-
-/** What a conversation is called: the name WhatsApp told, else its number, else what kind it is. */
-export function chatTitle(chat: Pick<WhatsAppChat, "name" | "phone" | "group">, w: WhatsAppWords): string {
-  return chat.name || showPhone(chat.phone) || (chat.group ? w.group : w.unknown);
-}
-
-type Kind = keyof WhatsAppWords["kind"];
-const isKind = (kind: string, w: WhatsAppWords): kind is Kind => kind in w.kind;
-
-/** A message's words in a list: its text, or its kind's name when it has none. */
-export function previewOf(kind: string, text: string, w: WhatsAppWords): string {
-  if (text) return text;
-  if (isKind(kind, w)) return w.kind[kind];
-  return kind === "text" ? "" : w.kind.other;
-}
+export { chatCounts, chatTitle, previewOf, showPhone } from "@dougbot/client/lib/whatsapp-chats";
 
 /** A conversation's last line: "Você: …" when it was ours. */
 export function lastLine(chat: Pick<WhatsAppChat, "lastKind" | "lastText" | "lastFromMe">, w: WhatsAppWords): string {
@@ -156,26 +137,7 @@ export function runPlace(
 /** The list's filters, as WhatsApp's own row of them, and the conversations waiting for a person ("Sua vez"). */
 export type ChatFilter = "all" | "suggestions" | "needs_person" | "unread" | "groups" | "ignored";
 
-/** A conversation the agent left to a person. A server that doesn't say so apart tells it by where the agent stands. */
-const needsPerson = (chat: Pick<WhatsAppChat, "agent" | "needsPerson">) => chat.needsPerson ?? chat.agent === "person";
-
-const keeps: Record<ChatFilter, (chat: WhatsAppChat) => boolean> = {
-  all: () => true,
-  suggestions: (chat) => Boolean(chat.suggestion),
-  needs_person: needsPerson,
-  unread: (chat) => chat.unread > 0,
-  groups: (chat) => chat.group,
-  ignored: (chat) => Boolean(chat.ignored),
-};
-
-/** Whether a conversation's words hold every word searched for (its name, number or last line), any case or accent. */
-function matches(chat: WhatsAppChat, query: string, w: WhatsAppWords): boolean {
-  const fold = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
-  const words = fold(query).split(/\s+/).filter(Boolean);
-  if (words.length === 0) return true;
-  const hay = fold(`${chatTitle(chat, w)} ${chat.phone ?? ""} ${chat.lastText}`);
-  return words.every((word) => hay.includes(word));
-}
+const fold = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
 /** The conversations a filter and a search leave, in the order they came. */
 export function filterChats(
@@ -184,21 +146,16 @@ export function filterChats(
   query: string,
   w: WhatsAppWords,
 ): WhatsAppChat[] {
-  return chats.filter(
-    (chat) => (filter === "ignored" || !chat.ignored) && keeps[filter](chat) && matches(chat, query, w),
-  );
+  const words = fold(query).split(/\s+/).filter(Boolean);
+  return chats.filter((chat) => {
+    if (!matchesChatFilter(chat, filter)) return false;
+    if (!words.length) return true;
+    const hay = fold(`${chatTitle(chat, w)} ${chat.phone ?? ""} ${chat.lastText}`);
+    return words.every((word) => hay.includes(word));
+  });
 }
 
-/** How many conversations have a pending reply suggestion. */
-export const suggestedChats = (chats: readonly Pick<WhatsAppChat, "suggestion">[]) =>
-  chats.filter((chat) => Boolean(chat.suggestion)).length;
-
-/** How many conversations wait for a person (the "Sua vez" filter's count). */
-export const needsPersonChats = (chats: readonly Pick<WhatsAppChat, "agent" | "needsPerson">[]) =>
-  chats.filter(needsPerson).length;
-
-/** How many conversations have something unread (the "Não lidas" filter's count). */
-export const unreadChats = (chats: readonly WhatsAppChat[]) => chats.filter((chat) => chat.unread > 0).length;
+export const unreadChats = (chats: readonly WhatsAppChat[]) => chatCounts(chats).unread;
 
 /**
  * How long after the other side wrote the list still says the agent is answering. The agent answers every message

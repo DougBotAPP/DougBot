@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { exhaust } from "@dougbot/ui/testing/property";
 import { stackPushAnimation } from "../src/lib/nav";
 import { androidBackStep } from "../src/ui/android/back-dismiss";
 
@@ -87,13 +88,33 @@ describe("androidBackStep and fullscreen viewer Back handling", () => {
     expect(hook).toContain("hintBack");
     expect(hook).toContain('Platform.OS !== "android"');
 
+    for (const viewer of ["WhatsAppPhotoScreen", "WhatsAppMediaScreen"]) {
+      expect(read(`src/features/whatsapp/${viewer}.tsx`)).toContain("<MediaFrame");
+    }
     for (const viewer of [
       "src/features/files/ImageViewer.tsx",
-      "src/features/whatsapp/WhatsAppPhotoScreen.tsx",
-      "src/features/whatsapp/WhatsAppMediaScreen.tsx",
+      "src/features/whatsapp/MediaFrame.tsx",
       "src/features/files/DocumentViewer.tsx",
     ]) {
       expect(read(viewer)).toContain("useAndroidBackDismiss(");
+    }
+  });
+});
+
+test("bc40e31964: Back is consumed by exactly the focused viewer, after any open hint", () => {
+  exhaust([true, false], (focused) => {
+    for (const hint of [true, false]) {
+      const calls: string[] = [];
+      const handled = androidBackStep({
+        focused,
+        closeHint: () => {
+          calls.push("hint");
+          return hint;
+        },
+        onBack: () => calls.push("close"),
+      });
+      expect(handled).toBe(focused);
+      expect(calls).toEqual(!focused ? [] : hint ? ["hint"] : ["hint", "close"]);
     }
   });
 });

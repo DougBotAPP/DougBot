@@ -35,7 +35,7 @@ import {
   waitIfPersonInControl,
 } from "../src";
 import { openRoutineRoom } from "../src/routine-room";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, type Fixture, mentionRun, setup } from "./fixtures";
 import { fakeRunner, pairMachine } from "./machine-fixtures";
 
 /**
@@ -150,21 +150,13 @@ async function started(
   threadRootId: string,
   background: boolean,
 ) {
-  const [run] = await f.db
-    .insert(schema.agentRuns)
-    .values({
-      orgId: f.org.id,
-      agentId: lodiId,
-      channelId,
-      threadRootId,
-      triggerMessageId: triggerId,
-      trigger: "mention",
-      hop: 1,
-      status: "running",
-      background,
-    })
-    .returning();
-  if (!run) throw new Error("no run");
+  const run = await mentionRun(f, triggerId, {
+    agentId: lodiId,
+    channelId,
+    threadRootId,
+    status: "running",
+    background,
+  });
   return {
     db: f.db,
     orgId: f.org.id,

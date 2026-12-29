@@ -3,8 +3,8 @@ import { isAbsolute, join, normalize, relative } from "node:path";
 import { and, type Database, eq, or, schema } from "@dougbot/db";
 import { z } from "zod";
 import { getAgentCached } from "./agents";
-import { cachesEnabled, hasOrgResource } from "./cache";
 import { assertPublicHttpsUrl, type ResolveHost } from "./net-guard";
+import { mayHaveRows } from "./org-rows";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
 
 /**
@@ -390,17 +390,7 @@ async function mixesSound(ctx: ToolContext) {
   const agent = await getAgentCached(ctx.db as Database, ctx.orgId, ctx.agentId);
   if (!agent) return false;
   if (agent.houseTemplate === "sony") return true;
-  if (cachesEnabled()) {
-    const hasSkills = await hasOrgResource(ctx.orgId, "skills", async () => {
-      const [row] = await ctx.db
-        .select({ id: schema.skills.id })
-        .from(schema.skills)
-        .where(eq(schema.skills.orgId, ctx.orgId))
-        .limit(1);
-      return Boolean(row);
-    });
-    if (!hasSkills) return false;
-  }
+  if (!(await mayHaveRows(ctx.db, ctx.orgId, "skills"))) return false;
   const [skill] = await ctx.db
     .select({ id: schema.skills.id })
     .from(schema.agentSkills)

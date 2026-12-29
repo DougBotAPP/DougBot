@@ -1,12 +1,11 @@
 import { afterEach, expect, test } from "bun:test";
 import { eq, schema } from "@dougbot/db";
 import { bridgeToolsFor, createAgent, drainOutbox, invokeToolForRun, postPersonMessage, sendMessageCall } from "../src";
-import { type Fixture, setup } from "./fixtures";
+import { setupEach } from "./fixtures";
 
 /** Delegation (docs/adr/doug-0068-agent-as-cli-session.md §8): send_message and await_event over consultations. */
 
-let f: Fixture;
-afterEach(() => f?.close());
+const setup = setupEach(afterEach);
 
 test("send_message maps onto ask_agent or tell_agent", () => {
   expect(sendMessageCall({ to: "@nino", text: "As fotos?" })).toEqual({
@@ -23,7 +22,7 @@ test("send_message maps onto ask_agent or tell_agent", () => {
 });
 
 test("on: send_message makes the other agent's turn as a consultation; await_event says what is pending and settled", async () => {
-  f = await setup({ chatTools: true, askAgent: true });
+  const f = await setup({ chatTools: true, askAgent: true });
   const nino = await createAgent(
     f.db,
     f.owner.id,

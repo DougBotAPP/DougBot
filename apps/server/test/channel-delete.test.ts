@@ -1,11 +1,10 @@
 import { afterEach, expect, test } from "bun:test";
-import { browser, createTestServer, joinByInvitation, seedOrg, signUp, type TestServer } from "./harness";
+import { browser, joinByInvitation, seedOrg, serverEach, signUp } from "./harness";
 
-let t: TestServer;
-afterEach(() => t.close());
+const createTestServer = serverEach(afterEach);
 
 test("deleting a channel: owners and admins, its name typed, never #general; gone from the list, audited", async () => {
-  t = await createTestServer();
+  const t = await createTestServer();
   const owner = browser(t);
   await signUp(owner, "owner@example.com");
   const { orgId, channelId: generalChannelId } = await seedOrg(owner);
@@ -31,7 +30,7 @@ test("deleting a channel: owners and admins, its name typed, never #general; gon
 });
 
 test("archived channels: listed for who may bring each back, and back as they were", async () => {
-  t = await createTestServer();
+  const t = await createTestServer();
   const owner = browser(t);
   await signUp(owner, "owner@example.com");
   const { orgId } = await seedOrg(owner);

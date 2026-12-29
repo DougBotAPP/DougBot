@@ -16,14 +16,9 @@ import {
   setAgentScopes,
 } from "../src";
 import { fakeGithubMcp } from "./fake-mcp";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, type Fixture, setupEach } from "./fixtures";
 
-let f: Fixture;
-afterEach(async () => {
-  const cur = f;
-  f = undefined as unknown as Fixture;
-  await cur?.close();
-});
+const setup = setupEach(afterEach);
 
 const rpcDepsOf = (fx: Fixture, extra: Partial<LocalAppRpcDeps> = {}): LocalAppRpcDeps => ({
   db: fx.db,
@@ -73,7 +68,7 @@ function fakeLargeSecretMcp(secretToLeak: string): { connect: McpConnect } {
 
 describe("local apps RPC gate", () => {
   test("per-user state CRUD, isolation, secret refusal, and starter refusal", async () => {
-    f = await setup();
+    const f = await setup();
     const bob = await addMember(f.db, f.org.id, "member", "Bob");
 
     // Starter sample apps cannot execute RPCs.
@@ -167,7 +162,7 @@ describe("local apps RPC gate", () => {
   });
 
   test("gates connector list and call: declarations, personal isolation, engagement, agent grant, sensitive tool, masking, truncation, rate limit, audit", async () => {
-    f = await setup();
+    const f = await setup();
     const bob = await addMember(f.db, f.org.id, "member", "Bob");
 
     const ghSecret = "ghp_workspaceSecretValue_987654321";

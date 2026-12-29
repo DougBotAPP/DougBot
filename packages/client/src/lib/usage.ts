@@ -1,3 +1,4 @@
+import { formatUsdDigits } from "@dougbot/i18n/format";
 import type { TFunction } from "i18next";
 import type { UsageModelShare, UsageSummary } from "../api/types";
 import { formatTokensShort, shortModel } from "./format";
@@ -13,12 +14,7 @@ export function formatUsageUsd(locale: string, value: number): string {
   const digits = value >= 0.01 ? 2 : 4;
   // A cost under half the smallest shown unit would print as a zero: show the unit instead, never "$0.0000".
   const shown = value > 0 && value < 0.00005 ? 0.0001 : value;
-  return new Intl.NumberFormat(locale, {
-    style: "currency",
-    currency: "USD",
-    minimumFractionDigits: digits,
-    maximumFractionDigits: digits,
-  }).format(shown);
+  return formatUsdDigits(locale, shown, digits);
 }
 
 export const usageHasData = (usage: UsageSummary | null | undefined): usage is UsageSummary =>
@@ -46,12 +42,7 @@ export function usageMoney(
 /** One model's tokens and amount: "7.619 tokens · ≈ US$ 0,0005". */
 export function usageModelAmount(t: TFunction, locale: string, model: UsageModelShare): string {
   const tokens = t("usageViews.tokens", { tokens: formatTokensShort(t, locale, model.tokens) });
-  const money =
-    model.costUsd === null
-      ? null
-      : model.plan
-        ? t("peopleUsage.meter.approx", { amount: formatUsageUsd(locale, model.costUsd) })
-        : formatUsageUsd(locale, model.costUsd);
+  const money = usageMoney(t, locale, { costUsd: model.costUsd, estimated: model.plan });
   return [tokens, money].filter(Boolean).join(" · ");
 }
 

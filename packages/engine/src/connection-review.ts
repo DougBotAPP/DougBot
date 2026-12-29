@@ -1,5 +1,5 @@
 import { and, type Executor, eq, isNull, rowsOf, schema, sql } from "@dougbot/db";
-import { en, ptBR } from "@dougbot/i18n";
+import { serverText } from "@dougbot/i18n/server";
 import { CONNECTION_TEMPLATES, PROACTIVE_TOPICS, type ProactiveTopic } from "@dougbot/ui/proactivity";
 import { ACCESS_COLUMNS, canTalkTo, managesRoutinesOf, speakerOf } from "./audience";
 import { CONNECTOR_CATALOG } from "./connectors/catalog";
@@ -107,7 +107,7 @@ export async function hasLegacyReview(db: Executor, s: Source) {
         eq(routines.createdByUserId, s.userId),
         sql`${routines.proactivity}->>'reviewId' is null`,
         sql`${routines.target}->>'type'='dm'`,
-        sql`${routines.name} in (${en.routines.presets[key].name},${ptBR.routines.presets[key].name})`,
+        sql`${routines.name} in (${serverText("en", `routines.presets.${key}.name`)},${serverText("pt-BR", `routines.presets.${key}.name`)})`,
         s.kind === "mail" ? sql`position(lower(${s.account}) in lower(${routines.prompt}))>0` : undefined,
       ),
     )

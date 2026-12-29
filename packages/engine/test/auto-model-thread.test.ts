@@ -3,7 +3,7 @@ import { asc, eq, schema } from "@dougbot/db";
 import { AUTO_MODEL } from "@dougbot/providers";
 import { chooseAutoModel, createJobHandlers, drainOutbox, type Judge, postPersonMessage, updateAgent } from "../src";
 import * as autoModel from "../src/auto-model";
-import { type Fixture, setup } from "./fixtures";
+import { setupEach } from "./fixtures";
 
 /**
  * "Automático" picks a model per run, and another model reads nothing of the thread's prompt cache. While the
@@ -170,16 +170,11 @@ describe("the thread's pick read back", () => {
   });
 });
 
-let f: Fixture;
-afterEach(async () => {
-  const current = f;
-  f = undefined as unknown as Fixture;
-  await current?.close();
-});
+const setup = setupEach(afterEach);
 
 test("engine: the next run in the same place keeps the model while its cache is warm, and says so", async () => {
   const tier = { current: "large" };
-  f = await setup({
+  const f = await setup({
     judge: (kind, id) => (kind === "auto_model" ? (id === "tier" ? tier.current : "high") : undefined),
     reply: () => ({ chunks: ["ok"] }),
   });
@@ -218,7 +213,7 @@ test("engine: the next run in the same place keeps the model while its cache is 
 
 test("engine: a quick answer in between runs on the small model at once and leaves the thread's model in place", async () => {
   const tier = { current: "large" };
-  f = await setup({
+  const f = await setup({
     judge: (kind, id) => (kind === "auto_model" ? (id === "tier" ? tier.current : "high") : undefined),
     reply: () => ({ chunks: ["ok"] }),
   });
@@ -237,7 +232,7 @@ test("engine: a quick answer in between runs on the small model at once and leav
 
 test("engine: a new session picks its own model, with nothing of the one before to keep", async () => {
   const tier = { current: "large" };
-  f = await setup({
+  const f = await setup({
     judge: (kind, id) => (kind === "auto_model" ? (id === "tier" ? tier.current : "high") : undefined),
     reply: () => ({ chunks: ["ok"] }),
   });

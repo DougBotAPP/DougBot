@@ -1,14 +1,16 @@
 import type { PubSub, RateLimiter } from "@dougbot/adapters";
 import { retryInSeconds } from "@dougbot/adapters";
-import { and, asc, type Database, eq, gt, inArray, isNull, schema, sql } from "@dougbot/db";
+import { and, asc, type Database, desc, type Executor, eq, gt, inArray, isNull, schema, sql } from "@dougbot/db";
+import { batchRows } from "../batch-by-id";
 import { ForbiddenError, NotFoundError, TooManyError, ValidationError } from "../errors";
 import { publishChannelEvent, publishMessageCreated } from "../events";
 import { insertMessageWithRuns, messageView } from "../messages";
 import { standingRefusal } from "../standing";
+import { UUID } from "../uuid";
 import { cleanName, INTEGRATION_LIMITS, type IntegrationPrincipal } from "./apps";
 import { appAuthorOf } from "./author";
 
-const { agents, channels, messages, users } = schema;
+const { channels, messages } = schema;
 
 /**
  * Limits of an integration app's own calls (ADR 0251), on top of its token: everything it calls, and what it posts.
@@ -142,8 +144,7 @@ export async function postAsApp(deps: TrafficDeps, p: IntegrationPrincipal, inpu
       )
       .limit(1);
     // ponytail: two posts with one key at the same instant can both land; a unique row per key if that shows up.
-    if (already)
-      return { message: await toAppMessage(deps.db, already), runs: [] as { agentId: string }[], duplicate: true };
+    if (already) return { message: toAppMessage(already), runs: [] as { agentId: string }[], duplicate: true };
   }
   await consumeIntegration(deps.rateLimiter, p.appId, [
     ["pm", INTEGRATION_RATE.postsMinute],
@@ -194,66 +195,63 @@ export async function postAsApp(deps: TrafficDeps, p: IntegrationPrincipal, inpu
   }
   deps.wakeWorkers?.();
   return {
-    message: await toAppMessage(deps.db, message),
+    message: toAppMessage(message),
     runs: answering.map((r) => ({ agentId: r.agentId })),
     duplicate: false,
   };
 }
 
-type StoredMessage = typeof messages.$inferSelect;
+type AppRow = Pick<
+  typeof messages.$inferSelect,
+  "id" | "channelId" | "threadId" | "createdAt" | "body" | "authorType" | "authorUserId" | "authorAgentId" | "meta"
+> & {
+  authorName?: string | null;
+  trigger?: string | null;
+};
 
-/** A message as an app reads it: plain text, the author's name, what it answers. */
-async function toAppMessage(db: Database, m: StoredMessage): Promise<AppMessage> {
-  return (await toAppMessages(db, m.orgId, [m]))[0] as AppMessage;
+// Keep attachments and the rest of the message metadata out of polls and webhook jobs.
+function appRows(db: Executor) {
+  return db
+    .select({
+      id: messages.id,
+      channelId: messages.channelId,
+      threadId: messages.threadId,
+      createdAt: messages.createdAt,
+      body: messages.body,
+      authorType: messages.authorType,
+      authorUserId: messages.authorUserId,
+      authorAgentId: messages.authorAgentId,
+      meta: sql`case when ${messages.authorType} = 'app' then jsonb_build_object('app', ${messages.meta}->'app') else '{}'::jsonb end`.mapWith(
+        messages.meta,
+      ),
+      authorName: sql<string | null>`case
+        when ${messages.authorUserId} is not null then (select u.name from users u where u.id = messages.author_user_id)
+        when ${messages.authorAgentId} is not null then (select a.name from agents a where a.id = messages.author_agent_id and a.org_id = messages.org_id) end`,
+      trigger: sql<string | null>`(select r.trigger_message_id from agent_runs r
+        where r.id = messages.agent_run_id and r.org_id = messages.org_id)`,
+    })
+    .from(messages);
 }
 
-async function toAppMessages(db: Database, orgId: string, list: StoredMessage[]): Promise<AppMessage[]> {
-  const agentIds = [...new Set(list.flatMap((m) => (m.authorAgentId ? [m.authorAgentId] : [])))];
-  const userIds = [...new Set(list.flatMap((m) => (m.authorUserId ? [m.authorUserId] : [])))];
-  const runIds = [...new Set(list.flatMap((m) => (m.agentRunId ? [m.agentRunId] : [])))];
-  const [agentRows, userRows, runRows] = await Promise.all([
-    agentIds.length
-      ? db.select({ id: agents.id, name: agents.name }).from(agents).where(inArray(agents.id, agentIds))
-      : [],
-    userIds.length ? db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, userIds)) : [],
-    runIds.length
-      ? db
-          .select({ id: schema.agentRuns.id, trigger: schema.agentRuns.triggerMessageId })
-          .from(schema.agentRuns)
-          .where(and(eq(schema.agentRuns.orgId, orgId), inArray(schema.agentRuns.id, runIds)))
-      : [],
-  ]);
-  const agentName = new Map(agentRows.map((r) => [r.id, r.name]));
-  const userName = new Map(userRows.map((r) => [r.id, r.name]));
-  const trigger = new Map(runRows.map((r) => [r.id, r.trigger]));
-  return list.map((m) => {
-    const app = appAuthorOf(m.meta);
-    const type = m.authorType;
-    const id = type === "app" ? (app?.id ?? null) : type === "person" ? m.authorUserId : m.authorAgentId;
-    const name =
-      type === "app"
-        ? (app?.name ?? "")
-        : type === "person"
-          ? (userName.get(m.authorUserId ?? "") ?? "")
-          : (agentName.get(m.authorAgentId ?? "") ?? "");
-    return {
-      id: m.id,
-      channel_id: m.channelId,
-      thread_id: m.threadId,
-      author: { type, id, name },
-      sender: type === "app" ? (app?.sender ?? null) : null,
-      text: m.body,
-      in_reply_to: m.agentRunId ? (trigger.get(m.agentRunId) ?? null) : null,
-      created_at: m.createdAt.toISOString(),
-    };
-  });
+function toAppMessage(m: AppRow): AppMessage {
+  const type = m.authorType;
+  const app = type === "app" ? appAuthorOf(m.meta) : null;
+  const id = type === "person" ? m.authorUserId : type === "agent" ? m.authorAgentId : (app?.id ?? null);
+  return {
+    id: m.id,
+    channel_id: m.channelId,
+    thread_id: m.threadId,
+    author: { type, id, name: app?.name ?? m.authorName ?? "" },
+    sender: app?.sender ?? null,
+    text: m.body,
+    in_reply_to: m.trigger ?? null,
+    created_at: m.createdAt.toISOString(),
+  };
 }
 
 /** What a list may not show an app: a notice for an agent, a confidential thread's words, a deleted message. */
 const readable = sql`${messages.deletedAt} is null and ${messages.meta} -> 'notice' is null
   and coalesce(${messages.meta} ->> 'confidential', '') <> 'true' and ${messages.body} <> ''`;
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * New messages in the app's channels (or one of them), oldest first, after the message id `after` (a poll's cursor:
@@ -272,30 +270,35 @@ export async function readAsApp(
   const ids = input.channelId ? [input.channelId] : [...p.channels.keys()];
   const limit = Math.min(Math.max(input.limit ?? 50, 1), 100);
   if (!ids.length) return { messages: [] as AppMessage[], next_cursor: input.after ?? null };
-  const where = and(eq(messages.orgId, p.orgId), inArray(messages.channelId, ids), readable);
-  let rows: StoredMessage[];
-  if (input.after) {
-    // Ids are UUIDv7: in the order they were written, so "after this id" is what came since (the time bound keeps
-    // the scan on the partitions since then).
-    const since = new Date(Number.parseInt(input.after.replace(/-/g, "").slice(0, 12), 16) - 60_000);
-    rows = await db
-      .select()
-      .from(messages)
-      .where(and(where, gt(messages.id, input.after), gt(messages.createdAt, since)))
-      .orderBy(asc(messages.id))
-      .limit(limit);
-  } else {
-    rows = (await db.select().from(messages).where(where).orderBy(sql`${messages.id} desc`).limit(limit)).reverse();
-  }
-  const list = await toAppMessages(db, p.orgId, rows);
+  // UUIDv7 encodes creation time. Allow one minute of clock skew for partition pruning.
+  const after = input.after;
+  const rows = await appRows(db)
+    .where(
+      and(
+        eq(messages.orgId, p.orgId),
+        inArray(messages.channelId, ids),
+        readable,
+        after ? gt(messages.id, after) : undefined,
+        after
+          ? gt(messages.createdAt, new Date(Number.parseInt(after.replace(/-/g, "").slice(0, 12), 16) - 60_000))
+          : undefined,
+      ),
+    )
+    .orderBy(after ? asc(messages.id) : desc(messages.id))
+    .limit(limit);
+  const list = (after ? rows : rows.reverse()).map(toAppMessage);
   return { messages: list, next_cursor: list.at(-1)?.id ?? input.after ?? null };
 }
 
-/** One message as the app reads it (the webhook's body), or null when it may not. */
+const webhookRow = batchRows((db, orgId, ids) =>
+  appRows(db).where(
+    and(eq(messages.orgId, orgId), sql`${messages.id} = any(${`{${ids.join(",")}}`}::uuid[])`, readable),
+  ),
+);
+
+/** Delivery jobs for the same workspace share a read. Ambiguous partitioned IDs have no single payload. */
 export async function appMessageById(db: Database, orgId: string, messageId: string) {
-  const [row] = await db
-    .select()
-    .from(messages)
-    .where(and(eq(messages.orgId, orgId), eq(messages.id, messageId), readable));
-  return row ? toAppMessage(db, row) : null;
+  if (!UUID.test(messageId)) return null;
+  const row = await webhookRow(db, orgId, messageId.toLowerCase());
+  return row ? toAppMessage(row) : null;
 }

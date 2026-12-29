@@ -1,6 +1,6 @@
 import type { WikiGraph } from "@dougbot/client";
 import { useWikiGraph } from "@dougbot/client";
-import { isImportedPage, layoutGraph, type Placed } from "@dougbot/client/lib/wiki";
+import { bySnapshot, isImportedPage, layoutGraph, linkDegrees, type Placed } from "@dougbot/client/lib/wiki";
 import { appearanceStyle, PageHeader, Segmented } from "@dougbot/ui";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
@@ -27,6 +27,34 @@ export function graphWidth(width: number, height: number) {
 /** Pages linked to `slug` (both directions). */
 export const neighborsOf = (graph: WikiGraph, slug: string) =>
   new Set(graph.edges.flatMap((e) => (e.from === slug ? [e.to] : e.to === slug ? [e.from] : [])));
+
+const graphFilters = bySnapshot(({ nodes }: WikiGraph) => ({
+  folders: [...new Set(nodes.map((n) => n.folder.split("/")[0] || ""))].filter(Boolean).sort(),
+  hasObsidian: nodes.some((n) => isImportedPage(n.sourceType)),
+  hasAgents: nodes.some((n) => n.agentId),
+}));
+
+// Retain the preview and just the latest full size while the query is alive.
+const drawings = bySnapshot((graph: WikiGraph) => {
+  const degree = linkDegrees(graph.edges);
+  let preview: Map<string, Placed> | undefined;
+  let full: Map<string, Placed> | undefined;
+  let width = 0;
+  const draw = (w: number, h: number) => new Map(layoutGraph(graph, w, h).map((p) => [p.slug, p]));
+  return (w: number, mini: boolean) => {
+    if (mini) {
+      preview ??= draw(520, 200);
+      return { degree, at: preview };
+    }
+    if (!full || w !== width) {
+      full = draw(w, GRAPH_H);
+      width = w;
+    }
+    return { degree, at: full };
+  };
+});
+
+export const graphDrawing = (graph: WikiGraph, width: number, mini: boolean) => drawings(graph)(width, mini);
 
 type Filter = "all" | "agent" | "obsidian" | `folder:${string}`;
 
@@ -75,19 +103,11 @@ export function WikiGraphView({ onOpen, mini = false }: { onOpen?: () => void; m
   }, [mini, el]);
   const W = mini ? 520 : fullW;
   const H = mini ? 200 : GRAPH_H;
-  const placed = useMemo(() => (filtered ? layoutGraph(filtered, W, H) : []), [filtered, W, H]);
   if (graph.isLoading) return mini ? null : <LoadingCards count={2} />;
   if (!data || !filtered) return mini ? null : <ErrorState error={graph.error} onRetry={() => void graph.refetch()} />;
-  const at = new Map(placed.map((p) => [p.slug, p]));
+  const { at, degree } = graphDrawing(filtered, W, mini);
   const near = hover ? neighborsOf(filtered, hover) : null;
-  const degree = new Map<string, number>();
-  for (const e of filtered.edges) {
-    degree.set(e.from, (degree.get(e.from) ?? 0) + 1);
-    degree.set(e.to, (degree.get(e.to) ?? 0) + 1);
-  }
-  const folders = [...new Set(data.nodes.map((n) => n.folder.split("/")[0] || ""))].filter(Boolean).sort();
-  const hasObsidian = data.nodes.some((n) => isImportedPage(n.sourceType));
-  const hasAgents = data.nodes.some((n) => n.agentId);
+  const { folders, hasObsidian, hasAgents } = graphFilters(data);
   const open = (slug: string) => {
     onOpen?.();
     void navigate({ to: "/org/$orgId/wiki/$slug", params: { orgId: org.id, slug } });

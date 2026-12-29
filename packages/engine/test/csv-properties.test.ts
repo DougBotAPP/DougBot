@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
-import { parseCsvRecords } from "../src/csv";
+import { exhaust, product } from "@dougbot/ui/testing/property";
+import { formatCsv, importedCsvCell, parseCsvRecords } from "../src/csv";
 import { guessSeparator, readCsv } from "../src/office/csv";
 import { parseVaultCsv } from "../src/vault/csv";
 
@@ -50,4 +51,20 @@ test("34e7a7a998: the vault parser stops after complete records, before an unrea
     expect(() => parseCsvRecords(quoted, { maxRows: rows.length - 1 })).toThrow();
     expect(parseCsvRecords(quoted, { maxRows: rows.length }).rows).toHaveLength(rows.length);
   }
+});
+
+test("guarded CSV distinguishes literal leading apostrophes from spreadsheet protection", () => {
+  const signs = ["=", "+", "-", "@", "\t", "\r"];
+  exhaust(product(signs, ["", "  ", "\n "], ["text", "a,b", '"quoted"', "two\nlines"]), ([sign, pad, tail]) => {
+    const values = [0, 1, 2, 7].map((n) => "'".repeat(n) + pad + sign + tail);
+    const csv = formatCsv(
+      ["Name"],
+      values.map((v) => [v]),
+    );
+    const cells = parseCsvRecords(csv).rows.map((r) => r.Name ?? "");
+    expect(new Set(cells).size).toBe(values.length);
+    expect(cells.every((v) => v.startsWith("'"))).toBe(true);
+    expect(cells.map(importedCsvCell)).toEqual(values);
+  });
+  for (const value of ["'plain", "O'Brien", "''", "a=b"]) expect(importedCsvCell(value)).toBe(value);
 });

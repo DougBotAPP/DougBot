@@ -17,7 +17,7 @@ import { runPerson } from "./authority";
 import { deliverNotice, publishDelivery } from "./delivery";
 import { openPersonAgentDm, personAgentDmKey } from "./dms";
 import { cutText } from "./format";
-import { canSee } from "./issues";
+import { personSees } from "./issues";
 import type { Notice } from "./notices";
 import { humanBehindRun, issueStatusGroup } from "./notification-producers";
 import { markNotificationRead } from "./notifications";
@@ -161,7 +161,7 @@ async function tellable(db: Database, orgId: string, c: HandOver, issue: IssueRo
   if (!lodi || lodi.id !== c.askerAgentId) return null;
   const { prefs, dayTimezone } = await readLodiPrefs(db, orgId, requester);
   if (prefs.remindOff) return null;
-  if (!(await canSee(db, { type: "person", userId: requester }, orgId, issue))) return null;
+  if (!(await personSees(db, requester, orgId, issue))) return null;
   return { lodi, requester, zone: dayTimezone };
 }
 

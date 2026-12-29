@@ -2,8 +2,6 @@ import {
   useAskWidgetChange,
   useBuildOnceAi,
   useDesktopStatus,
-  useRefreshWidget,
-  useRemoveWidget,
   useUpdateWidget,
   useWidget,
   useWidgetLacksAi,
@@ -22,7 +20,7 @@ import { WIDGET_LIMITS, WIDGET_SCHEDULES } from "@dougbot/ui/widgets/spec";
 import { LinearGradient } from "expo-linear-gradient";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ActivityIndicator, Alert, RefreshControl, StyleSheet, TextInput, View } from "react-native";
+import { ActivityIndicator, RefreshControl, StyleSheet, TextInput, View } from "react-native";
 import { KeyboardStickyView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useOrg } from "@/providers/org";
@@ -51,8 +49,8 @@ import { useDirectory, useMeId, useOrgId, usePullRefresh } from "../shared/hooks
 import { PushedLargeTitle } from "../shared/PushedLargeTitle";
 import { goBack, PushedHeader, successHaptic } from "../shared/parts";
 import { TextArea } from "../shared/TextArea";
-import { useAgentLook, useWidgetAiWay, useWidgetWords } from "./hooks";
-import { HOME, shownWidgetTitle } from "./logic";
+import { useWidgetActions, useWidgetAiWay, useWidgetWords } from "./hooks";
+import { HOME } from "./logic";
 import { WidgetCard } from "./WidgetView";
 
 /** Rows of the history shown (the server keeps the latest 20). */
@@ -99,11 +97,9 @@ function Detail({ widget: w, refetch }: { widget: WidgetDetail; refetch: () => P
   const toast = useToast();
   const failed = useFailed();
   const words = useWidgetWords();
-  const look = useAgentLook(w.agentId);
+  const { look, shown, refresh, remove, updateNow, confirmRemove } = useWidgetActions(w, goBack);
   const pull = usePullRefresh(refetch);
-  const refresh = useRefreshWidget(orgId);
   const update = useUpdateWidget(orgId);
-  const remove = useRemoveWidget(orgId);
   useBuildOnceAi(orgId, w, w.canEdit);
   const needsAi = useWidgetLacksAi(orgId, w);
   const aiWay = useWidgetAiWay(needsAi ? w.agentId : null, w.failure?.detail);
@@ -116,18 +112,12 @@ function Detail({ widget: w, refetch }: { widget: WidgetDetail; refetch: () => P
   const waiting = widgetWaiting(w, words.now);
   const status = widgetCardStatus(w, words.now);
   const busy = status === "building" || status === "updating";
-  const shown = shownWidgetTitle(w.title, w.kind, (k) => t(k));
   const toggle = (what: "title" | "schedule" | "alert") => {
     // The title field opens with the widget's title as it is now (the agent may have named it meanwhile).
     if (what === "title" && open !== "title") setTitle(w.title);
     setOpen((v) => (v === what ? null : what));
   };
 
-  const updateNow = () =>
-    refresh.mutate(w.id, {
-      onSuccess: () => toast({ title: t("mobile.dashboards.widget.refreshing", { name: look.name }) }),
-      onError: failed,
-    });
   const setSchedule = (schedule: WidgetSchedule) => {
     setOpen(null);
     if (schedule === w.schedule) return;
@@ -174,31 +164,6 @@ function Detail({ widget: w, refetch }: { widget: WidgetDetail; refetch: () => P
         onError: failed,
       },
     );
-  // The same words as the web's confirmation (ADR 0135): its routine stops and its history goes.
-  const confirmRemove = () =>
-    Alert.alert(
-      t("widgets.removeConfirm.title", { title: shown }),
-      w.schedule === "manual"
-        ? t("widgets.removeConfirm.textManual")
-        : t("widgets.removeConfirm.textRoutine", { name: look.name || t("channel.unknownAgent") }),
-      [
-        { text: t("mobile.common.cancel"), style: "cancel" },
-        {
-          text: t("widgets.removeConfirm.confirm"),
-          style: "destructive",
-          onPress: () =>
-            remove.mutate(w.id, {
-              onSuccess: () => {
-                successHaptic();
-                toast({ title: t("mobile.dashboards.widget.removed") });
-                goBack();
-              },
-              onError: failed,
-            }),
-        },
-      ],
-    );
-
   const alertLine = w.alert.enabled
     ? w.alert.condition
       ? t("widgets.alert.line", { condition: w.alert.condition })

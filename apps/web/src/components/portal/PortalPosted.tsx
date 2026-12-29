@@ -1,6 +1,12 @@
 import type { PortalBoardCard, PortalItem } from "@dougbot/client";
 import { usePortalPlan } from "@dougbot/client";
-import { portalLink, portalMonthName, portalPostedEntriesByMonth, portalWhen } from "@dougbot/client/lib/portal";
+import {
+  planCards,
+  portalLink,
+  portalMonthName,
+  portalPostedEntriesByMonth,
+  portalWhen,
+} from "@dougbot/client/lib/portal";
 import { Chip, EmptyState, GroupHeading, Icon } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
@@ -31,9 +37,7 @@ export function PortalPosted({
   const plan = usePortalPlan(org.id, client).data;
   // The Drive file of each post: the card tied to it (`item`) carries the files that went up.
   const fileOf = new Map(
-    [...(plan?.lists.flatMap((list) => list.cards) ?? []), ...(plan?.unlisted ?? [])].flatMap((card) =>
-      card.item && card.files[0] ? [[card.item, card.files[0].id] as const] : [],
-    ),
+    planCards(plan).flatMap((card) => (card.item && card.files[0] ? [[card.item, card.files[0].id] as const] : [])),
   );
   if (items.length === 0 && cards.length === 0) {
     return <EmptyState size="page" icon="stageDone" title={t("portal.empty.posted")} />;

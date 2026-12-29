@@ -1,12 +1,14 @@
 import { type OrgSummary, useApi, useMe } from "@dougbot/client";
 import { simpleModeOf } from "@dougbot/client/lib/chat-look";
 import { useLocaleSync } from "@dougbot/client/lib/locale-sync";
+import { useQueryClient } from "@tanstack/react-query";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { DirectoryContext, mobileDirectory } from "@/features/shared/directory";
 import { accountFailed, chooseOrg, openOrgs } from "@/lib/org-choice";
 import { orgValueName, usePlace } from "@/lib/server";
 import { readValueSync, writeValue } from "@/lib/storage";
 import { WorkspaceAppearance } from "@/ui/theme";
-import { deviceLocale, i18n, readLocaleState, rememberLocale, setLocale } from "./i18n";
+import { deviceLocale, i18n, preferences, setLocale } from "./i18n";
 import { useSession } from "./session";
 
 export interface OrgState {
@@ -60,10 +62,9 @@ export function OrgProvider({ children }: { children: ReactNode }) {
   // The person's language here and on the server, matched once their `me` arrives (ADR 0122).
   useLocaleSync({
     user: me.data?.user,
-    read: readLocaleState,
+    preferences,
     detected: deviceLocale,
-    apply: (code, store) => {
-      rememberLocale(store, false);
+    apply: (code) => {
       if (code !== i18n.language) setLocale(code);
     },
     send: (patch) => api.account.updateMe(patch),
@@ -137,6 +138,10 @@ export function OrgProvider({ children }: { children: ReactNode }) {
 }
 
 function WorkspaceContext({ value, children }: { value: OrgGate; children: ReactNode }) {
+  const qc = useQueryClient();
+  const api = useApi();
+  const orgId = value.state?.orgId;
+  const store = useMemo(() => (orgId ? mobileDirectory(qc, api, orgId) : null), [qc, api, orgId]);
   return (
     <OrgContext.Provider value={value}>
       <WorkspaceAppearance
@@ -144,7 +149,7 @@ function WorkspaceContext({ value, children }: { value: OrgGate; children: React
         palette={value.state?.org?.chatPrefs?.palette}
         simple={simpleModeOf(value.state?.org?.chatPrefs)}
       >
-        {children}
+        <DirectoryContext.Provider value={store}>{children}</DirectoryContext.Provider>
       </WorkspaceAppearance>
     </OrgContext.Provider>
   );

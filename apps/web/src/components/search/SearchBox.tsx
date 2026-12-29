@@ -1,4 +1,5 @@
 import {
+  createSuggestions,
   dedupe,
   parseSearch,
   SEARCH_HAS,
@@ -9,14 +10,14 @@ import {
   type SearchWords,
   searchChipKey,
   searchChipLabel,
-  suggestActors,
-  suggestPlaces,
+  typeSearch,
   typingOperator,
 } from "@dougbot/client/lib/search-filters";
 import { cx, Icon, type IconName, Token } from "@dougbot/ui";
-import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useId, useRef, useState } from "react";
+import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActorAvatar } from "@/components/AgentAvatar";
+import type { RecentQuery } from "@/hooks/useWorkspaceSearch";
 import "./search.css";
 
 interface Option {
@@ -36,9 +37,8 @@ const DATE_OPS = new Set<SearchOp>(["before", "after", "during"]);
 const OP_ICONS: Partial<Record<SearchOp, IconName>> = { from: "person", in: "channel", has: "attach" };
 
 /** A recent search as its chips (the operator in bold, a face or a #) and its words. */
-function RecentSearch({ text, directory, words }: { text: string; directory: SearchDirectory; words: SearchWords }) {
+function RecentSearch({ parsed }: { parsed: RecentQuery }) {
   const { t, i18n } = useTranslation();
-  const parsed = parseSearch(text, directory, words);
   return (
     <span className="search-menu__chips">
       {parsed.chips.map((c) => {
@@ -98,8 +98,8 @@ export function SearchBox({
   onSubmit: () => void;
   directory: SearchDirectory;
   words: SearchWords;
-  recent: string[];
-  onPickRecent: (search: string) => void;
+  recent: RecentQuery[];
+  onPickRecent: (search: RecentQuery) => void;
   onClearRecent: () => void;
   /**
    * The channel header's mini menu: each main filter with its mark and an example, the rest folded under "Mais
@@ -122,6 +122,7 @@ export function SearchBox({
   const { t, i18n } = useTranslation();
   const own = useRef<HTMLInputElement>(null);
   const input = inputRef ?? own;
+  const { suggestActors, suggestPlaces } = useMemo(createSuggestions, []);
   const [more, setMore] = useState(false);
   const listId = useId();
   const [open, setOpen] = useState(false);
@@ -245,16 +246,6 @@ export function SearchBox({
         },
       });
     }
-    for (const r of recent) {
-      options.push({
-        key: `recent:${r}`,
-        label: <RecentSearch text={r} directory={directory} words={words} />,
-        leading: <Icon name="search" size={16} />,
-        group: t("searchPage.recent"),
-        className: "search-menu__recent",
-        pick: () => onPickRecent(r),
-      });
-    }
   } else if (!text.trim()) {
     for (const op of ops) {
       options.push({
@@ -265,18 +256,27 @@ export function SearchBox({
         pick: () => insertOp(op),
       });
     }
-    for (const r of recent) {
+  }
+  if (!typing && !text.trim()) {
+    for (const r of recent)
       options.push({
-        key: `recent:${r}`,
-        label: r,
-        leading: <Icon name="clock" size={16} />,
+        key: `recent:${r.key}`,
+        label: compact ? <RecentSearch parsed={r} /> : r.label,
+        leading: <Icon name={compact ? "search" : "clock"} size={16} />,
         group: t("searchPage.recent"),
+        ...(compact ? { className: "search-menu__recent" } : {}),
         pick: () => onPickRecent(r),
       });
-    }
   }
   const shown = open && (options.length > 0 || typing !== null);
-  const current = Math.min(typing ? Math.max(active, 0) : active, options.length - 1);
+  // Respect an exact value until the user moves the selection.
+  const exact =
+    active < 0 && typing?.value && (typing.op === "has" || typing.op === "author")
+      ? parseSearch(text.slice(typing.start), directory, words).chips[0]
+      : undefined;
+  const preferred =
+    exact && (exact.op === "has" || exact.op === "author") ? options.findIndex((o) => o.key === exact.value) : 0;
+  const current = Math.min(active < 0 && typing ? preferred : active, options.length - 1);
 
   useEffect(() => {
     if (!viaKey.current) return;
@@ -286,12 +286,9 @@ export function SearchBox({
   }, [shown, current, listId]);
 
   const commit = (value: string) => {
-    // Complete operators become chips once a space follows them.
-    if (!/\s$/.test(value)) return onTextChange(value);
-    const parsed = parseSearch(value, directory, words);
-    if (parsed.chips.length === 0) return onTextChange(value);
-    onChipsChange(dedupe([...chips, ...parsed.chips]));
-    onTextChange(withSpace(parsed.text));
+    const next = typeSearch(value, chips, directory, words, ops);
+    if (next.q !== value) onChipsChange(next.chips);
+    onTextChange(next.q);
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {

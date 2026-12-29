@@ -16,24 +16,19 @@ import {
   type WikiActor,
   wikiGraph,
 } from "../src";
-import { addUser, type Fixture, setup } from "./fixtures";
+import { addUser, type Fixture, setupEach } from "./fixtures";
 
-let f: Fixture;
-afterEach(async () => {
-  const current = f;
-  f = undefined as unknown as Fixture;
-  await current?.close();
-});
+const setup = setupEach(afterEach);
 
 const person = (userId: string): WikiActor => ({ type: "person", userId });
-const deps = () => ({ db: f.db, pubsub: f.pubsub });
+const deps = (f: Fixture) => ({ db: f.db, pubsub: f.pubsub });
 const vault = { type: "obsidian" as const, name: "Acme Vault" };
 
 describe("importing an Obsidian vault", () => {
   test("notes become pages with folders, tags, aliases and links among them", async () => {
-    f = await setup();
+    const f = await setup();
     const me = person(f.owner.id);
-    const result = await importWikiPages(deps(), f.owner.id, f.org.id, {
+    const result = await importWikiPages(deps(f), f.owner.id, f.org.id, {
       source: vault,
       onConflict: "keep_both",
       notes: [
@@ -78,15 +73,15 @@ describe("importing an Obsidian vault", () => {
   });
 
   test("a note named like an existing page: a second page, or left out", async () => {
-    f = await setup();
-    await createWikiPage(deps(), person(f.owner.id), f.org.id, { title: "Glossário", body: "Nosso." });
-    const both = await importWikiPages(deps(), f.owner.id, f.org.id, {
+    const f = await setup();
+    await createWikiPage(deps(f), person(f.owner.id), f.org.id, { title: "Glossário", body: "Nosso." });
+    const both = await importWikiPages(deps(f), f.owner.id, f.org.id, {
       source: vault,
       onConflict: "keep_both",
       notes: [{ title: "Glossário", body: "Da vault." }],
     });
     expect(both.created.map((p) => p.title)).toEqual(["Glossário (Acme Vault)"]);
-    const skip = await importWikiPages(deps(), f.owner.id, f.org.id, {
+    const skip = await importWikiPages(deps(f), f.owner.id, f.org.id, {
       source: vault,
       onConflict: "skip",
       notes: [
@@ -99,8 +94,8 @@ describe("importing an Obsidian vault", () => {
   });
 
   test("a folder for the whole vault; odd titles and long notes", async () => {
-    f = await setup();
-    const result = await importWikiPages(deps(), f.owner.id, f.org.id, {
+    const f = await setup();
+    const result = await importWikiPages(deps(f), f.owner.id, f.org.id, {
       source: vault,
       onConflict: "keep_both",
       folder: "Obsidian",
@@ -118,13 +113,13 @@ describe("importing an Obsidian vault", () => {
   });
 
   test("only members; at most 500 notes per call", async () => {
-    f = await setup();
+    const f = await setup();
     const outsider = await addUser(f.db, "fora");
     await expect(
-      importWikiPages(deps(), outsider.id, f.org.id, { source: vault, onConflict: "skip", notes: [] }),
+      importWikiPages(deps(f), outsider.id, f.org.id, { source: vault, onConflict: "skip", notes: [] }),
     ).rejects.toBeInstanceOf(ForbiddenError);
     await expect(
-      importWikiPages(deps(), f.owner.id, f.org.id, {
+      importWikiPages(deps(f), f.owner.id, f.org.id, {
         source: vault,
         onConflict: "skip",
         notes: Array.from({ length: 501 }, (_, i) => ({ title: `N${i}`, body: "" })),
@@ -135,17 +130,17 @@ describe("importing an Obsidian vault", () => {
 
 describe("pins, excerpts and what the agents read", () => {
   test("pinning and the excerpt in summaries", async () => {
-    f = await setup();
+    const f = await setup();
     const me = person(f.owner.id);
-    await createWikiPage(deps(), me, f.org.id, {
+    await createWikiPage(deps(f), me, f.org.id, {
       title: "Deploy",
       body: "# Deploy\n\n> [!warning] Atenção\n> Só às **terças**, ver [[Guia|o guia]].\n\n- [ ] CI verde",
     });
-    expect((await setWikiPagePinned(deps(), f.owner.id, f.org.id, "deploy", true)).pinned).toBe(true);
+    expect((await setWikiPagePinned(deps(f), f.owner.id, f.org.id, "deploy", true)).pinned).toBe(true);
     const [page] = await listWikiPages(f.db, me, f.org.id);
     expect(page).toMatchObject({ pinned: true, excerpt: "Atenção Só às terças, ver o guia. CI verde" });
     const outsider = await addUser(f.db, "fora");
-    await expect(setWikiPagePinned(deps(), outsider.id, f.org.id, "deploy", false)).rejects.toBeInstanceOf(
+    await expect(setWikiPagePinned(deps(f), outsider.id, f.org.id, "deploy", false)).rejects.toBeInstanceOf(
       ForbiddenError,
     );
   });
@@ -156,10 +151,10 @@ describe("pins, excerpts and what the agents read", () => {
   });
 
   test("reads count per page and per agent, with the last public channel", async () => {
-    f = await setup();
+    const f = await setup();
     const me = person(f.owner.id);
-    const a = await createWikiPage(deps(), me, f.org.id, { title: "Arquitetura" });
-    const b = await createWikiPage(deps(), me, f.org.id, { title: "FAQ" });
+    const a = await createWikiPage(deps(f), me, f.org.id, { title: "Arquitetura" });
+    const b = await createWikiPage(deps(f), me, f.org.id, { title: "FAQ" });
     for (let i = 0; i < 3; i++) {
       await recordWikiReads(f.db, { orgId: f.org.id, agentId: f.agent.id, channelId: f.general.id, pageIds: [a.id] });
     }

@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
-import { check, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+import { check, pgTable, text } from "drizzle-orm/pg-core";
 import { users } from "./auth";
+import { timestampNow } from "./columns";
 
 /**
  * Secrets of the whole installation, sealed like provider keys (ADR 0007), that its owner adds in Settings: the
@@ -19,7 +20,7 @@ export const instanceSecrets = pgTable(
     /** Its last 4 characters (the GitHub App's slug): the only part ever shown. */
     keyHint: text().notNull(),
     updatedBy: text().references(() => users.id, { onDelete: "set null" }),
-    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestampNow(),
   },
   (t) => [
     check("instance_secrets_name", sql`${t.name} in ('typesafe', 'giphy', 'speech', 'github_app', 'audit_signing')`),

@@ -1,6 +1,6 @@
 import { useApprovals, useDecideApprovals } from "@dougbot/client";
 import type { ApprovalsCard } from "@dougbot/client/lib/action-cards";
-import { digestCounts, digestGroups, digestRows } from "@dougbot/client/lib/approval-card";
+import { digestCounts, digestGroups, digestRows, listedApprovals } from "@dougbot/client/lib/approval-card";
 import { approvalDetail } from "@dougbot/client/lib/approval-review";
 import { digestLine } from "@dougbot/client/lib/approval-words";
 import { errorText } from "@dougbot/client/lib/errors";
@@ -34,11 +34,10 @@ export function OfferApprovals({ card }: { card: ApprovalsCard }) {
   const approvals = useApprovals(orgId);
   const decide = useDecideApprovals(orgId);
   const [all, setAll] = useState(false);
-  const rows = card.approvalIds.map((id) => approvals.data?.find((a) => a.id === id));
-  const listed = rows.flatMap((a) => a ?? []);
+  const listed = listedApprovals(approvals.data, card.approvalIds);
   const routine = card.digest ? digestGroups(listed).routine : [];
   const sourceOf = useApprovalSources(routine);
-  const next = rows.find((a) => a?.status === "pending");
+  const next = listed.find((a) => a.status === "pending");
   const open = () => router.push(`/approval/${next?.id ?? ""}` as never);
   if (routine.length > 0) {
     const count = routine.length;
@@ -120,8 +119,8 @@ export function OfferApprovals({ card }: { card: ApprovalsCard }) {
       />
     );
   }
-  const titles = rows
-    .map((a) => (a ? approvalTitleText(t, a) : ""))
+  const titles = listed
+    .map((a) => approvalTitleText(t, a))
     .filter(Boolean)
     .join(", ");
   return (

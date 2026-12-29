@@ -80,3 +80,8 @@ const STEER_NOTE_PATTERN = /<dougbot_steer>\r?\n[\s\S]*?\r?\n<\/dougbot_steer>\r
 export function withoutSteerNote(text: string): string {
   return text.replace(STEER_NOTE_PATTERN, "").trim();
 }
+
+/** A correction can grow the original request. A framing note alone still needs the trigger text. */
+export function taskText(request: unknown, body: string | null) {
+  return (typeof request === "string" && withoutSteerNote(request)) || body?.trim() || null;
+}

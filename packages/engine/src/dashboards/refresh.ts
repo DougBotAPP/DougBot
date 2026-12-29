@@ -15,6 +15,7 @@ import { can, getMembership, type Membership } from "../organizations";
 import { type EventMerge, queueEventRun, routineInFlight } from "../routine-events";
 import { haltRoutineRuns } from "../routine-firing";
 import { queueRoutineRun } from "../routines";
+import { storedZones } from "../time-zone-names";
 import { assertMayContinuePause, overrideUsagePause } from "../usage-pause";
 import { dashboardRights, requireWidget, viewerOf } from "./access";
 import { publishWidgetChanged, widgetEvent } from "./events";
@@ -51,16 +52,7 @@ import {
 
 export { widgetRoutineEnded } from "./refresh-ledger";
 
-const {
-  dashboards,
-  dashboardWidgets,
-  dashboardWidgetUpdates,
-  routines,
-  routineRuns,
-  agents,
-  organizationMembers,
-  organizationSettings,
-} = schema;
+const { dashboards, dashboardWidgets, dashboardWidgetUpdates, routines, routineRuns, agents } = schema;
 
 /**
  * How a widget is redone (ADR 0135 §4–§6): a routine of its own (`routines.target` `{ type: "widget", widgetId,
@@ -121,18 +113,8 @@ async function widgetRow(db: Database, widgetId: string): Promise<WidgetRow> {
 
 /** The zone a widget's schedule is read in (ADR 0135 §7): its routine creator's, else the workspace's, else UTC. */
 async function zoneOf(db: Database, orgId: string, userId: string | null): Promise<string> {
-  const [member] = userId
-    ? await db
-        .select({ timezone: organizationMembers.timezone })
-        .from(organizationMembers)
-        .where(and(eq(organizationMembers.orgId, orgId), eq(organizationMembers.userId, userId)))
-    : [];
-  if (member?.timezone) return member.timezone;
-  const [settings] = await db
-    .select({ timezone: organizationSettings.timezone })
-    .from(organizationSettings)
-    .where(eq(organizationSettings.orgId, orgId));
-  return settings?.timezone || "UTC";
+  const row = await storedZones(db, orgId, userId);
+  return row?.personal || row?.workspace || "UTC";
 }
 
 /**

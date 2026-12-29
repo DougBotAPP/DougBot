@@ -24,15 +24,23 @@ const files = (dir: string): string[] =>
 
 // Only these UI exports are available to both clients. Check their sources and every internal dependency below.
 const SHARED: [string, string[]][] = [
-  ["markdown.ts", ["@dougbot/i18n/everyone", "./answer/cards", "./code-words-parts", "./quote"]],
+  ["markdown.ts", ["@dougbot/i18n/everyone", "./answer/cards", "./clip", "./code-words-parts", "./quote"]],
   ["agent-talk.ts", ["./markdown", "./widgets/spec"]],
   ["widgets/contracts.ts", ["./spec"]],
-  ["recurrence.ts", []],
+  ["routine-events.ts", []],
+  ["recurrence.ts", ["./calendar-days", "./schedule", "./zone-clock"]],
+  ["calendar-days.ts", []],
+  ["schedule.ts", ["./calendar-days", "./zone-clock"]],
+  ["zone-clock.ts", ["./calendar-days"]],
   ["answer/cards.ts", []],
   ["answer/origins.ts", ["@dougbot/tokens/text"]],
   ["search.ts", []],
+  ["diff.ts", []],
+  ["session-roots.ts", []],
+  ["groups.ts", []],
+  ["chat-prefs.ts", ["./brand/doug-colors"]],
   ["voice-facts.ts", []],
-  ["blocks/spec.ts", ["./expr", "./creative-review", "./impact-review", "./pipeline"]],
+  ["blocks/spec.ts", ["../clip", "../decimal-format", "./expr", "./creative-review", "./impact-review", "./pipeline"]],
   ["blocks/contracts.ts", ["./pipeline"]],
   ["blocks/pipeline.ts", ["../clip", "./card-sheet", "./spec"]],
   ["clip.ts", []],
@@ -43,19 +51,23 @@ const SHARED: [string, string[]][] = [
   ["tool-names.ts", []],
   ["approval-title.ts", ["@dougbot/tokens/text"]],
   ["meeting-insights.ts", []],
-  ["app-api.ts", ["./studio-api"]],
+  ["app-api.ts", ["@dougbot/tokens/imports", "@dougbot/tokens/sidebar", "./answer/cards", "./studio-api"]],
   ["studio-frames.ts", ["./studio-api"]],
   ["brand/doug-colors.ts", ["./doug-logos.gen"]],
   ["plan-state.ts", []],
   ["mcp-apps/index.ts", []],
   ["message-file.ts", []],
+  ["message-notices.ts", []],
+  ["message-voice.ts", []],
 ];
 const INTERNAL: [string, string[]][] = [
   ["studio-api.ts", []],
   ["code-words-parts.ts", []],
   ["quote.ts", ["./format"]],
   ["format.ts", []],
-  ["widgets/spec.ts", []],
+  ["decimal-format.ts", ["./bounded-map"]],
+  ["bounded-map.ts", []],
+  ["widgets/spec.ts", ["../clip"]],
   ["blocks/expr.ts", []],
   ["blocks/creative-review.ts", ["./expr", "./spec"]],
   ["blocks/impact-review.ts", ["./expr", "./spec"]],
@@ -109,10 +121,22 @@ describe("@dougbot/client stays platform-neutral", () => {
     expect([...new Set(dependencies)]).toEqual(imports);
   });
 
-  test("the text primitives shared by approval titles are platform neutral and self-contained", () => {
-    const source = code(readFileSync(join(SRC, "..", "..", "tokens", "src", "text.ts"), "utf8"));
-    expect(FORBIDDEN.filter(([re]) => re.test(source))).toEqual([]);
-    expect(new Bun.Transpiler({ loader: "ts" }).scanImports(source)).toEqual([]);
+  test.each(["imports.ts", "text.ts", "sidebar.ts", "look.ts", "names.ts", "issues-view.ts", "reporting.ts"])(
+    "shared primitives in %s are platform neutral and self-contained",
+    (file) => {
+      const source = code(readFileSync(join(SRC, "..", "..", "tokens", "src", file), "utf8"));
+      expect(FORBIDDEN.filter(([re]) => re.test(source))).toEqual([]);
+      expect(new Bun.Transpiler({ loader: "ts" }).scanImports(source)).toEqual([]);
+    },
+  );
+
+  test("the client imports provider data without loading the server SDKs", () => {
+    const transpiler = new Bun.Transpiler({ loader: "ts" });
+    for (const f of files(SRC)) {
+      if (!f.endsWith(".ts")) continue;
+      const deps = transpiler.scanImports(readFileSync(f, "utf8")).map((m) => m.path);
+      expect(deps, relative(SRC, f)).not.toContain("@dougbot/providers");
+    }
   });
 
   test("no .tsx: shared code builds elements without JSX", () => {

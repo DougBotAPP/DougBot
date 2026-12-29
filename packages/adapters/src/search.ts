@@ -160,29 +160,27 @@ function messageConditions(f: MessageFilter) {
     f.mentionsAgentIds?.length ? sql`${m.mentionedAgentIds} && ${uuids(f.mentionsAgentIds)}` : null,
   ].filter((x) => x !== null);
   if (mentions.length) parts.push(sql`(${sql.join(mentions, sql` or `)})`);
+  const a = schema.artifacts,
+    v = schema.artifactVersions;
+  // Look up each reference by primary key. Only canonical lowercase UUIDs
+  // can match the old text comparison. A dangling reference still counts as a file.
+  const attachment = (matches: SQL, missing = false) => sql`exists (
+    select 1 from jsonb_path_query(${m.meta}, '$.artifacts[*].id') as ref(id)
+    where coalesce((select ${matches} from ${a} where ${a.orgId} = ${m.orgId}
+      and ${a.id} = case when (ref.id #>> '{}') collate "C" ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+        then (ref.id #>> '{}')::uuid end), ${missing}))`;
   for (const has of new Set(f.has ?? [])) {
     if (has === "link") parts.push(sql`${m.body} ~* 'https?://'`);
-    // A deleted file stays in `meta.artifacts` (only `artifacts.deleted_at` says it is gone). Polls, choice cards
-    // and blocks ride in `meta.artifacts` too, and they are not files.
-    if (has === "file") {
-      const a = schema.artifacts;
-      parts.push(sql`exists (select 1 from jsonb_path_query(${m.meta}, '$.artifacts[*].id') as f(id)
-        where not exists (select 1 from ${a} where ${a.orgId} = ${m.orgId} and ${a.id}::text = f.id #>> '{}'
-          and (${a.deletedAt} is not null or ${a.kind} in ('block', 'poll', 'choices'))))`);
-    }
+    if (has === "file")
+      parts.push(attachment(sql`${a.deletedAt} is null and ${a.kind} not in ('block','poll','choices')`, true));
     if (has === "card") {
-      const a = schema.artifacts;
-      parts.push(sql`(jsonb_exists_any(${m.meta}, ${sql`${`{${CARD_META_KEYS.join(",")}}`}::text[]`}) or exists (
-        select 1 from ${a} where ${a.orgId} = ${m.orgId} and ${a.deletedAt} is null and ${a.kind} in ('poll', 'choices')
-          and ${a.id}::text in (select jsonb_path_query(${m.meta}, '$.artifacts[*].id') #>> '{}')))`);
+      const card = attachment(sql`${a.deletedAt} is null and ${a.kind} in ('poll','choices')`);
+      parts.push(sql`(jsonb_exists_any(${m.meta}, ${`{${CARD_META_KEYS.join(",")}}`}::text[]) or ${card})`);
     }
     if (has === "image") {
-      const a = schema.artifacts;
-      const v = schema.artifactVersions;
-      parts.push(sql`(jsonb_path_exists(${m.meta}, '$.media.kind') or exists (
-        select 1 from ${a} join ${v} on ${v.artifactId} = ${a.id} and ${v.version} = ${a.currentVersion}
-        where ${a.orgId} = ${m.orgId} and ${a.deletedAt} is null and ${v.contentType} like 'image/%'
-          and ${a.id}::text in (select jsonb_path_query(${m.meta}, '$.artifacts[*].id') #>> '{}')))`);
+      const image = attachment(sql`${a.deletedAt} is null and exists (select 1 from ${v}
+        where ${v.artifactId} = ${a.id} and ${v.version} = ${a.currentVersion} and ${v.contentType} like 'image/%')`);
+      parts.push(sql`(jsonb_path_exists(${m.meta}, '$.media.kind') or ${image})`);
     }
   }
   if (f.pinned) {
@@ -232,9 +230,6 @@ export function createPostgresSearchResolver(db: Database): SearchIndexResolver 
     body: t.body,
     sourceCreatedAt: t.sourceCreatedAt,
   };
-  // By id nothing is sorted, so the body is cut there. 300 characters hold at least the
-  // snippet's 300 UTF-16 units, so `toHit` still cuts the same text.
-  const shownById = { ...shown, body: sql<string>`left(${t.body}, ${sql.raw(String(SNIPPET_LENGTH))})` };
   type ShownRow = Pick<typeof t.$inferSelect, keyof typeof shown>;
   // Older pgvector (0.7 and before) has no iterative scans: its vector queries run without them.
   let iterative: Promise<boolean> | undefined;
@@ -270,72 +265,71 @@ export function createPostgresSearchResolver(db: Database): SearchIndexResolver 
       return {
         backend: "postgres",
         async upsert(docs) {
-          if (docs.length === 0) return;
+          const first = docs[0];
+          if (!first) return;
           for (const d of docs) {
             if (d.orgId !== orgId) throw new Error("document belongs to another organization");
           }
           const titleOf = (d: (typeof docs)[number]) =>
             d.keywords?.trim() ? `${(d.title ?? "").replace(/\n/g, " ")}\n${d.keywords.trim()}` : (d.title ?? "");
-          // Non-message batches (artifacts, issues, wiki, context items) do not need the channel FOR SHARE lock,
-          // so deduplicate by (kind, sourceId) and upsert in a single multi-row statement.
-          if (docs.length > 1 && docs.every((d) => d.kind !== "message")) {
-            const unique = new Map<string, (typeof docs)[number]>();
-            for (const d of docs) unique.set(`${d.kind}\0${d.sourceId}`, d);
-            const values = [...unique.values()].map(
-              (d) =>
-                sql`(${orgId}, ${d.kind}, ${d.sourceId}, ${uuids(d.channelIds)}, ${titleOf(d)}, ${d.body},
-                  ${d.embedding ? sql.param(d.embedding, t.embedding) : null}, ${d.embedding ? (d.embeddingModel ?? null) : null},
-                  ${d.createdAt.toISOString()}::timestamptz)`,
-            );
-            await db.execute(sql`insert into ${t}
-              (org_id, kind, source_id, channel_ids, title, body, embedding, embedding_model, source_created_at)
-              values ${sql.join(values, sql`, `)}
-              on conflict (kind, source_id) do update set
-                org_id = excluded.org_id, channel_ids = excluded.channel_ids, title = excluded.title,
-                body = excluded.body, embedding = excluded.embedding, embedding_model = excluded.embedding_model,
-                source_created_at = excluded.source_created_at, updated_at = now()`);
-            return;
-          }
-          for (const d of docs) {
-            // Keywords ride on the title's second line: indexed and ranked as the title, cut off every hit.
-            const title = titleOf(d);
-            // The channel may have been purged while the message was being embedded. FOR SHARE makes deletion
-            // wait for this write (so its purge sees it), or rechecks deleted_at after a concurrent deletion.
-            const messageChannel =
+          const write = (rows: SQL) =>
+            db.execute(sql`insert into ${t} as old
+            (org_id, kind, source_id, channel_ids, title, body, embedding, embedding_model, source_created_at)
+            ${rows}
+            on conflict (kind, source_id) do update set
+              channel_ids = excluded.channel_ids, title = excluded.title,
+              body = excluded.body, embedding = excluded.embedding, embedding_model = excluded.embedding_model,
+              source_created_at = excluded.source_created_at, updated_at = now()
+            where old.org_id = excluded.org_id and (old.channel_ids,old.title,old.body,old.embedding,old.embedding_model,old.source_created_at)
+              is distinct from (excluded.channel_ids,excluded.title,excluded.body,excluded.embedding,
+                excluded.embedding_model,excluded.source_created_at)`);
+          if (docs.length === 1) {
+            const d = first;
+            const channel =
               d.kind === "message"
                 ? sql`from ${schema.channels} c where c.org_id = ${orgId} and c.id = ${d.channelIds[0] ?? null}
-                    and c.deleted_at is null for share`
+                  and c.deleted_at is null for share`
                 : sql``;
-            await db.execute(sql`insert into ${t}
-              (org_id, kind, source_id, channel_ids, title, body, embedding, embedding_model, source_created_at)
-              select ${orgId}, ${d.kind}, ${d.sourceId}, ${uuids(d.channelIds)}, ${title}, ${d.body},
-                ${d.embedding ? sql.param(d.embedding, t.embedding) : null}, ${d.embedding ? (d.embeddingModel ?? null) : null},
-                ${d.createdAt.toISOString()}::timestamptz ${messageChannel}
-              on conflict (kind, source_id) do update set
-                org_id = excluded.org_id, channel_ids = excluded.channel_ids, title = excluded.title,
-                body = excluded.body, embedding = excluded.embedding, embedding_model = excluded.embedding_model,
-                source_created_at = excluded.source_created_at, updated_at = now()`);
-          }
-        },
-        async delete(refs) {
-          if (refs.length === 0) return;
-          if (refs.length === 1) {
-            const r = refs[0]!;
-            await db.delete(t).where(and(eq(t.orgId, orgId), eq(t.kind, r.kind), eq(t.sourceId, r.sourceId)));
+            await write(sql`select ${orgId}, ${d.kind}, ${d.sourceId}, ${uuids(d.channelIds)}, ${titleOf(d)}, ${d.body},
+              ${d.embedding ? sql.param(d.embedding, t.embedding) : null}, ${d.embedding ? (d.embeddingModel ?? null) : null},
+              ${d.createdAt.toISOString()}::timestamptz ${channel}`);
             return;
           }
-          const byKind = new Map<string, string[]>();
-          for (const r of refs) {
-            let list = byKind.get(r.kind);
-            if (!list) {
-              list = [];
-              byKind.set(r.kind, list);
-            }
-            list.push(r.sourceId);
-          }
-          for (const [kind, ids] of byKind) {
-            await db.delete(t).where(and(eq(t.orgId, orgId), eq(t.kind, kind), inArray(t.sourceId, ids)));
-          }
+          // Keep the lock until the write finishes: a purge waits for the insert or wins and removes the
+          // channel from this batch. Pick the last eligible copy after that check, using Postgres UUID equality.
+          const batch = docs.map((d, pos) => ({
+            pos,
+            kind: d.kind,
+            id: d.sourceId,
+            channels: d.channelIds,
+            title: titleOf(d),
+            body: d.body,
+            embedding: d.embedding,
+            model: d.embedding ? d.embeddingModel : null,
+            at: d.createdAt.toISOString(),
+          }));
+          await write(sql`with batch as materialized (
+              select * from jsonb_to_recordset(${JSON.stringify(batch)}::jsonb)
+                as b(pos integer,kind text,id uuid,channels uuid[],title text,body text,embedding vector,model text,at timestamptz)
+            ), live as materialized (
+              select c.id from ${schema.channels} c
+              where c.org_id=${orgId} and c.deleted_at is null
+                and c.id in (select channels[1] from batch where kind='message')
+              order by c.id for share
+            )
+            select distinct on (kind,id) ${orgId}::uuid,kind,id,channels,title,body,embedding,model,at
+            from batch where kind <> 'message' or channels[1] in (select id from live)
+            order by kind,id,pos desc`);
+        },
+        async delete(refs) {
+          const first = refs[0];
+          if (!first) return;
+          const matches =
+            refs.length === 1
+              ? and(eq(t.kind, first.kind), eq(t.sourceId, first.sourceId))
+              : sql`(${t.kind},${t.sourceId}) in (
+                select kind, "sourceId" from jsonb_to_recordset(${JSON.stringify(refs.map(({ kind, sourceId }) => ({ kind, sourceId })))}::jsonb) as r(kind text, "sourceId" uuid))`;
+          await db.delete(t).where(and(eq(t.orgId, orgId), matches));
         },
         async query(q) {
           q.signal?.throwIfAborted();
@@ -445,9 +439,9 @@ export function createPostgresSearchResolver(db: Database): SearchIndexResolver 
             // pgvector's shape for a filtered search with a distance cut: the filters inside, the cut outside.
             // `+ 0`: Postgres 17+ would trust the relaxed scan's order and skip the sort.
             // Join the full columns inside the same statement so vector search takes 1 round trip instead of 2.
-            const nearest = sql`select ${t.id} as id, ${t.kind} as kind, ${t.sourceId} as source_id,
-                ${t.channelIds} as channel_ids, ${t.title} as title, left(${t.body}, ${SNIPPET_LENGTH}) as body,
-                ${t.sourceCreatedAt} as source_created_at
+            const nearest = sql`select ${t.id} as id, ${t.kind} as kind, ${t.sourceId} as "sourceId",
+                ${t.channelIds} as "channelIds", ${t.title} as title, left(${t.body}, ${SNIPPET_LENGTH}) as body,
+                ${t.sourceCreatedAt} as "sourceCreatedAt"
               from ${t}
               join (
                 select ${t.id} as id, ${t.embedding} <=> ${vec} as distance from ${t}
@@ -458,25 +452,10 @@ export function createPostgresSearchResolver(db: Database): SearchIndexResolver 
               where n.distance < ${q.maxDistance ?? 0.75}
               order by n.distance + 0`;
             const scan = (await iterativeScans()) ? ITERATIVE_SCAN : undefined;
-            const rows = rowsOf<{
-              id: string;
-              kind: string;
-              source_id: string;
-              channel_ids: string[];
-              title: string;
-              body: string;
-              source_created_at: Date | string;
-            }>(await bounded(q.signal, (tx) => tx.execute(nearest), scan));
-            return rows.map((r) => ({
-              id: r.id,
-              kind: r.kind,
-              sourceId: r.source_id,
-              channelIds: r.channel_ids,
-              title: r.title,
-              body: r.body,
-              sourceCreatedAt:
-                r.source_created_at instanceof Date ? r.source_created_at : new Date(r.source_created_at),
-            }));
+            const rows = rowsOf<Omit<ShownRow, "sourceCreatedAt"> & { sourceCreatedAt: Date | string }>(
+              await bounded(q.signal, (tx) => tx.execute(nearest), scan),
+            );
+            return rows.map((row) => ({ ...row, sourceCreatedAt: new Date(row.sourceCreatedAt) }));
           };
           // When `minTextRank` is set, vector hits outside `byText` are discarded: run full-text first so 0 or 1 text
           // matches skip the HNSW vector scan completely.

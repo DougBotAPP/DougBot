@@ -242,6 +242,11 @@ export function WhatsAppDealEditor({ orgId, accountId, chatId }: NumberProps & {
   const amountCents = parsed ? Math.round(parsed * 100) : null;
   const invalid = (kind === "won" || form.amount.trim() !== "") && (!amountCents || amountCents > 99999999999);
   const conflict = save.error instanceof ApiError && save.error.status === 409;
+  const refusal = conflict
+    ? w.conflict
+    : save.error instanceof ApiError && save.error.code === "whatsapp.sale_amount"
+      ? w.invalidAmount
+      : null;
   return (
     <form
       className="wa-deal"
@@ -326,7 +331,7 @@ export function WhatsAppDealEditor({ orgId, accountId, chatId }: NumberProps & {
           )}
         </>
       )}
-      {save.isError && <div role="alert">{conflict ? w.conflict : say(save.error)}</div>}
+      {save.isError && <div role="alert">{refusal ?? say(save.error)}</div>}
       {conflict ? (
         <Button
           type="button"

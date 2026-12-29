@@ -17,7 +17,7 @@ import {
   type ToolContext,
 } from "../src";
 import { openRoutineRoom } from "../src/routine-room";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, type Fixture, mentionRun, setup } from "./fixtures";
 import { pairMachine } from "./machine-fixtures";
 
 // `read_conversation` finds the conversation an agent means (docs/adr/0138-message-links.md, addendum of 2026-12-24):
@@ -43,21 +43,7 @@ const say = (channelId: string, body: string, over: { userId?: string; agentId?:
 
 /** A run of `agentId` (the workspace's @dev when left out) on `triggerId`. */
 async function runOn(channelId: string, triggerId: string, agentId = f.agent.id, background = false) {
-  const [run] = await f.db
-    .insert(schema.agentRuns)
-    .values({
-      orgId: f.org.id,
-      agentId,
-      channelId,
-      threadRootId: triggerId,
-      triggerMessageId: triggerId,
-      trigger: "mention",
-      hop: 1,
-      status: "running",
-      background,
-    })
-    .returning();
-  if (!run) throw new Error("no run");
+  const run = await mentionRun(f, triggerId, { agentId, channelId, status: "running", background });
   const place = { channelId, threadRootId: triggerId, triggerMessageId: triggerId };
   return { db: f.db, orgId: f.org.id, agentId, runId: run.id, ...place } satisfies ToolContext;
 }

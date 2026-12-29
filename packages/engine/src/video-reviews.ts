@@ -18,7 +18,7 @@ import {
   type VideoEvidenceSheet,
   type VideoMeasurer,
 } from "@dougbot/adapters";
-import { and, asc, type Database, desc, eq, inArray, isNull, ne, type SQL, schema, sql } from "@dougbot/db";
+import { and, asc, type Database, desc, eq, inArray, isNull, ne, type SQL, schema, sql, textArray } from "@dougbot/db";
 import { portalOf } from "./approval-portal-source";
 import { type ArtifactActor, type ArtifactDeps, storedFileOfArtifact } from "./artifacts";
 import { recordAudit } from "./audit";
@@ -45,7 +45,7 @@ import { syncTaskForReviewEvent } from "./portal-task-apply";
 import { liveArtifactIds } from "./review-files";
 import { FILM_SCHEMA, filmReviewIds, type ReviewFilm, requireFilmSlot, reviewFilm } from "./review-film";
 import { approvedOnCard, madeByPeople } from "./review-gate";
-import { latestRounds, type ReviewRoundView, roundsOf, seeRounds } from "./review-rounds";
+import { latestRounds, openRound, type ReviewRoundView, roundsOf, seeRounds } from "./review-rounds";
 import { ACTIVE_RUN_STATUSES } from "./run-inbox";
 import { replyThreadOf } from "./runs";
 import { readRefusal } from "./standing";
@@ -1103,28 +1103,51 @@ export async function findReviews(
     .split(/[^\p{L}\p{N}-]+/u)
     .map((w) => w.replace(/^#/, ""))
     .filter((w) => w.length > 0);
-  const all = await summaries(deps.db, orgId, undefined, FIND_REVIEWS_AMONG);
-  const found = all.filter((r) => {
-    if (input.status ? r.status !== input.status : r.status === "archived") return false;
-    if (words.length === 0) return true;
-    const hay = folded(
-      [
-        r.id,
-        r.title,
-        r.film?.title ?? "",
-        r.client,
-        r.taskTitle ?? "",
-        r.taskNumber ? `#${r.taskNumber} ${r.taskNumber}` : "",
-      ].join(" "),
-    );
-    return words.every((w) => hay.includes(w));
-  });
-  const base = deps.publicUrl.replace(/\/+$/, "");
-  const shown = Math.min(Math.max(input.limit ?? FIND_REVIEWS_SHOWN, 1), FIND_REVIEWS_SHOWN);
-  return {
-    total: found.length,
-    reviews: found.slice(0, shown).map((r) => ({ ...r, link: base + reviewPath(orgId, r.id) })),
-  };
+  // Match the newest pieces before loading any versions, notes or rounds. The snapshot keeps the
+  // count, selected ids and their summaries in agreement even if a new cut arrives during the search.
+  return deps.db.transaction(
+    async (tx) => {
+      const all = await tx
+        .select({
+          id: videoReviews.id,
+          status: videoReviews.status,
+          title: videoReviews.title,
+          film: videoReviews.film,
+          client: videoReviews.client,
+          taskTitle: schema.issues.title,
+          taskNumber: schema.issues.number,
+        })
+        .from(videoReviews)
+        .leftJoin(schema.issues, eq(schema.issues.id, videoReviews.taskId))
+        .where(eq(videoReviews.orgId, orgId))
+        .orderBy(desc(videoReviews.updatedAt), desc(videoReviews.id))
+        .limit(FIND_REVIEWS_AMONG);
+      const found = all.filter((r) => {
+        if (input.status ? r.status !== input.status : r.status === "archived") return false;
+        if (words.length === 0) return true;
+        const hay = folded(
+          [
+            r.id,
+            r.title,
+            r.film?.title ?? "",
+            r.client,
+            r.taskTitle ?? "",
+            r.taskNumber ? `#${r.taskNumber} ${r.taskNumber}` : "",
+          ].join(" "),
+        );
+        return words.every((w) => hay.includes(w));
+      });
+      const base = deps.publicUrl.replace(/\/+$/, "");
+      const shown = Math.min(Math.max(input.limit ?? FIND_REVIEWS_SHOWN, 1), FIND_REVIEWS_SHOWN);
+      const ids = found.slice(0, shown).map((r) => r.id);
+      const selected = ids.length ? await summaries(tx, orgId, ids) : [];
+      return {
+        total: found.length,
+        reviews: selected.map((r) => ({ ...r, link: base + reviewPath(orgId, r.id) })),
+      };
+    },
+    { isolationLevel: "repeatable read", accessMode: "read only" },
+  );
 }
 
 const reviewLine = (r: VideoReviewSummary & { link: string }) =>
@@ -1186,6 +1209,26 @@ function findTool(deps: VideoReviewDeps): ToolDefinition {
   };
 }
 
+const noteFields = {
+  atMs: videoReviewNotes.atMs,
+  endMs: videoReviewNotes.endMs,
+  page: videoReviewNotes.page,
+  kind: videoReviewNotes.kind,
+  x: videoReviewNotes.x,
+  y: videoReviewNotes.y,
+  areaWidth: videoReviewNotes.areaWidth,
+  areaHeight: videoReviewNotes.areaHeight,
+  body: videoReviewNotes.body,
+  attachments: videoReviewNotes.attachments,
+  author: users.name,
+};
+const noteOrder = [
+  sql`${videoReviewNotes.page} asc nulls first`,
+  sql`${videoReviewNotes.atMs} asc nulls first`,
+  asc(videoReviewNotes.createdAt),
+  asc(videoReviewNotes.id),
+];
+
 export const READ_REVIEW_TOOL = "read_review";
 /** The most notes `read_review` lists, newest versions first. */
 const READ_REVIEW_NOTES = 200;
@@ -1219,17 +1262,7 @@ function readTool(deps: VideoReviewDeps): ToolDefinition {
       const notes = await deps.db
         .select({
           version: videoReviewNotes.version,
-          atMs: videoReviewNotes.atMs,
-          endMs: videoReviewNotes.endMs,
-          page: videoReviewNotes.page,
-          kind: videoReviewNotes.kind,
-          x: videoReviewNotes.x,
-          y: videoReviewNotes.y,
-          areaWidth: videoReviewNotes.areaWidth,
-          areaHeight: videoReviewNotes.areaHeight,
-          body: videoReviewNotes.body,
-          attachments: videoReviewNotes.attachments,
-          author: users.name,
+          ...noteFields,
           authorName: videoReviewNotes.authorName,
           sentAt: videoReviewNotes.sentAt,
         })
@@ -1242,12 +1275,7 @@ function readTool(deps: VideoReviewDeps): ToolDefinition {
             version !== null ? eq(videoReviewNotes.version, version) : undefined,
           ),
         )
-        .orderBy(
-          desc(videoReviewNotes.version),
-          sql`${videoReviewNotes.page} asc nulls first`,
-          sql`${videoReviewNotes.atMs} asc nulls first`,
-          asc(videoReviewNotes.createdAt),
-        )
+        .orderBy(desc(videoReviewNotes.version), ...noteOrder)
         .limit(READ_REVIEW_NOTES);
       const link = deps.publicUrl.replace(/\/+$/, "") + reviewPath(ctx.orgId, summary.id);
       const cutVersion = version ?? summary.version;
@@ -2072,8 +2100,23 @@ async function summaries(
   const rows = await db
     .select({
       review: videoReviews,
+      artifactId: videoReviewVersions.artifactId,
+      openNotes: sql<number>`(select count(*)::int from video_review_notes n
+        where n.review_id = ${videoReviews.id} and n.org_id = ${videoReviews.orgId}
+        and n.version = ${videoReviews.version} and n.sent_at is null)`,
+      // A hand-edited design can have no slides yet. Only read its newest illustrated cover.
+      cover: sql<{
+        id: string;
+        version: number;
+        pages: number;
+      } | null>`case when ${videoReviews.medium} = 'design' then (
+        select json_build_object('id', v.pages->0->>'artifactId', 'version', v.version, 'pages', jsonb_array_length(v.pages))
+        from video_review_versions v where v.review_id = ${videoReviews.id} and v.org_id = ${videoReviews.orgId}
+        and jsonb_array_length(v.pages) > 0 order by v.version desc limit 1
+      ) end`,
       ...(viewer
         ? {
+            note: sql<string | null>`left(${videoReviewVersions.note}, 240)`,
             dismissed: sql<boolean>`exists (
               select 1 from ${schema.videoReviewDismissals} d
               where d.org_id = ${orgId} and d.user_id = ${viewer}
@@ -2088,28 +2131,21 @@ async function summaries(
       taskTitle: schema.issues.title,
     })
     .from(videoReviews)
+    .leftJoin(
+      videoReviewVersions,
+      and(
+        eq(videoReviewVersions.reviewId, videoReviews.id),
+        eq(videoReviewVersions.orgId, videoReviews.orgId),
+        eq(videoReviewVersions.version, videoReviews.version),
+      ),
+    )
     .leftJoin(agents, eq(agents.id, videoReviews.agentId))
     .leftJoin(users, eq(users.id, videoReviews.senderUserId))
     .leftJoin(schema.issues, eq(schema.issues.id, videoReviews.taskId))
     .where(and(eq(videoReviews.orgId, orgId), ids ? inArray(videoReviews.id, ids) : undefined))
-    .orderBy(desc(videoReviews.updatedAt))
+    .orderBy(desc(videoReviews.updatedAt), desc(videoReviews.id))
     .limit(ids ? ids.length : newest);
   if (rows.length === 0) return [];
-  const reviewIds = rows.map((r) => r.review.id);
-  const versions = await db
-    .select({
-      reviewId: videoReviewVersions.reviewId,
-      version: videoReviewVersions.version,
-      artifactId: videoReviewVersions.artifactId,
-      note: sql<string>`left(${videoReviewVersions.note}, 240)`,
-      pages: videoReviewVersions.pages,
-    })
-    .from(videoReviewVersions)
-    .where(inArray(videoReviewVersions.reviewId, reviewIds));
-  const coverEntryOf = (reviewId: string) =>
-    versions
-      .filter((v) => v.reviewId === reviewId && (v.pages ?? []).length > 0)
-      .sort((a, b) => b.version - a.version)[0];
   // The Gestão client a piece is for, by the id the board calls it (`portalClient`): its name and Instagram handle.
   const portalIds = [
     ...new Set(rows.flatMap((r) => (r.review.portalClient ? [r.review.portalClient.toLowerCase()] : []))),
@@ -2126,60 +2162,73 @@ async function summaries(
           and(eq(schema.portalClients.orgId, orgId), inArray(sql`lower(${schema.portalClients.client})`, portalIds)),
         )
     : [];
+  const byClient = new Map<string, (typeof profiles)[number]>();
+  for (const profile of profiles) {
+    const key = profile.client.toLowerCase();
+    if (!byClient.has(key)) byClient.set(key, profile);
+  }
   const accountOf = (review: typeof videoReviews.$inferSelect) => {
     const id = review.portalClient?.toLowerCase();
-    const profile = id ? profiles.find((p) => p.client.toLowerCase() === id) : undefined;
+    const profile = id ? byClient.get(id) : undefined;
     const handle = profile?.handle?.trim().replace(/^@+/, "") || null;
     const name = profile?.name.trim() || review.client.trim();
     return name || handle ? { name, handle } : null;
   };
-  const open = await db
-    .select({ reviewId: videoReviewNotes.reviewId, version: videoReviewNotes.version })
-    .from(videoReviewNotes)
-    .where(and(inArray(videoReviewNotes.reviewId, reviewIds), isNull(videoReviewNotes.sentAt)));
   const rounds = await latestRounds(
     db,
     rows.filter((r) => r.review.senderUserId).map((r) => r.review.id),
   );
-  return rows.map(({ review, agentName, agentHandle, senderName, taskNumber, taskTitle, dismissed }) => {
-    const current = versions.find((v) => v.reviewId === review.id && v.version === review.version);
-    const excerpt = review.post?.caption?.trim() || current?.note?.trim() || review.brief.trim();
-    const coverEntry = review.medium === "design" ? coverEntryOf(review.id) : undefined;
-    return {
-      id: review.id,
-      medium: review.medium === "design" ? "design" : "video",
-      ...(review.film ? { film: review.film } : {}),
-      title: review.title,
-      client: review.client,
-      status: review.status,
-      archivedReason: review.archivedReason ?? null,
-      version: review.version,
-      artifactId: current?.artifactId ?? null,
-      ...(viewer
-        ? {
-            dismissed: Boolean(dismissed),
-            excerpt: excerpt.replace(/\s+/g, " ").slice(0, 240),
-            poster: review.medium === "video" && !review.post?.noCover ? (review.post?.cover ?? null) : null,
-          }
-        : {}),
-      cover: coverEntry?.pages?.[0]?.artifactId ?? null,
-      coverVersion: coverEntry?.version ?? null,
-      pageCount: coverEntry?.pages?.length ?? 0,
-      account: accountOf(review),
-      agent: review.agentId && agentName ? { id: review.agentId, name: agentName, handle: agentHandle ?? "" } : null,
-      sender: review.senderUserId ? { id: review.senderUserId, name: senderName ?? "" } : null,
-      taskId: review.taskId,
-      taskNumber: review.taskId ? (taskNumber ?? null) : null,
-      taskTitle: review.taskId ? (taskTitle ?? null) : null,
-      taskPart: review.taskId ? (review.taskPart ?? 1) : null,
-      round: rounds.get(review.id) ?? null,
-      channelId: review.channelId,
-      threadId: review.threadId,
-      openNotes: open.filter((n) => n.reviewId === review.id && n.version === review.version).length,
-      updatedAt: review.updatedAt.toISOString(),
-      createdAt: review.createdAt.toISOString(),
-    };
-  });
+  return rows.map(
+    ({
+      review,
+      agentName,
+      agentHandle,
+      senderName,
+      taskNumber,
+      taskTitle,
+      dismissed,
+      artifactId,
+      note,
+      cover,
+      openNotes,
+    }) => {
+      const excerpt = review.post?.caption?.trim() || note?.trim() || review.brief.trim();
+      return {
+        id: review.id,
+        medium: review.medium === "design" ? "design" : "video",
+        ...(review.film ? { film: review.film } : {}),
+        title: review.title,
+        client: review.client,
+        status: review.status,
+        archivedReason: review.archivedReason ?? null,
+        version: review.version,
+        artifactId,
+        ...(viewer
+          ? {
+              dismissed: Boolean(dismissed),
+              excerpt: excerpt.replace(/\s+/g, " ").slice(0, 240),
+              poster: review.medium === "video" && !review.post?.noCover ? (review.post?.cover ?? null) : null,
+            }
+          : {}),
+        cover: cover?.id ?? null,
+        coverVersion: cover?.version ?? null,
+        pageCount: cover?.pages ?? 0,
+        account: accountOf(review),
+        agent: review.agentId && agentName ? { id: review.agentId, name: agentName, handle: agentHandle ?? "" } : null,
+        sender: review.senderUserId ? { id: review.senderUserId, name: senderName ?? "" } : null,
+        taskId: review.taskId,
+        taskNumber: review.taskId ? (taskNumber ?? null) : null,
+        taskTitle: review.taskId ? (taskTitle ?? null) : null,
+        taskPart: review.taskId ? (review.taskPart ?? 1) : null,
+        round: rounds.get(review.id) ?? null,
+        channelId: review.channelId,
+        threadId: review.threadId,
+        openNotes,
+        updatedAt: review.updatedAt.toISOString(),
+        createdAt: review.createdAt.toISOString(),
+      };
+    },
+  );
 }
 
 /**
@@ -2336,12 +2385,7 @@ export async function getVideoReview(
     .from(videoReviewNotes)
     .leftJoin(users, eq(users.id, videoReviewNotes.authorUserId))
     .where(eq(videoReviewNotes.reviewId, review.id))
-    .orderBy(
-      asc(videoReviewNotes.version),
-      sql`${videoReviewNotes.page} asc nulls first`,
-      sql`${videoReviewNotes.atMs} asc nulls first`,
-      asc(videoReviewNotes.createdAt),
-    );
+    .orderBy(asc(videoReviewNotes.version), ...noteOrder);
   const [decider] = review.decidedBy
     ? await deps.db.select({ id: users.id, name: users.name }).from(users).where(eq(users.id, review.decidedBy))
     : [];
@@ -2625,19 +2669,90 @@ export async function deleteReviewNote(
 ): Promise<void> {
   const review = await requireReview(deps.db, userId, orgId, reviewId);
   const [note] = await deps.db
-    .select()
+    .select({ id: videoReviewNotes.id, authorUserId: videoReviewNotes.authorUserId })
     .from(videoReviewNotes)
     .where(and(eq(videoReviewNotes.reviewId, review.id), eq(videoReviewNotes.id, noteId)));
   if (!note) throw new NotFoundError("No such note");
   if (note.authorUserId !== userId)
     throw new ValidationError("Only who wrote a note removes it", "video_review.not_author");
-  if (note.sentAt) throw new ConflictError("This note was already sent to the agent", "video_review.sent");
-  await deps.db.delete(videoReviewNotes).where(eq(videoReviewNotes.id, note.id));
+  const [removed] = await deps.db
+    .delete(videoReviewNotes)
+    .where(and(eq(videoReviewNotes.id, note.id), isNull(videoReviewNotes.sentAt)))
+    .returning({ id: videoReviewNotes.id });
+  if (!removed) throw new ConflictError("This note was already sent to the agent", "video_review.sent");
 }
 
 // ---------- the decision ----------
 
 export type ReviewDecision = "approve" | "changes";
+
+/** The decision and its exact set of notes commit together for both kinds of author. */
+export function recordReviewDecision<T>(
+  db: Database,
+  userId: string,
+  review: typeof videoReviews.$inferSelect,
+  input: { decision: ReviewDecision; message?: string },
+  prepare: (tx: Database) => Promise<T>,
+) {
+  return db.transaction(async (tx) => {
+    const notes = await tx
+      .select({
+        id: videoReviewNotes.id,
+        ...noteFields,
+      })
+      .from(videoReviewNotes)
+      .leftJoin(users, eq(users.id, videoReviewNotes.authorUserId))
+      .where(
+        and(
+          eq(videoReviewNotes.orgId, review.orgId),
+          eq(videoReviewNotes.reviewId, review.id),
+          eq(videoReviewNotes.version, review.version),
+          isNull(videoReviewNotes.sentAt),
+        ),
+      )
+      .orderBy(...noteOrder)
+      .for("update", { of: videoReviewNotes });
+    const message = cleanText(input.message ?? "");
+    if (input.decision === "changes" && notes.length === 0 && !message) {
+      throw new ValidationError("Say what to change: add a note first", "video_review.nothing_to_change");
+    }
+    const place = await prepare(tx);
+    const now = new Date();
+    const [decided] = await tx
+      .update(videoReviews)
+      .set({
+        status: input.decision === "approve" ? "approved" : "changes",
+        decidedBy: userId,
+        decidedAt: now,
+        updatedAt: now,
+      })
+      .where(
+        and(
+          eq(videoReviews.orgId, review.orgId),
+          eq(videoReviews.id, review.id),
+          eq(videoReviews.version, review.version),
+          eq(videoReviews.status, review.status),
+        ),
+      )
+      .returning({ id: videoReviews.id });
+    if (!decided) throw new ConflictError("This version is no longer waiting", "video_review.not_open");
+    if (notes.length)
+      await tx
+        .update(videoReviewNotes)
+        .set({ sentAt: now })
+        .where(sql`${videoReviewNotes.id} = any(${textArray(notes.map((n) => n.id))}::uuid[])`);
+    if (review.senderUserId && input.decision === "changes") {
+      const [decider] = await tx.select({ name: users.name }).from(users).where(eq(users.id, userId));
+      await openRound(tx, review, {
+        askedByUserId: userId,
+        askedByName: decider?.name ?? "",
+        fromClient: false,
+        notes: notes.length + (message ? 1 : 0),
+      });
+    }
+    return { notes, message, place };
+  });
+}
 
 const MEDIA_WORDS = { image: "imagem", video: "vídeo", audio: "áudio", other: "arquivo" } as const;
 
@@ -2945,51 +3060,17 @@ export async function decideVideoReview(
   if (!agent || agent.archivedAt) {
     throw new ValidationError("The agent that made this video was removed", "video_review.no_agent");
   }
-  const notes = await deps.db
-    .select({
-      id: videoReviewNotes.id,
-      atMs: videoReviewNotes.atMs,
-      endMs: videoReviewNotes.endMs,
-      page: videoReviewNotes.page,
-      kind: videoReviewNotes.kind,
-      x: videoReviewNotes.x,
-      y: videoReviewNotes.y,
-      areaWidth: videoReviewNotes.areaWidth,
-      areaHeight: videoReviewNotes.areaHeight,
-      body: videoReviewNotes.body,
-      attachments: videoReviewNotes.attachments,
-      author: users.name,
-    })
-    .from(videoReviewNotes)
-    .leftJoin(users, eq(users.id, videoReviewNotes.authorUserId))
-    .where(
-      and(
-        eq(videoReviewNotes.reviewId, review.id),
-        eq(videoReviewNotes.version, review.version),
-        isNull(videoReviewNotes.sentAt),
-      ),
-    )
-    .orderBy(
-      sql`${videoReviewNotes.page} asc nulls first`,
-      sql`${videoReviewNotes.atMs} asc nulls first`,
-      asc(videoReviewNotes.createdAt),
-    );
-  const message = cleanText(input.message ?? "");
   let design: DesignDecisionFacts | undefined;
   let designPages: { artifactId: string }[] = [];
   let coverToAttach: { cardId: string | null; taskId: string | null; artifactId: string } | null = null;
   let approvedCaption = "";
   if (review.medium === "design") {
     const [v] = await deps.db
-      .select({ source: videoReviewVersions.sourceArtifactId, editedBy: users.name })
+      .select({ source: videoReviewVersions.sourceArtifactId, editedBy: users.name, pages: videoReviewVersions.pages })
       .from(videoReviewVersions)
       .leftJoin(users, eq(users.id, videoReviewVersions.editedBy))
       .where(and(eq(videoReviewVersions.reviewId, review.id), eq(videoReviewVersions.version, review.version)));
-    const [pics] = await deps.db
-      .select({ pages: videoReviewVersions.pages })
-      .from(videoReviewVersions)
-      .where(and(eq(videoReviewVersions.reviewId, review.id), eq(videoReviewVersions.version, review.version)));
-    designPages = pics?.pages ?? [];
+    designPages = v?.pages ?? [];
     const pagesCount = designPages.length;
     const portal = review.portalClient ? await portalOf(deps.db, deps.portal, orgId) : null;
     const skip = review.portalClient ? await designDeliverSkipReason(deps.db, portal, review, pagesCount) : null;
@@ -3032,29 +3113,9 @@ export async function decideVideoReview(
           : null,
     };
   }
-  if (input.decision === "changes" && notes.length === 0 && !message) {
-    throw new ValidationError("Say what to change: add a note first", "video_review.nothing_to_change");
-  }
-  // Before anything changes: a conversation gone refuses the decision with the review as it was.
-  const place = await decisionPlace(deps.db, userId, orgId, review.channelId);
-  const now = new Date();
-  const [decided] = await deps.db
-    .update(videoReviews)
-    .set({
-      status: input.decision === "approve" ? "approved" : "changes",
-      decidedBy: userId,
-      decidedAt: now,
-      updatedAt: now,
-    })
-    .where(
-      and(
-        eq(videoReviews.id, review.id),
-        eq(videoReviews.version, review.version),
-        eq(videoReviews.status, review.status),
-      ),
-    )
-    .returning({ id: videoReviews.id });
-  if (!decided) throw new ConflictError("This version is no longer waiting", "video_review.not_open");
+  const { notes, message, place } = await recordReviewDecision(deps.db, userId, review, input, (tx) =>
+    decisionPlace(tx, userId, orgId, review.channelId),
+  );
   // The decision has closed the version to edits. Read the final scene approvals now, even if a newer cut arrives.
   const [cut] =
     review.medium === "video" && input.decision === "changes"
@@ -3069,17 +3130,6 @@ export async function decideVideoReview(
             ),
           )
       : [];
-  if (notes.length > 0) {
-    await deps.db
-      .update(videoReviewNotes)
-      .set({ sentAt: now })
-      .where(
-        inArray(
-          videoReviewNotes.id,
-          notes.map((n) => n.id),
-        ),
-      );
-  }
   await syncTaskForReviewEvent(
     { db: deps.db, pubsub: deps.pubsub },
     orgId,

@@ -1,4 +1,5 @@
 import { isLocalWhatsAppMessage, type WhatsAppMessage, type WhatsAppQuote } from "@dougbot/client";
+import { kindName } from "@dougbot/client/lib/whatsapp-chats";
 import { mediaKindOf } from "@dougbot/client/lib/whatsapp-media-kind";
 import { whatsappSender } from "@dougbot/client/lib/whatsapp-runs";
 import type { WhatsAppWords } from "./words";
@@ -144,7 +145,10 @@ export const ALBUM_GAP_MS = 2 * 60_000;
 export const ALBUM_MIN = 4;
 
 /** A photo or video, sent as one or as a document (`mediaKindOf`). */
-const pictureOrVideo = (m: WhatsAppMessage) => mediaKindOf(m) === "image" || mediaKindOf(m) === "video";
+function pictureOrVideo(m: WhatsAppMessage) {
+  const kind = mediaKindOf(m);
+  return kind === "image" || kind === "video";
+}
 const albumable = (m: WhatsAppMessage) => pictureOrVideo(m) && m.file && !m.quote;
 
 /**
@@ -195,9 +199,23 @@ export const rowMessage = (row: ChatRow): WhatsAppMessage =>
   row.type === "one" ? row.message : (row.messages.at(-1) as WhatsAppMessage);
 
 /** The photos and videos the viewer swipes through, oldest first, from messages loaded latest first. */
-export function viewerItems(messages: readonly WhatsAppMessage[]): WhatsAppMessage[] {
-  return messages.filter((m) => pictureOrVideo(m) && m.file).reverse();
+export function viewerItems(messages: readonly WhatsAppMessage[]) {
+  const items: WhatsAppMessage[] = [];
+  const positions = new Map<string, number>();
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i];
+    if (!m?.file || !pictureOrVideo(m) || positions.has(m.id)) continue;
+    positions.set(m.id, items.length);
+    items.push(m);
+  }
+  return { items, positions };
 }
+
+/** The immediate neighbors stay mounted. Spacers keep every photo at its original horizontal offset. */
+export const viewerWindow = (count: number, index: number) => ({
+  first: Math.max(0, index - 1),
+  end: Math.min(count, index + 2),
+});
 
 /**
  * Where the viewer opens, so it is always on the tapped photo or video, opened cold too (from a notification, with
@@ -205,12 +223,12 @@ export function viewerItems(messages: readonly WhatsAppMessage[]): WhatsAppMessa
  * when the item isn't in what's loaded, else the place to open on (the first when it was never found).
  */
 export function viewerStart(
-  items: readonly Pick<WhatsAppMessage, "id">[],
+  positions: ReadonlyMap<string, number>,
   messageId: string,
   state: { loading: boolean; hasOlder: boolean; fetchingOlder: boolean },
 ): { at: number } | "wait" | "older" {
-  const found = items.findIndex((m) => m.id === messageId);
-  if (found >= 0) return { at: found };
+  const found = positions.get(messageId);
+  if (found !== undefined) return { at: found };
   if (state.loading || state.fetchingOlder) return "wait";
   if (state.hasOlder) return "older";
   return { at: 0 };
@@ -233,21 +251,10 @@ export function boxOf(
 /** What a quoted message says in a bubble or above the field: its words, else its kind. */
 export function quoteText(quote: Pick<WhatsAppQuote, "kind" | "body">, w: WhatsAppWords): string {
   if (quote.body) return quote.body;
-  const kind = quote.kind in w.kind ? (quote.kind as keyof WhatsAppWords["kind"]) : "other";
-  return w.kind[kind];
+  return kindName(quote.kind, w);
 }
 
-/** A message as the field's reply bar and a bubble quote it. */
-export function quoteOf(m: WhatsAppMessage): WhatsAppQuote {
-  return {
-    id: m.id,
-    fromMe: m.fromMe,
-    senderName: m.senderName,
-    senderPhone: m.senderPhone,
-    kind: m.kind,
-    body: m.body.slice(0, 300),
-  };
-}
+export { quoteOf } from "@dougbot/client/lib/whatsapp-chats";
 
 /** How long WhatsApp deletes a message for everyone. */
 export const DELETE_WINDOW_MS = 2 * 24 * 60 * 60_000;

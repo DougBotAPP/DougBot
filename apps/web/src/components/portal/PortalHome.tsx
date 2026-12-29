@@ -7,6 +7,7 @@ import {
   pipelineFocusHas,
   pipelineSteps,
   portalClientName,
+  portalPhotos,
   portalWhen,
 } from "@dougbot/client/lib/portal";
 import { EmptyState, FilterToggle, Icon, SearchField } from "@dougbot/ui";
@@ -215,10 +216,12 @@ function Clients({
   const { org } = useOrg();
   const colors = usePortalClientColors();
   const logos = usePortalClientLogos();
-  const channels = useChannels(org.id).data ?? [];
+  const photoFor = portalPhotos(useChannels(org.id).data ?? []);
   const visits = useVisits();
+  const byClient = new Map(clients.map((c) => [c.client, c] as const).reverse());
+  const needle = fold(query);
   const rows = pipelineClients(names, entries).filter(
-    (row) => !query || fold(portalClientName(row.client)).includes(fold(query)),
+    (row) => !query || fold(portalClientName(row.client)).includes(needle),
   );
   if (rows.length === 0) return <EmptyState size="panel" icon="search" title={t("portalHome.noMatch", { query })} />;
   return (
@@ -226,9 +229,9 @@ function Clients({
       <ul className="ph-grid">
         {rows.map(({ client, entries: own }) => {
           const name = portalClientName(client);
-          const ring = clientRing(own);
-          const count = (stage: PortalPipelineEntry["stage"]) =>
-            pipelineSteps(own).find((s) => s.stage === stage)?.count ?? 0;
+          const steps = pipelineSteps(own);
+          const ring = clientRing(steps);
+          const count = (stage: PortalPipelineEntry["stage"]) => steps.find((s) => s.stage === stage)?.count ?? 0;
           const approved = count("approved") + count("scheduled");
           const waiting = count("approval");
           const adjusting = count("adjusting");
@@ -236,7 +239,7 @@ function Clients({
           const waits = own.filter((e) => pipelineFocusHas("you", e)).length;
           const visit = visits.get(client);
           const line = [
-            clients.find((c) => c.client === client)?.madeAs === "project" && t("portalHome.project"),
+            byClient.get(client)?.madeAs === "project" && t("portalHome.project"),
             approved > 0 && t("portalHome.approved", { count: approved }),
             waiting > 0 && t("portalHome.waiting", { count: waiting }),
             adjusting > 0 && t("portalHome.adjusting", { count: adjusting }),
@@ -244,10 +247,7 @@ function Clients({
             // Last, as the least useful: a phone's one line leaves it off first (portal-home.css).
             making > 0 && t("portalHome.making", { count: making }),
           ].filter(Boolean);
-          // A group named after the client lends it its photo, as on the full overview.
-          const photo = channels.find(
-            (c) => c.icon && [client, name.toLowerCase()].includes(c.name.toLowerCase()),
-          )?.icon;
+          const photo = photoFor(client, name);
           return (
             <li key={client}>
               <Link

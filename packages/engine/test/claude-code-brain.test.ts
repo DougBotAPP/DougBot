@@ -37,7 +37,7 @@ import {
   restatesReaction,
 } from "../src";
 import { type Fixture, setup } from "./fixtures";
-import { pairMachine } from "./machine-fixtures";
+import { macStatus, pairMachine } from "./machine-fixtures";
 
 let f: Fixture | undefined;
 afterEach(async () => {
@@ -51,17 +51,8 @@ const MACHINE = "0193cccc-0000-7000-8000-000000000001";
 const RUN = "0193bbbb-0000-7000-8000-000000000001";
 const SESSION = "0193aaaa-0000-7000-8000-000000000001";
 
-const status = (over: Partial<MachineStatus> = {}): MachineStatus => ({
-  id: MACHINE,
-  orgId: "org",
-  name: "mac",
-  online: true,
-  execAllowed: true,
-  os: "darwin",
-  protocol: BRAIN_PROTOCOL,
-  executors: { claude: { version: "2.1.300", loggedIn: true }, detectedAt: new Date().toISOString() },
-  ...over,
-});
+const status = (over: Partial<MachineStatus> = {}): MachineStatus =>
+  macStatus(MACHINE, { name: "mac", protocol: BRAIN_PROTOCOL, ...over });
 
 const turn = (over: Partial<BrainTurn> = {}): BrainTurn => ({
   runId: RUN,

@@ -10,19 +10,18 @@ import {
   recordTeamAction,
 } from "../src";
 import { cliAgent, post, statusOf } from "./cli-session-fixtures";
-import { type Fixture, setup } from "./fixtures";
+import { setupEach } from "./fixtures";
 
 /**
  * Provider coverage (docs/adr/doug-0068-agent-as-cli-session.md §11): the binding, the context update and the work log
  * are the engine's, so a CLI session on Codex or an ACP CLI gets them as Claude Code does.
  */
 
-let f: Fixture;
-afterEach(() => f?.close());
+const setup = setupEach(afterEach);
 
 for (const kind of ["codex", "opencode"] as const) {
   test(`${kind}: one bound session, its system text kept, the change in the turn, its turns logged`, async () => {
-    f = await setup({ skillTools: true });
+    const f = await setup({ skillTools: true });
     await cliAgent(f, { brain: kind });
     const [skill] = await f.db
       .insert(schema.skills)

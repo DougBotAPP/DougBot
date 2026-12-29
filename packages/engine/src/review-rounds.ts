@@ -1,9 +1,21 @@
 import { bareJid, isGroupJid, type PortalItem, type WhatsAppMessage } from "@dougbot/adapters";
-import { and, asc, type Database, desc, eq, inArray, isNull, schema, sql } from "@dougbot/db";
-import type { DesignDelivery } from "./design-delivery";
+import {
+  and,
+  asc,
+  type Database,
+  desc,
+  eq,
+  inArray,
+  isNull,
+  lt,
+  rowsOf,
+  type SQL,
+  schema,
+  sql,
+  textArray,
+} from "@dougbot/db";
 import { NotFoundError, ValidationError } from "./errors";
 import { requirePermission } from "./organizations";
-import { enqueue } from "./outbox";
 import { timecode } from "./video-reviews";
 import { accountToken, gatewayOrNull, type WhatsAppDeps } from "./whatsapp/accounts";
 import { whatsappText } from "./whatsapp/contacts";
@@ -75,13 +87,11 @@ export async function roundsOf(db: Database, reviewId: string): Promise<ReviewRo
 export async function latestRounds(db: Database, reviewIds: string[]): Promise<Map<string, ReviewRoundView>> {
   if (reviewIds.length === 0) return new Map();
   const rows = await db
-    .select()
+    .selectDistinctOn([videoReviewRounds.reviewId])
     .from(videoReviewRounds)
     .where(inArray(videoReviewRounds.reviewId, reviewIds))
-    .orderBy(desc(videoReviewRounds.askedAt));
-  const out = new Map<string, ReviewRoundView>();
-  for (const r of rows) if (!out.has(r.reviewId)) out.set(r.reviewId, view(r));
-  return out;
+    .orderBy(videoReviewRounds.reviewId, desc(videoReviewRounds.askedAt), desc(videoReviewRounds.id));
+  return new Map(rows.map((r) => [r.reviewId, view(r)]));
 }
 
 /** Opens a round for the review's sender and asks for them to be told. Nothing for a review an agent sent. */
@@ -91,30 +101,39 @@ export async function openRound(
   input: { askedByUserId: string | null; askedByName: string; fromClient: boolean; notes: number },
 ) {
   if (!review.senderUserId) return null;
-  const [row] = await db
-    .insert(videoReviewRounds)
-    .values({
-      orgId: review.orgId,
-      reviewId: review.id,
-      version: review.version,
-      forUserId: review.senderUserId,
-      askedByUserId: input.askedByUserId,
-      askedByName: input.askedByName.slice(0, 120),
-      fromClient: input.fromClient,
-      notes: input.notes,
-    })
-    .returning({ id: videoReviewRounds.id });
-  if (row)
-    await enqueue(db, { orgId: review.orgId, kind: ROUND_NOTIFY_JOB, payload: { roundId: row.id }, maxAttempts: 4 });
-  return row?.id ?? null;
+  const id = crypto.randomUUID();
+  await db.execute(
+    sql`with ${roundJobs(sql`
+    select ${id}::uuid, ${review.orgId}::uuid, ${review.id}::uuid, ${review.version}::int,
+      ${review.senderUserId}, ${input.askedByUserId}, ${input.askedByName.slice(0, 120)}, ${input.fromClient}::boolean, ${input.notes}::int
+  `)} select id from opened`,
+  );
+  return id;
 }
 
-/** The sender sent the next version: every open round of the review is answered by it. */
+/** One job for every new round, in the same statement as its cause. */
+function roundJobs(source: SQL) {
+  return sql`opened as (
+    insert into video_review_rounds (id,org_id,review_id,version,for_user_id,asked_by_user_id,asked_by_name,from_client,notes)
+    ${source} returning org_id,id
+  ), queued as (
+    insert into outbox (id,org_id,kind,payload,max_attempts)
+    select gen_random_uuid(),org_id,${ROUND_NOTIFY_JOB},jsonb_build_object('roundId',id),4 from opened
+  )`;
+}
+
+/** The sender sent the next version: each open round on a previous version is answered by it. */
 export async function answerRounds(db: Database, reviewId: string, version: number) {
   await db
     .update(videoReviewRounds)
     .set({ answeredAt: new Date(), answeredVersion: version })
-    .where(and(eq(videoReviewRounds.reviewId, reviewId), isNull(videoReviewRounds.answeredAt)));
+    .where(
+      and(
+        eq(videoReviewRounds.reviewId, reviewId),
+        lt(videoReviewRounds.version, version),
+        isNull(videoReviewRounds.answeredAt),
+      ),
+    );
 }
 
 /** The person a round is for opened the review: the first time is kept. */
@@ -337,77 +356,100 @@ export async function notifyRound(
 
 // ---------- the client's notes from the portal ----------
 
-/**
- * What the client wrote at the portal on an editor's post comes into its review as notes on the version they saw, at
- * the second or the spot they marked (each brought once). When the client asked for a change and the review isn't
- * already waiting on one, it turns to "changes" and a round opens for the editor, who is told like for the team's.
- * The client's words are outside text: they are notes for people, never a prompt.
- */
-export async function bringClientNotes(db: Database, orgId: string, items: PortalItem[]) {
-  const reviews = await db
-    .select()
-    .from(videoReviews)
-    .where(
-      and(
-        eq(videoReviews.orgId, orgId),
-        sql`${videoReviews.senderUserId} is not null`,
-        sql`${videoReviews.delivery}->>'item' is not null`,
-      ),
-    );
-  let brought = 0;
-  for (const review of reviews) {
-    const delivery = (review.delivery ?? null) as DesignDelivery | null;
-    const item = items.find((i) => i.id === delivery?.item && i.client === review.portalClient);
-    if (!item?.clientNotes?.length) continue;
-    const map = review.portalVersions ?? {};
-    const ourVersion = (v: number) => map[String(v)] ?? review.version;
-    const fresh = [];
-    for (const n of item.clientNotes) {
-      const [row] = await db
-        .insert(videoReviewNotes)
-        .values({
-          orgId,
-          reviewId: review.id,
-          version: Math.min(ourVersion(n.version), review.version),
-          atMs: n.atSeconds === null ? null : Math.max(0, Math.round(n.atSeconds * 1000)),
+/** First post wins. Both keys are opaque and can contain separators or inherited property names. */
+export function indexEditorPosts<T extends Pick<PortalItem, "client" | "id">, U>(items: T[], value: (item: T) => U) {
+  const posts: Record<string, Record<string, U>> = Object.create(null);
+  for (const item of items) {
+    const { client, id } = item;
+    posts[client] ??= Object.create(null) as Record<string, U>;
+    posts[client][id] ??= value(item);
+  }
+  return posts;
+}
+
+/** Import read-only client notes, opening one round per post with fresh changes on the current cut. */
+export async function bringClientNotes(
+  db: Database,
+  orgId: string,
+  items: Pick<PortalItem, "id" | "client" | "status" | "version" | "clientNotes">[],
+) {
+  const ids = items.filter((i) => i.clientNotes?.length).map((i) => i.id);
+  if (!ids.length) return 0;
+  const posts = indexEditorPosts(items, (i) => i);
+  return db.transaction(async (tx) => {
+    // Serialize with the next cut. Skip old marks before building attachments or writing any rows.
+    const reviews = await tx
+      .select({
+        id: videoReviews.id,
+        version: videoReviews.version,
+        versions: videoReviews.portalVersions,
+        client: videoReviews.client,
+        portal: videoReviews.portalClient,
+        item: sql<string>`${videoReviews.delivery}->>'item'`,
+        known: sql`(select json_agg(external_id)::text from video_review_notes
+          where review_id=video_reviews.id and external_id is not null)`.mapWith((value): string[] =>
+          JSON.parse(value),
+        ),
+      })
+      .from(videoReviews)
+      .where(sql`${videoReviews.orgId}=${orgId} and ${videoReviews.senderUserId} is not null
+        and jsonb_typeof(${videoReviews.delivery}->'item')='string' and ${videoReviews.delivery}->>'item'=any(${textArray(ids)})`)
+      .orderBy(videoReviews.id)
+      .for("update");
+    const notes = [];
+    for (const r of reviews) {
+      if (r.portal === null) continue;
+      const item = posts[r.portal]?.[r.item];
+      if (!item?.clientNotes) continue;
+      const seen = new Set(r.known);
+      const client = `Cliente${r.client ? ` (${r.client})` : ""}`;
+      for (const n of item.clientNotes) {
+        const external = `portal:${n.id}`;
+        if (seen.has(external)) continue;
+        seen.add(external);
+        const version = Math.min(r.versions?.[String(n.version)] ?? r.version, r.version);
+        const request =
+          (item.status === "adjust_requested" || item.status === "adjusting") &&
+          version === r.version &&
+          n.kind !== "approve" &&
+          (item.version == null || item.version === n.version);
+        notes.push({
+          id: Bun.randomUUIDv7(),
+          request,
+          review: r.id,
+          version,
+          external,
+          body: n.text,
+          voice: n.voice ?? false,
+          ms: n.atSeconds === null ? null : Math.max(0, Math.round(n.atSeconds * 1000)),
           page: n.page,
           x: n.x,
           y: n.x === null ? null : n.y,
-          body: n.text,
-          attachments: n.files
-            .slice(0, 8)
-            .map((url, i) => ({ type: "link" as const, url, label: `Anexo do cliente ${i + 1}` })),
-          authorName:
-            `Cliente${review.client ? ` (${review.client})` : ""}${n.by && n.by !== review.client ? ` · ${n.by}` : ""}`.slice(
-              0,
-              120,
-            ),
-          externalId: `portal:${n.id}`,
-          fromClient: true,
-          // Read only, like a note already sent: it isn't the team's to take back.
-          sentAt: new Date(),
-        })
-        .onConflictDoNothing({ target: [videoReviewNotes.reviewId, videoReviewNotes.externalId] })
-        .returning({ id: videoReviewNotes.id, version: videoReviewNotes.version });
-      if (row) fresh.push(row);
+          author: `${client}${n.by && n.by !== r.client ? ` · ${n.by}` : ""}`.slice(0, 120),
+          attachments: n.files.slice(0, 8).map((url, i) => ({ type: "link", url, label: `Anexo do cliente ${i + 1}` })),
+        });
+      }
     }
-    if (fresh.length === 0) continue;
-    brought += fresh.length;
-    // A change asked: the editor has a round, and the review waits on them.
-    if (item.status === "adjust_requested" || item.status === "adjusting") {
-      const onLatest = fresh.filter((f) => f.version === review.version).length;
-      if (onLatest === 0) continue;
-      await db
-        .update(videoReviews)
-        .set({ status: "changes", decidedBy: null, decidedAt: new Date(), updatedAt: new Date() })
-        .where(eq(videoReviews.id, review.id));
-      await openRound(db, review, {
-        askedByUserId: null,
-        askedByName: `Cliente${review.client ? ` (${review.client})` : ""}`,
-        fromClient: true,
-        notes: onLatest,
-      });
-    }
-  }
-  return brought;
+    if (!notes.length) return 0;
+    // A concurrent import may have committed after the snapshot. Only returned ids can start a round.
+    const result = await tx.execute(sql`with marks as (
+      select * from jsonb_to_recordset(${JSON.stringify(notes)}::jsonb)
+        n(id uuid,review uuid,version int,external text,body text,voice boolean,ms int,page int,
+          x real,y real,author text,attachments jsonb,request boolean)
+    ), added as (
+      insert into video_review_notes (id,org_id,review_id,version,external_id,body,voice,at_ms,page,x,y,
+        author_name,attachments,from_client,sent_at)
+      select id,${orgId},review,version,external,body,voice,ms,page,x,y,author,attachments,true,now() from marks
+      on conflict (review_id,external_id) do nothing returning id
+    ), changed as (
+      update video_reviews r set status='changes', decided_by=null, decided_at=now(), updated_at=now()
+      from (select review,count(*)::int as notes from marks join added using(id) where request group by review) a
+      where r.id=a.review and r.org_id=${orgId}
+      returning r.id,r.org_id,r.version,r.sender_user_id,r.client,a.notes as requested
+    ), ${roundJobs(sql`
+      select gen_random_uuid(),org_id,id,version,sender_user_id,null,
+        left(case when client='' then 'Cliente' else 'Cliente ('||client||')' end,120),true,requested from changed
+    `)} select count(*)::int as n from added`);
+    return rowsOf<{ n: number }>(result)[0]?.n ?? 0;
+  });
 }

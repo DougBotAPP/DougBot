@@ -21,11 +21,15 @@ import {
   type AppDeps,
   body,
   createAppRouter,
+  described,
   errors,
   json,
   noContent,
   OrgParams,
+  objectBody,
   requireSession,
+  returns,
+  scalar,
   sessionRoutes,
 } from "./context";
 
@@ -69,10 +73,7 @@ const IosDevice = z.object({
     .refine(apnsAppIdValid, "must be a bundle id")
     .optional()
     .openapi({ description: "The app's bundle id: where Apple delivers its pushes.", example: "chat.agentes.app" }),
-  sandbox: z
-    .boolean()
-    .optional()
-    .openapi({ description: "A development build, whose token belongs to Apple's sandbox." }),
+  sandbox: described.optionalBoolean("A development build, whose token belongs to Apple's sandbox."),
   sharedWith: SharedWith,
 });
 
@@ -111,7 +112,7 @@ export function pushRoutes(deps: AppDeps) {
       summary: "This server's Web Push key",
       description:
         "The VAPID public key a browser subscribes with (`applicationServerKey`), base64url. 404 `web_push_off` when this server sends no browser push (`WEB_PUSH=off`).",
-      responses: { 200: json(z.object({ publicKey: z.string() })), ...errors },
+      responses: returns.object({ publicKey: scalar.text }),
     },
     async (c) => {
       if (!deps.adapters.webPush) return apiError(c, 404, "web_push_off", "This server sends no browser push");
@@ -157,9 +158,9 @@ export function pushRoutes(deps: AppDeps) {
     {
       summary: "Which shown notifications to take down",
       description: `Of the notification ids this device shows, the ones that aren't open, unread and unsnoozed notifications of yours anymore (read, done or snoozed elsewhere, gone, or not yours), at most ${PUSH_STALE_MAX}. Pages ask when they come back to the foreground (ADR 0071).`,
-      request: { body: body(z.object({ ids: z.array(z.uuid()).max(PUSH_STALE_MAX) })) },
+      request: { body: objectBody({ ids: z.array(scalar.uuid).max(PUSH_STALE_MAX) }) },
       responses: {
-        200: json(z.object({ stale: z.array(z.string()) })),
+        200: json(z.object({ stale: z.array(scalar.text) })),
         429: errorResponse("Too many requests"),
         ...errors,
       },
@@ -182,8 +183,8 @@ export function pushRoutes(deps: AppDeps) {
       summary: "Stop push notifications on this browser or phone",
       description:
         "Only your own devices; anything else is a no-op. The token (a browser's endpoint, a phone's push token) goes in the body: an endpoint is a URL, and its encoded slashes in a path don't survive every proxy.",
-      request: { body: body(z.object({ token: z.string().min(1).max(2048) })) },
-      responses: { 204: noContent[204], ...errors },
+      request: { body: objectBody({ token: z.string().min(1).max(2048) }) },
+      responses: returns.done,
     },
     async (c) => {
       await unregisterPushDevice(db, c.get("user").id, c.req.valid("json").token);
@@ -198,7 +199,7 @@ export function pushRoutes(deps: AppDeps) {
       description:
         "Only your own tokens; anything else is a no-op. URL-encode the token. A browser's endpoint goes to `POST /push/devices/forget` instead.",
       request: { params: z.object({ token: z.string().min(1).max(2048) }) },
-      responses: { 204: noContent[204], ...errors },
+      responses: returns.done,
     },
     async (c) => {
       await unregisterPushDevice(db, c.get("user").id, c.req.valid("param").token);
@@ -212,23 +213,23 @@ export function pushRoutes(deps: AppDeps) {
 
   const LiveState = z.object({
     phase: z.enum(["queued", "work", "wait", "done", "stopped", "failed"]),
-    agentId: z.string(),
-    agentName: z.string(),
-    role: z.string(),
-    color: z.string(),
-    line: z.string(),
-    detail: z.string(),
-    stepsDone: z.number().int(),
-    steps: z.number().int(),
-    stepLine: z.string(),
-    since: z.number(),
-    open: z.number().int(),
-    faces: z.array(z.string()),
-    answers: z.array(z.string()),
-    questionId: z.string(),
-    channelId: z.string(),
-    threadId: z.string(),
-    stale: z.string(),
+    agentId: scalar.text,
+    agentName: scalar.text,
+    role: scalar.text,
+    color: scalar.text,
+    line: scalar.text,
+    detail: scalar.text,
+    stepsDone: scalar.integer,
+    steps: scalar.integer,
+    stepLine: scalar.text,
+    since: scalar.number,
+    open: scalar.integer,
+    faces: z.array(scalar.text),
+    answers: z.array(scalar.text),
+    questionId: scalar.text,
+    channelId: scalar.text,
+    threadId: scalar.text,
+    stale: scalar.text,
   });
   /** Seconds since 1970, as `…/start` gave it. */
   const Since = z.coerce.number().int().positive().max(4_102_444_800);
@@ -239,25 +240,20 @@ export function pushRoutes(deps: AppDeps) {
       summary: "What a Live Activity for a message you sent would show",
       description:
         "The run your message started, its agent, where the activity starts following your work (`since`) and what it shows first. `available` says whether this server also pushes its updates while the app is closed (its own APNs key); without it the app updates the activity itself while it runs.",
-      request: { params: OrgParams, query: z.object({ messageId: z.uuid(), locale: Locale }) },
-      responses: {
-        200: json(
-          z.object({
-            available: z.boolean(),
-            start: z
-              .object({
-                runId: z.string(),
-                agentId: z.string(),
-                agentName: z.string(),
-                agentHandle: z.string(),
-                since: z.number(),
-                state: LiveState,
-              })
-              .nullable(),
-          }),
-        ),
-        ...errors,
-      },
+      request: { params: OrgParams, query: z.object({ messageId: scalar.uuid, locale: Locale }) },
+      responses: returns.object({
+        available: scalar.boolean,
+        start: z
+          .object({
+            runId: scalar.text,
+            agentId: scalar.text,
+            agentName: scalar.text,
+            agentHandle: scalar.text,
+            since: scalar.number,
+            state: LiveState,
+          })
+          .nullable(),
+      }),
     },
     async (c) => {
       const { orgId } = c.req.valid("param");
@@ -274,17 +270,12 @@ export function pushRoutes(deps: AppDeps) {
       description:
         "Your work in this workspace since `since`, as the activity shows it: the app updates the activity with it while it runs. `ended`: nothing is open any more, the activity ends with `state` and stays `dismissInMs`. `state` null: nothing to show.",
       request: { params: OrgParams, query: z.object({ since: Since, locale: Locale }) },
-      responses: {
-        200: json(
-          z.object({
-            state: LiveState.nullable(),
-            ended: z.boolean(),
-            dismissInMs: z.number().int(),
-            pushes: z.boolean(),
-          }),
-        ),
-        ...errors,
-      },
+      responses: returns.object({
+        state: LiveState.nullable(),
+        ended: scalar.boolean,
+        dismissInMs: scalar.integer,
+        pushes: scalar.boolean,
+      }),
     },
     async (c) => {
       const { orgId } = c.req.valid("param");
@@ -309,15 +300,13 @@ export function pushRoutes(deps: AppDeps) {
         "The server then updates the activity while the app is closed and ends it once nothing is open. 409 `live_activities_off` when this server sends none (no APNs key of its own): the app keeps updating it itself.",
       request: {
         params: OrgParams,
-        body: body(
-          z.object({
-            token: IosToken,
-            since: Since,
-            appId: z.string().max(APNS_APP_ID_MAX).refine(apnsAppIdValid, "must be a bundle id").optional(),
-            sandbox: z.boolean().optional(),
-            locale: Locale,
-          }),
-        ),
+        body: objectBody({
+          token: IosToken,
+          since: Since,
+          appId: z.string().max(APNS_APP_ID_MAX).refine(apnsAppIdValid, "must be a bundle id").optional(),
+          sandbox: scalar.optionalBoolean,
+          locale: Locale,
+        }),
       },
       responses: {
         204: noContent[204],
@@ -342,7 +331,7 @@ export function pushRoutes(deps: AppDeps) {
       summary: "The app shows a Live Activity itself, or no longer does",
       description:
         "`present` true while the app is open and updates the activity (say it again within two minutes): the server pushes nothing but its end meanwhile. False once the app goes to the background: the server's next push repeats the whole state.",
-      request: { body: body(z.object({ token: IosToken, present: z.boolean() })) },
+      request: { body: objectBody({ token: IosToken, present: scalar.boolean }) },
       responses: { 204: noContent[204], ...errors, 429: errorResponse("Too many") },
     },
     async (c) => {
@@ -362,8 +351,8 @@ export function pushRoutes(deps: AppDeps) {
     "/push/live-activities/end",
     {
       summary: "A Live Activity ended on the phone: nothing more is sent to it",
-      request: { body: body(z.object({ token: IosToken })) },
-      responses: { 204: noContent[204], ...errors },
+      request: { body: objectBody({ token: IosToken }) },
+      responses: returns.done,
     },
     async (c) => {
       await endLiveActivity(db, c.get("user").id, c.req.valid("json").token);

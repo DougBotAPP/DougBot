@@ -1,5 +1,4 @@
 import { afterAll, afterEach, describe, expect, setDefaultTimeout, spyOn, test } from "bun:test";
-import { MACHINE_PROTOCOL_VERSION } from "@dougbot/adapters";
 import { eq, schema } from "@dougbot/db";
 import type { ModelRequest } from "@dougbot/providers";
 import {
@@ -21,7 +20,6 @@ import {
   invokeToolForRun,
   issueRunToolToken,
   LONG_JOB_KINDS,
-  type MachineStatus,
   openDm,
   postPauseCards,
   queueOnRun,
@@ -40,7 +38,7 @@ import { deliverNotice } from "../src/delivery";
 import { personBehindCall, typedPersonBehindCall } from "../src/requester";
 import * as ledger from "../src/routine-ledger";
 import { type Fixture, setup } from "./fixtures";
-import { pairMachine } from "./machine-fixtures";
+import { computerAgent, macStatus as statusOf } from "./machine-fixtures";
 
 /**
  * ADR 0053 in the run executor and the shared engine base: a routine's background run never posts by
@@ -171,38 +169,6 @@ async function backgroundRun(options: { access?: "read" | "act"; body?: string }
   if (!run) throw new Error("no run");
   await f.db.update(schema.routineRuns).set({ agentRunId: run.id }).where(eq(schema.routineRuns.id, routineRun.id));
   return { run, routine, routineRun, room, message, brief };
-}
-
-const RUNNER = {
-  hostname: "mac",
-  os: "darwin" as const,
-  arch: "arm64",
-  version: "0.8.0",
-  protocol: MACHINE_PROTOCOL_VERSION,
-  workspace: "/Users/w/agentes",
-};
-
-const statusOf = (machineId: string, over: Partial<MachineStatus> = {}): MachineStatus => ({
-  id: machineId,
-  orgId: "org",
-  name: "MacBook",
-  online: true,
-  execAllowed: true,
-  os: "darwin",
-  protocol: 8,
-  executors: { claude: { version: "2.1.300", loggedIn: true }, detectedAt: new Date().toISOString() },
-  ...over,
-});
-
-/** Pairs a computer and makes it the agent's, thinking with Claude Code. */
-async function computerAgent() {
-  const deps = { db: f.db, pubsub: f.pubsub, publicUrl: "https://agentes.chat" };
-  const paired = await pairMachine(deps, f.owner.id, f.org.id, { name: "MacBook", ...RUNNER, exec: true });
-  await f.db
-    .update(schema.agents)
-    .set({ machineId: paired.machineId, brain: "claude_code" })
-    .where(eq(schema.agents.id, f.agent.id));
-  return paired.machineId;
 }
 
 /** A Claude Code stand-in that replays a script per turn. */
@@ -417,7 +383,7 @@ describe("a routine's background run never posts by itself", () => {
       ],
     };
     f = await setup({ toolSources: [env], reply: () => ({ chunks: ["Respondi pela API."] }) });
-    const machineId = await computerAgent();
+    const machineId = await computerAgent(f);
     const { brain } = scriptedBrain(async function* (_n, turn) {
       const id = { orgId: turn.orgId, agentId: turn.agentId, runId: turn.runId, machineId };
       const result = await executeToolForRun(f.jobDeps, id, { id: "c-1", name: "check_env", input: {} });
@@ -514,7 +480,7 @@ describe("a routine's background run never posts by itself", () => {
 describe("the brain a run thinks with", () => {
   test("a background run never falls back to the API: it waits quietly for its computer", async () => {
     f = await setup({ reply: () => ({ chunks: ["Respondi pela API."] }) });
-    const machineId = await computerAgent();
+    const machineId = await computerAgent(f);
     const { brain, turns } = scriptedBrain(async function* () {
       yield { type: "done", text: "Voltei." };
     });
@@ -541,7 +507,7 @@ describe("the brain a run thinks with", () => {
 
   test("a conversation run stores its brain, and waits on it at its plan's limit", async () => {
     f = await setup({ reply: () => ({ chunks: ["Respondi pela API."] }) });
-    await computerAgent();
+    await computerAgent(f);
     const { brain } = scriptedBrain(async function* () {
       yield { type: "limit", resetsAt: new Date(Date.now() + 2 * 3600_000).toISOString() };
     });
@@ -918,7 +884,7 @@ describe("the run a routine's report woke", () => {
 describe("recovery", () => {
   test("a stale computer-brain run's turn tokens are revoked before it is sent again", async () => {
     f = await setup();
-    const machineId = await computerAgent();
+    const machineId = await computerAgent(f);
     const ask = await insertMessage(f.db, {
       orgId: f.org.id,
       channelId: f.general.id,

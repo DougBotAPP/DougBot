@@ -16,19 +16,14 @@ import {
   type ToolContext,
   type ToolSource,
 } from "../src";
-import { type Fixture, setup } from "./fixtures";
+import { type Fixture, mentionRun, setupEach } from "./fixtures";
 
 /**
  * Turn-end and question conduct judges behind `conductJudges` (docs/adr/doug-0098-agent-communication-policy.md):
  * when `conductJudges: false`, conduct nudges do not run while every safety gate and code-based learning stay active.
  */
 
-let f: Fixture | undefined;
-afterEach(async () => {
-  const current = f;
-  f = undefined;
-  await current?.close();
-});
+const setup = setupEach(afterEach);
 
 const judgeKinds = (fx: Fixture) => (fx.context.judge as ReturnType<typeof createFakeJudge>).calls.map((c) => c.kind);
 
@@ -42,7 +37,7 @@ const agentPosts = (fx: Fixture) =>
 describe("conductJudges: false (doug-0098)", () => {
   test("makes zero follow_through, held_reply or ask_check calls on normal replies and questions, nor leaveByWords", async () => {
     let call = 0;
-    f = await setup({
+    const fx = await setup({
       conductJudges: false,
       askUser: true,
       // Even if a judge would have returned untried/findable, conductJudges: false must never call it.
@@ -70,7 +65,6 @@ describe("conductJudges: false (doug-0098)", () => {
         return { chunks: ["Combinado."] };
       },
     });
-    const fx = f;
     await postPersonMessage({ db: fx.db, pubsub: fx.pubsub }, fx.owner.id, fx.org.id, fx.general.id, {
       body: "@dev organiza os dados da semana",
     });
@@ -94,30 +88,15 @@ describe("conductJudges: false (doug-0098)", () => {
   });
 
   test("skips holdUntried on routine hand_off reports when conductJudges is false", async () => {
-    f = await setup({
+    const fx = await setup({
       conductJudges: false,
       handOff: true,
       judge: (kind) => (kind === "follow_through" ? "untried" : undefined),
     });
-    const fx = f;
     const trigger = await postPersonMessage({ db: fx.db, pubsub: fx.pubsub }, fx.owner.id, fx.org.id, fx.general.id, {
       body: "rotina diária",
     });
-    const [run] = await fx.db
-      .insert(schema.agentRuns)
-      .values({
-        orgId: fx.org.id,
-        agentId: fx.agent.id,
-        channelId: fx.general.id,
-        threadRootId: trigger.id,
-        triggerMessageId: trigger.id,
-        trigger: "mention",
-        hop: 1,
-        status: "running",
-        background: true,
-      })
-      .returning();
-    if (!run) throw new Error("no run");
+    const run = await mentionRun(fx, trigger.id, { status: "running", background: true });
     const res = await fx.tools?.invoke(
       {
         db: fx.db,
@@ -138,7 +117,7 @@ describe("conductJudges: false (doug-0098)", () => {
 
   test("still blocks secret-in-chat replies (SECRET_WORDS -> secret) and secret ask_user questions (SECRET_IN_CHAT)", async () => {
     let call = 0;
-    f = await setup({
+    const fx = await setup({
       conductJudges: false,
       askUser: true,
       judge: (kind, _id, state) => {
@@ -155,7 +134,6 @@ describe("conductJudges: false (doug-0098)", () => {
         return { chunks: ["Pronto."] };
       },
     });
-    const fx = f;
     await postPersonMessage({ db: fx.db, pubsub: fx.pubsub }, fx.owner.id, fx.org.id, fx.general.id, {
       body: "@dev acessa minha conta",
     });
@@ -231,7 +209,7 @@ describe("conductJudges: false (doug-0098)", () => {
     };
     let turn = 0;
     const learnedPayloads: unknown[] = [];
-    f = await setup({
+    const fx = await setup({
       conductJudges: false,
       toolSources: [flakyTool],
       reply: (req) => {
@@ -247,7 +225,6 @@ describe("conductJudges: false (doug-0098)", () => {
         return { chunks: ["Relatório consolidado com sucesso."] };
       },
     });
-    const fx = f;
     await postPersonMessage({ db: fx.db, pubsub: fx.pubsub }, fx.owner.id, fx.org.id, fx.general.id, {
       body: "@dev busca todas as páginas do relatório",
     });

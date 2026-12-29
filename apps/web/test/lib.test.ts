@@ -49,10 +49,10 @@ import { timeSpan } from "@dougbot/client/lib/threads";
 import { en, ptBR } from "@dougbot/i18n";
 import type { TFunction } from "i18next";
 import { createBetterAuthClient } from "@/auth/better-auth";
-import { createI18n } from "@/i18n";
 import { announceConfirmation, emailConfirmedToast, sendNewLink } from "@/lib/email-confirmation";
 import type { ToastAction } from "@/lib/toast";
 import { createFakeAuth } from "./fake-auth";
+import { createI18n } from "./i18n";
 
 const i18n = createI18n("pt-BR");
 const t = i18n.t.bind(i18n) as TFunction;

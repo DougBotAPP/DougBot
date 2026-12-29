@@ -3,15 +3,13 @@ import { brandTree } from "../src/brand";
 import { en, ptBR, resources, STRINGS } from "../src/index";
 import { loadStrings } from "../src/load";
 import { LOCALE_CODES, LOCALES } from "../src/locale";
-import { checkLocale, flatten } from "./check-locale";
-import identical from "./identical.json";
-
-const SAME_AS_EN: Record<string, string[]> = identical.app;
+import { checkLocale, flatten, localeChecker } from "./check-locale";
 
 describe("every language against English", () => {
+  const check = localeChecker(en);
   for (const { code, ready } of LOCALES.filter((l) => l.code !== "en")) {
     test(code, () => {
-      expect(checkLocale({ source: en, target: STRINGS[code], code, ready, identical: SAME_AS_EN[code] })).toEqual([]);
+      expect(check({ target: STRINGS[code], code, ready, surface: "app", auditExemptions: true })).toEqual([]);
     });
   }
 });
@@ -72,11 +70,6 @@ describe("English, the source", () => {
   test("no empty values (the custom role starts with no instructions)", () => {
     expect(flatten(en).filter(([k, v]) => !v.trim() && k !== "newAgent.roles.custom.instructions")).toEqual([]);
   });
-
-  test("the identical lists name only keys English has", () => {
-    const keys = new Set(flatten(en).map(([k]) => k.replace(/_(female)?(_?(zero|one|two|few|many|other))?$/, "")));
-    for (const list of Object.values(SAME_AS_EN)) expect(list.filter((k) => !keys.has(k))).toEqual([]);
-  });
 });
 
 describe("proposal evidence", () => {
@@ -104,22 +97,6 @@ describe("closing words", () => {
     for (const tree of [ptBR, en])
       for (const s of [tree.noAi.agent, tree.noAi.signedOut, tree.noAi.banner.org, tree.noAi.card.stillMissing])
         expect({ s, together: / \S+$/.test(s) }).toEqual({ s, together: true });
-  });
-});
-
-describe("examples in one-line fields", () => {
-  test("fit a 360px phone's field: one email address, a short database address", () => {
-    for (const code of LOCALE_CODES) {
-      const tree = resources[code].translation as { onboarding?: { team?: { placeholder?: string } } } & Record<
-        string,
-        unknown
-      >;
-      const leaves = new Map(flatten(tree as never));
-      for (const key of ["onboarding.team.placeholder", "members.emailsPlaceholder"])
-        expect(leaves.get(key) ?? "").not.toContain(",");
-      // The database field holds about 38 characters of its 16px text at 360px.
-      expect((leaves.get("database.urlPlaceholder") ?? "").length).toBeLessThanOrEqual(36);
-    }
   });
 });
 

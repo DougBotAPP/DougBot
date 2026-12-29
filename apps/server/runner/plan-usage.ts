@@ -36,13 +36,16 @@ const label = (v: string) => v.replace(/\s+/g, " ").trim().slice(0, PLAN_USAGE_L
 
 /** A reset time: an ISO date, or seconds (milliseconds when that large) since the epoch. */
 export function resetIso(v: unknown): string | undefined {
-  if (typeof v === "string") {
-    const t = Date.parse(v);
-    // A quota never started is printed with the epoch's zero time: no reset.
-    return Number.isNaN(t) || t <= 0 ? undefined : iso(t);
-  }
-  const n = finite(v);
-  return n !== undefined && n > 0 ? iso(n < 1e12 ? n * 1000 : n) : undefined;
+  // The epoch denotes a window that hasn't started. Invalid dates must not throw away other windows.
+  const ms =
+    typeof v === "number"
+      ? v < 1e12
+        ? v * 1000
+        : v
+      : typeof v === "string" && !/^\s*0+\s*$/.test(v)
+        ? Date.parse(v)
+        : NaN;
+  return ms >= 1 && ms <= 8_640_000_000_000_000 ? iso(ms) : undefined;
 }
 
 const planWindow = (where: Pick<PlanWindow, "kind" | "label">, used: number, resetsAt?: unknown): PlanWindow => {
@@ -73,11 +76,9 @@ export function usageCrossed(prev: PlanUsage | undefined, next: PlanUsage): bool
 // ── Claude Code ──────────────────────────────────────────────────────────────
 
 /** `rate_limit_event`'s `rateLimitType` → our window. */
+const CLAUDE_BASE = ["five_hour", "seven_day", "seven_day_opus", "seven_day_sonnet"] as const;
 const RATE_LIMIT_WINDOWS = new Map<string, Pick<PlanWindow, "kind" | "label">>([
-  ["five_hour", { kind: "five_hour" }],
-  ["seven_day", { kind: "seven_day" }],
-  ["seven_day_opus", { kind: "seven_day_opus" }],
-  ["seven_day_sonnet", { kind: "seven_day_sonnet" }],
+  ...CLAUDE_BASE.map((kind) => [kind, { kind }] as const),
   ["seven_day_overage_included", { kind: "seven_day" }],
   ["overage", { kind: "other", label: "Extra usage" }],
 ]);
@@ -120,14 +121,6 @@ export function withRateLimit(prev: PlanUsage | undefined, info: unknown, now = 
   };
 }
 
-const CLAUDE_WINDOWS: [string, Pick<PlanWindow, "kind" | "label">][] = [
-  ["five_hour", { kind: "five_hour" }],
-  ["seven_day", { kind: "seven_day" }],
-  ["seven_day_opus", { kind: "seven_day_opus" }],
-  ["seven_day_sonnet", { kind: "seven_day_sonnet" }],
-  ["seven_day_oauth_apps", { kind: "other", label: "OAuth apps" }],
-];
-
 /**
  * `get_usage`'s answer (`rate_limits`, utilization 0–100, ISO `resets_at`) →
  * a snapshot; null when the plan's limits don't apply (signed out, an API key)
@@ -141,7 +134,8 @@ export function claudeUsage(response: unknown, now = Date.now()): PlanUsage | nu
     const used = isObj(w) ? finite(w.utilization) : undefined;
     if (isObj(w) && used !== undefined) windows.push(planWindow(where, used, w.resets_at));
   };
-  for (const [key, where] of CLAUDE_WINDOWS) add(where, limits[key]);
+  for (const kind of CLAUDE_BASE) add({ kind }, limits[kind]);
+  add({ kind: "other", label: "OAuth apps" }, limits.seven_day_oauth_apps);
   for (const m of Array.isArray(limits.model_scoped) ? limits.model_scoped : []) {
     const name = isObj(m) && typeof m.display_name === "string" ? label(m.display_name) : "";
     if (name) add({ kind: "other", label: name }, m);
@@ -484,7 +478,7 @@ export function resetFromWords(text: string, now = Date.now()): string | undefin
   let ms = 0;
   for (const m of rel[1].matchAll(/(\d+)\s*([dhms])/gi))
     ms += Number(m[1]) * (DURATION_UNIT[(m[2] ?? "").toLowerCase()] ?? 0);
-  return ms > 0 ? iso(now + ms) : undefined;
+  return ms > 0 && now + ms <= 8_640_000_000_000_000 ? iso(now + ms) : undefined;
 }
 
 /** A name without the panel's info glyphs (ⓘ), bullets and trailing punctuation. */
@@ -499,23 +493,45 @@ const agyLimit = (line: string) => {
   };
 };
 
-const AGY_FIVE_HOUR_MS = 300 * 60_000;
-const AGY_WEEKLY_MS = 7 * 24 * 3600_000;
-const AGY_UNTOUCHED_TOLERANCE_MS = 60_000;
+const durations = { five_hour: 5 * 3600000, seven_day: 7 * 86400000 };
+type Reading = { where: string; which: keyof typeof durations; used: number; at?: string };
+const gemini = (name: string) => /^gemini models?$/i.test(name);
+
+// Keep report order, reserving room for account-wide windows before the wire truncates the list.
+function agySnapshot(rows: Reading[], source: PlanUsage["source"], now: number, fallback?: string) {
+  const plan = rows.find((r) => gemini(r.where))?.where ?? fallback;
+  const own = (r: Reading) => !r.where || r.where === plan;
+  let slots = PLAN_USAGE_LIMITS.windows - (rows.length > PLAN_USAGE_LIMITS.windows ? rows.filter(own).length : 0);
+  const windows: PlanWindow[] = [];
+  for (const r of rows) {
+    const account = own(r);
+    if (!account && slots-- <= 0) continue;
+    const window: PlanWindow = { kind: account ? r.which : "other", usedPercent: percent(r.used) };
+    if (r.at) window.resetsAt = r.at;
+    if (!account) {
+      const suffix = r.which === "five_hour" ? " · 5h" : " · 7d";
+      window.label =
+        label(r.where)
+          .slice(0, PLAN_USAGE_LIMITS.label - suffix.length)
+          .trimEnd() + suffix;
+    }
+    windows.push(window);
+    if (windows.length === PLAN_USAGE_LIMITS.windows) break;
+  }
+  return snapshot(windows, source, now);
+}
 
 /**
  * `agy usage --json` output (Antigravity CLI 1.5.22+): `{ status: "SUCCESS", command: { name: "usage", data: { groups } } }`.
  * Rejects prompt responses (`num_turns > 0` / `conversation_id`) if `/usage` was run as a chat prompt instead of a command.
  */
 function antigravityUsageJson(text: string, source: PlanUsage["source"], now: number): PlanUsage | "prompt_ran" | null {
-  const candidates = [
-    text.trim(),
-    ...text
-      .split(/\r?\n/)
-      .map((l) => l.trim())
-      .filter((l) => l.startsWith("{")),
-  ].filter(Boolean);
-  for (const raw of candidates) {
+  // A normal JSON response needs neither a split into lines nor a second parse.
+  function* candidates() {
+    yield text;
+    if (text.includes("\n")) for (const line of text.split("\n")) if (line.trimStart().startsWith("{")) yield line;
+  }
+  for (const raw of candidates()) {
     let parsed: unknown;
     try {
       parsed = JSON.parse(raw);
@@ -533,13 +549,8 @@ function antigravityUsageJson(text: string, source: PlanUsage["source"], now: nu
     const data = cmd && cmd.name === "usage" && isObj(cmd.data) ? cmd.data : null;
     if (parsed.status !== "SUCCESS" || !data || !Array.isArray(data.groups)) continue;
 
-    const read: {
-      where: string;
-      isGeminiPlan: boolean;
-      which: "five_hour" | "seven_day";
-      used: number;
-      at: string | undefined;
-    }[] = [];
+    const read: Reading[] = [];
+    let fallback: string | undefined;
     for (const g of data.groups) {
       if (!isObj(g) || !Array.isArray(g.buckets)) continue;
       const where = typeof g.name === "string" ? g.name.trim() : "";
@@ -551,35 +562,19 @@ function antigravityUsageJson(text: string, source: PlanUsage["source"], now: nu
           b.window === "5h" ? ("five_hour" as const) : b.window === "weekly" ? ("seven_day" as const) : null;
         if (!which) continue;
         const id = typeof b.id === "string" ? b.id.trim() : "";
-        const isGeminiBucket =
-          id.startsWith("gemini-") && !id.startsWith("gemini-argon-") && !id.startsWith("gemini-carbon-");
+        if (/^gemini-(?!argon-|carbon-)/.test(id)) fallback ??= where || id;
         let at = resetIso(b.reset_time);
-        if (at && remaining === 1 && b.description === undefined) {
-          const resetMs = Date.parse(at);
-          const winMs = which === "five_hour" ? AGY_FIVE_HOUR_MS : AGY_WEEKLY_MS;
-          if (Math.abs(resetMs - now - winMs) <= AGY_UNTOUCHED_TOLERANCE_MS) at = undefined;
-        }
-        read.push({
-          where: where || id,
-          isGeminiPlan: /^gemini models?$/i.test(where) || isGeminiBucket,
-          which,
-          used: (1 - remaining) * 100,
-          at,
-        });
+        if (
+          at &&
+          remaining === 1 &&
+          b.description === undefined &&
+          Math.abs(Date.parse(at) - now - durations[which]) <= 60000
+        )
+          at = undefined;
+        read.push({ where: where || id, which, used: (1 - remaining) * 100, at });
       }
     }
-    const planWhere =
-      read.find((r) => /^gemini models?$/i.test(r.where))?.where ?? read.find((r) => r.isGeminiPlan)?.where;
-    const windows = read.map(
-      ({ where, which, used, at }): PlanWindow => ({
-        ...(where !== planWhere && where
-          ? { kind: "other" as const, label: label(`${where} · ${which === "five_hour" ? "5h" : "7d"}`) }
-          : { kind: which }),
-        usedPercent: percent(used),
-        ...(at ? { resetsAt: at } : {}),
-      }),
-    );
-    return snapshot(windows, source, now);
+    return agySnapshot(read, source, now, fallback);
   }
   return null;
 }
@@ -587,7 +582,7 @@ function antigravityUsageJson(text: string, source: PlanUsage["source"], now: nu
 /**
  * The Antigravity CLI's `/usage` report (ADR 0143), printed in print mode or `agy usage --json`: per model group
  * ("Gemini Models", "Claude and GPT models", "Gemini 4 Argon"), its five-hour and weekly limits, with when each refreshes.
- * Gemini's group ("Gemini Models", wherever the CLI lists it; else the first group) holds the plan's windows; every other
+ * Gemini's group ("Gemini Models", wherever the CLI lists it; else a Gemini bucket ID) holds the plan's windows; every other
  * group's come as `other` named `<group> · 5h|7d`: a model group's own quota, which binds only that group's models
  * (`planBinding`), never the whole account (`planState`).
  *
@@ -610,20 +605,24 @@ export function antigravityUsage(text: string, source: PlanUsage["source"], now 
     .split(/\r?\n/)
     .map((l) => l.trim())
     .filter(Boolean);
-  const read: { where: string; which: "five_hour" | "seven_day"; used: number; at: string | undefined }[] = [];
+  const read: Reading[] = [];
   let group = "";
-  const add = (where: string, which: "five_hour" | "seven_day", used: number, at: string | undefined) =>
-    read.push({ where, which, used, at });
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i] ?? "";
-    const cells = line.split("\t").map((c) => c.trim());
+    const cells = line.includes("\t") ? line.split("\t", 4).map((c) => c.trim()) : [];
     const row = cells.length >= 3 ? agyLimit(cells[1] ?? "") : null;
     if (row) {
       // The CLI's row: a quota that's `disabled` (no number) is no window.
       const shown = /^(\d{1,3}(?:\.\d+)?)\s*%$/.exec(cells[2] ?? "");
       const at = cells[3] ? resetIso(cells[3]) : undefined;
       const used = /\bused\b/i.test(cells[1] ?? "");
-      if (shown?.[1]) add(cells[0] ?? "", row.which, used ? Number(shown[1]) : 100 - Number(shown[1]), at);
+      if (shown?.[1])
+        read.push({
+          where: cells[0] ?? "",
+          which: row.which,
+          used: used ? Number(shown[1]) : 100 - Number(shown[1]),
+          at,
+        });
       continue;
     }
     // The docs' panel.
@@ -636,26 +635,13 @@ export function antigravityUsage(text: string, source: PlanUsage["source"], now 
     if (limit.prefix) group = limit.prefix;
     const j = /%/.test(line) ? i : i + 1;
     const shown = lines[j] ?? "";
+    if (j !== i && agyLimit(shown)) continue;
     const pct = /(\d{1,3}(?:\.\d+)?)\s*%/.exec(shown);
     if (!pct?.[1]) continue;
     const used = /\bused\b/i.test(`${line} ${shown}`) ? Number(pct[1]) : 100 - Number(pct[1]);
     const after = lines[j + 1] ?? "";
-    add(
-      group,
-      limit.which,
-      used,
-      resetFromWords(`${line} ${shown} ${agyLimit(after) || /%/.test(after) ? "" : after}`, now),
-    );
+    const at = resetFromWords(`${line} ${shown} ${agyLimit(after) || /%/.test(after) ? "" : after}`, now);
+    read.push({ where: group, which: limit.which, used, at });
   }
-  const plan = read.find((r) => /^gemini models?$/i.test(r.where))?.where;
-  const windows = read.map(
-    ({ where, which, used, at }): PlanWindow => ({
-      ...(where !== plan && where
-        ? { kind: "other" as const, label: label(`${where} · ${which === "five_hour" ? "5h" : "7d"}`) }
-        : { kind: which }),
-      usedPercent: percent(used),
-      ...(at ? { resetsAt: at } : {}),
-    }),
-  );
-  return snapshot(windows, source, now);
+  return agySnapshot(read, source, now);
 }

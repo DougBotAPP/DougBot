@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
-import { index, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { index, jsonb, pgTable, text, uuid } from "drizzle-orm/pg-core";
 import { users } from "./auth";
+import { cascadeUuid, timestampNow, timestamptz, uuidV7PrimaryKey } from "./columns";
 import { organizations } from "./tenancy";
 
 /**
@@ -12,21 +13,17 @@ import { organizations } from "./tenancy";
 export const crmCompanies = pgTable(
   "crm_companies",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    orgId: cascadeUuid(() => organizations.id),
     name: text().notNull(),
     domain: text(),
     segment: text(),
     notes: text().notNull().default(""),
     values: jsonb().$type<Record<string, unknown>>().notNull().default({}),
     ownerUserId: text().references(() => users.id, { onDelete: "set null" }),
-    archivedAt: timestamp({ withTimezone: true }),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    archivedAt: timestamptz(),
+    createdAt: timestampNow(),
+    updatedAt: timestampNow(),
   },
   (t) => [index("crm_companies_org").on(t.orgId, t.updatedAt), index("crm_companies_domain").on(t.orgId, t.domain)],
 );
@@ -34,12 +31,8 @@ export const crmCompanies = pgTable(
 export const crmContacts = pgTable(
   "crm_contacts",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    orgId: cascadeUuid(() => organizations.id),
     companyId: uuid().references(() => crmCompanies.id, { onDelete: "set null" }),
     name: text().notNull(),
     email: text(),
@@ -50,9 +43,9 @@ export const crmContacts = pgTable(
     tags: text().array().notNull().default(sql`'{}'::text[]`),
     values: jsonb().$type<Record<string, unknown>>().notNull().default({}),
     ownerUserId: text().references(() => users.id, { onDelete: "set null" }),
-    archivedAt: timestamp({ withTimezone: true }),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    archivedAt: timestamptz(),
+    createdAt: timestampNow(),
+    updatedAt: timestampNow(),
   },
   (t) => [
     index("crm_contacts_org").on(t.orgId, t.updatedAt),

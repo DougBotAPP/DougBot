@@ -23,7 +23,9 @@ export function templateEntries(dump: Uint8Array): TemplateEntry[] {
   for (let at = 0; at + BLOCK <= tar.length; ) {
     const name = field(at, 100);
     if (!name) break;
-    const size = Number.parseInt(field(at + 124, 12), 8) || 0;
+    const octal = field(at + 124, 12).trim();
+    if (!/^[0-7]+$/.test(octal)) throw new Error(`Invalid template size for ${name}`);
+    const size = Number.parseInt(octal, 8);
     const kind = String.fromCharCode(tar[at + 156] ?? 0);
     const start = at + BLOCK;
     if (kind !== "5" && kind !== "0" && kind !== "\0")

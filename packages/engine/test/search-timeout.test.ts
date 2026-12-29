@@ -8,13 +8,9 @@ import {
 } from "@dougbot/adapters";
 import { type Database, rowsOf, sql } from "@dougbot/db";
 import { drainOutbox, postPersonMessage, searchVisible, ValidationError } from "../src";
-import { type Fixture, setup } from "./fixtures";
+import { setupEach } from "./fixtures";
 
-let f: Fixture | undefined;
-afterEach(async () => {
-  await f?.close();
-  f = undefined;
-});
+const setup = setupEach(afterEach);
 
 /** A database whose every search transaction Postgres cancels for its timeout. */
 function timingOut() {
@@ -81,8 +77,7 @@ describe("a search's time limit", () => {
   });
 
   test("on PGlite the search runs under its timeout, which ends with its transaction", async () => {
-    f = await setup();
-    const fx = f;
+    const fx = await setup();
     await postPersonMessage({ db: fx.db, pubsub: fx.pubsub }, fx.owner.id, fx.org.id, fx.general.id, {
       body: "launch window is friday",
     });

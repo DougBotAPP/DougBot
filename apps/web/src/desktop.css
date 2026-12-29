@@ -404,8 +404,7 @@ html[data-desktop] .shell {
   /* biome-ignore lint/suspicious/noDuplicateProperties: dvh with a vh fallback for older browsers */
   height: calc(100dvh - var(--titlebar-h));
 }
-html[data-desktop]
-  :is(.sidebar__jump-row, .sidebar__search, .sidebar__head-collapse, .sidebar__org--person .sidebar__agora) {
+html[data-desktop] :is(.sidebar__search, .sidebar__head-collapse, .sidebar__org--person .sidebar__agora) {
   display: none;
 }
 /* The workspace switcher and the collapse are the bar's: the sidebar starts with its places (a narrow window's

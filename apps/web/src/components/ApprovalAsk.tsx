@@ -5,6 +5,8 @@ import {
   approveAllScope,
   approveAlwaysAlso,
   approveAlwaysOn,
+  asOfNow,
+  cardDeadline,
   itemOwnWords,
   type LinePlace,
   runKeys,
@@ -144,14 +146,17 @@ function approvalGroupKey(approval: Approval, pending: boolean) {
  * waits for where the buttons would be. Decided, expired or canceled, the card folds to its title and how it ended.
  */
 export function ApprovalAsk(props: Parameters<typeof OneApprovalAsk>[0]) {
+  const now = Date.now();
+  const approval = asOfNow(props.approval, now);
+  useExpired(approval.status === "pending" ? approval.expiresAt : null, now);
   // A post or a direct message drafted on a social network is drawn as the post it will be (doug-0140).
-  const drafts = postDraftsOf([props.approval]);
+  const drafts = postDraftsOf([approval]);
   if (drafts && !props.summary) return <PostDraftsAsk items={drafts} agent={props.agent} />;
-  return <OneApprovalAsk {...props} />;
+  return <OneApprovalAsk {...props} approval={approval} />;
 }
 
 function OneApprovalAsk({
-  approval: row,
+  approval,
   agent,
   members,
   who,
@@ -177,10 +182,7 @@ function OneApprovalAsk({
 }) {
   const { t, i18n } = useTranslation();
   const { org, me } = useOrg();
-  const deciding = useApprovalsDeciding(org.id, [row.id]);
-  // Past its deadline it has expired, even before the server's event says so.
-  const expired = useExpired(row.status === "pending" ? row.expiresAt : null);
-  const approval: Approval = expired && row.status === "pending" ? { ...row, status: "expired" } : row;
+  const deciding = useApprovalsDeciding(org.id, [approval.id]);
   const pending = approval.status === "pending";
   // The Doug stands on a card that was waiting when it showed: he watches its buttons, smiles when it's approved
   // (docs/adr/doug-0060-animations.md, addendum 2026-11-30). A card already decided shows nobody.
@@ -469,10 +471,27 @@ const runHead = (t: TFunction, run: Approval[], agent: Agent | undefined) =>
  * the document: several agents may have asked, so each row says whose it is and shows what it changes.
  */
 export function ApprovalGroupAsk(props: Parameters<typeof GroupApprovalAsk>[0]) {
+  // Retire expired requests before choosing the next timer, even if the server has not sent an event.
+  const now = Date.now();
+  const items = props.items.map((a) => asOfNow(a, now));
+  useExpired(cardDeadline(items), now);
   // Posts and direct messages drafted on a social network: drawn side by side as the posts they will be (doug-0140).
-  const drafts = postDraftsOf(props.items);
+  const drafts = postDraftsOf(items);
   if (drafts) return <PostDraftsAsk items={drafts} agent={props.agent} />;
-  return <GroupApprovalAsk {...props} />;
+  return <GroupApprovalAsk {...props} items={items} />;
+}
+
+/** Thread, conversation and long-work fallback share one card and deadline policy. */
+export function ChatApproval({
+  approval,
+  items,
+  ...props
+}: Parameters<typeof GroupApprovalAsk>[0] & { approval: Approval }) {
+  return items.length > 1 ? (
+    <ApprovalGroupAsk items={items} {...props} />
+  ) : (
+    <ApprovalAsk approval={approval} {...props} />
+  );
 }
 
 function GroupApprovalAsk({

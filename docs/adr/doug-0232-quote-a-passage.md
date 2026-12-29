@@ -30,3 +30,10 @@ marks and finding the place in the draft again.
 - The quote doesn't lead back to its message. A link in the draft would be in the way of the words, and finding the
   message again by its text fails once it is edited or said twice.
 - On the phone the smallest passage is a sentence, an item or a line.
+
+## Addendum, 2026-12-27
+
+The composer, message delivery and comment notifications read mentions in prose. Inline code, fenced examples
+(including an unfinished fence), Markdown links and web addresses call nobody. This also applies to names
+written in full, localized mentions of everyone and explicit skill calls. A quoted channel reference can
+still link to the channel.

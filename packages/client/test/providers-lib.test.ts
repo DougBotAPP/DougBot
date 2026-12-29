@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { MODEL_CATALOG, PROVIDER_IDS } from "@dougbot/providers";
+import { exhaust, product } from "@dougbot/ui/testing/property";
 import type { TFunction } from "i18next";
 import {
   apiModelName,
@@ -76,13 +77,15 @@ describe("whose key is it", () => {
 describe("Command Code", () => {
   // Joined at run time: a literal key shape reads as a real key to the secret scan.
   const key = (n: number) => ["user", "x".repeat(n)].join("_");
-  test("a key is user_ and at least 16 characters", () => {
-    expect(keyLooksValid("commandcode", key(16))).toBe(true);
-    expect(keyLooksValid("commandcode", key(15))).toBe(false);
-    expect(ids(key(16))).toContain("commandcode");
+  test("0045ea7740: the Command Code suffix starts at 16 characters, including hyphens and underscores", () => {
+    exhaust(product([0, 1, 14, 15, 16, 17, 31, 32, 64], ["x", "-", "_"]), ([length, char]) => {
+      const value = key(length).replaceAll("x", char);
+      expect(keyLooksValid("commandcode", value)).toBe(length >= 16);
+      expect(ids(value).includes("commandcode")).toBe(length >= 16);
+    });
   });
 
-  test("its models show only to a workspace with its key, all 26 and choosable", () => {
+  test("04ea9dad2e: every Command Code choice follows server availability or a live workspace key", () => {
     const models = Object.entries(MODEL_CATALOG).map(([id, m]) => ({
       id,
       label: m.label,
@@ -91,13 +94,25 @@ describe("Command Code", () => {
       outputUsdPerMTok: 0,
       ...(m.pick !== undefined ? { pick: m.pick } : {}),
     }));
-    const group = (credentials: { id: string; provider: string }[]) =>
-      modelChoices(models, credentials, true).find(([g]) => g === "commandcode")?.[1];
-    expect(group([])).toBeUndefined();
-    expect(group([{ id: "k0", provider: "anthropic" }])).toBeUndefined();
-    const withKey = group([{ id: "k1", provider: "commandcode" }]);
-    expect(withKey).toHaveLength(26);
-    expect(withKey?.every((c) => c.available)).toBe(true);
+    const expected = models.filter((m) => m.provider === "commandcode").map((m) => m.id);
+    expect(expected).toHaveLength(26);
+    exhaust(
+      product([true, false], [true, false], [undefined, true, false], [true, false]),
+      ([platform, hasKey, available, revoked]) => {
+        const keys = [
+          { id: "a", provider: "anthropic" },
+          ...(hasKey ? [{ id: "c", provider: "commandcode", revokedAt: revoked ? "2026-01-01" : null }] : []),
+        ];
+        const choices =
+          modelChoices(
+            models.map((m) => ({ ...m, available })),
+            keys,
+            platform,
+          ).find(([g]) => g === "commandcode")?.[1] ?? [];
+        expect(choices.map((c) => c.model.id)).toEqual((available ?? (hasKey && !revoked)) ? expected : []);
+        expect(choices.every((c) => c.available)).toBe(true);
+      },
+    );
   });
 });
 

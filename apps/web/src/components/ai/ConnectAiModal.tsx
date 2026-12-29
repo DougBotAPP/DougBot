@@ -15,6 +15,7 @@ import { CUSTOM_PROVIDER } from "@dougbot/client/lib/endpoints";
 import { errorText, keyRefusal } from "@dougbot/client/lib/errors";
 import { namesText, rosterText } from "@dougbot/client/lib/format";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
+import { machineForAgent } from "@dougbot/client/lib/machines";
 import {
   type AgentAi,
   type AiChoice,
@@ -288,7 +289,7 @@ export function ConnectAiDialog({
   // both. `others`: more agents of the person's have no AI, so the dialog opens for all of them.
   const machines = useMachines(org.id, true, poll);
   const loaded = !(dir.loading || status.isPending || machines.isPending);
-  const machineOf = (id: string) => machines.data?.find((m) => m.agents.some((a) => a.id === id))?.id;
+  const machineOf = (id: string) => machineForAgent(machines.data, id)?.id;
   // A list that names one agent alone and no step (the first-run list with nobody but the right hand, an agent just
   // made) asks for that agent, as `agentId` does. A card that asks for a step (`intent`) keeps the plain dialog, which
   // opens on it.
@@ -809,33 +810,56 @@ export function ConnectAiDialog({
   if (assignment && !hold) {
     return <AccountAssignmentDialog account={assignment} justConnected={!addAccount?.assign} onClose={onClose} />;
   }
+  // The team needs an active shared account of the viewer. In a conversation the
+  // selected agent can also use its other choices, unless connecting everyone.
+  const ready = loaded;
+  const choosing = team && draftPick !== null;
+  const dims = (c: PlanChoice) => (agents.length > 0 || (!team && bare)) && gateDims(gateOf(c));
+  const rows =
+    team || band
+      ? (have.rows ?? []).filter((r) => {
+          if (!team && !wide) return true;
+          if (r.kind !== "account" || r.act !== "use" || !r.choice.login.shared) return false;
+          return !team || (r.choice.login.mine && r.choice.login.status === "active");
+        })
+      : [];
+  const picking = ready && !chosen && (team || !used) && rows.length > 0 && !adding && !choosing;
+  const listing = picking && allOpen;
+  const selection = picking ? (haveSel ?? bestHave(rows, dims)) : undefined;
+  const selected = selection === undefined ? undefined : rows.find((r) => haveId(r) === selection);
+  const account = selected?.kind === "account" ? selected.choice.login : undefined;
+  const pick = (next: AiChoice, a?: MachineAccount) => {
+    setPicked(next);
+    setLogin(null);
+    setUse(a);
+    setChosen(true);
+    if (!team) setScope(wide ? "all" : "one");
+    if (next !== choice) setHeldReader(undefined);
+  };
+  const existing = picking && (
+    <>
+      <ConnectHave
+        rows={rows}
+        agentName={team ? askedAgent.name : (asked?.name ?? "")}
+        value={selected ? selection : undefined}
+        onChange={setHaveSel}
+        dims={dims}
+        all={listing}
+        onAll={() => setAllOpen(true)}
+        disabled={!team && have.busy}
+      />
+      {!team && have.refused && <KeyRefused refusal={have.refused} />}
+      {!listing && (
+        <button type="button" className="arrival-have__link arrival-have__link--other" onClick={() => setAdding(true)}>
+          <Icon name="plus" size={16} />
+          <span>{t("connectAi.chat.other")}</span>
+          <Icon name="chevronRight" size={16} />
+        </button>
+      )}
+    </>
+  );
   if (team) {
-    // For the whole team (ADR 0160, addendum): which AI under one line saying for whom, whom of them, then the plan's
-    // steps (one login per agent in turn where it can't share one sign-in there), and who woke.
-    const ready = loaded;
-    const dims = (c: PlanChoice) => agents.length > 0 && gateDims(gateOf(c));
-    // Only what thinks for all of them at once: the person's own accounts there, signed in, shared with all their agents.
-    const rows = (have.rows ?? []).filter(
-      (r) =>
-        r.kind === "account" &&
-        r.act === "use" &&
-        r.choice.login.shared === true &&
-        r.choice.login.mine &&
-        r.choice.login.status === "active",
-    );
-    const choosing = draftPick !== null;
-    const pickDraft = draftPick ?? [];
-    const picking = ready && !chosen && rows.length > 0 && !adding && !choosing;
-    const selected = picking ? rows.find((r) => haveId(r) === (haveSel ?? bestHave(rows, dims))) : undefined;
-    const account = selected?.kind === "account" ? selected.choice.login : undefined;
-    const pick = (next: AiChoice, a?: MachineAccount) => {
-      setPicked(next);
-      setLogin(null);
-      setUse(a);
-      setChosen(true);
-      if (next !== choice) setHeldReader(undefined);
-    };
-    const listing = picking && allOpen;
+    const pickDraft = new Set(draftPick);
     const rowsOf = (ids: readonly string[]) =>
       ids.flatMap((id) => {
         const a = dir.agentById.get(id);
@@ -896,7 +920,7 @@ export function ConnectAiDialog({
     const back = choosing || stepping || listing || (adding && rows.length > 0 && !chosen);
     // The sky shows whom it is for: the list as it is being ticked, then those who woke.
     const cast = rowsOf(
-      choosing ? teamIds.filter((id) => pickDraft.includes(id)) : finished && woke.length > 0 ? woke : forTeam,
+      choosing ? teamIds.filter((id) => pickDraft.has(id)) : finished && woke.length > 0 ? woke : forTeam,
     );
     const drawn = sceneTeam(
       cast,
@@ -908,7 +932,7 @@ export function ConnectAiDialog({
     const perAgent = (c: PlanChoice) =>
       planAgents.length >= 2 && !isPlanId(c) && signsInPerAgent(c) && !signsInOnce(c, computer);
     const applyPick = () => {
-      const kept = teamIds.filter((id) => pickDraft.includes(id));
+      const kept = teamIds.filter((id) => pickDraft.has(id));
       // The right hand alone is one agent alone: its own Connect, as anywhere else.
       const [first] = kept;
       if (first !== undefined && kept.every(handOf)) return connect?.open({ agentId: first });
@@ -973,9 +997,9 @@ export function ConnectAiDialog({
         actsRef={stepping ? setFootAt : undefined}
         footer={
           choosing ? (
-            <DialogFooter note={note(t("connectAi.team.marked", { n: pickDraft.length, total: teamIds.length }))}>
-              <Button variant="primary" disabled={pickDraft.length === 0} onClick={applyPick}>
-                {t("connectAi.team.useThese", { count: pickDraft.length })}
+            <DialogFooter note={note(t("connectAi.team.marked", { n: pickDraft.size, total: teamIds.length }))}>
+              <Button variant="primary" disabled={pickDraft.size === 0} onClick={applyPick}>
+                {t("connectAi.team.useThese", { count: pickDraft.size })}
               </Button>
             </DialogFooter>
           ) : finished ? (
@@ -1022,7 +1046,7 @@ export function ConnectAiDialog({
           // biome-ignore lint/a11y/useSemanticElements: a list of checkboxes, not a native fieldset
           <div className="arrival-picks" role="group" aria-label={t("connectAi.team.pickTitle")}>
             {rowsOf(teamIds).map((a) => {
-              const on = pickDraft.includes(a.id);
+              const on = pickDraft.has(a.id);
               return (
                 <label key={a.id} htmlFor={`${dom}-${a.id}`} className="arrival-pick ac-iconline" data-checked={on}>
                   <Checkbox
@@ -1106,57 +1130,15 @@ export function ConnectAiDialog({
                 )}
               </div>
             )}
-            {picking ? (
-              <>
-                <ConnectHave
-                  rows={rows}
-                  agentName={askedAgent.name}
-                  value={selected ? haveId(selected) : undefined}
-                  onChange={setHaveSel}
-                  dims={dims}
-                  all={listing}
-                  onAll={() => setAllOpen(true)}
-                />
-                {!listing && (
-                  <button
-                    type="button"
-                    className="arrival-have__link arrival-have__link--other"
-                    onClick={() => setAdding(true)}
-                  >
-                    <Icon name="plus" size={16} />
-                    <span>{t("connectAi.chat.other")}</span>
-                    <Icon name="chevronRight" size={16} />
-                  </button>
-                )}
-              </>
-            ) : (
-              <ConnectChoices {...choiceProps} perAgent={perAgent} onPick={(next) => pick(next)} />
-            )}
+            {existing || <ConnectChoices {...choiceProps} perAgent={perAgent} onPick={(next) => pick(next)} />}
           </div>
         )}
       </BandDialog>
     );
   }
   if (band && asked) {
-    const ready = loaded;
     const stepping = chosen && !connected;
-    const dims = (c: PlanChoice) => (agents.length > 0 || bare) && gateDims(gateOf(c));
-    // For every agent, only what thinks for all of its owner's agents there; for this one, everything it may use.
-    const rows = (have.rows ?? []).filter(
-      (r) => !wide || (r.kind === "account" && r.act === "use" && r.choice.login.shared === true),
-    );
-    const picking = ready && !chosen && !used && rows.length > 0 && !adding;
-    const selected = picking ? rows.find((r) => haveId(r) === (haveSel ?? bestHave(rows, dims))) : undefined;
-    const account = selected?.kind === "account" ? selected.choice.login : undefined;
-    const pick = (next: AiChoice, picked?: MachineAccount) => {
-      setPicked(next);
-      setLogin(null);
-      setUse(picked);
-      setChosen(true);
-      // Whom it is for stays as it was chosen, whatever connecting changes.
-      setScope(wide ? "all" : "one");
-      if (next !== choice) setHeldReader(undefined);
-    };
+    const chatIds = new Set(chat.set);
     const confirm = () => {
       if (!selected) return;
       setScope(wide ? "all" : "one");
@@ -1175,7 +1157,6 @@ export function ConnectAiDialog({
       setPickedTarget(asked.id);
       setChosen(true);
     };
-    const listing = picking && allOpen;
     const title = chosen
       ? stepTitle(t, choice)
       : listing
@@ -1227,7 +1208,7 @@ export function ConnectAiDialog({
         scene={{
           agents: wide
             ? sceneTeam(
-                mine.filter((a) => chat.set.includes(a.id)),
+                mine.filter((a) => chatIds.has(a.id)),
                 asked,
               )
             : [asked],
@@ -1314,34 +1295,7 @@ export function ConnectAiDialog({
                   </div>
                 );
               })()}
-            {picking ? (
-              <>
-                <ConnectHave
-                  rows={rows}
-                  agentName={asked.name}
-                  value={selected ? haveId(selected) : undefined}
-                  onChange={setHaveSel}
-                  dims={dims}
-                  all={listing}
-                  onAll={() => setAllOpen(true)}
-                  disabled={have.busy}
-                />
-                {have.refused && <KeyRefused refusal={have.refused} />}
-                {!listing && (
-                  <button
-                    type="button"
-                    className="arrival-have__link arrival-have__link--other"
-                    onClick={() => setAdding(true)}
-                  >
-                    <Icon name="plus" size={16} />
-                    <span>{t("connectAi.chat.other")}</span>
-                    <Icon name="chevronRight" size={16} />
-                  </button>
-                )}
-              </>
-            ) : (
-              <ConnectChoices {...choiceProps} onPick={(next) => pick(next)} />
-            )}
+            {existing || <ConnectChoices {...choiceProps} onPick={(next) => pick(next)} />}
           </div>
         )}
       </BandDialog>

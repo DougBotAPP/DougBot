@@ -137,7 +137,7 @@ export function DougCentralPage({
         {notOnServer ? (
           <CentralState
             title={t("dougCentral.notOnServer")}
-            action={<Button onClick={() => void navigate({ to: "/" })}>{t("dougCentral.chat.back")}</Button>}
+            action={<Button onClick={() => void navigate({ to: "/" })}>{t("common.back")}</Button>}
           />
         ) : overview.isPending ? (
           <div className="dgc__loading" aria-busy="true">

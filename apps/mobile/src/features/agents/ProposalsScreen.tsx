@@ -1,15 +1,14 @@
 import { type Proposal, useDecideProposals, useOpenProposals } from "@dougbot/client";
-import { isOpen, proposalWhy, sortProposals, staleCount } from "@dougbot/client/lib/proposals";
+import { isOpen, proposalWhy, sortProposals } from "@dougbot/client/lib/proposals";
 import { useTranslation } from "react-i18next";
 import { RefreshControl, StyleSheet, View } from "react-native";
-import { Button, EmptyState, Text, useToast } from "@/ui";
+import { Button, EmptyState, Text } from "@/ui";
 import { ChangeRequestRow } from "../right-hand/SettingsCard";
-import { useFailed } from "../routines/hooks";
 import { confirmAction } from "../settings/parts";
 import { LoadFailed, useEmptyLook } from "../shared/FirstUse";
 import { useOrgId, usePullRefresh } from "../shared/hooks";
 import { PushedLargeTitle } from "../shared/PushedLargeTitle";
-import { InstructionProposalCard } from "./InstructionProposalCard";
+import { InstructionProposalCard, useProposalFeedback } from "./InstructionProposalCard";
 
 /** The open proposals, each with why and its card, decided here. What was decided stays on the web's list. */
 export function ProposalsScreen({ proposalId }: { proposalId?: string }) {
@@ -63,8 +62,7 @@ function DecideAll({ open }: { open: Proposal[] }) {
   const { t } = useTranslation();
   const orgId = useOrgId();
   const decide = useDecideProposals(orgId);
-  const toast = useToast();
-  const failed = useFailed();
+  const onSuccess = useProposalFeedback(open);
   const mine = open.filter((p) => p.canDecide).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   if (mine.length < 2) return null;
   const count = mine.length;
@@ -74,18 +72,7 @@ function DecideAll({ open }: { open: Proposal[] }) {
       action: t(decision === "accept" ? "proposals.all.acceptGo" : "proposals.all.refuseGo", { count }),
       cancel: t("common.cancel"),
       destructive: decision === "refuse",
-      onConfirm: () =>
-        decide.mutate(
-          { ids: mine.map((p) => p.id), decision },
-          {
-            onSuccess: ({ failed: lost }) => {
-              const stale = staleCount(lost);
-              if (stale > 0) toast({ title: t("proposals.staleSome", { count: stale }), icon: "x" });
-              const other = lost.find((f) => staleCount([f]) === 0);
-              if (other) failed(other.error);
-            },
-          },
-        ),
+      onConfirm: () => decide.mutate({ ids: mine.map((p) => p.id), decision }, { onSuccess }),
     });
   return (
     <View style={styles.all}>

@@ -1,5 +1,5 @@
 import { markTerms } from "@dougbot/client/lib/search-filters";
-import { matchesWords } from "@dougbot/ui/search";
+import { wordMatcher } from "@dougbot/ui/search";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, View } from "react-native";
@@ -149,10 +149,11 @@ export function PickerHost() {
   const searchable = Boolean(ask) && ask?.mode === "pick" && (ask.search ?? options.length >= SEARCH_FROM);
   const typed = query.trim();
   // Every typed word, accents and case aside, in the option's name or its line (as the app's other pickers search).
-  const shown = useMemo(
-    () => (typed ? options.filter((o) => matchesWords(`${o.label} ${o.sub ?? ""}`, typed)) : options),
-    [options, typed],
-  );
+  const shown = useMemo(() => {
+    if (!typed) return options;
+    const matches = wordMatcher(typed);
+    return options.filter((o) => matches(`${o.label} ${o.sub ?? ""}`));
+  }, [options, typed]);
   const live = options.length <= LIVE_UP_TO;
 
   const bar = ask ? (

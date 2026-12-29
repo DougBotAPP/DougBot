@@ -8,7 +8,7 @@ import type {
   PubSub,
   SandboxLauncher,
 } from "@dougbot/adapters";
-import { autovacuum, type Database, ensureMessagePartitions, schema } from "@dougbot/db";
+import { autovacuum, type Database, ensureMessagePartitions } from "@dougbot/db";
 import {
   type ArtifactDeps,
   type AuditCause,
@@ -23,13 +23,12 @@ import {
   type ContextDeps,
   claimStuckPhoneSetups,
   clearOldOutboxPayloads,
-  consolidateRunAt,
   createMcpEventManager,
   createOutboxPump,
   type DesktopControl,
-  enqueue,
   enqueueAccountContacts,
   enqueueAutonomyReport,
+  enqueueConsolidations,
   enqueueIdleMemoryReviews,
   enqueueIdleReflections,
   enqueueOverdueAccountDeletions,
@@ -329,6 +328,23 @@ export function idlePace(ms: number, idleMs: number) {
 
 /** Pub/sub topic that wakes every instance's outbox worker (cross-replica, over LISTEN/NOTIFY). */
 export const WAKE_TOPIC = "system:outbox-wake";
+
+/** The sender already woke locally, even if publishing fails. Only ignore its own echo.
+ * A fresh tag per subscription keeps independent pumps with the same worker ID separate. */
+export function outboxWakes(pubsub: PubSub, wake: () => void) {
+  const sender = crypto.randomUUID();
+  const offWake = pubsub.subscribe(WAKE_TOPIC, (event) => {
+    if (event.sender !== sender) wake();
+  });
+  return {
+    offWake,
+    wakeAll() {
+      wake();
+      void pubsub.publish(WAKE_TOPIC, { type: "wake", sender }).catch(() => {});
+    },
+  };
+}
+
 /** Background ticks at or above this duration emit a structured warning so operators spot hot loops immediately. */
 export const SLOW_BACKGROUND_JOB_MS = 500;
 
@@ -548,11 +564,12 @@ export function startWorkers(deps: WorkerDeps) {
 
   // A pool, not batches: a slow job (a long agent run) doesn't hold back the ones claimed after it, and quick jobs
   // keep slots of their own.
+  const wake = () => void ticks.get("outbox")?.();
   const outboxPump = createOutboxPump(db, deps.handlers, {
     ...deps.outbox,
     ...(deps.holdLong ? { holdLong: deps.holdLong } : {}),
     workerId,
-    onSlotFree: () => void ticks.get("outbox")?.(),
+    onSlotFree: wake,
     onError: (job, error, outcome) => logJobFailure(log, job, error, outcome),
     // How long each job waited to be claimed (ADR 0053 §10): a person's run should never queue behind routines.
     onTiming: (name, ms, attrs) => log.debug(name, { ms, ...attrs }),
@@ -577,7 +594,7 @@ export function startWorkers(deps: WorkerDeps) {
     lateBeats = 0;
     if (t.resized) {
       log.info("job slots resized", lanes);
-      void ticks.get("outbox")?.();
+      wake();
     }
     for (const lane of t.slow) {
       const message = slowLaneMessage(lane, deps.builtInDatabase);
@@ -622,10 +639,10 @@ export function startWorkers(deps: WorkerDeps) {
     if (synced > 0) log.info("agent copies synced", { groups: synced });
   });
   every("skillUpdates", WORKER_INTERVALS_MS.skillUpdates, async () => {
-    if ((await enqueueSkillUpdates(db)) > 0) void ticks.get("outbox")?.();
+    if ((await enqueueSkillUpdates(db)) > 0) wake();
   });
   every("vaultSyncs", WORKER_INTERVALS_MS.vaultSyncs, async () => {
-    if ((await enqueueVaultSyncs(db)) > 0) void ticks.get("outbox")?.();
+    if ((await enqueueVaultSyncs(db)) > 0) wake();
   });
   every("partitions", WORKER_INTERVALS_MS.partitions, async () => {
     const created = await ensureMessagePartitions(db);
@@ -671,7 +688,7 @@ export function startWorkers(deps: WorkerDeps) {
     const resets = await enqueueWaitingResets(db);
     if (due + accounts + resets > 0) {
       log.info("workspace deletions due", { due, accounts, resets });
-      void ticks.get("outbox")?.();
+      wake();
     }
   });
 
@@ -888,7 +905,7 @@ export function startWorkers(deps: WorkerDeps) {
           misses = 0;
           if (r.stored > 0 || r.fired > 0) {
             log.info("mail relay: mail taken", r);
-            void ticks.get("outbox")?.();
+            wake();
           } else if (r.failed > 0) log.warn("mail relay: messages not kept yet", r);
           else return "idle";
         } catch (error) {
@@ -975,7 +992,7 @@ export function startWorkers(deps: WorkerDeps) {
   if (connectors) {
     every("telegramPoll", WORKER_INTERVALS_MS.telegramPoll, async () => {
       const fired = await pollTelegramBots(connectors);
-      if (fired > 0) void ticks.get("outbox")?.();
+      if (fired > 0) wake();
     });
   }
   if (connectors) {
@@ -999,7 +1016,7 @@ export function startWorkers(deps: WorkerDeps) {
         ...connectors,
         owner: `mcp-events-${workerId}`,
         log,
-        onEvent: () => void ticks.get("outbox")?.(),
+        onEvent: wake,
       })
     : null;
   if (mcpEvents) every("mcpEvents", WORKER_INTERVALS_MS.mcpEvents, async () => void (await mcpEvents.tick()));
@@ -1043,7 +1060,7 @@ export function startWorkers(deps: WorkerDeps) {
   });
 
   every("rightHand", WORKER_INTERVALS_MS.rightHand, async () => {
-    if ((await enqueueRightHandChecks(db)) > 0) void ticks.get("outbox")?.();
+    if ((await enqueueRightHandChecks(db)) > 0) wake();
   });
 
   every("routines", WORKER_INTERVALS_MS.routines, async () => {
@@ -1069,7 +1086,7 @@ export function startWorkers(deps: WorkerDeps) {
       r.whatsappUnanswered;
     if (total > 0) {
       log.info("proactive routine events fired", { ...r, total });
-      void ticks.get("outbox")?.();
+      wake();
     }
   });
 
@@ -1079,7 +1096,7 @@ export function startWorkers(deps: WorkerDeps) {
       const r = await pollMailWatches(mail.deps, { intervalMs: mail.pollSeconds * 1000, concurrency: 5 });
       if (r.fired > 0) {
         log.info("mail routines fired", r);
-        void ticks.get("outbox")?.();
+        wake();
       } else if (r.failed > 0) log.warn("mail polls failed", r);
     });
   }
@@ -1122,7 +1139,7 @@ export function startWorkers(deps: WorkerDeps) {
           toCards: r.toCards,
           stages: r.changes.length,
         });
-        void ticks.get("outbox")?.();
+        wake();
       }
     });
     if (deps.approvalPortalEmbedded) {
@@ -1155,22 +1172,10 @@ export function startWorkers(deps: WorkerDeps) {
     });
     // One consolidation job per organization per day (dedupe key = org + date: replicas don't double it), spread
     // over hours: they share the long lane with agent runs.
-    every("consolidation", WORKER_INTERVALS_MS.consolidation, async () => {
-      const now = new Date();
-      const day = now.toISOString().slice(0, 10);
-      for (const org of await db.select({ id: schema.organizations.id }).from(schema.organizations)) {
-        await enqueue(db, {
-          orgId: org.id,
-          kind: "context.consolidate",
-          payload: {},
-          dedupeKey: `context.consolidate:${org.id}:${day}`,
-          runAt: consolidateRunAt(org.id, now),
-        });
-      }
-    });
+    every("consolidation", WORKER_INTERVALS_MS.consolidation, () => enqueueConsolidations(db));
   }
 
-  // Confirmed waiting list entries from before contacts were synced (no-op for the rest: dedupe key).
+  // Pending and confirmed entries from before contacts were synced.
   void enqueueWaitlistContacts(db).catch((error) =>
     log.error("background job failed", { job: "waitlistContacts", error }),
   );
@@ -1179,23 +1184,15 @@ export function startWorkers(deps: WorkerDeps) {
     log.error("background job failed", { job: "accountContacts", error }),
   );
 
-  const offWake = deps.pubsub.subscribe(WAKE_TOPIC, (event) => {
-    if ((event as { from?: string } | null)?.from === workerId) return;
-    void ticks.get("outbox")?.();
-  });
+  const { wakeAll, offWake } = outboxWakes(deps.pubsub, wake);
   // A person canceled a run: the instance executing it aborts it.
   const offCancel = listenForRunCancels(deps.pubsub);
 
   return {
     /** Process the outbox now instead of waiting for the next interval. */
-    wake() {
-      void ticks.get("outbox")?.();
-    },
-    /** Wake this instance and every other one (after a commit that enqueued work). */
-    wakeAll() {
-      void ticks.get("outbox")?.();
-      void deps.pubsub.publish(WAKE_TOPIC, { type: "wake", from: workerId }).catch(() => {});
-    },
+    wake,
+    /** Wake this instance and every other one after a commit that enqueued work. */
+    wakeAll,
     stop() {
       stopped = true;
       offWake();

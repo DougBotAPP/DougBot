@@ -1,10 +1,11 @@
 import type { SearchHit } from "@dougbot/client";
 import { useChannelCategories, useChannels } from "@dougbot/client";
+import { channelById } from "@dougbot/client/lib/channel-refs";
 import { clockAt } from "@dougbot/client/lib/format";
 import { searchHitText } from "@dougbot/client/lib/message-body";
 import {
   groupHitsByPlace,
-  markTerms,
+  replyThread,
   SEARCH_SORTS,
   searchChipLabel,
   searchTerms,
@@ -21,7 +22,7 @@ import { useOrg } from "@/components/org-context";
 import { useEscClose } from "@/hooks/useEscClose";
 import { useMatchMedia } from "@/hooks/useMatchMedia";
 import { groupHits, hitLink, useHeaderSearch } from "@/hooks/useWorkspaceSearch";
-import { SearchHitContext } from "./SearchHitContext";
+import { markedHit, SearchHitContext } from "./SearchHitContext";
 import { SearchRecovery } from "./SearchRecovery";
 import "./search.css";
 
@@ -72,8 +73,8 @@ export function SearchResultsPanel({
   const sorts = SEARCH_SORTS.map((s) => ({ value: s, label: t(`searchPage.sort.${s}`) }));
   const terms = searchTerms(ws.q);
   const categoryOf = (id: string) => {
-    const category = channels.data?.find((c) => c.id === id)?.categoryId;
-    return categories.data?.find((c) => c.id === category)?.name;
+    const category = channelById(channels.data, id)?.categoryId;
+    return category == null ? undefined : channelById(categories.data, category)?.name;
   };
   const placeName = (id: string) => {
     const place = ws.placeOf(id);
@@ -82,7 +83,8 @@ export function SearchResultsPanel({
   const jump = (hit: SearchHit) => {
     const place = hit.channelIds[0];
     const m = hit.messageId;
-    const reply = m && hit.threadId && hit.threadId !== m ? { id: hit.threadId, focus: m } : undefined;
+    const thread = replyThread(hit);
+    const reply = m && thread ? { id: thread, focus: m } : undefined;
     if (place === channelId && reply) {
       onOpenThread(reply.id, reply.focus);
       return;
@@ -99,7 +101,7 @@ export function SearchResultsPanel({
       ws.dmWith(place),
     );
     if (!link) return;
-    if (place && reply) ws.carry.current = { channelId: place, ...(reply ? { thread: reply.id } : {}) };
+    if (place && reply) ws.carry.current = { channelId: place, thread: reply.id };
     else onClose();
     void navigate(reply ? { ...link, search: { thread: reply.id, tm: reply.focus } } : link);
   };
@@ -115,20 +117,7 @@ export function SearchResultsPanel({
         author={<b>{name}</b>}
         time={<time dateTime={hit.createdAt}>{clockAt(i18n.language, hit.createdAt)}</time>}
       >
-        {text.trim() && (
-          <MessageText>
-            {markTerms(text, terms).map((s, i) =>
-              s.mark ? (
-                // biome-ignore lint/suspicious/noArrayIndexKey: segments of one fixed text
-                <mark key={i} className="search-hit__mark">
-                  {s.text}
-                </mark>
-              ) : (
-                s.text
-              ),
-            )}
-          </MessageText>
-        )}
+        {text.trim() && <MessageText>{markedHit(text, terms)}</MessageText>}
       </Message>
     );
     const go = ws.placeOf(hit.channelIds[0]) && (hit.messageId || hit.channelIds[0] !== channelId) && (

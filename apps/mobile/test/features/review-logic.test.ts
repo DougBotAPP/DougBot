@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { reviewLinksIn, type VideoReviewNote } from "@dougbot/client";
+import { markWindows } from "@dougbot/client/lib/review-comments";
+import { exhaust } from "@dougbot/ui/testing/property";
 import {
+  downloadDock,
   FILE_PART_MAX_BYTES,
   fitsFilePart,
   notePins,
@@ -9,7 +12,6 @@ import {
   pictureBox,
   reviewIdsOf,
   reviewOpen,
-  ringsAt,
   unsentOf,
 } from "../../src/features/review/logic";
 
@@ -47,9 +49,10 @@ describe("the phone's Revisor", () => {
     const at = note({ id: "p", atMs: 4000, x: 0.5, y: 0.5 });
     const span = note({ id: "s", atMs: 1000, endMs: 3000, x: 0.1, y: 0.1 });
     const none = note({ id: "n", atMs: 4000 });
-    expect(ringsAt([at, span, none], 4000).map((n) => n.id)).toEqual(["p"]);
-    expect(ringsAt([at, span, none], 2500).map((n) => n.id)).toEqual(["s"]);
-    expect(ringsAt([at, span, none], 9000)).toEqual([]);
+    const ringsAt = markWindows([at, span, none], "rings");
+    expect(ringsAt(4000).map((n) => n.id)).toEqual(["p"]);
+    expect(ringsAt(2500).map((n) => n.id)).toEqual(["s"]);
+    expect(ringsAt(9000)).toEqual([]);
   });
 
   test("the picture keeps the video's shape inside the room", () => {
@@ -106,5 +109,25 @@ describe("the Revisão tab's timeline (docs/adr/doug-0057-redesign-vidro-celular
     expect(pins[0]?.sent).toBe(true);
     expect(notePins([n("w", null)])).toEqual([]);
     expect(notePins([n("z", 0)])[0]?.at).toBe(0.5);
+  });
+});
+
+test("the approved download bar offers exactly the available copies on the current version", () => {
+  exhaust(["approved", "in_review", "archived", "changes"] as const, (status) => {
+    for (const version of [1, 2])
+      for (const file of [false, true])
+        for (const zip of [false, true]) {
+          const expected =
+            version !== 2 || status !== "approved"
+              ? []
+              : zip
+                ? file
+                  ? ["download", "zip"]
+                  : ["zip"]
+                : file
+                  ? ["photos", "download"]
+                  : [];
+          expect(downloadDock({ version: 2, status }, version, file, zip)).toEqual(expected);
+        }
   });
 });

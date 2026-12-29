@@ -199,6 +199,23 @@ async function spentThisMonth(db: Database, orgId: string, now: Date) {
   return new Map(rows.map((r) => [r.agentId, Number(r.spent)]));
 }
 
+const { agents } = schema;
+export const OUT_OF_OFFICE_COLUMNS = {
+  id: agents.id,
+  orgId: agents.orgId,
+  model: agents.model,
+  credentialId: agents.credentialId,
+  brain: agents.brain,
+  brainAccountId: agents.brainAccountId,
+  brainModel: agents.brainModel,
+  machineId: agents.machineId,
+  monthlyBudgetNanoUsd: agents.monthlyBudgetNanoUsd,
+  ownerUserId: agents.ownerUserId,
+  brainAccountPinned: agents.brainAccountPinned,
+  fallbackMode: agents.fallbackMode,
+  builtin: agents.builtin,
+};
+
 /**
  * Which of `agentIds` are out of office now: the router leaves them out of a message nobody mentioned them in (§12),
  * so they don't jump in to answer only after the reset. A mention or a DM still reaches them and waits.
@@ -210,23 +227,8 @@ export async function outOfOfficeIds(
   options: OutOfOfficeOptions = {},
 ): Promise<Set<string>> {
   if (agentIds.length === 0) return new Set();
-  const { agents } = schema;
   const list = await db
-    .select({
-      id: agents.id,
-      orgId: agents.orgId,
-      model: agents.model,
-      credentialId: agents.credentialId,
-      brain: agents.brain,
-      brainAccountId: agents.brainAccountId,
-      brainModel: agents.brainModel,
-      machineId: agents.machineId,
-      monthlyBudgetNanoUsd: agents.monthlyBudgetNanoUsd,
-      ownerUserId: agents.ownerUserId,
-      brainAccountPinned: agents.brainAccountPinned,
-      fallbackMode: agents.fallbackMode,
-      builtin: agents.builtin,
-    })
+    .select(OUT_OF_OFFICE_COLUMNS)
     .from(agents)
     .where(and(eq(agents.orgId, orgId), inArray(agents.id, agentIds)));
   return new Set((await outOfOffice(db, orgId, list, options)).keys());

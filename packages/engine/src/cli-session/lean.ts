@@ -1,8 +1,9 @@
 import { and, desc, type Executor, eq, isNull, or, schema, sql } from "@dougbot/db";
-import { caches, cachesEnabled, hasOrgResource } from "../cache";
+import { caches, cachesEnabled } from "../cache";
 import { STUDIO_HEADINGS } from "../chess-studio";
 import { memoryReviewSettingsOf } from "../context/memory-review";
 import { houseSkillFiles, skillBodyOf } from "../doug-team/protected";
+import { mayHaveRows } from "../org-rows";
 import { runsCode } from "../skills";
 import { T3_CODER_HEADING } from "../t3-code/playbook";
 import { WHO_GIVES_WORK_HEADING } from "../who-gives-work";
@@ -356,17 +357,7 @@ export async function jobSkills(
   withheldFrom?: { personId: string | null },
 ) {
   const { agentSkills, skillRevisions, skills } = schema;
-  if (cachesEnabled()) {
-    const hasSkills = await hasOrgResource(orgId, "skills", async () => {
-      const [row] = await db
-        .select({ id: skills.id })
-        .from(skills)
-        .where(and(eq(skills.orgId, orgId), isNull(skills.deletedAt)))
-        .limit(1);
-      return Boolean(row);
-    });
-    if (!hasSkills) return [];
-  }
+  if (!(await mayHaveRows(db, orgId, "skills"))) return [];
   const rows = await db
     .select({
       slug: skills.slug,

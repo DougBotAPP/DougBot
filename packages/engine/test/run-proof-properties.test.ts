@@ -177,3 +177,48 @@ test("19d264d3df 3bc6c40e09: one turn freezes tool results but rechecks Drive vi
     expect(original.items.map((x) => x.kind)).toEqual(visible ? ["file", "link"] : ["link"]);
   }
 });
+
+test("3bc6c40e09: proof reads keep every kind of evidence across cursor boundaries, ignoring payload size", async () => {
+  const { db, run } = await start();
+  const file = await saved({ db, run });
+  const bulk = "unrelated ".repeat(1200);
+  const link = '{"html_url":"https://example.com/doc?draft=1"}';
+  const data = [
+    { name: "create_issue", data: { issue: { number: 0 }, bulk } },
+    { name: "send_mail", external: false, content: link },
+    { name: "mcp__agentes__create_doc", external: true, content: bulk + link },
+    { name: "mail_read", external: true, content: link },
+    { name: "browser_screenshot", data: { artifact: { id: file.id, title: "Screen" } } },
+    { name: "open", data: { sessionsOpened: [{ agent: "A", task: "B" }] } },
+    { name: "create_issue", isError: "true", data: { issue: { number: 15 } } },
+    { name: "create_issue", isError: true, data: { issue: { number: 16 } } },
+    { name: "create_issue", content: bulk, data: { other: bulk } },
+  ];
+  for (const step of data) await addRunStep(db, run, "tool_result", step);
+  const all = await turnCalls(db, run);
+  expect(await runProof(db, run)).toEqual(await all.proof(run.channelId));
+  const steps = await db.select().from(schema.agentRunSteps).where(eq(schema.agentRunSteps.runId, run.id));
+  const seqs = steps.map((s) => s.seq).sort((a, b) => a - b);
+  for (const seq of [0, ...seqs]) {
+    const proof = await runProof(db, run, { seq, action: null });
+    const suffix = data.slice(seqs.filter((n) => n <= seq).length);
+    expect(proof.mark.seq).toBe(seqs.at(-1) ?? 0);
+    expect(proof.items).toEqual(proofOf(suffix.map((s) => ({ ...s, isError: s.isError === true }))));
+  }
+});
+
+test("19d264d3df: Drive references identify the same visible file under any UUID casing", async () => {
+  const { db, run } = await start();
+  const file = await saved({ db, run });
+  const variants = [
+    file.id.toUpperCase(),
+    file.id,
+    file.id.replace(/[a-f]/g, (c, at) => (at % 2 ? c.toUpperCase() : c)),
+  ];
+  for (const id of variants) {
+    await addRunStep(db, run, "tool_result", delivered(id, file.title));
+    expect((await runProof(db, run)).items).toEqual([{ kind: "file", label: file.title, ref: file.id }]);
+  }
+  await db.update(schema.artifacts).set({ inDrive: false }).where(eq(schema.artifacts.id, file.id));
+  expect((await runProof(db, run)).items).toEqual([]);
+});

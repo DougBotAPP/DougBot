@@ -25,7 +25,7 @@ import {
   TooManyError,
   ValidationError,
 } from "@dougbot/engine";
-import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
+import { type OpenAPIHono, z } from "@hono/zod-openapi";
 import type { Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { requestLimitIp } from "../../http/client-ip";
@@ -33,14 +33,17 @@ import { apiError, errorResponse } from "../../http/errors";
 import { version } from "../../version";
 import {
   type AppDeps,
-  body,
   createAppRouter,
+  described,
   errors,
   json,
   MULTIPART_SLACK_BYTES,
   noContent,
+  objectBody,
+  pathUuid,
   requireSession,
-  security,
+  scalar,
+  sessionRoutes,
 } from "./context";
 
 const tags = ["System"];
@@ -54,23 +57,23 @@ const OPENS_PER_MINUTE = { limit: 60, windowMs: 60_000 };
 
 const FeedbackFile = z
   .object({
-    id: z.uuid(),
-    name: z.string(),
-    size: z.number().int(),
+    id: scalar.uuid,
+    name: scalar.text,
+    size: scalar.integer,
     kind: z.enum(["image", "video"]),
-    contentType: z.string(),
+    contentType: scalar.text,
   })
   .openapi("FeedbackFile");
 
 const FeedbackOffer = z
   .object({
-    id: z.uuid(),
-    forUserId: z.string().openapi({ description: "The person it goes in the name of: only they decide it." }),
-    summary: z.string(),
-    text: z.string(),
+    id: scalar.uuid,
+    forUserId: described.text("The person it goes in the name of: only they decide it."),
+    summary: scalar.text,
+    text: scalar.text,
     state: z.enum(["offered", "sent", "dismissed"]),
     auto: z.literal(true).optional().openapi({ description: "Sent with the reply: they chose Always send." }),
-    decidedAt: z.string().optional(),
+    decidedAt: scalar.optionalText,
   })
   .openapi("FeedbackOffer");
 
@@ -82,6 +85,7 @@ const FeedbackOffer = z
 export function feedbackRoutes(deps: AppDeps) {
   const { db, config, adapters } = deps;
   const app = createAppRouter(deps);
+  const endpoints = sessionRoutes(app, tags);
   app.use("/feedback", requireSession(deps.auth));
   app.use("/feedback/*", requireSession(deps.auth));
   const files = { db, blobs: adapters.platformBlobs };
@@ -105,16 +109,13 @@ export function feedbackRoutes(deps: AppDeps) {
     return destination;
   };
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/feedback/files",
-      tags,
+  endpoints.post(
+    "/feedback/files",
+    {
       summary: "Add a picture or a video to the feedback being written",
       description:
         `A picture (PNG, JPEG, GIF, WebP, HEIC; ${FEEDBACK_FILES.imageBytes / 1024 / 1024} MB) or a video (MP4, MOV, WebM; ${FEEDBACK_FILES.videoBytes / 1024 / 1024} MB), told by its own bytes. ` +
         "Kept for an hour unless a feedback is sent with it (`files`). Pictures only where `auth-config.feedbackRelay` is true.",
-      security,
       request: {
         body: {
           required: true,
@@ -133,7 +134,7 @@ export function feedbackRoutes(deps: AppDeps) {
         413: errorResponse("The file is too large (`feedback.file_too_large`)"),
         429: errorResponse("Too many (`rate_limited`, `feedback.files_pending`)"),
       },
-    }),
+    },
     async (c) => {
       const user = c.get("user");
       const file: unknown = c.req.valid("form").file;
@@ -154,16 +155,13 @@ export function feedbackRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/feedback/files/{fileId}",
-      tags,
+  endpoints.delete(
+    "/feedback/files/{fileId}",
+    {
       summary: "Take a file back before the feedback is sent",
-      security,
-      request: { params: z.object({ fileId: z.uuid().openapi({ param: { name: "fileId", in: "path" } }) }) },
+      request: { params: z.object({ fileId: pathUuid("fileId") }) },
       responses: { ...noContent, 401: errors[401], 404: errors[404] },
-    }),
+    },
     async (c) => {
       address();
       await dropFeedbackFile(files, c.get("user").id, c.req.valid("param").fileId);
@@ -171,46 +169,41 @@ export function feedbackRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/feedback",
-      tags,
+  endpoints.post(
+    "/feedback",
+    {
       summary: "Send feedback to whoever runs this server",
       description:
         "One email to `FEEDBACK_EMAIL` (or, where it is unset, one message to the DougBot team's inbox: `auth-config.feedbackRelay`) with the text, the person's name and address (to answer them), the workspace's name when `orgId` is one of theirs, what they reported (`about`), what the app knew of where they were (`facts`), their files as links good for thirty days, and this server's version. 404 when the server takes no feedback (`auth-config.feedback` is false), 429 past ten an hour.",
-      security,
       request: {
-        body: body(
-          z.object({
-            id: z.uuid().openapi({ description: "Made by the app for this message: sent again, it goes once." }),
-            text: z.string().trim().min(1).max(FEEDBACK_MAX),
-            orgId: z.uuid().optional().openapi({ description: "The workspace the person was in." }),
-            where: z.string().max(200).optional().openapi({ description: "The screen they were on (a path)." }),
-            app: z.string().max(60).optional().openapi({ description: "The app that sent it, e.g. `web`." }),
-            about: z
-              .object({
-                kind: z.string().min(1).max(40),
-                label: z.string().max(120).optional(),
-                text: z.string().max(FEEDBACK_ABOUT_MAX).optional(),
-              })
-              .optional()
-              .openapi({ description: "The thing the feedback is about, and what it says, as the form showed it." }),
-            facts: z
-              .array(z.tuple([z.string().min(1).max(40), z.string().max(FEEDBACK_FACT_MAX)]))
-              .max(FEEDBACK_FACTS)
-              .optional()
-              .openapi({ description: "What the app knew of where the person was, as the form listed it." }),
-            files: z
-              .array(z.uuid())
-              .max(FEEDBACK_FILES.images + FEEDBACK_FILES.videos)
-              .optional()
-              .openapi({ description: "Files added with `POST /feedback/files`." }),
-          }),
-        ),
+        body: objectBody({
+          id: described.uuid("Made by the app for this message: sent again, it goes once."),
+          text: z.string().trim().min(1).max(FEEDBACK_MAX),
+          orgId: described.optionalUuid("The workspace the person was in."),
+          where: z.string().max(200).optional().openapi({ description: "The screen they were on (a path)." }),
+          app: z.string().max(60).optional().openapi({ description: "The app that sent it, e.g. `web`." }),
+          about: z
+            .object({
+              kind: z.string().min(1).max(40),
+              label: z.string().max(120).optional(),
+              text: z.string().max(FEEDBACK_ABOUT_MAX).optional(),
+            })
+            .optional()
+            .openapi({ description: "The thing the feedback is about, and what it says, as the form showed it." }),
+          facts: z
+            .array(z.tuple([z.string().min(1).max(40), z.string().max(FEEDBACK_FACT_MAX)]))
+            .max(FEEDBACK_FACTS)
+            .optional()
+            .openapi({ description: "What the app knew of where the person was, as the form listed it." }),
+          files: z
+            .array(scalar.uuid)
+            .max(FEEDBACK_FILES.images + FEEDBACK_FILES.videos)
+            .optional()
+            .openapi({ description: "Files added with `POST /feedback/files`." }),
+        }),
       },
       responses: { ...noContent, 400: errors[400], 401: errors[401], 404: errors[404] },
-    }),
+    },
     async (c) => {
       const to = address();
       const user = c.get("user");
@@ -251,23 +244,18 @@ export function feedbackRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/feedback/offers/{messageId}",
-      tags,
+  endpoints.post(
+    "/feedback/offers/{messageId}",
+    {
       summary: "Send or dismiss a report an agent offered",
       description:
         "A report an agent offered about the app on its own (a reply's `meta.feedbackOffer`), decided by the person it is for, once: `send` queues the same email as the form's, in their name, with the agent's text; `dismiss` puts it away. Decided already, it answers with how it stands. 403 for anyone else, 409 when the server takes no feedback, 429 past ten an hour.",
-      security,
       request: {
-        params: z.object({ messageId: z.uuid().openapi({ param: { name: "messageId", in: "path" } }) }),
-        body: body(
-          z.object({
-            orgId: z.uuid(),
-            decision: z.enum(["send", "dismiss"]),
-          }),
-        ),
+        params: z.object({ messageId: pathUuid("messageId") }),
+        body: objectBody({
+          orgId: scalar.uuid,
+          decision: z.enum(["send", "dismiss"]),
+        }),
       },
       responses: {
         200: json(z.object({ offer: FeedbackOffer })),
@@ -277,7 +265,7 @@ export function feedbackRoutes(deps: AppDeps) {
         404: errors[404],
         409: errors[409],
       },
-    }),
+    },
     async (c) => {
       const input = c.req.valid("json");
       const offer = await decideFeedbackOffer(

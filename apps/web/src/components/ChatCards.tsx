@@ -14,20 +14,18 @@ import { MAX_MESSAGE_LENGTH } from "@dougbot/client/lib/message-length";
 import { messagePath } from "@dougbot/client/lib/message-links";
 import {
   appLabel,
-  cardDecidedBy,
   cardHead,
-  cardOutcome,
   cardProposalIds,
-  chosenRows,
-  firstChange,
   isOpen,
-  proposalSections,
+  isText,
+  proposalFailures,
+  proposalReceipt,
   proposalTarget,
   proposalTitle,
   proposerOf,
   rowStatus,
   settingLineText,
-  staleCount,
+  useProposalGroup,
 } from "@dougbot/client/lib/proposals";
 import { sealSecret, secretAad } from "@dougbot/client/lib/secret-box";
 import {
@@ -40,23 +38,11 @@ import {
 } from "@dougbot/client/lib/secret-requests";
 import { secretEndedAt, secretOutcome } from "@dougbot/client/lib/secret-words";
 import { calmChat, labShape } from "@dougbot/client/lib/simple-mode";
-import {
-  Button,
-  Chip,
-  CodeInput,
-  diffLines,
-  Field,
-  Icon,
-  Input,
-  overLimit,
-  Spinner,
-  Switch,
-  Textarea,
-} from "@dougbot/ui";
+import { Button, Chip, CodeInput, Field, Icon, Input, overLimit, Spinner, Switch, Textarea } from "@dougbot/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
-import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { useDirectory } from "@/hooks/useDirectory";
@@ -194,7 +180,8 @@ export function SettingChange({ p }: { p: Proposal }) {
   );
 }
 
-export const isText = (p: Proposal) => p.target.type === "agent_instructions" || p.target.type === "org_context";
+export { isText };
+
 /** What shows a diff: a text, or a skill's, which is taken as proposed (it has no Editar). */
 const hasDiff = (p: Proposal) => isText(p) || p.target.type === "skill";
 
@@ -211,12 +198,20 @@ export function InlineProposal({ proposalId }: { proposalId: string }) {
   const toast = useToast();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<string | null>(null);
+  const firstNew = useMemo(() => {
+    if (!p || !hasDiff(p)) return undefined;
+    const before = new Set(p.before.split("\n"));
+    return p.after
+      .split("\n")
+      .find((line) => line.trim() && !before.has(line))
+      ?.trim();
+  }, [p]);
   if (!p) return null;
   const agentName = (id: string) => dir.anyAgent(id)?.name ?? t("channel.unknownAgent");
   const name = agentName(proposerOf(p));
   const target = proposalTarget(t, p, agentName, org);
   const text = draft ?? p.after;
-  const pending = p.status === "pending" && !p.stale;
+  const pending = isOpen(p);
   const onError = (e: unknown) =>
     toast.show(
       e instanceof Error && "status" in e && e.status === 409
@@ -225,19 +220,8 @@ export function InlineProposal({ proposalId }: { proposalId: string }) {
       "error",
     );
   const edited = draft !== null && draft !== p.after;
-  const diff = (
-    <ProseDiff label={t("proposals.changeLabel")} lines={diffLines(p.before.split("\n"), text.split("\n"))} />
-  );
-
   // A request card, the change behind "Ver a mudança" (a text is edited there before accepting). Decided, or
   // overtaken by a newer text, it is the same card: how it ended where its buttons were.
-  const before = new Set(p.before.split("\n"));
-  const firstNew = hasDiff(p)
-    ? p.after
-        .split("\n")
-        .find((line) => line.trim() && !before.has(line))
-        ?.trim()
-    : undefined;
   return (
     <RequestCard
       id={p.id}
@@ -266,12 +250,12 @@ export function InlineProposal({ proposalId }: { proposalId: string }) {
                 <Textarea rows={6} value={text} onChange={(e) => setDraft(e.target.value)} />
               </Field>
             ) : (
-              diff
+              <ProseDiff label={t("proposals.changeLabel")} before={p.before} after={text} />
             )}
             <div className="ac-acts">
               {pending && p.canDecide && isText(p) && (
                 <Button variant="ghost" size="sm" onClick={() => setEditing((v) => !v)}>
-                  {editing ? t("proposals.viewDiff") : t("inlineProposal.edit")}
+                  {editing ? t("proposals.viewDiff") : t("common.edit")}
                 </Button>
               )}
               <ProposalsLink agentId={p.agentId} />
@@ -323,16 +307,8 @@ export function InlineProposal({ proposalId }: { proposalId: string }) {
 
 /** How a card of proposals ended, for its footer: who decided it, and when the last row was decided. */
 function proposalAnswer(t: TFunction, locale: string, rows: Proposal[], meId: string): RequestAnswer {
-  // A row overtaken by a newer text was never decided.
-  const at = rows
-    .flatMap((p) => p.decidedAt ?? [])
-    .sort()
-    .at(-1);
-  return {
-    done: cardOutcome(t, rows).accepted,
-    text: cardDecidedBy(t, rows, meId),
-    time: at ? whenAt(t, locale, at) : undefined,
-  };
+  const { done, text, at } = proposalReceipt(t, rows, meId);
+  return { done, text, time: at ? whenAt(t, locale, at) : undefined };
 }
 
 function ProposalsLink({ agentId }: { agentId: string }) {
@@ -361,32 +337,21 @@ export function ProposalGroup({ proposalIds }: { proposalIds: string[] }) {
   const rows = useCardProposals(org.id, proposalIds);
   const decide = useDecideProposals(org.id);
   const toast = useToast();
-  const [off, setOff] = useState<ReadonlySet<string>>(new Set());
+  const { off, toggle, chosen, all, decides, waiting, ordered, texts, firstLine } = useProposalGroup(rows);
   const [first] = rows;
   if (!first) return null;
   const agentName = (id: string) => dir.anyAgent(id)?.name ?? t("channel.unknownAgent");
   const proposer = agentName(proposerOf(first));
   const head = cardHead(t, rows, proposer, agentName, org);
   const agents = new Set(rows.map((p) => p.agentId)).size;
-  const { chosen, all } = chosenRows(rows, off);
-  const decides = rows.some((p) => isOpen(p) && p.canDecide);
-  const toggle = (id: string, on: boolean) =>
-    setOff((prev) => {
-      const next = new Set(prev);
-      if (on) next.delete(id);
-      else next.add(id);
-      return next;
-    });
   const run = (decision: "accept" | "refuse") =>
     decide.mutate(
       { ids: chosen.map((p) => p.id), decision },
       {
         onSuccess: ({ failed }) => {
-          const stale = staleCount(failed);
-          const agentRows = failed.some((f) => rows.find((p) => p.id === f.id && !isText(p)));
-          if (stale > 0)
-            toast.show(t(agentRows ? "proposals.staleSomeAgent" : "proposals.staleSome", { count: stale }), "error");
-          if (failed.length > stale) toast.show(t("common.unknownError"), "error");
+          const { message, other } = proposalFailures(t, rows, failed);
+          if (message) toast.show(message, "error");
+          if (other) toast.show(t("common.unknownError"), "error");
         },
       },
     );
@@ -431,14 +396,10 @@ export function ProposalGroup({ proposalIds }: { proposalIds: string[] }) {
       })}
     </ul>
   );
-  const groups = proposalSections(rows);
 
   // A request card like every other, the rows and their switches above its decision. Decided, the same card: each
   // row says how it ended, and the footer who decided and when.
-  const waiting = rows.some(isOpen);
   const tt = t as unknown as (key: string, options: Record<string, unknown>) => string;
-  const texts = groups.flatMap((g) => (g.kind === "text" && g.lines.length > 0 ? [g] : []));
-  const firstLine = firstChange(texts[0]?.lines);
   return (
     <RequestCard
       id={first.id}
@@ -473,7 +434,7 @@ export function ProposalGroup({ proposalIds }: { proposalIds: string[] }) {
           </>
         ) : undefined
       }
-      body={rowList(groups.flatMap((g) => g.rows))}
+      body={rowList(ordered)}
       actions={
         waiting && decides ? (
           <>

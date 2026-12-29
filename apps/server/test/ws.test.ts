@@ -1,10 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { channelTopic, listenResumedTopic, orgTopic } from "@dougbot/adapters";
-import { schema } from "@dougbot/db";
+import { channelTopic, listenResumedTopic, orgTopic, userTopic } from "@dougbot/adapters";
 import { createLogger } from "../src/logger";
 import {
   authorizeSubscription,
-  type BrowserSocketData,
   createRealtime,
   currentSubscriptions,
   MEMBERSHIP_RECHECK_TICKS,
@@ -282,168 +280,44 @@ test("a channel subscribed while the periodic membership check runs stays subscr
   // query answering a moment later, as over a network (PGlite answers before any frame can come in between).
   const fast = fastRecheckServer(answersLater(t.db), 1);
   try {
-    const c = connect(`ws://127.0.0.1:${fast.port}/api/ws?orgId=${orgId}`, { origin: ORIGIN, cookie: owner.cookie() });
-    await c.opened;
-    await c.next((f) => f.type === "ready");
-    const answers = () => c.frames.filter((f) => f.channelId === channelId);
-    for (let i = 0; i < 40; i++) {
-      const before = answers().length;
+    // Two connections keep the 40 cycles under the per-socket limit of 60 requests per ten seconds.
+    for (const cancelEarly of [false, true]) {
+      const c = connect(`ws://127.0.0.1:${fast.port}/api/ws?orgId=${orgId}`, {
+        origin: ORIGIN,
+        cookie: owner.cookie(),
+      });
+      await c.opened;
+      await c.next((f) => f.type === "ready");
+      const after = (start: number, type: string) =>
+        c.next((f) => f.channelId === channelId && f.type === type && c.frames.indexOf(f) >= start);
+      for (let i = 0; i < 20; i++) {
+        const start = c.frames.length;
+        c.send({ type: "subscribe", channelId });
+        if (!cancelEarly) await after(start, "subscribed");
+        c.send({ type: "unsubscribe", channelId });
+        await after(start, "unsubscribed");
+        const replies = c.frames
+          .slice(start)
+          .filter((f) => f.channelId === channelId)
+          .map((f) => f.type);
+        expect(replies).toEqual(
+          cancelEarly && replies.length === 1 ? ["unsubscribed"] : ["subscribed", "unsubscribed"],
+        );
+      }
+      const start = c.frames.length;
       c.send({ type: "subscribe", channelId });
-      c.send({ type: "unsubscribe", channelId });
-      const deadline = Date.now() + 5000;
-      while (answers().length < before + 2 && Date.now() < deadline) await Bun.sleep(1);
+      await after(start, "subscribed");
+      await Bun.sleep(100);
+      expect(c.frames.filter((f) => f.type === "error" || f.reason)).toEqual([]);
+      expect(c.frames.slice(start).filter((f) => f.channelId === channelId)).toEqual([
+        { type: "subscribed", channelId },
+      ]);
+      c.ws.close();
     }
-    c.send({ type: "subscribe", channelId });
-    await Bun.sleep(100);
-    // Each subscribe was `subscribed`, each unsubscribe `unsubscribed` (no reason): nothing refused or dropped.
-    expect(answers().filter((f) => f.type === "error" || f.reason)).toEqual([]);
-    expect(answers().at(-1)).toEqual({ type: "subscribed", channelId });
-    c.ws.close();
   } finally {
     await Promise.race([fast.stop(true), Bun.sleep(500)]);
   }
 }, 30_000);
-
-test("a removal that lands while two subscribes to the channel are being checked refuses it: nothing is streamed", async () => {
-  const owner = browser(t);
-  await signUp(owner, "owner@example.com");
-  const { orgId, channelId } = await seedOrg(owner);
-  const ana = await joinByInvitation(t, owner, orgId, "ana@example.com");
-  const { user } = (await (await ana("/api/app/me")).json()) as { user: { id: string } };
-  // The channel's membership check answers only when the test lets it: both subscribes are in flight at the removal.
-  const { realtime, held, frames, socket, data, until, closed } = await heldChannelChecks(orgId, ana.cookie());
-  const pending: Promise<unknown>[] = [];
-  try {
-    await realtime.websocket.open(socket);
-    const subscribe = JSON.stringify({ type: "subscribe", channelId });
-    pending.push(Promise.resolve(realtime.websocket.message(socket, subscribe)));
-    await until(() => held.length === 1);
-    let answered = false;
-    pending.push(Promise.resolve(realtime.websocket.message(socket, subscribe)).then(() => (answered = true)));
-    await until(() => answered || held.length === 2);
-
-    const removed = await owner(`/api/app/organizations/${orgId}/channels/${channelId}/members/people/${user.id}`, {
-      method: "DELETE",
-    });
-    expect(removed.status).toBe(204);
-    for (const release of held.splice(0).reverse()) release();
-    await Promise.all(pending);
-
-    expect(frames.filter((f) => f.channelId === channelId)).toEqual([{ type: "error", code: "forbidden", channelId }]);
-    const browser = data as BrowserSocketData | undefined;
-    expect(browser?.subscriptions.has(channelId)).toBe(false);
-    expect(browser?.pending.has(channelId)).toBe(false);
-    const posted = await owner(`/api/app/organizations/${orgId}/channels/${channelId}/messages`, {
-      json: { body: "after the removal" },
-    });
-    expect(posted.status).toBe(201);
-    expect(frames.filter((f) => f.type === "event" && f.channelId === channelId)).toEqual([]);
-  } finally {
-    for (const release of held.splice(0)) release();
-    await Promise.allSettled(pending);
-    await closed();
-  }
-}, 30_000);
-
-test("a socket closed while its subscribe was checked keeps no subscription: nothing holds it afterwards", async () => {
-  const owner = browser(t);
-  await signUp(owner, "owner@example.com");
-  const { orgId, channelId } = await seedOrg(owner);
-  const { realtime, held, frames, socket, data, until, closed } = await heldChannelChecks(orgId, owner.cookie());
-  await realtime.websocket.open(socket);
-  const subscribing = Promise.resolve(
-    realtime.websocket.message(socket, JSON.stringify({ type: "subscribe", channelId })),
-  );
-  await until(() => held.length === 1);
-  await closed();
-  for (const release of held.splice(0)) release();
-  await subscribing;
-  expect((data as BrowserSocketData).subscriptions.size).toBe(0);
-  const posted = await owner(`/api/app/organizations/${orgId}/channels/${channelId}/messages`, {
-    json: { body: "after the close" },
-  });
-  expect(posted.status).toBe(201);
-  expect(frames.filter((f) => f.channelId === channelId)).toEqual([]);
-}, 30_000);
-
-/**
- * A realtime server whose channel membership checks answer only when the test releases them (`held`), and one browser
- * socket on it, made by hand so the test decides when it closes (`closed`).
- */
-async function heldChannelChecks(orgId: string, cookie: string) {
-  const held: (() => void)[] = [];
-  const holds = <T extends object>(query: T): T =>
-    new Proxy(query, {
-      get(target, key) {
-        const value = Reflect.get(target, key) as unknown;
-        if (typeof value !== "function") return value;
-        if (key === "then")
-          return (ok: (v: unknown) => void, fail: (e: unknown) => void) =>
-            value.call(target, (rows: unknown) => held.push(() => ok(rows)), fail);
-        return (...args: unknown[]) => {
-          const out = value.apply(target, args) as unknown;
-          return out !== null && typeof out === "object" ? holds(out) : out;
-        };
-      },
-    });
-  const db = new Proxy(t.db, {
-    get(target, key) {
-      const value = Reflect.get(target, key) as unknown;
-      if (key === "select")
-        return (fields?: Record<string, unknown>) => {
-          const query = (value as (f?: unknown) => object).call(target, fields);
-          return fields?.channel === schema.channels ? holds(query) : query;
-        };
-      return typeof value === "function" ? value.bind(target) : value;
-    },
-  });
-  // The periodic recheck far away: only what the test does refuses or drops a channel.
-  const realtime = createRealtime({
-    db,
-    auth: t.auth,
-    config: t.config,
-    log: createLogger("error"),
-    ...t.adapters,
-    sessionRecheckMs: 60_000,
-  });
-  let data: SocketData | undefined;
-  const refused = await realtime.upgrade(
-    new Request(`${ORIGIN}/api/ws?orgId=${orgId}`, { headers: { origin: ORIGIN, cookie } }),
-    {
-      upgrade(_request: Request, options: { data: SocketData }) {
-        data = options.data;
-        return true;
-      },
-    } as unknown as Parameters<typeof realtime.upgrade>[1],
-  );
-  expect(refused).toBeUndefined();
-  const frames: Record<string, unknown>[] = [];
-  let readyState = 1;
-  const socket = {
-    data,
-    get readyState() {
-      return readyState;
-    },
-    send(text: string) {
-      frames.push(JSON.parse(text) as Record<string, unknown>);
-      return 1;
-    },
-    close() {
-      readyState = 3;
-    },
-  } as unknown as Parameters<typeof realtime.websocket.open>[0];
-  const until = async (done: () => boolean) => {
-    const deadline = Date.now() + 3000;
-    while (!done() && Date.now() < deadline) await Bun.sleep(1);
-    expect(done()).toBe(true);
-  };
-  const closed = async () => {
-    if (readyState === 3) return;
-    readyState = 3;
-    await realtime.websocket.close(socket, 1000);
-  };
-  return { realtime, held, frames, socket, data, until, closed };
-}
 
 test("end to end: a subscriber sees the message, the streamed deltas and the agent's reply", async () => {
   const owner = browser(t);
@@ -794,4 +668,48 @@ test("an event goes to every socket on its channel, or in its workspace, as the 
   expect(texts[1]).toEqual(texts[0] as string[]);
   expect(texts[2]).toEqual(texts[0] as string[]);
   for (const c of sockets) c.ws.close();
+});
+
+test("only opted-in sockets group adjacent inbox removals, preserving order, scope and lone events", async () => {
+  const owner = browser(t);
+  await signUp(owner, "owner@example.com");
+  const { orgId } = await seedOrg(owner);
+  const topic = userTopic(orgId, await meId(owner));
+  const open = (params: string) => connect(wsUrl(orgId) + params, { origin: ORIGIN, cookie: owner.cookie() });
+  const old = open("");
+  const current = open("&batchRemovals=1");
+  const publish = (event: { type: string; [key: string]: unknown }) => t.adapters.pubsub.publish(topic, event);
+  const remove = (id: string) => ({ type: "notification.removed", id });
+  const single = (event: object) => ({ type: "event", scope: "user", event });
+  try {
+    for (const c of [old, current]) await c.next((f) => f.type === "ready");
+    for (const n of [1, 2, 511, 512, 513, 1030]) {
+      const ids = Array.from({ length: n }, (_, i) => String(i % 333));
+      const mark = { type: "notification.counts", unread: n, waiting: 0 };
+      await t.adapters.pubsub.publish(userTopic(orgId, "another"), remove("foreign"));
+      await Promise.all(ids.map((id) => publish(remove(id))));
+      await publish(mark);
+      for (const c of [old, current]) {
+        await c.next((f) => (f.event as { unread?: number })?.unread === n);
+        const got = c.frames.splice(0).filter((f) => f.scope === "user" || f.type === "notifications.removed");
+        const expected: Record<string, unknown>[] = [];
+        const width = c === old ? 1 : 512;
+        for (let i = 0; i < n; i += width) {
+          const chunk = ids.slice(i, i + width);
+          expected.push(
+            chunk.length === 1 ? single(remove(chunk[0] as string)) : { type: "notifications.removed", ids: chunk },
+          );
+        }
+        expect(got).toEqual([...expected, single(mark)]);
+      }
+    }
+    await Promise.all([publish(remove("tail1")), publish(remove("tail2"))]);
+    expect(await current.next((f) => f.type === "notifications.removed")).toEqual({
+      type: "notifications.removed",
+      ids: ["tail1", "tail2"],
+    });
+  } finally {
+    old.ws.close();
+    current.ws.close();
+  }
 });

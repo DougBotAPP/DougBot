@@ -12,7 +12,7 @@ import {
   type RealtimeEvent,
 } from "@dougbot/adapters";
 import { and, arrayContains, type Database, eq, schema, sql } from "@dougbot/db";
-import { createTestDatabase } from "@dougbot/db/testing";
+import { databaseFixture, type TestDatabase } from "@dougbot/db/testing";
 import { PROVIDER_IDS } from "@dougbot/providers";
 import { createFakeEmbeddings, createFakeProvider, type FakeProvider } from "@dougbot/providers/testing";
 import {
@@ -201,7 +201,10 @@ export const TEST_SCHEDULES: FakeScheduleAnswers = {
  * channel, an Anthropic credential and one agent `@dev` in `general`.
  * Uses the fake provider and in-memory pub/sub: no network.
  */
-export async function setup(
+export const { setup, perTest: setupEach } = databaseFixture(buildFixture);
+
+async function buildFixture(
+  { db, close }: TestDatabase,
   options: {
     reply?: Parameters<typeof createFakeProvider>[0];
     budgetNanoUsd?: number | null;
@@ -301,7 +304,6 @@ export async function setup(
     brains?: RunExecutorDeps["brains"];
   } = {},
 ) {
-  const { db, close } = await createTestDatabase();
   const keyWrapper: KeyWrapper = createLocalKeyWrapper(SECRET);
   const owner = await addUser(db, "ana");
   const { organization: org, general } = await createOrganization(db, owner.id, {
@@ -572,3 +574,35 @@ export const orderLookups: ToolSource = {
  */
 export const answerSteering = (f: Fixture, run: AgentRun, hooks: Partial<LiveSteeringHooks> = {}) =>
   listenLiveSteering(f, run, null, { take: async () => [], onRead: () => {}, ...hooks });
+
+type MentionOptions = {
+  agentId?: string;
+  channelId?: string;
+  threadRootId?: string;
+  status?: AgentRun["status"];
+  background?: boolean;
+};
+
+function mentionFields(
+  f: Fixture,
+  triggerMessageId: string,
+  { agentId = f.agent.id, channelId = f.general.id, threadRootId = triggerMessageId }: MentionOptions,
+) {
+  return { orgId: f.org.id, agentId, channelId, threadRootId, triggerMessageId };
+}
+
+export async function mentionRun(f: Fixture, triggerMessageId: string, options: MentionOptions = {}) {
+  const { status, background } = options;
+  const [run] = await f.db
+    .insert(schema.agentRuns)
+    .values({ ...mentionFields(f, triggerMessageId, options), trigger: "mention", hop: 1, status, background })
+    .returning();
+  if (!run) throw new Error("no run");
+  return run;
+}
+
+/** Background and status belong to the stored run, outside the Tool Gateway context. */
+export async function mentionContext(f: Fixture, triggerMessageId: string, options: MentionOptions = {}) {
+  const run = await mentionRun(f, triggerMessageId, options);
+  return { db: f.db, runId: run.id, ...mentionFields(f, triggerMessageId, options) };
+}

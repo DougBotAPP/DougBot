@@ -22,7 +22,7 @@ import {
   PRIVATE_SECTION,
   rangeOf,
 } from "@dougbot/client/lib/drive";
-import { folderChain, folderPathOf, foldersIn } from "@dougbot/client/lib/drive-folders";
+import { folderChain, folderIndex, folderPathOf, foldersIn } from "@dougbot/client/lib/drive-folders";
 import { errorText } from "@dougbot/client/lib/errors";
 import { joinNames } from "@dougbot/client/lib/format";
 import { can } from "@dougbot/client/lib/permissions";
@@ -120,16 +120,17 @@ export function DrivePage({
   const searchRef = useRef<HTMLInputElement>(null);
   const phone = useMatchMedia(COMPACT_QUERY);
   const folderList = useDriveFolders(org.id);
-  const folders = folderList.data?.folders ?? [];
+  const folders = useMemo(() => folderList.data?.folders ?? [], [folderList.data]);
+  const index = useMemo(() => folderIndex(folders), [folders]);
   const organize = useDriveOrganize(org.id);
   // A folder removed or not there any more (an old link): the top of the Drive.
-  const here = folderList.isSuccess && folderId && !folders.some((f) => f.id === folderId) ? null : folderId;
+  const here = folderList.isSuccess && folderId && !index.has(folderId) ? null : folderId;
   const openFolder = (id: string | null) => {
     setSelected(new Set());
     onFolder?.(id);
   };
   const folderActions = useFolderActions(folders, (removed) => {
-    if (folderChain(folders, here).some((f) => f.id === removed.id)) openFolder(removed.parentId);
+    if (folderChain(index, here).some((f) => f.id === removed.id)) openFolder(removed.parentId);
   });
   const qc = useQueryClient();
   const api = useApi();
@@ -275,7 +276,7 @@ export function DrivePage({
   const filtered = Boolean(search) || kinds.length > 0 || channelIds.length > 0 || authors.length > 0 || who !== "all";
   // Found across folders: where each one is filed says more than its conversation.
   const channelLabel = (a: Artifact) =>
-    filtered && a.folderId && a.folderId !== here ? folderPathOf(folders, a.folderId) : conversationLabel(a);
+    filtered && a.folderId && a.folderId !== here ? folderPathOf(index, a.folderId) : conversationLabel(a);
   const subfolders = filtered ? [] : foldersIn(folders, here, i18n.language);
   const canFile = uploads;
   const moveFiles = (ids: string[]) => folderActions.moveFiles(ids, here);

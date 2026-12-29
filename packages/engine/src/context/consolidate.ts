@@ -1,20 +1,27 @@
 import { createHash } from "node:crypto";
-import { and, asc, eq, inArray, isNull, lt, lte, ne, or, schema, sql } from "@dougbot/db";
+import { isDeepStrictEqual } from "node:util";
+import { and, asc, type Database, eq, inArray, isNull, lt, lte, ne, or, schema, sql } from "@dougbot/db";
 import { isPlaybook } from "../audience";
+import { groupBy } from "../groups";
 import { checkGuardrailPause } from "../guardrails";
-import { enqueue } from "../outbox";
+import { enqueue, enqueueMissing } from "../outbox";
+import { enqueueIndexes } from "../search";
 import {
   accessSql,
   type ContextItem,
   isAccess,
   isVerified,
+  lockMemories,
+  type MemorySnapshot,
+  memorySnapshot,
   mergeEvidence,
   type NewContextItem,
+  normalizeSubject,
   SAME_ITEM_SIMILARITY,
   wordSet,
   wordSetSimilarity,
 } from "./items";
-import { decide, findCandidates, judgeRelations } from "./judgments";
+import { candidatePool, decide, judgeRelations, kindFamily } from "./judgments";
 import { learnConfig } from "./learn";
 import { decayAgentSkills, promoteHowTos, shareAcrossAgents } from "./learned-skills";
 import { memoryReviewSettingsOf } from "./memory-review";
@@ -43,6 +50,20 @@ export const CONSOLIDATE_SPREAD_MS = 6 * 3600_000;
 export const consolidateRunAt = (orgId: string, tickAt: Date) =>
   new Date(tickAt.getTime() + (createHash("sha256").update(orgId).digest().readUInt32BE(0) % CONSOLIDATE_SPREAD_MS));
 
+/** Same unsigned first four bytes as consolidateRunAt, with one key per workspace and UTC day. */
+export function enqueueConsolidations(db: Database, now = new Date()) {
+  const tick = now.toISOString();
+  return enqueueMissing(
+    db,
+    "context.consolidate",
+    sql`
+    select id, 'context.consolidate:' || id || ':' || ${tick.slice(0, 10)}::text, '{}'::jsonb,
+      ${tick}::timestamptz + interval '1 millisecond' *
+        (('x' || left(encode(sha256(convert_to(id::text,'UTF8')), 'hex'),8))::bit(32)::bigint % ${CONSOLIDATE_SPREAD_MS})
+    from ${schema.organizations}`,
+  );
+}
+
 /** Yield during indexing as well as when many notes share the same prefix. */
 const PAIRS_PER_YIELD = 5_000;
 const NOTES_PER_YIELD = 24;
@@ -54,7 +75,7 @@ const yieldTurn = () => new Promise<void>((resolve) => setImmediate(resolve));
  * size - ceil(threshold * size) + 1 words of both. Index these prefixes
  * rarest first and still check the exact similarity for every candidate.
  */
-export async function duplicatePairs<T extends { id: string; content: string }>(items: T[]): Promise<[T, T][]> {
+async function duplicateGroups<T extends { id: string; content: string }>(items: T[]): Promise<[T, ...T[]][]> {
   if (items.length < 2) return [];
   // On small groups one shared bucket costs less than counting and sorting the words.
   const indexed = items.length > 48;
@@ -70,7 +91,7 @@ export async function duplicatePairs<T extends { id: string; content: string }>(
     (frequency.get(a) ?? 0) - (frequency.get(b) ?? 0) || (a < b ? -1 : a > b ? 1 : 0);
   const index = new Map<string, number[]>();
   const seen = new Uint32Array(items.length);
-  const matches: [T, T][][] = [];
+  const matches: [T, ...T[]][] = [];
   let compared = 0;
   for (const [i, words] of sets.entries()) {
     if (indexed && i && i % NOTES_PER_YIELD === 0) await yieldTurn();
@@ -91,8 +112,9 @@ export async function duplicatePairs<T extends { id: string; content: string }>(
     }
     if (first < i) {
       // Emit in survivor order, then duplicate order. A duplicate never becomes a candidate.
-      matches[first] ??= [];
-      (matches[first] as [T, T][]).push([items[first] as T, items[i] as T]);
+      const group = matches[first];
+      if (group) group.push(items[i] as T);
+      else matches[first] = [items[first] as T, items[i] as T];
       continue;
     }
     for (const word of prefix) {
@@ -101,24 +123,104 @@ export async function duplicatePairs<T extends { id: string; content: string }>(
       else index.set(word, [i]);
     }
   }
-  return matches.flat();
+  return matches.filter(Boolean);
 }
 
-/** Both daily passes must carry every source forward. A weak source stays
- * weak across any number of pairwise merges. */
-function mergedFields(keep: ContextItem, dup: ContextItem, now: Date) {
-  const evidence = mergeEvidence(keep.evidence, dup.evidence);
-  const trust: ContextItem["trust"] = keep.trust === "low" || dup.trust === "low" ? "low" : "high";
+export async function duplicatePairs<T extends { id: string; content: string }>(items: T[]): Promise<[T, T][]> {
+  return (await duplicateGroups(items)).flatMap(([keep, ...copies]) => copies.map((dup): [T, T] => [keep, dup]));
+}
+
+/** Fold each survivor once, in encounter order. Rewriting the growing evidence after every pair was quadratic. */
+function mergedFields(keep: ContextItem, copies: ContextItem[]) {
+  const rows = [keep, ...copies];
+  const evidence = mergeEvidence(rows.flatMap((r) => r.evidence));
+  const trust: ContextItem["trust"] = rows.some((r) => r.trust === "low") ? "low" : "high";
   return {
     evidence,
     trust,
     verified: trust === "high" && (evidence.length === 0 ? keep.verified : isVerified(evidence)),
-    recurrence: keep.recurrence + dup.recurrence,
-    confidence: Math.max(keep.confidence, dup.confidence),
-    relevance: Math.max(keep.relevance, dup.relevance),
-    sourceIds: [...new Set([...keep.sourceIds, ...dup.sourceIds])],
-    updatedAt: now,
+    recurrence: copies.reduce((n, r) => n + r.recurrence, keep.recurrence),
+    confidence: copies.reduce((v, r) => Math.max(v, r.confidence), keep.confidence),
+    relevance: copies.reduce((v, r) => Math.max(v, r.relevance), keep.relevance),
+    sourceIds: [...new Set(rows.flatMap((r) => r.sourceIds))],
   };
+}
+
+type DuplicateGroup = [MemorySnapshot, ...MemorySnapshot[]];
+
+async function mergeDuplicates(db: ContextDeps["db"], orgId: string, groups: DuplicateGroup[], now: Date) {
+  return db.transaction(async (tx) => {
+    const unchanged = await lockMemories(tx, orgId, groups.flat());
+    const valid = groups.filter((group) => group.every(unchanged));
+    if (!valid.length) return 0;
+    const changes = valid.map(([keep, ...copies]) => ({ target: keep.id, ...mergedFields(keep, copies) }));
+    const archived = valid.flatMap(([keep, ...copies]) => copies.map((row) => ({ target: row.id, survivor: keep.id })));
+    const match = and(eq(contextItems.orgId, orgId), sql`${contextItems.id}=v.target`);
+    await tx
+      .update(contextItems)
+      .set({
+        evidence: sql`v.evidence`,
+        trust: sql`v.trust`,
+        verified: sql`v.verified`,
+        recurrence: sql`v.recurrence`,
+        confidence: sql`v.confidence`,
+        relevance: sql`v.relevance`,
+        sourceIds: sql`v."sourceIds"`,
+        updatedAt: now,
+      })
+      .from(sql`jsonb_to_recordset(${JSON.stringify(changes)}::jsonb) v(target uuid,evidence jsonb,trust context_trust,
+      verified boolean,recurrence int,confidence real,relevance real,"sourceIds" uuid[])`)
+      .where(match);
+    await tx
+      .update(contextItems)
+      .set({ status: "archived", supersededBy: sql`v.survivor`, updatedAt: now })
+      .from(sql`jsonb_to_recordset(${JSON.stringify(archived)}::jsonb) v(target uuid,survivor uuid)`)
+      .where(match);
+    await enqueueIndexes(
+      tx,
+      orgId,
+      "context_item",
+      valid.flatMap((group) => group.map((r) => r.id)),
+    );
+    return archived.length;
+  });
+}
+
+async function refreshSummaries(deps: ContextDeps, orgId: string, now: Date) {
+  // Last week's summary per channel that was busy (≥ 30 messages).
+  const weekStart = new Date(now.getTime() - 7 * 86_400_000);
+  const busy = await deps.db
+    .select({ channelId: messages.channelId })
+    .from(messages)
+    .innerJoin(channels, eq(channels.id, messages.channelId))
+    .where(
+      and(
+        eq(messages.orgId, orgId),
+        sql`${messages.createdAt} >= ${weekStart.toISOString()}::timestamptz`,
+        isNull(channels.archivedAt),
+      ),
+    )
+    .groupBy(messages.channelId)
+    .having(sql`count(*) >= 30`);
+  for (const c of busy) {
+    await ensurePeriodSummary(deps, orgId, c.channelId, { from: weekStart, to: now }).catch(() => null);
+  }
+}
+
+// Both daily passes respect the same holders, tabs, people and rule authors as memoryScope.
+// Exact duplicates also require identical channels. The judge may link across channels.
+function dailyScope(item: ContextItem, subject?: string) {
+  const { kind, agentId, scopeType, scopeId, createdById, channelIds } = item;
+  const subjectKey = subject ?? item.subjectKey;
+  return JSON.stringify([
+    subject === undefined ? kind : kindFamily(kind),
+    agentId,
+    scopeType,
+    scopeType === "person" || (scopeType === "channel" && scopeId?.includes(":tab:")) ? scopeId : null,
+    kind === "rule" ? createdById : null,
+    isAccess({ kind, agentId, subjectKey }) ? subjectKey : null,
+    subject === undefined ? [...new Set(channelIds)].sort() : null,
+  ]);
 }
 
 /**
@@ -142,22 +244,7 @@ export async function consolidateOrg(deps: ContextDeps, orgId: string, now = new
   // When the single background reviewer is active (docs/adr/doug-0096-memory-reviewer.md), skip all context_items
   // mutations and skill promotion/decay, while keeping `ensurePeriodSummary` for history recall.
   if ((await memoryReviewSettingsOf(db, orgId)).interval > 0) {
-    const weekStart = new Date(now.getTime() - 7 * 86_400_000);
-    const busy = await db
-      .select({ channelId: messages.channelId, n: sql<number>`count(*)::int` })
-      .from(messages)
-      .innerJoin(channels, eq(channels.id, messages.channelId))
-      .where(
-        and(
-          eq(messages.orgId, orgId),
-          sql`${messages.createdAt} >= ${weekStart.toISOString()}::timestamptz`,
-          isNull(channels.archivedAt),
-        ),
-      )
-      .groupBy(messages.channelId);
-    for (const c of busy.filter((b) => b.n >= 30)) {
-      await ensurePeriodSummary(deps, orgId, c.channelId, { from: weekStart, to: now }).catch(() => null);
-    }
+    await refreshSummaries(deps, orgId, now);
     return {
       merged: 0,
       archived: 0,
@@ -172,7 +259,7 @@ export async function consolidateOrg(deps: ContextDeps, orgId: string, now = new
   }
   let merged = 0;
   const active = await db
-    .select()
+    .select(memorySnapshot)
     .from(contextItems)
     .where(
       and(
@@ -183,42 +270,23 @@ export async function consolidateOrg(deps: ContextDeps, orgId: string, now = new
         isNull(contextItems.strategy),
       ),
     )
-    .orderBy(asc(contextItems.createdAt));
-  const groups = new Map<string, typeof active>();
-  for (const item of active) {
-    if (SUMMARY_KINDS.has(item.kind)) continue;
-    // Same visibility and holder as an inline write, before the pairwise scan.
-    const key = JSON.stringify([
-      item.kind,
-      item.agentId,
-      item.scopeType,
-      item.scopeType === "person" || (item.scopeType === "channel" && item.scopeId?.includes(":tab:"))
-        ? item.scopeId
-        : null,
-      item.kind === "rule" ? item.createdById : null,
-      isAccess(item) ? item.subjectKey : null,
-      [...new Set(item.channelIds)].sort(),
-    ]);
-    const group = groups.get(key);
-    if (group) group.push(item);
-    else groups.set(key, [item]);
-  }
+    .orderBy(asc(contextItems.createdAt), asc(contextItems.id));
+  const groups = groupBy(active, (item) => (SUMMARY_KINDS.has(item.kind) ? undefined : dailyScope(item)));
+  // Bound locks per transaction, keeping every survivor and its copies together even for a very large group.
+  let batch: DuplicateGroup[] = [];
+  let size = 0;
   for (const items of groups.values()) {
-    for (const [keep, dup] of await duplicatePairs(items)) {
-      const fields = mergedFields(keep, dup, now);
-      await db.transaction(async (tx) => {
-        await tx.update(contextItems).set(fields).where(eq(contextItems.id, keep.id));
-        await tx
-          .update(contextItems)
-          .set({ status: "archived", supersededBy: keep.id, updatedAt: now })
-          .where(eq(contextItems.id, dup.id));
-        for (const id of [keep.id, dup.id])
-          await enqueue(tx, { orgId, kind: "search.index", payload: { kind: "context_item", sourceId: id } });
-      });
-      Object.assign(keep, fields);
-      merged++;
+    for (const group of await duplicateGroups(items)) {
+      if (size && size + group.length > 1000) {
+        merged += await mergeDuplicates(db, orgId, batch, now);
+        batch = [];
+        size = 0;
+      }
+      batch.push(group);
+      size += group.length;
     }
   }
+  if (size) merged += await mergeDuplicates(db, orgId, batch, now);
 
   const judged = await consolidateByMeaning(deps, orgId, now).catch(() => ({ moved: 0, linked: 0 }));
   merged += judged.moved;
@@ -296,26 +364,14 @@ export async function consolidateOrg(deps: ContextDeps, orgId: string, now = new
       ),
     )
     .returning({ id: contextItems.id });
-  for (const s of [...stale, ...fleeting, ...unconfirmed])
-    await enqueue(db, { orgId, kind: "search.index", payload: { kind: "context_item", sourceId: s.id } });
+  await enqueueIndexes(
+    db,
+    orgId,
+    "context_item",
+    [...stale, ...fleeting, ...unconfirmed].map((row) => row.id),
+  );
 
-  // Last week's summary per channel that was busy (≥ 30 messages).
-  const weekStart = new Date(now.getTime() - 7 * 86_400_000);
-  const busy = await db
-    .select({ channelId: messages.channelId, n: sql<number>`count(*)::int` })
-    .from(messages)
-    .innerJoin(channels, eq(channels.id, messages.channelId))
-    .where(
-      and(
-        eq(messages.orgId, orgId),
-        sql`${messages.createdAt} >= ${weekStart.toISOString()}::timestamptz`,
-        isNull(channels.archivedAt),
-      ),
-    )
-    .groupBy(messages.channelId);
-  for (const c of busy.filter((b) => b.n >= 30)) {
-    await ensurePeriodSummary(deps, orgId, c.channelId, { from: weekStart, to: now }).catch(() => null);
-  }
+  await refreshSummaries(deps, orgId, now);
 
   let proposals = 0;
   const candidates = await db
@@ -395,31 +451,53 @@ export async function consolidateByMeaning(deps: ContextDeps, orgId: string, now
         sql`${contextItems.updatedAt} >= ${since.toISOString()}::timestamptz`,
       ),
     )
-    .orderBy(asc(contextItems.updatedAt))
+    .orderBy(asc(contextItems.updatedAt), asc(contextItems.id))
     .limit(DAILY_JUDGING.maxItems);
   const gone = new Set<string>();
-  for (const item of recent) {
-    if (SUMMARY_KINDS.has(item.kind) || gone.has(item.id)) continue;
-    const input = asNew(item);
-    const candidates = (await findCandidates(db, input)).filter(
+  const pools = new Map<string, Awaited<ReturnType<typeof candidatePool>>>();
+  for (const seed of recent) {
+    if (SUMMARY_KINDS.has(seed.kind) || gone.has(seed.id)) continue;
+    const subject = normalizeSubject(seed.subjectKey);
+    const key = dailyScope(seed, subject);
+    let pool = pools.get(key);
+    if (!pool) {
+      pool = await candidatePool(db, asNew(seed), subject);
+      if (pools.size >= 8) pools.clear();
+      pools.set(key, pool);
+    }
+    // A previous merge into this item may have added evidence since the initial scan.
+    const item = pool.rows.find((row) => row.id === seed.id) ?? seed;
+    const before = item.createdAt.getTime();
+    const linked = new Set(item.relatedIds);
+    const candidates = pool.rank(
+      item,
+      subject,
       (c) =>
-        c.id !== item.id &&
-        !gone.has(c.id) &&
-        !item.relatedIds.includes(c.id) &&
-        // Each pair once, from its newer side (ties by id).
-        (c.createdAt.getTime() < item.createdAt.getTime() ||
-          (c.createdAt.getTime() === item.createdAt.getTime() && c.id < item.id)),
+        !linked.has(c.id) && (c.createdAt.getTime() < before || (c.createdAt.getTime() === before && c.id < item.id)),
     );
     if (candidates.length === 0) continue;
+    const input = asNew(item);
     let plan: ReturnType<typeof decide>;
     try {
       plan = decide(input, await judgeRelations(judge, input, candidates));
     } catch {
       return out; // no Jev (or it's down): try again on the next run
     }
+    if (plan.action === "create" && !plan.related.length) continue;
+    pools.clear();
     const touched = await db.transaction(async (tx) => {
+      // The judge runs without locks. Recheck both sides in a fixed lock order before using its answer.
+      const expected = new Map([item, ...candidates].map((row) => [row.id, row]));
+      const ids = [item.id, ...(plan.action === "create" ? plan.related : [plan.target.id])];
+      const locked = await tx
+        .select()
+        .from(contextItems)
+        .where(and(eq(contextItems.orgId, orgId), inArray(contextItems.id, ids)))
+        .orderBy(asc(contextItems.id))
+        .for("update");
+      if (locked.length !== ids.length || locked.some((row) => !isDeepStrictEqual(row, expected.get(row.id))))
+        return [];
       if (plan.action === "create") {
-        if (plan.related.length === 0) return [];
         await tx
           .update(contextItems)
           .set({ relatedIds: [...new Set([...item.relatedIds, ...plan.related])] })
@@ -442,7 +520,7 @@ export async function consolidateByMeaning(deps: ContextDeps, orgId: string, now
       if (plan.action === "merge") {
         await tx
           .update(contextItems)
-          .set(mergedFields(winner, loser, now))
+          .set({ ...mergedFields(winner, [loser]), updatedAt: now })
           .where(eq(contextItems.id, winner.id));
       } else {
         await tx
@@ -459,8 +537,7 @@ export async function consolidateByMeaning(deps: ContextDeps, orgId: string, now
           updatedAt: now,
         })
         .where(and(eq(contextItems.id, loser.id), eq(contextItems.status, "active")));
-      for (const id of [winner.id, loser.id])
-        await enqueue(tx, { orgId, kind: "search.index", payload: { kind: "context_item", sourceId: id } });
+      await enqueueIndexes(tx, orgId, "context_item", [winner.id, loser.id]);
       return [loser.id];
     });
     for (const id of touched) gone.add(id);

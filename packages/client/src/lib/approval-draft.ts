@@ -1,6 +1,8 @@
+import type { TFunction } from "i18next";
 import { useSyncExternalStore } from "react";
 import type { Approval, ApprovalDraft, ApprovalDraftEdits, ApprovalEmail } from "../api/types";
 import { revisionHunks } from "./copy-craft";
+import { createSignal } from "./keyed-listeners";
 
 /**
  * An outbound message edited before approving it (docs/adr/doug-0131-editable-approval-drafts.md). The server says
@@ -62,7 +64,10 @@ export function draftEdits(editable: ApprovalDraft, values: DraftValues): Approv
   const out: ApprovalDraftEdits = {};
   if (editable.from && values.from !== editable.from.value) out.from = values.from;
   if (editable.subject && values.subject !== editable.subject.value) out.subject = values.subject;
-  if (lines(values.body) !== lines(editable.body.value)) out.body = lines(values.body);
+  if (values.body !== editable.body.value) {
+    const body = lines(values.body);
+    if (body !== lines(editable.body.value)) out.body = body;
+  }
   if (editable.bcc) {
     const bcc = draftAddresses(values.bcc);
     if (bcc.join("\n") !== editable.bcc.value.join("\n")) out.bcc = bcc;
@@ -118,7 +123,10 @@ export function draftComparison({ editable, values }: DraftEntry) {
 
 /** What the server would refuse, by field. An untouched field is never a problem. */
 export function draftProblems(editable: ApprovalDraft, values: DraftValues) {
-  const changed = draftEdits(editable, values) ?? {};
+  return problemsFor(editable, draftEdits(editable, values));
+}
+
+function problemsFor(editable: ApprovalDraft, changed: ApprovalDraftEdits = {}) {
   const out: { subject?: DraftProblem; body?: DraftProblem; bcc?: DraftProblem } = {};
   if (changed.body !== undefined) {
     if (editable.body.required && !changed.body.trim()) out.body = "body_required";
@@ -135,19 +143,32 @@ export function draftProblems(editable: ApprovalDraft, values: DraftValues) {
   return out;
 }
 
+export function draftProblemText(t: TFunction, problem: DraftProblem | undefined, entry: DraftEntry) {
+  if (!problem) return undefined;
+  const { editable, values } = entry;
+  switch (problem) {
+    case "body_required":
+      return t("errors.approval.bodyRequired");
+    case "body_long":
+      return t("errors.approval.textTooLong", { max: editable.body.maxLength });
+    case "subject_required":
+      return t("errors.approval.subjectRequired");
+    case "subject_long":
+      return t("errors.approval.textTooLong", { max: editable.subject?.maxLength ?? 0 });
+    case "bcc_many":
+      return t("errors.approval.bccTooMany", { max: editable.bcc?.max ?? 0 });
+    case "bcc_invalid":
+      return t("errors.approval.bccInvalid", {
+        value: draftAddresses(values.bcc).find((a) => !isDraftAddress(a)) ?? "",
+      });
+  }
+}
+
 // ── What is being edited ───────────────────────────────────────────────────────
 
 const entries = new Map<string, DraftEntry>();
-const listeners = new Set<() => void>();
-const changed = () => {
-  for (const listener of listeners) listener();
-};
-const subscribe = (listener: () => void) => {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-};
+const listeners = createSignal();
+const changed = listeners.notify;
 
 export const approvalDrafts = {
   get: (id: string) => entries.get(id),
@@ -189,16 +210,43 @@ export function pendingDraftEdits(id: string) {
   return entry ? draftEdits(entry.editable, entry.values) : undefined;
 }
 
-/** Whether what is typed for this request can't be sent. */
-export function draftBlocked(id: string) {
-  const entry = entries.get(id);
-  return entry ? Object.keys(draftProblems(entry.editable, entry.values)).length > 0 : false;
+/** Capture each payload before the first asynchronous decision. A later edit cannot change this approval. */
+export function draftBatch(ids: readonly string[]) {
+  const edited = new Map<string, ApprovalDraftEdits>();
+  const rest: string[] = [];
+  for (const id of new Set(ids)) {
+    const edits = pendingDraftEdits(id);
+    if (edits) edited.set(id, edits);
+    else rest.push(id);
+  }
+  return { edited, rest };
+}
+
+// Every keystroke replaces its entry. Cache only the two flags, never the payload a caller can change.
+const flags = new WeakMap<DraftEntry, { edited: boolean; blocked: boolean }>();
+const untouched = { edited: false, blocked: false };
+function draftState(entry: DraftEntry | undefined) {
+  if (!entry) return untouched;
+  const known = flags.get(entry);
+  if (known) return known;
+  const edits = draftEdits(entry.editable, entry.values);
+  const state = edits
+    ? { edited: true, blocked: Object.keys(problemsFor(entry.editable, edits)).length > 0 }
+    : untouched;
+  flags.set(entry, state);
+  return state;
+}
+
+export const draftBlocked = (id: string) => draftState(entries.get(id)).blocked;
+
+export function useDraftButton(approval: Pick<Approval, "id">) {
+  return draftState(useApprovalDraft(approval.id));
 }
 
 /** What is being typed for one request; undefined while it isn't being edited. */
 export const useApprovalDraft = (id: string) =>
   useSyncExternalStore(
-    subscribe,
+    listeners.subscribe,
     () => entries.get(id),
     () => undefined,
   );
@@ -206,8 +254,17 @@ export const useApprovalDraft = (id: string) =>
 /** Of these requests, how many carry edits and how many can't be sent as typed: for a card's buttons over several. */
 export function useApprovalDraftsState(ids: readonly string[]) {
   const key = useSyncExternalStore(
-    subscribe,
-    () => `${ids.filter((id) => pendingDraftEdits(id)).length}:${ids.filter(draftBlocked).length}`,
+    listeners.subscribe,
+    () => {
+      let edited = 0;
+      let blocked = 0;
+      for (const id of ids) {
+        const state = draftState(entries.get(id));
+        if (state.edited) edited++;
+        if (state.blocked) blocked++;
+      }
+      return `${edited}:${blocked}`;
+    },
     () => "0:0",
   );
   const [edited = 0, blocked = 0] = key.split(":").map(Number);

@@ -15,7 +15,6 @@ import {
   useStartOAuth,
 } from "@dougbot/client";
 import {
-  catalogToolClass,
   LEVELS,
   type Level,
   type LevelState,
@@ -39,7 +38,7 @@ import {
   outcomeText,
   personalAllowed,
 } from "@dougbot/client/lib/connected";
-import { humanize, isHttpsUrl, sameServer } from "@dougbot/client/lib/custom-tools";
+import { isHttpsUrl, sameServer } from "@dougbot/client/lib/custom-tools";
 import { errorText, oauthReturnText } from "@dougbot/client/lib/errors";
 import { safeRedirect } from "@dougbot/client/lib/guards";
 import { useHeldWhile } from "@dougbot/client/lib/hold";
@@ -59,7 +58,7 @@ import {
   savedHeadersUnreadable,
 } from "@dougbot/client/lib/request-headers";
 import { connectorBrand, connectorDescription, connectorName } from "@dougbot/client/lib/scopes";
-import { partsOf, type ReviewTool, reviewDecisions, reviewToolsOf, toolName } from "@dougbot/client/lib/tool-review";
+import { catalogReviewTools, reviewDecisions, reviewToolsOf } from "@dougbot/client/lib/tool-review";
 import {
   Alert,
   Button,
@@ -80,7 +79,6 @@ import {
 } from "@dougbot/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import type { TFunction } from "i18next";
 import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
@@ -1142,27 +1140,6 @@ export function ConnectedDone({
   );
 }
 
-/** A catalog connector's tools for the read-only review (classified by our scopes). */
-function catalogReviewTools(t: TFunction, item: ConnectedItem): ReviewTool[] {
-  const prefix = item.def ? item.def.id : null;
-  return (item.def?.tools ?? []).map((tool) => {
-    const parts = partsOf(tool.name, prefix);
-    const level = catalogToolClass(tool);
-    return {
-      name: tool.name,
-      label: toolName(t, parts, tool.name),
-      description: "",
-      subject: parts.subject,
-      level,
-      suggested: level,
-      reason: null,
-      sensitive: tool.sensitive,
-      pending: false,
-      savedLabel: humanize(tool.name),
-    };
-  });
-}
-
 /**
  * Step 2: "Revise o que o agente pode fazer sozinho".
  * Servers by address: every tool comes classified; the person settles the
@@ -1195,7 +1172,7 @@ function ToolsStep({
   const name = itemName(t, item);
 
   if (!server) {
-    const list = catalogReviewTools(t, item);
+    const list = item.def ? catalogReviewTools(t, item.def) : [];
     return (
       <>
         <DialogBody className="cflow__body">

@@ -1,4 +1,31 @@
-import { and, type Database, eq, schema, sql } from "@dougbot/db";
+import { and, type Database, type Executor, eq, schema, sql } from "@dougbot/db";
+import {
+  AGENT_SORTS,
+  type AgentSort,
+  isSidebarItem,
+  PERSONAL_SIDEBAR_ITEMS,
+  PERSONAL_SIDEBAR_SECTIONS,
+  RAIL_LOOKS,
+  RAIL_SIDES,
+  SIDEBAR_AVATAR_SIZES,
+  SIDEBAR_COUNTED,
+  SIDEBAR_FOLDER_ITEMS_MAX,
+  SIDEBAR_FOLDER_LIMIT,
+  SIDEBAR_ITEMS,
+  SIDEBAR_PIN_KINDS,
+  SIDEBAR_PIN_LIMIT,
+  SIDEBAR_PLACES,
+  SIDEBAR_SECTIONS,
+  type SidebarItem,
+  type SidebarItems,
+  type SidebarPins,
+  type SidebarPlace,
+  type SidebarSection,
+  sidebarFolderName,
+  sidebarToolOrderOf,
+  WORKSPACE_TOOLS,
+  type WorkspaceTool,
+} from "@dougbot/tokens/sidebar";
 import type * as AppApi from "@dougbot/ui/app-api";
 import { ValidationError } from "./errors";
 import { requirePermission } from "./organizations";
@@ -6,68 +33,10 @@ import { isPersonalWorkspace } from "./workspace-mode";
 
 const { organizationMembers } = schema;
 
-/**
- * The tools at the top of a person's sidebar, each where they put it in this workspace
- * (`organization_members.sidebar_items`): `always` in the list, `more` only in the More menu, `auto` in the list
- * while its count is above zero and in More otherwise. An item they never moved keeps the app's default for the
- * workspace's mode (`SIDEBAR_DEFAULTS` and `PERSONAL_SIDEBAR_DEFAULTS`, packages/client/src/lib/sidebar-items.ts,
- * which mirrors these lists): only choices are stored here, so a workspace that changes mode (ADR 0159) shows the new
- * defaults for every tool nobody moved.
- */
-export const SIDEBAR_ITEMS = [
-  "waiting",
-  "portal",
-  "media",
-  "approvals",
-  "proposals",
-  "threads",
-  "issues",
-  "kanban",
-  "wiki",
-  "drive",
-  "routines",
-  "calendar",
-  "team",
-  "taskManager",
-] as const;
-export type SidebarItem = (typeof SIDEBAR_ITEMS)[number];
-/**
- * The tools' default order in a personal workspace (ADR 0159): what waits for the person first, then Routines and
- * Drive, then what starts in More. Mirrors `PERSONAL_SIDEBAR_ITEMS` in packages/client/src/lib/sidebar-items.ts.
- */
-export const PERSONAL_SIDEBAR_ITEMS: readonly SidebarItem[] = [
-  "waiting",
-  "portal",
-  "media",
-  "approvals",
-  "proposals",
-  "routines",
-  "drive",
-  "calendar",
-  "issues",
-  "kanban",
-  "threads",
-  "team",
-  "wiki",
-  "taskManager",
-];
-export const SIDEBAR_PLACES = ["always", "more", "auto"] as const;
-export type SidebarPlace = (typeof SIDEBAR_PLACES)[number];
-export type SidebarItems = Partial<Record<SidebarItem, SidebarPlace>>;
+export * from "@dougbot/tokens/sidebar";
 
-/** The items that show a count in the sidebar: only these can be `auto`. */
-export const SIDEBAR_COUNTED: readonly SidebarItem[] = ["waiting", "approvals", "proposals", "threads"];
-
-const isItem = (value: string): value is SidebarItem => (SIDEBAR_ITEMS as readonly string[]).includes(value);
 const isPlace = (value: unknown): value is SidebarPlace =>
   typeof value === "string" && (SIDEBAR_PLACES as readonly string[]).includes(value);
-
-/**
- * What an admin may take out of a workspace's sidebar for everyone: its tools, plus WhatsApp and video review, which
- * the dock shows on its own. Mirrors `WORKSPACE_TOOLS` in packages/client/src/lib/sidebar-items.ts.
- */
-export const WORKSPACE_TOOLS = [...SIDEBAR_ITEMS, "whatsapp", "review", "marketplace", "localApps", "widgets"] as const;
-export type WorkspaceTool = (typeof WORKSPACE_TOOLS)[number];
 
 /**
  * The tools an admin took out of a workspace for everyone (`organization_settings.hidden_tools`): known ids only, each
@@ -87,21 +56,34 @@ export function sidebarItemsOf(raw: unknown): SidebarItems {
   if (!raw || typeof raw !== "object") return {};
   const out: SidebarItems = {};
   for (const [key, value] of Object.entries(raw))
-    if (isItem(key) && isPlace(value) && sidebarPlaceAllowed(key, value)) out[key] = value;
+    if (isSidebarItem(key) && isPlace(value) && sidebarPlaceAllowed(key, value)) out[key] = value;
   return out;
 }
 
 const mine = (orgId: string, userId: string) =>
   and(eq(organizationMembers.orgId, orgId), eq(organizationMembers.userId, userId));
 
+const sidebarRow = (db: Executor, orgId: string, userId: string) =>
+  db.select({ items: organizationMembers.sidebarItems }).from(organizationMembers).where(mine(orgId, userId));
+
+/** Change only this part of the shared JSON row. A null value restores the mode's default. */
+function writePart(db: Executor, orgId: string, userId: string, key: string, value: unknown) {
+  const items = organizationMembers.sidebarItems;
+  return db
+    .update(organizationMembers)
+    .set({
+      sidebarItems:
+        value === null
+          ? sql`${items} - ${key}::text`
+          : sql`${items} || jsonb_build_object(${key}::text, ${JSON.stringify(value)}::jsonb)`,
+    })
+    .where(mine(orgId, userId));
+}
+
 /** Where the person put each item they moved, in this workspace. */
 export async function mySidebarItems(db: Database, orgId: string, userId: string): Promise<SidebarItems> {
   await requirePermission(db, userId, orgId, "read");
-  const [row] = await db
-    .select({ items: organizationMembers.sidebarItems })
-    .from(organizationMembers)
-    .where(mine(orgId, userId));
-  return sidebarItemsOf(row?.items);
+  return sidebarItemsOf((await sidebarRow(db, orgId, userId))[0]?.items);
 }
 
 /**
@@ -116,19 +98,9 @@ export async function setMySidebarItem(
   place: SidebarPlace | null,
 ): Promise<SidebarItems> {
   await requirePermission(db, userId, orgId, "read");
-  if (!isItem(item) || (place !== null && !(isPlace(place) && sidebarPlaceAllowed(item, place))))
+  if (!isSidebarItem(item) || (place !== null && !(isPlace(place) && sidebarPlaceAllowed(item, place))))
     throw new ValidationError(`${item} can't go to ${place}`);
-  const items = organizationMembers.sidebarItems;
-  const [row] = await db
-    .update(organizationMembers)
-    .set({
-      sidebarItems:
-        place === null
-          ? sql`${items} - ${item}::text`
-          : sql`${items} || jsonb_build_object(${item}::text, ${place}::text)`,
-    })
-    .where(mine(orgId, userId))
-    .returning({ items });
+  const [row] = await writePart(db, orgId, userId, item, place).returning({ items: organizationMembers.sidebarItems });
   return sidebarItemsOf(row?.items);
 }
 
@@ -153,30 +125,15 @@ export async function setMySidebarItems(
   return clean;
 }
 
-/**
- * The sidebar's sections in the person's order (`order` in the same `sidebar_items` row, beside the tools' places):
- * the tools on top, the channels (with their categories), the agents (with their groups), the direct messages.
- * Mirrors `SIDEBAR_SECTIONS` in packages/client/src/lib/sidebar-items.ts.
- */
-export const SIDEBAR_SECTIONS = ["tools", "channels", "agents", "people"] as const;
-export type SidebarSection = (typeof SIDEBAR_SECTIONS)[number];
-/**
- * The default order in a personal workspace (ADR 0159): the agents before the group conversations. Mirrors
- * `PERSONAL_SIDEBAR_SECTIONS` in packages/client/src/lib/sidebar-items.ts.
- */
-export const PERSONAL_SIDEBAR_SECTIONS: readonly SidebarSection[] = ["tools", "agents", "channels", "people"];
 const ORDER_KEY = "order";
 
-/**
- * Every section exactly once, else `fallback` (the default of the workspace's mode): a stored order is never trusted
- * as is.
- */
-export function sidebarOrderOf(raw: unknown, fallback: readonly SidebarSection[] = SIDEBAR_SECTIONS): SidebarSection[] {
-  const list = Array.isArray(raw) ? raw : [];
-  const valid =
-    list.length === SIDEBAR_SECTIONS.length && SIDEBAR_SECTIONS.every((s) => list.filter((x) => x === s).length === 1);
-  return valid ? (list as SidebarSection[]) : [...fallback];
-}
+/** Only a permutation of all the sections can displace the workspace default. */
+const validOrder = (raw: unknown): raw is SidebarSection[] =>
+  Array.isArray(raw) && raw.length === SIDEBAR_SECTIONS.length && SIDEBAR_SECTIONS.every((s) => raw.includes(s));
+export const sidebarOrderOf = (
+  raw: unknown,
+  fallback: readonly SidebarSection[] = SIDEBAR_SECTIONS,
+): SidebarSection[] => (validOrder(raw) ? raw : [...fallback]);
 
 /**
  * The defaults of the workspace's mode: what a person who never saved an order sees. Read here and not by the apps
@@ -201,13 +158,11 @@ export async function mySidebarOrderState(
   userId: string,
 ): Promise<{ order: SidebarSection[]; saved: boolean }> {
   await requirePermission(db, userId, orgId, "read");
-  const [row] = await db
-    .select({ items: organizationMembers.sidebarItems })
-    .from(organizationMembers)
-    .where(mine(orgId, userId));
-  const raw = (row?.items as Record<string, unknown> | undefined)?.[ORDER_KEY];
-  const order = sidebarOrderOf(raw, (await defaultsOf(db, orgId)).sections);
-  return { order, saved: Array.isArray(raw) && sidebarOrderOf(raw).join() === (raw as unknown[]).join() };
+  const [row] = await sidebarRow(db, orgId, userId);
+  const raw = row?.items?.[ORDER_KEY];
+  return validOrder(raw)
+    ? { order: raw, saved: true }
+    : { order: [...(await defaultsOf(db, orgId)).sections], saved: false };
 }
 
 /** Saves the person's section order in this workspace (`null`: back to the default); the tools' places stay. */
@@ -218,48 +173,18 @@ export async function setMySidebarOrder(
   order: readonly string[] | null,
 ): Promise<SidebarSection[]> {
   await requirePermission(db, userId, orgId, "read");
-  if (order !== null && sidebarOrderOf(order).join() !== order.join())
-    throw new ValidationError("the order must list every section once");
-  const items = organizationMembers.sidebarItems;
-  const [row] = await db
-    .update(organizationMembers)
-    .set({
-      sidebarItems:
-        order === null
-          ? sql`${items} - ${ORDER_KEY}::text`
-          : sql`${items} || jsonb_build_object(${ORDER_KEY}::text, ${JSON.stringify(order)}::jsonb)`,
-    })
-    .where(mine(orgId, userId))
-    .returning({ items });
-  return sidebarOrderOf(
-    (row?.items as Record<string, unknown> | undefined)?.[ORDER_KEY],
-    (await defaultsOf(db, orgId)).sections,
-  );
+  if (order !== null && !validOrder(order)) throw new ValidationError("the order must list every section once");
+  await writePart(db, orgId, userId, ORDER_KEY, order);
+  return order ? [...order] : [...(await defaultsOf(db, orgId)).sections];
 }
 
 const TOOLS_KEY = "tools";
 
-/**
- * The tools in the person's order (`tools` in the same `sidebar_items` row): the known ones as stored, each once, then
- * any tool the app gained since in the default order (`base`, the workspace's mode's). Where each shows (list or More)
- * is its place, not this.
- */
-export function sidebarToolOrderOf(raw: unknown, base: readonly SidebarItem[] = SIDEBAR_ITEMS): SidebarItem[] {
-  const stored = Array.isArray(raw) ? raw.filter((x): x is SidebarItem => typeof x === "string" && isItem(x)) : [];
-  return [...new Set([...stored, ...base])];
-}
-
 /** The person's order of the tools in this workspace. */
 export async function mySidebarToolOrder(db: Database, orgId: string, userId: string): Promise<SidebarItem[]> {
   await requirePermission(db, userId, orgId, "read");
-  const [row] = await db
-    .select({ items: organizationMembers.sidebarItems })
-    .from(organizationMembers)
-    .where(mine(orgId, userId));
-  return sidebarToolOrderOf(
-    (row?.items as Record<string, unknown> | undefined)?.[TOOLS_KEY],
-    (await defaultsOf(db, orgId)).tools,
-  );
+  const [row] = await sidebarRow(db, orgId, userId);
+  return sidebarToolOrderOf(row?.items?.[TOOLS_KEY], (await defaultsOf(db, orgId)).tools);
 }
 
 /**
@@ -273,95 +198,19 @@ export async function setMySidebarToolOrder(
   order: readonly string[] | null,
 ): Promise<SidebarItem[]> {
   await requirePermission(db, userId, orgId, "read");
-  const items = organizationMembers.sidebarItems;
-  const [row] = await db
-    .update(organizationMembers)
-    .set({
-      sidebarItems:
-        order === null
-          ? sql`${items} - ${TOOLS_KEY}::text`
-          : sql`${items} || jsonb_build_object(${TOOLS_KEY}::text, ${JSON.stringify(sidebarToolOrderOf(order))}::jsonb)`,
-    })
-    .where(mine(orgId, userId))
-    .returning({ items });
-  return sidebarToolOrderOf(
-    (row?.items as Record<string, unknown> | undefined)?.[TOOLS_KEY],
-    (await defaultsOf(db, orgId)).tools,
-  );
+  const clean = sidebarToolOrderOf(order, (await defaultsOf(db, orgId)).tools);
+  await writePart(db, orgId, userId, TOOLS_KEY, order === null ? null : clean);
+  return clean;
 }
 
 const VIEW_KEY = "view";
 
 /**
- * How the AGENTES section orders the agents inside each group: the latest message first (the default, as WhatsApp's
- * chats), the workspace's arranged order, mine first, working first; the last two by latest message after that
- * (docs/adr/doug-0014-latest-first.md).
- */
-export const AGENT_SORTS = ["recent", "arranged", "mine", "working"] as const;
-export type AgentSort = (typeof AGENT_SORTS)[number];
-/**
  * The default before "recent" existed, saved by every view whatever the person chose: read as "recent", so the new
  * default reaches everyone. "arranged" is that same order, now picked on purpose.
  */
 export const LEGACY_AGENT_SORT = "workspace";
-/** At most this many pinned rows on top of each section ("Fixar no topo"). */
-export const SIDEBAR_PIN_LIMIT = 5;
-export const SIDEBAR_PIN_KINDS = ["agents", "channels", "people"] as const;
-/** How the rail draws its pages: the icons alone (the default), or each with its name under it and its count. */
-export const RAIL_LOOKS = ["icons", "names"] as const;
-export type RailLook = (typeof RAIL_LOOKS)[number];
-export const SIDEBAR_AVATAR_SIZES = ["small", "medium", "large"] as const;
-/** The rail and the conversations can each stand on either side of the page. */
-export const RAIL_SIDES = ["right", "left"] as const;
-export type RailSide = (typeof RAIL_SIDES)[number];
-export type SidebarPins = Record<(typeof SIDEBAR_PIN_KINDS)[number], string[]>;
-
-/**
- * How the person sees the sidebar's agents and what they pinned (`view` in the same `sidebar_items` row): the AGENTES
- * order, whether a manager shows the agents that don't talk to them, and the pinned agents, channels and people (agent,
- * channel and user ids, in order). `pins: null` means never saved: the apps pin the person's own agents then.
- */
-export interface SidebarView {
-  agentSort: AgentSort;
-  showAllAgents: boolean;
-  pins: SidebarPins | null;
-  /** Agents hidden from my AGENTES (Ctrl+K still finds them), agent ids. */
-  hiddenAgents: string[];
-  /**
-   * The person's own categories of conversations in the lab's sidebar (docs/adr/doug-0045-simple-mode.md, addendum
-   * 2026-11-26), in their order: each a name and its conversations as `a:<agent id>`, `p:<user id>` or `c:<channel
-   * id>`, one category per conversation.
-   */
-  folders: SidebarFolder[];
-  /**
-   * The pages the person keeps on the rail beside the conversations, in their order (docs/adr/doug-0045-simple-mode.md,
-   * addendum 2026-12-08): page ids the apps know (`RAIL_PAGES` in packages/client/src/lib/rail-pages.ts), the rest
-   * under "…". `null` until the person chooses: the apps' default.
-   */
-  rail: string[] | null;
-  /**
-   * The pinned conversations in the person's own order, whatever their kind (docs/adr/doug-0045-simple-mode.md,
-   * addendum 2026-12-08, "the pinned faces, moved by hand"): keys as a category's (`a:<agent id>`, `p:<user id>`,
-   * `c:<channel id>`), only of what `pins` holds. A pin with no place here stands before the ones that have one, in
-   * the kinds' order (agents, people, groups), which is the whole order while this is empty.
-   */
-  pinOrder: string[];
-  /**
-   * The person's categories and the team's sectors on Todas in the person's own order
-   * (docs/adr/doug-0045-simple-mode.md, addendum 2026-12-25): `lab:folder:<category id>` or `group:<sector id>`. One
-   * with no place here stands after the others; empty, the categories come before the sectors.
-   */
-  partOrder: string[];
-  /** The rail with its pages' names and counts, or the icons alone (docs/adr/doug-0227-sidebar-choices.md). */
-  railLook: RailLook;
-  railSide: RailSide;
-  chatSide: RailSide;
-  avatarSize: (typeof SIDEBAR_AVATAR_SIZES)[number];
-  /** Until a custom layout is saved the width belongs to this device. */
-  chatWidth: number | null;
-  /** Each of the person's WhatsApp numbers as a part of the conversations, and what is unread there among the unread. */
-  whatsapp: boolean;
-}
+export type SidebarView = AppApi.SidebarView;
 
 /** At most this many pages on the rail, each id this long. */
 export const SIDEBAR_RAIL_LIMIT = 30;
@@ -378,10 +227,6 @@ function railOf(raw: unknown): string[] | null {
 
 export type SidebarFolder = AppApi.SidebarFolder;
 
-/** At most this many categories, names this long, conversations in one. */
-export const SIDEBAR_FOLDER_LIMIT = 20;
-export const SIDEBAR_FOLDER_NAME_MAX = 40;
-export const SIDEBAR_FOLDER_ITEMS_MAX = 200;
 const FOLDER_ITEM = /^[apc]:[\w-]{1,64}$/;
 
 /** Each category once by id, a name trimmed and kept short, each conversation in the first category that has it. */
@@ -394,7 +239,7 @@ function foldersOf(raw: unknown): SidebarFolder[] {
     if (!f || typeof f !== "object" || out.length >= SIDEBAR_FOLDER_LIMIT) continue;
     const { id, name, items } = f as Record<string, unknown>;
     if (typeof id !== "string" || !/^[\w-]{1,40}$/.test(id) || seenIds.has(id)) continue;
-    const shown = typeof name === "string" ? name.trim().slice(0, SIDEBAR_FOLDER_NAME_MAX) : "";
+    const shown = typeof name === "string" ? sidebarFolderName(name) : "";
     if (!shown) continue;
     seenIds.add(id);
     const kept: string[] = [];
@@ -412,11 +257,11 @@ function foldersOf(raw: unknown): SidebarFolder[] {
 /** At most this many hidden agents (the import's own agent cap). */
 export const SIDEBAR_HIDDEN_LIMIT = 200;
 
-const ids = (raw: unknown) =>
+const ids = (raw: unknown, limit: number) =>
   Array.isArray(raw)
     ? [...new Set(raw.filter((x): x is string => typeof x === "string" && x.length > 0 && x.length <= 64))].slice(
         0,
-        SIDEBAR_PIN_LIMIT,
+        limit,
       )
     : [];
 
@@ -461,14 +306,10 @@ export function sidebarViewOf(raw: unknown): SidebarView {
   const pins =
     v.pins && typeof v.pins === "object"
       ? (Object.fromEntries(
-          SIDEBAR_PIN_KINDS.map((k) => [k, ids((v.pins as Record<string, unknown>)[k])]),
+          SIDEBAR_PIN_KINDS.map((k) => [k, ids((v.pins as Record<string, unknown>)[k], SIDEBAR_PIN_LIMIT)]),
         ) as SidebarPins)
       : null;
-  const hiddenAgents = Array.isArray(v.hiddenAgents)
-    ? [
-        ...new Set(v.hiddenAgents.filter((x): x is string => typeof x === "string" && x.length > 0 && x.length <= 64)),
-      ].slice(0, SIDEBAR_HIDDEN_LIMIT)
-    : [];
+  const hiddenAgents = ids(v.hiddenAgents, SIDEBAR_HIDDEN_LIMIT);
   return {
     agentSort: sort,
     showAllAgents: v.showAllAgents === true,
@@ -493,11 +334,8 @@ export function sidebarViewOf(raw: unknown): SidebarView {
 /** The person's sidebar view in this workspace. */
 export async function mySidebarView(db: Database, orgId: string, userId: string): Promise<SidebarView> {
   await requirePermission(db, userId, orgId, "read");
-  const [row] = await db
-    .select({ items: organizationMembers.sidebarItems })
-    .from(organizationMembers)
-    .where(mine(orgId, userId));
-  return sidebarViewOf((row?.items as Record<string, unknown> | undefined)?.[VIEW_KEY]);
+  const [row] = await sidebarRow(db, orgId, userId);
+  return sidebarViewOf(row?.items?.[VIEW_KEY]);
 }
 
 /**
@@ -511,58 +349,25 @@ export async function setMySidebarView(
   db: Database,
   orgId: string,
   userId: string,
-  // `hiddenAgents` and `folders` may be left out and `agentSort` be the old default (older apps).
-  view: Pick<SidebarView, "showAllAgents" | "pins"> & {
-    agentSort: AgentSort | typeof LEGACY_AGENT_SORT;
-    hiddenAgents?: string[];
-    folders?: SidebarFolder[];
-    rail?: string[] | null;
-    pinOrder?: string[];
-    partOrder?: string[];
-    railLook?: RailLook;
-    railSide?: RailSide;
-    chatSide?: RailSide;
-    avatarSize?: SidebarView["avatarSize"];
-    chatWidth?: number | null;
-    whatsapp?: boolean;
-  },
+  view: Pick<SidebarView, "showAllAgents" | "pins"> &
+    Partial<Omit<SidebarView, "agentSort">> & { agentSort: AgentSort | typeof LEGACY_AGENT_SORT },
 ): Promise<SidebarView> {
   await requirePermission(db, userId, orgId, "read");
-  const saved =
-    view.hiddenAgents &&
-    view.folders &&
-    view.rail !== undefined &&
-    view.pinOrder &&
-    view.partOrder &&
-    view.railLook &&
-    view.railSide &&
-    view.chatSide &&
-    view.avatarSize &&
-    view.chatWidth !== undefined &&
-    view.whatsapp !== undefined
-      ? null
-      : await mySidebarView(db, orgId, userId);
-  const clean = sidebarViewOf({
-    ...view,
-    hiddenAgents: view.hiddenAgents ?? saved?.hiddenAgents,
-    folders: view.folders ?? saved?.folders,
-    rail: view.rail === undefined ? saved?.rail : view.rail,
-    pinOrder: view.pinOrder ?? saved?.pinOrder,
-    partOrder: view.partOrder ?? saved?.partOrder,
-    railLook: view.railLook ?? saved?.railLook,
-    railSide: view.railSide ?? saved?.railSide,
-    chatSide: view.chatSide ?? saved?.chatSide,
-    avatarSize: view.avatarSize ?? saved?.avatarSize,
-    chatWidth: view.chatWidth === undefined ? saved?.chatWidth : view.chatWidth,
-    whatsapp: view.whatsapp ?? saved?.whatsapp,
+  const save = async (tx: Executor, clean: SidebarView) => {
+    await writePart(tx, orgId, userId, VIEW_KEY, clean);
+    return clean;
+  };
+  if (viewFields.every((k) => view[k] !== undefined)) return save(db, sidebarViewOf(view));
+  // An older device omits fields. Lock through the merge, so another device's changes
+  // to those fields cannot be lost between the read and the write.
+  return db.transaction(async (tx) => {
+    const [row] = await sidebarRow(tx, orgId, userId).for("update");
+    const supplied = Object.fromEntries(Object.entries(view).filter(([, v]) => v !== undefined));
+    return save(tx, sidebarViewOf({ ...sidebarViewOf(row?.items?.[VIEW_KEY]), ...supplied }));
   });
-  const items = organizationMembers.sidebarItems;
-  await db
-    .update(organizationMembers)
-    .set({ sidebarItems: sql`${items} || jsonb_build_object(${VIEW_KEY}::text, ${JSON.stringify(clean)}::jsonb)` })
-    .where(mine(orgId, userId));
-  return clean;
 }
+
+const viewFields = Object.keys(sidebarViewOf(null)) as (keyof SidebarView)[];
 
 /** Merge just the layout into the current row. Pins and folders may have changed on another device during editing. */
 export async function patchSidebarLayout(
@@ -581,5 +386,5 @@ export async function patchSidebarLayout(
     })
     .where(mine(orgId, userId))
     .returning({ items });
-  return sidebarViewOf((row?.items as Record<string, unknown> | undefined)?.[VIEW_KEY]);
+  return sidebarViewOf(row?.items?.[VIEW_KEY]);
 }

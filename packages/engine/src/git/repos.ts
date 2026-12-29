@@ -6,8 +6,9 @@ import { managesAgent } from "../audience";
 import { recordAudit } from "../audit";
 import { actingFor } from "../audit-chain";
 import { fedByRoutine, runAuthorityById } from "../authority";
-import { cachesEnabled, hasOrgResource, markOrgResource } from "../cache";
+import { markOrgResource } from "../cache";
 import { ForbiddenError, NotFoundError, ValidationError } from "../errors";
+import { mayHaveRows } from "../org-rows";
 import { requirePermission } from "../organizations";
 import { approvalsLevelOf } from "../tools/run-policy";
 import type { ToolContext } from "../tools/types";
@@ -90,13 +91,7 @@ export function cleanRepoList(input: readonly string[]): { list: string[]; inval
 
 /** The agent's repositories in order (no permission check: for the proxy, the gateway and the prompt). */
 export async function agentRepositoryList(db: Executor, orgId: string, agentId: string): Promise<string[]> {
-  if (cachesEnabled()) {
-    const any = await hasOrgResource(orgId, "agentRepositories", async () => {
-      const [row] = await db.select({ id: table.agentId }).from(table).where(eq(table.orgId, orgId)).limit(1);
-      return Boolean(row);
-    });
-    if (!any) return [];
-  }
+  if (!(await mayHaveRows(db, orgId, "agentRepositories"))) return [];
   const rows = await db
     .select({ repo: table.repo })
     .from(table)

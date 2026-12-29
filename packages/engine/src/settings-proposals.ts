@@ -4,7 +4,14 @@ import { accessInputOf, replaceableGrants, setAgentAccess } from "./access";
 import { moveAgentToGroup } from "./agent-groups";
 import { type Agent, archiveAgent, getAgent, unarchiveAgent, updateAgent, validateAgentFields } from "./agents";
 import { type AppearanceInput, setAgentAppearance, validateAppearance, withItsForm } from "./appearance";
-import { agentEditorIds, agentManagerIds, editsAgent, managesAgent, OPEN_AUDIENCE } from "./audience";
+import {
+  type AgentAccessFields,
+  agentEditorIds,
+  agentManagerIds,
+  editsAgent,
+  managesAgent,
+  OPEN_AUDIENCE,
+} from "./audience";
 import { normalizeBrainModel, setAgentBrain } from "./brain-settings";
 import { BRAIN_PLAN_NAMES, isComputerBrain } from "./brains/types";
 import { invalidateOrg, markOrgResource } from "./cache";
@@ -12,12 +19,13 @@ import { addChannelMember, removeChannelMember, setChannelAgentAutoReply } from 
 import { sha256 } from "./crypto";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishAgentsChanged } from "./events";
+import { groupBy } from "./groups";
 import { setAgentComputerTarget } from "./machines";
-import { can, getMembership, requirePermission } from "./organizations";
+import { can, getMembership, type Membership, requirePermission } from "./organizations";
 import { accountServes } from "./plan-access";
 import { reportsToRefusal, setReportsTo } from "./reporting";
 import { isRightHand } from "./right-hand";
-import { setAgentSkills } from "./skills";
+import { writeAgentSkills } from "./skills";
 import { canonicalJson } from "./tools/json-schema";
 
 const {
@@ -314,9 +322,7 @@ async function setValue(
       }));
     }
     case "skill":
-      return void (await setAgentSkills(db, actorId, orgId, agentId, [
-        { skillId: line.skillId ?? "", enabled: value === true },
-      ]));
+      return writeAgentSkills(db, actorId, orgId, agentId, [{ skillId: line.skillId ?? "", enabled: value === true }]);
     default: {
       const channelId = line.channelId ?? "";
       const now = await seatOf(db, agentId, channelId);
@@ -345,7 +351,7 @@ export const settingsGroup = (p: Pick<Proposal, "settings">) => {
 };
 
 /** The AI account a row gives its agent serves it still. */
-const accountServesIt = async (db: Executor, agent: Agent, lines: SettingLine[]) => {
+const accountServesIt = async (db: Executor, agent: Pick<Agent, "orgId" | "ownerUserId">, lines: SettingLine[]) => {
   const id = (lines.find((l) => l.field === "ai_account")?.to as AccountValue | undefined)?.accountId;
   if (!id) return false;
   const [row] = await db
@@ -364,16 +370,19 @@ const supervisorOf = (p: Pick<Proposal, "settings">) => {
   return typeof to === "string" ? to : null;
 };
 
+/** Read once per list request. A decision at the click always loads its own inputs. */
+export type ListedProposal = { membership: Membership; agent: (AgentAccessFields & Pick<Agent, "orgId">) | undefined };
+
 /**
  * Whether `actorId` may decide this row now (read at the click, never when it was proposed). Every line is about its
  * one agent, so "admin" is who manages that agent (`managesAgent`, ADR 0085 addendum of 2026-11-17), never who merely
  * holds the key; a line that puts it under another agent needs who manages that one too (`supervisorOf`).
  */
-export async function maySettle(db: Database, actorId: string, p: Proposal) {
-  const membership = await getMembership(db, actorId, p.orgId);
+export async function maySettle(db: Database, actorId: string, p: Proposal, listed?: ListedProposal) {
+  const membership = listed?.membership ?? (await getMembership(db, actorId, p.orgId));
   if (!membership) return false;
   const group = settingsGroup(p);
-  const agent = p.agentId ? await getAgent(db, p.orgId, p.agentId) : null;
+  const agent = listed ? listed.agent : p.agentId ? await getAgent(db, p.orgId, p.agentId) : null;
   if (!agent) return false;
   const admin = managesAgent(agent, actorId, membership);
   if (group === "admin") {
@@ -625,9 +634,10 @@ async function accountLabel(db: Executor, orgId: string, v: AccountValue) {
 
 /** The rows for one agent's lines: one per decider group, each with the hash of what it was made against. */
 export function settingsRows(lines: SettingLine[]) {
-  const groups = new Map<string, SettingLine[]>();
-  for (const l of [...lines].sort((a, b) => ORDER.indexOf(a.field) - ORDER.indexOf(b.field)))
-    groups.set(lineGroup(l), [...(groups.get(lineGroup(l)) ?? []), l]);
+  const groups = groupBy(
+    [...lines].sort((a, b) => ORDER.indexOf(a.field) - ORDER.indexOf(b.field)),
+    lineGroup,
+  );
   return [...groups.values()].map((settings) => ({
     settings,
     baseHash: sha256(canonicalJson(settings.map((l) => [l.field, l.channelId ?? l.skillId ?? null, l.from]))),

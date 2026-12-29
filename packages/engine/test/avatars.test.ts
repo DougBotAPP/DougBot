@@ -17,14 +17,9 @@ import {
   stripImageMetadata,
   ValidationError,
 } from "../src";
-import { addMember, addUser, type Fixture, setup } from "./fixtures";
+import { addMember, addUser, setupEach } from "./fixtures";
 
-let f: Fixture;
-afterEach(async () => {
-  const current = f;
-  f = undefined as unknown as Fixture;
-  await current?.close();
-});
+const setup = setupEach(afterEach);
 
 const bytes = (...parts: (number[] | string)[]) =>
   new Uint8Array(parts.flatMap((p) => (typeof p === "string" ? [...Buffer.from(p, "latin1")] : p)));
@@ -116,7 +111,7 @@ describe("photo bytes", () => {
 
 describe("profile photo", () => {
   test("set, replace and remove; served only to people sharing an org; on the members list", async () => {
-    f = await setup();
+    const f = await setup();
     const blobs = createMemoryBlobStore();
     const bia = await addMember(f.db, f.org.id, "member", "bia");
     const zed = await addUser(f.db, "zed");
@@ -190,7 +185,7 @@ describe("profile photo", () => {
   });
 
   test("a sign-in provider's image is not reported as an uploaded photo", async () => {
-    f = await setup();
+    const f = await setup();
     await f.db
       .update(schema.users)
       .set({ image: "https://lh3.example/photo.jpg" })
@@ -204,7 +199,7 @@ describe("profile photo", () => {
 
 describe("agent appearance", () => {
   test("allow-list only; owner or admins, audited; null goes back to the default", async () => {
-    f = await setup();
+    const f = await setup();
     const bia = await addMember(f.db, f.org.id, "member", "bia");
     const look = { color: "teal", eyes: "happy", accessory: "headphones" };
     expect((await getAgent(f.db, f.org.id, f.agent.id))?.appearance).toBeNull();
@@ -248,7 +243,7 @@ describe("agent appearance", () => {
   });
 
   test("a custom color is a #rrggbb in the same field, stored lowercase; presets still pass", async () => {
-    f = await setup();
+    const f = await setup();
     const look = { color: "#1A2B3C", eyes: "round", accessory: "none" };
     expect((await setAgentAppearance(f.db, f.owner.id, f.org.id, f.agent.id, look)).appearance).toEqual({
       ...look,

@@ -17,6 +17,7 @@ import {
   sql,
 } from "@dougbot/db";
 import { botDoAgente, corDoBot } from "@dougbot/ui/brand/dougbot-time";
+import { clipWords } from "@dougbot/ui/clip";
 import { approvalActionTitle } from "./approval-action-title";
 import { ForbiddenError, NotFoundError } from "./errors";
 import { getMembership } from "./organizations";
@@ -126,14 +127,7 @@ const OPEN_PHASES = new Set<LivePhase>(["queued", "work", "wait"]);
 /** In front: what waits on the person, then work, then work in line. */
 const RANK: Record<LivePhase, number> = { wait: 0, work: 1, queued: 2, failed: 3, done: 3, stopped: 3 };
 
-const clip = (s: string, max: number) => {
-  const one = s.replace(/\s+/g, " ").trim();
-  if (one.length <= max) return one;
-  const cut = one.slice(0, max - 1);
-  // On a word when there is one in the last third, never half a word in front of "…".
-  const space = cut.lastIndexOf(" ");
-  return `${(space > max * 0.66 ? cut.slice(0, space) : cut).trimEnd()}…`;
-};
+const clip = (s: string, max: number) => clipWords(s.replace(/\s+/g, " ").trim(), max, max * 0.66, /\s+$/);
 
 /** What was asked, in a few words: the task's title, else the message without its leading mentions. */
 export function liveTitle(input: { issueTitle?: string | null; body?: string | null }): string {

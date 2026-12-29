@@ -1,13 +1,15 @@
-import { and, desc, eq, inArray, isNull, schema, sql } from "@dougbot/db";
+import { and, desc, eq, isNull, schema, sql } from "@dougbot/db";
 import { getChannelCached } from "./context";
 import { type ContextDeps, isTrustedMessage, resolveSummaryModel } from "./context/summaries";
 import { publishChannelEvent } from "./events";
+import { cutText } from "./format";
 import { mediaOf } from "./media";
 import { messagePosition, messagePositionOf } from "./message-place";
 import { replyExcerpt } from "./messages";
 import { neutralizeUntrusted } from "./untrusted";
+import { messageAuthors } from "./user-names";
 
-const { messages, threads, users, agents } = schema;
+const { messages, threads } = schema;
 
 /**
  * `threads.assess` (enqueued with every reply, due a while later): the org's
@@ -57,7 +59,7 @@ export function cleanAssessedTitle(raw: unknown): string | null {
     .replace(/^["'“”‘’«»]+|["'“”‘’«»]+$/g, "")
     .replace(/[.。]+$/, "")
     .trim();
-  if (t.length > ASSESS_TITLE_LENGTH) t = `${t.slice(0, ASSESS_TITLE_LENGTH - 1).trimEnd()}…`;
+  if (t.length > ASSESS_TITLE_LENGTH) t = `${cutText(t, ASSESS_TITLE_LENGTH - 1).trimEnd()}…`;
   return t || null;
 }
 
@@ -111,27 +113,7 @@ async function conversationLines(db: ContextDeps["db"], orgId: string, root: Row
             .limit(ASSESS_EARLIER)
         ).reverse()
       : [];
-  const all = [...before, root, ...replies];
-  const userIds = [...new Set(all.flatMap((m) => (m.authorUserId ? [m.authorUserId] : [])))];
-  const agentIds = [...new Set(all.flatMap((m) => (m.authorAgentId ? [m.authorAgentId] : [])))];
-  const names = new Map<string, string>();
-  if (userIds.length > 0) {
-    for (const u of await db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, userIds)))
-      names.set(u.id, u.name);
-  }
-  if (agentIds.length > 0) {
-    for (const a of await db
-      .select({ id: agents.id, handle: agents.handle })
-      .from(agents)
-      .where(inArray(agents.id, agentIds)))
-      names.set(a.id, `agent ${a.handle}`);
-  }
-  const author = (m: Row) =>
-    m.authorUserId
-      ? (names.get(m.authorUserId) ?? "someone")
-      : m.authorAgentId
-        ? (names.get(m.authorAgentId) ?? "an agent")
-        : "system";
+  const { author } = await messageAuthors(db, orgId, [...before, root, ...replies], "handle");
   // A GIF or a sticker alone says what it was (never a GIF's title: outside text, ADR 0091).
   const said = (m: Row) => {
     const kind = mediaOf(m.meta)?.kind;

@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { array, bool, forAll, int, record } from "@dougbot/ui/testing/property";
 import type { TeamAgendaTask } from "../src/api/types";
 import {
   addDays,
@@ -132,5 +133,25 @@ describe("moving in a queue", () => {
     expect(ids(movedInAgenda(tasks, { assignee: diego, taskId: "4", afterId: null }))).toEqual(["4", "2", "1", "3"]);
     expect(ids(movedInAgenda(tasks, { assignee: diego, taskId: "1", afterId: "3" }))).toEqual(["3", "2", "1", "4"]);
     expect(ids(movedInAgenda(tasks, { assignee: diego, taskId: "2", afterId: null }))).toEqual(["1", "2", "3", "4"]);
+  });
+});
+
+test("906b1cf95e: a move in a filtered queue preserves every other task's relative position", () => {
+  forAll(record({ visible: array(bool), source: int(0, 40), target: int(-1, 40) }), ({ visible, source, target }) => {
+    const queue = visible.map((_, i) => String(i));
+    const shown = queue.filter((_, i) => visible[i]);
+    const id = shown[source % shown.length];
+    if (!id) return;
+    const expected = shown.filter((k) => k !== id);
+    expected.splice(Math.max(0, target), 0, id);
+    const move = queueMoveFor(queue, shown, id, target);
+    expect(!move).toBe(expected.indexOf(id) === shown.indexOf(id));
+    if (!move) return;
+    const rows = queue.map((k) => task(k, "ana", null));
+    const after = movedInAgenda(rows, { assignee: { type: "person", id: "ana" }, taskId: id, ...move }).map(
+      (t) => t.id,
+    );
+    expect(after.filter((k) => shown.includes(k))).toEqual(expected);
+    expect(after.filter((k) => k !== id)).toEqual(queue.filter((k) => k !== id));
   });
 });

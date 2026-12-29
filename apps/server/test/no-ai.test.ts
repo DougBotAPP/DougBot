@@ -1,18 +1,13 @@
 import { afterEach, expect, test } from "bun:test";
 import { schema } from "@dougbot/db";
-import { browser, createTestServer, seedOrg, signUp, type TestServer } from "./harness";
+import { browser, seedOrg, serverEach, signUp } from "./harness";
 
 /** No AI connected over HTTP (ADR 0061): the AI status, the card, and "Responder agora". */
 
-let t: TestServer;
-afterEach(async () => {
-  const current = t;
-  t = undefined as unknown as TestServer;
-  await current?.close();
-});
+const createTestServer = serverEach(afterEach);
 
 test("ai-status per agent; a mention with no key gets the card; answer-now 409, then the agent answers", async () => {
-  t = await createTestServer({ reply: () => ({ chunks: ["Resumo: tudo certo."] }) });
+  const t = await createTestServer({ reply: () => ({ chunks: ["Resumo: tudo certo."] }) });
   const owner = browser(t);
   await signUp(owner, "owner@example.com");
   const { orgId, channelId, agentId } = await seedOrg(owner);

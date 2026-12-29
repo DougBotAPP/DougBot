@@ -12,16 +12,15 @@ import { createRoute, z } from "@hono/zod-openapi";
 import {
   type AppDeps,
   body,
-  createAppRouter,
-  errors,
+  described,
   fromExtensionPanel,
   iso,
-  json,
-  noContent,
   OrgParams,
-  requireSession,
+  objectBody,
+  organizationRoutes,
+  returns,
+  scalar,
   security,
-  sessionRoutes,
 } from "./context";
 import { MediaKind, PreviewMeta } from "./schemas";
 
@@ -29,32 +28,29 @@ const tags = ["Chat"];
 
 /** One conversation of a DM: the DM itself, or one of the tabs open with an agent. */
 const conversation = {
-  channelId: z.uuid().openapi({ description: "Use the channel message endpoints and WebSocket with this id." }),
+  channelId: described.uuid("Use the channel message endpoints and WebSocket with this id."),
   lastMessage: z
     .object({
-      id: z.uuid(),
-      body: z.string(),
+      id: scalar.uuid,
+      body: scalar.text,
       meta: PreviewMeta,
       mediaKind: MediaKind,
-      createdAt: z.string(),
-      authorType: z.string(),
+      createdAt: scalar.text,
+      authorType: scalar.text,
     })
     .nullable()
     .openapi({
       description:
         "The latest message (an agent's sticker or GIF after its own reply is part of that reply, so the reply shows).",
     }),
-  unread: z.number().openapi({
-    description: "Messages since you last read it, not yours; an agent's sticker or GIF after its reply never.",
-  }),
-  lastReadAt: z.string().nullable().openapi({
-    description: "Where the unread starts: when you last read it; null when you never did.",
-  }),
-  everRead: z.boolean().openapi({
-    description:
-      "False until you first read it (`POST …/channels/{channelId}/read`): the right hand waves on that first visit.",
-  }),
-  openedAt: z.string().openapi({ description: "When the DM began: where it sorts until its first message." }),
+  unread: described.number(
+    "Messages since you last read it, not yours; an agent's sticker or GIF after its reply never.",
+  ),
+  lastReadAt: described.nullableText("Where the unread starts: when you last read it; null when you never did."),
+  everRead: described.boolean(
+    "False until you first read it (`POST …/channels/{channelId}/read`): the right hand waves on that first visit.",
+  ),
+  openedAt: described.text("When the DM began: where it sorts until its first message."),
 };
 
 const Dm = z
@@ -62,9 +58,9 @@ const Dm = z
     ...conversation,
     with: z.object({
       type: z.enum(["person", "agent"]),
-      id: z.string(),
-      name: z.string(),
-      handle: z.string().nullable(),
+      id: scalar.text,
+      name: scalar.text,
+      handle: scalar.nullableText,
     }),
     tabs: z.array(z.object(conversation).openapi("DirectMessageTab")).optional().openapi({
       description:
@@ -103,94 +99,74 @@ const surfaceOf = (headers: Headers, asked?: "chrome" | "desktop"): DmSurface | 
 /** Direct conversations (person↔person, person↔agent). In an agent DM the agent answers every message. */
 export function dmRoutes(deps: AppDeps) {
   const { db, adapters } = deps;
-  const app = createAppRouter(deps);
-  const endpoints = sessionRoutes(app, tags);
-  app.use("/organizations/*", requireSession(deps.auth));
+  const { app, workspace } = organizationRoutes(deps, tags);
 
-  endpoints.get(
-    "/organizations/{orgId}/dms",
+  workspace.get(
+    "/dms",
     {
       summary: "My direct conversations, with unread counts",
-      request: { params: OrgParams, query: z.object({ surface: DmSurfaceParam }) },
-      responses: { 200: json(z.object({ dms: z.array(Dm) })), ...errors },
+      query: z.object({ surface: DmSurfaceParam }),
+      responses: returns.object({ dms: z.array(Dm) }),
     },
-    async (c) => {
+    async (c, { orgId }, userId) => {
       const { surface } = c.req.valid("query");
-      const dms = await listDms(
-        db,
-        c.get("user").id,
-        c.req.valid("param").orgId,
-        undefined,
-        surfaceOf(c.req.raw.headers, surface),
-      );
+      const dms = await listDms(db, userId, orgId, undefined, surfaceOf(c.req.raw.headers, surface));
       return c.json({ dms: dms.map(dmView) }, 200);
     },
   );
 
-  endpoints.get(
-    "/organizations/{orgId}/dms/{agentId}/tabs",
+  workspace.get(
+    "/dms/{agentId}/tabs",
     {
       summary: "List independent conversations with an agent",
-      request: { params: OrgParams.extend({ agentId: z.uuid() }), query: z.object({ surface: DmSurfaceParam }) },
-      responses: {
-        200: json(
+      params: OrgParams.extend({ agentId: scalar.uuid }),
+      query: z.object({ surface: DmSurfaceParam }),
+      responses: returns.object({
+        tabs: z.array(
           z.object({
-            tabs: z.array(
-              z.object({
-                id: z.uuid(),
-                startedAt: z.string(),
-                title: z.string().nullable(),
-                name: z.string().nullable(),
-                used: z.boolean(),
-                lastAt: z.string().nullable().openapi({ description: "When something was last said in it." }),
-              }),
-            ),
+            id: scalar.uuid,
+            startedAt: scalar.text,
+            title: scalar.nullableText,
+            name: scalar.nullableText,
+            used: scalar.boolean,
+            lastAt: described.nullableText("When something was last said in it."),
           }),
         ),
-        ...errors,
-      },
+      }),
     },
-    async (c) => {
-      const { orgId, agentId } = c.req.valid("param");
+    async (c, { orgId, agentId }, userId) => {
       const surface = surfaceOf(c.req.raw.headers, c.req.valid("query").surface);
-      return c.json({ tabs: await dmTabs(db, c.get("user").id, orgId, agentId, surface) }, 200);
+      return c.json({ tabs: await dmTabs(db, userId, orgId, agentId, surface) }, 200);
     },
   );
 
-  endpoints.get(
-    "/organizations/{orgId}/me/most-talked-agents",
+  workspace.get(
+    "/me/most-talked-agents",
     {
       summary: "The agents I write to: the most, and the latest",
       description:
         "`talked`: first the one I write to most; `recent`: first the one I wrote to last. From my own messages of the last 30 days: in an agent's direct conversation, or naming it anywhere else. An agent I never wrote to isn't in it.",
-      request: { params: OrgParams },
-      responses: { 200: json(z.object({ talked: z.array(z.uuid()), recent: z.array(z.uuid()) })), ...errors },
+      responses: returns.object({ talked: z.array(scalar.uuid), recent: z.array(scalar.uuid) }),
     },
-    async (c) => {
-      return c.json(await mostTalkedAgents(db, c.get("user").id, c.req.valid("param").orgId), 200);
-    },
+    async (c, { orgId }, userId) => c.json(await mostTalkedAgents(db, userId, orgId), 200),
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/dms",
+  workspace.post(
+    "/dms",
     {
       summary: "Open (or create) a direct conversation with a person or an agent",
       description:
         "`dm`: the conversation as `GET …/dms` lists it, so an app shows it there without asking again; none while it isn't in that list yet (an empty one the other person opened). While the workspace is being deleted, a conversation it has opens as it is and a new one is refused (`org.deleting`).",
-      request: {
-        params: OrgParams,
-        body: body(
-          z.union([
-            z.object({ userId: z.string() }),
-            z.object({ agentId: z.uuid(), surface: DmSurfaceParam, tabId: z.uuid().optional() }),
-          ]),
-        ),
-      },
-      responses: { 200: json(z.object({ channelId: z.uuid(), dm: Dm.optional() })), ...errors },
+      body: body(
+        z.union([
+          z.object({ userId: scalar.text }),
+          z.object({ agentId: scalar.uuid, surface: DmSurfaceParam, tabId: scalar.optionalUuid }),
+        ]),
+      ),
+      responses: returns.object({ channelId: scalar.uuid, dm: Dm.optional() }),
     },
-    async (c) => {
-      const userId = c.get("user").id;
-      const { orgId } = c.req.valid("param");
+    async (c, params, userId) => {
+      const { orgId } = params;
       const { surface, tabId, ...target } = { surface: undefined, tabId: undefined, ...c.req.valid("json") };
       const channel = await openDm(db, userId, orgId, target, {
         pubsub: adapters.pubsub,
@@ -202,16 +178,16 @@ export function dmRoutes(deps: AppDeps) {
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/channels/{channelId}/read",
+  workspace.post(
+    "/channels/{channelId}/read",
     {
       summary: "Mark a channel or DM read up to now",
-      request: { params: OrgParams.extend({ channelId: z.uuid() }), body: body(z.object({})) },
-      responses: { 204: noContent[204], ...errors },
+      params: OrgParams.extend({ channelId: scalar.uuid }),
+      body: objectBody({}),
+      responses: returns.done,
     },
-    async (c) => {
-      const { orgId, channelId } = c.req.valid("param");
-      await markChannelRead(db, c.get("user").id, orgId, channelId, new Date(), adapters.pubsub);
+    async (c, { orgId, channelId }, userId) => {
+      await markChannelRead(db, userId, orgId, channelId, new Date(), adapters.pubsub);
       return c.body(null, 204);
     },
   );
@@ -231,8 +207,8 @@ export function dmRoutes(deps: AppDeps) {
           : "Unmute a channel for you",
         description:
           "Members only, channels only (a DM gets 400). Your other devices hear `channel.muted` on your own topic.",
-        request: { params: OrgParams.extend({ channelId: z.uuid() }) },
-        responses: { 204: noContent[204], ...errors },
+        request: { params: OrgParams.extend({ channelId: scalar.uuid }) },
+        responses: returns.done,
       }),
       async (c) => {
         const { orgId, channelId } = c.req.valid("param");
@@ -242,20 +218,14 @@ export function dmRoutes(deps: AppDeps) {
     );
   }
 
-  endpoints.get(
-    "/organizations/{orgId}/channels/{channelId}/reads",
+  workspace.get(
+    "/channels/{channelId}/reads",
     {
       summary: 'Where the other people of a DM stopped reading ("Visto"); empty for any other channel',
-      request: { params: OrgParams.extend({ channelId: z.uuid() }) },
-      responses: {
-        200: json(z.object({ reads: z.array(z.object({ userId: z.string(), lastReadAt: z.string() })) })),
-        ...errors,
-      },
+      params: OrgParams.extend({ channelId: scalar.uuid }),
+      responses: returns.object({ reads: z.array(z.object({ userId: scalar.text, lastReadAt: scalar.text })) }),
     },
-    async (c) => {
-      const { orgId, channelId } = c.req.valid("param");
-      return c.json({ reads: await dmReads(db, c.get("user").id, orgId, channelId) }, 200);
-    },
+    async (c, { orgId, channelId }, userId) => c.json({ reads: await dmReads(db, userId, orgId, channelId) }, 200),
   );
 
   return app;

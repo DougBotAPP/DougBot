@@ -1,11 +1,10 @@
 import { afterEach, expect, test } from "bun:test";
-import { browser, createTestServer, signUp, type TestServer } from "./harness";
+import { browser, serverEach, signUp } from "./harness";
 
-let t: TestServer;
-afterEach(() => t?.close());
+const createTestServer = serverEach(afterEach);
 
 test("the person's language (ADR 0122): PATCH /me saves any language of the app, /me returns it", async () => {
-  t = await createTestServer();
+  const t = await createTestServer();
   const ana = browser(t);
   await signUp(ana, "ana@example.com");
   const me = async () =>
@@ -32,7 +31,7 @@ test("the person's language (ADR 0122): PATCH /me saves any language of the app,
 });
 
 test("the person's own area: PUT /me/work-area takes an id of the list or skipped, /me returns it", async () => {
-  t = await createTestServer();
+  const t = await createTestServer();
   const ana = browser(t);
   await signUp(ana, "ana@example.com");
   const area = async () =>
@@ -51,7 +50,7 @@ test("the person's own area: PUT /me/work-area takes an id of the list or skippe
 });
 
 test("a browser that says no language of ours gets English", async () => {
-  t = await createTestServer();
+  const t = await createTestServer();
   const bia = browser(t);
   const res = await bia("/api/auth/sign-up/email", {
     json: { email: "bia@example.com", password: "correct horse battery", name: "bia" },

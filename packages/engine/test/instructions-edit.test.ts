@@ -10,10 +10,9 @@ import {
   setMemoryReviewSettings,
   withStructuredRule,
 } from "../src";
-import { type Fixture, setup } from "./fixtures";
+import { setupEach } from "./fixtures";
 
-let f: Fixture;
-afterEach(() => f?.close());
+const setup = setupEach(afterEach);
 
 describe("structured instruction edits, end of ## Learned, and essential recall", () => {
   test("withStructuredRule and changedText place rules in place without ever creating ## Learned", () => {
@@ -42,7 +41,7 @@ describe("structured instruction edits, end of ## Learned, and essential recall"
   });
 
   test("proposeFromItem is disabled when memory_review_interval > 0", async () => {
-    f = await setup();
+    const f = await setup();
     await setMemoryReviewSettings(f.db, f.owner.id, f.org.id, { interval: 20, skillLearning: "automatic" });
     const item = await insertContextItem(f.db, {
       orgId: f.org.id,
@@ -65,7 +64,7 @@ describe("structured instruction edits, end of ## Learned, and essential recall"
   });
 
   test("retrieveForRun with reviewActive injects full essential memories without 240-char truncation or holdout", async () => {
-    f = await setup();
+    const f = await setup();
     const longEssential = `Contexto essencial do projeto: ${"detalhe importante ".repeat(20)}fim.`;
     expect(longEssential.length).toBeGreaterThan(300);
 
@@ -108,7 +107,7 @@ describe("structured instruction edits, end of ## Learned, and essential recall"
   });
 
   test("human additions and inclusion/pin edits mark userControlled = true", async () => {
-    f = await setup();
+    const f = await setup();
     const added = await addContextItemByPerson(f.db, f.owner.id, f.org.id, {
       kind: "fact",
       agentId: f.agent.id,

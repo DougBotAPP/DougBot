@@ -18,14 +18,10 @@ import {
   type ToolSideEffects,
 } from "../src/run-tools";
 import { fakeHub } from "./desktop-fixtures";
-import { type Fixture, setup } from "./fixtures";
+import { setupEach } from "./fixtures";
 import { pairMachine } from "./machine-fixtures";
 
-let f: Fixture | undefined;
-afterEach(async () => {
-  await f?.close();
-  f = undefined;
-});
+const setup = setupEach(afterEach);
 
 describe("what the agent did on its desktop, for the card after the run", () => {
   const at = new Date("2026-10-24T12:00:00.000Z");
@@ -81,7 +77,7 @@ test("a run's reply carries its desktop steps (meta.desktop), and what it opened
   });
   // The model plans on the desktop, reads it, then answers.
   const results = (req: ModelRequest) => (JSON.stringify(req.messages).match(/tool_result/g) ?? []).length;
-  f = await setup({
+  const fx = await setup({
     toolSources: [source],
     reply: (req) =>
       results(req) === 0
@@ -106,7 +102,6 @@ test("a run's reply carries its desktop steps (meta.desktop), and what it opened
           ? { chunks: [], toolUses: [{ name: "desktop_read", input: {} }] }
           : { chunks: ["Pronto: abri o relatório."] },
   });
-  const fx = f;
   const paired = await pairMachine({ db: fx.db, pubsub: fx.pubsub }, fx.owner.id, fx.org.id, { name: "Box" });
   await fx.db.update(schema.agents).set({ machineId: paired.machineId }).where(eq(schema.agents.id, fx.agent.id));
   holder.hub = fakeHub({ machineId: paired.machineId, orgId: fx.org.id }).hub;

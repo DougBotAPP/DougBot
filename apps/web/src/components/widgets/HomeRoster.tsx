@@ -2,16 +2,17 @@ import { useChannels, usePortalOverview } from "@dougbot/client";
 import { useDms, useSidebarView } from "@dougbot/client/core-queries";
 import { hiddenAgentIds } from "@dougbot/client/lib/audience";
 import { channelTitle } from "@dougbot/client/lib/channel-name";
+import { clientRooms } from "@dougbot/client/lib/client-rooms";
 import { frontRow } from "@dougbot/client/lib/dm-tabs";
 import { rowTime } from "@dougbot/client/lib/format";
 import { GROUP_MARK } from "@dougbot/client/lib/group-faces";
 import { previewBody } from "@dougbot/client/lib/message-body";
-import { clientRoomOf } from "@dougbot/client/lib/portal";
 import { recentDms } from "@dougbot/client/lib/recent";
-import { isRightHand } from "@dougbot/client/lib/right-hand";
+import { isRightHand, teamWithoutRightHand } from "@dougbot/client/lib/right-hand";
 import { shownName } from "@dougbot/client/lib/shown-name";
 import { badgeCount, looksUnread } from "@dougbot/client/lib/unread";
 import { Avatar, Button } from "@dougbot/ui";
+import { compareUtc } from "@dougbot/ui/session-roots";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -52,17 +53,18 @@ export function HomeRoster() {
   // new workspace sees the team it just made on its first screen), after the clients' rooms otherwise.
   const teamFirst = useTeamFirst(org.id, false);
   if (!drawer?.compact) return null;
-  const team = dir.agents.filter((a) => !isRightHand(a));
+  const team = teamWithoutRightHand(dir.agents);
   const talked = channels
     .filter((c) => c.isMember && c.lastMessage)
-    .sort((a, b) => (b.lastMessage?.createdAt ?? "").localeCompare(a.lastMessage?.createdAt ?? ""));
+    .sort((a, b) => compareUtc(b.lastMessage?.createdAt ?? "", a.lastMessage?.createdAt ?? ""));
   const recent = talked.length > 0 ? talked : channels.filter((c) => c.isMember);
-  const isClientRoom = (c: (typeof recent)[number]) => Boolean(portalClients && clientRoomOf(c, portalClients));
-  // While the clients load, one list under a quiet bar (the sidebar's `pending`): the title never flips. A read that
-  // failed is known too (no clients until a later read brings them): the bar never stays.
-  const clientsKnown = !portalOn || portalClients !== undefined || overview.isError;
-  const clients = clientsKnown ? recent.filter(isClientRoom).slice(0, CLIENTS) : recent.slice(0, CLIENTS);
-  const groups = clientsKnown ? recent.filter((c) => !isClientRoom(c)).slice(0, CLIENTS) : [];
+  const { known: clientsKnown, split } = clientRooms(recent, {
+    team: true,
+    portalOn,
+    clients: portalClients,
+    failed: overview.isError,
+  });
+  const [clients, groups] = split(recent, CLIENTS);
   const time = (iso: string) => rowTime(i18n.language, iso);
   return (
     <div className="vd-roster">
@@ -164,8 +166,9 @@ function DirectRows() {
   const [all, setAll] = useState(false);
   const hidden = hiddenAgentIds(org, dir.agents);
   for (const id of view.hiddenAgents ?? []) hidden.add(id);
+  const visible = new Map(dir.agents.map((a) => [a.id, a]));
   const rows = recentDms(dms.map(frontRow), hidden).flatMap((d) => {
-    const agent = d.with.type === "agent" ? dir.agents.find((a) => a.id === d.with.id) : undefined;
+    const agent = d.with.type === "agent" ? visible.get(d.with.id) : undefined;
     const member = d.with.type === "person" ? dir.memberById.get(d.with.id) : undefined;
     if (agent ? isRightHand(agent) : !member || member.userId === me.user.id) return [];
     return [{ d, agent, member, name: agent ? shownName(agent.name) : (member?.name ?? d.with.name) }];
@@ -217,7 +220,7 @@ function DirectRows() {
 const TEAM_FACES = 4;
 
 /** "Seu time": the agents' first faces and how many they are; Equipe opens on a press. */
-function TeamRow({ agents }: { agents: { id: string; name: string }[] }) {
+function TeamRow({ agents }: { agents: readonly { id: string; name: string }[] }) {
   const { t } = useTranslation();
   const { org } = useOrg();
   if (agents.length === 0) return null;

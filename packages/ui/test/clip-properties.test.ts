@@ -3,11 +3,12 @@ import { clipWhole, cutWhole } from "../src/clip";
 
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
-test("58e5ee893a 687497144c: every ASCII boundary agrees with the Unicode iterator, including CRLF", () => {
-  for (let left = 0; left < 128; left++) {
-    for (let right = 0; right < 128; right++) {
+test("58e5ee893a 687497144c: CRLF is the only Latin-1 pair without a break, for previews and rewrites", () => {
+  for (let left = 0; left < 256; left++) {
+    for (let right = 0; right < 256; right++) {
       const pair = String.fromCharCode(left, right);
       const first = [...graphemes.segment(pair)][0]?.segment;
+      expect(first === pair).toBe(left === 13 && right === 10);
       expect(cutWhole(pair, 1)).toBe(first === pair ? "" : pair.charAt(0));
     }
   }

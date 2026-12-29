@@ -1,33 +1,28 @@
-import {
-  type Agent,
-  type BlockChange,
-  useBlockAct,
-  useBlockPipelineApprove,
-  useBlockReply,
-  useBlockValues,
-  useMe,
-} from "@dougbot/client";
+import { type Agent, type BlockChange, useBlockPipelineApprove, type useBlockValues, useMe } from "@dougbot/client";
 import { blockOpenPhone } from "@dougbot/client/lib/block-open";
 import type { ChartSpec } from "@dougbot/client/lib/chart";
-import { clockHour } from "@dougbot/client/lib/format";
+import { formatTime } from "@dougbot/client/lib/format";
+import {
+  approving,
+  type SayFn,
+  slideEdits,
+  studioPick,
+  useBlockActions,
+  useSpecBlock,
+  useTimeline,
+} from "@dougbot/client/lib/use-spec-block";
 import type { AgentColorName } from "@dougbot/ui/agent/engine";
 import {
   type BlockOpen,
   type BlockViewPart,
-  type BlockWords,
   classifyContentBlock,
-  compileBlock,
   copyStudioWords,
   inputValue,
   instagramCaptionFold,
-  isApprovalAction,
   type MarkedText,
-  parseBlockSpec,
   pipelineWords,
-  type SlideEdit,
   splitMarked,
   splitSupport,
-  viewBlock,
 } from "@dougbot/ui/blocks/spec";
 import * as Clipboard from "expo-clipboard";
 import { randomUUID } from "expo-crypto";
@@ -129,20 +124,6 @@ export const Copy = createContext<{
   open: () => {},
 });
 
-/** A button's message to the agent; `approves` marks an approval of the work without reading its words. */
-type SayFn = (key: string, text: string, label?: string, approves?: boolean, openingIndex?: number) => void;
-
-/**
- * A studio part's own approval button (`key`): its message goes as any, and it moves the block on to its next step,
- * the same parts and buttons as on the web (`approving` in apps/web's SpecBlock).
- */
-function approving<T extends { say: SayFn }>(copy: T, key: string, label: string): T {
-  return {
-    ...copy,
-    say: (k: string, text: string) => copy.say(k, text, k === key ? label : undefined, k === key ? true : undefined),
-  };
-}
-
 /** Live caption text from the block's first `copy` part so feed previews follow hook switches and edits. */
 const CopyCaption = createContext<string>("");
 
@@ -159,18 +140,6 @@ const alpha = (hex: string, a: number) =>
         .toString(16)
         .padStart(2, "0")}`
     : hex;
-
-type Sent = { text: string; at: string };
-/** What this person sent from a block and whether they opened it whole, kept while the app runs. */
-const kept = new Map<string, { sent?: Sent; open?: boolean; said?: Set<string> }>();
-const keptOf = (key: string) => {
-  let k = kept.get(key);
-  if (!k) {
-    k = {};
-    kept.set(key, k);
-  }
-  return k;
-};
 
 export type Values = ReturnType<typeof useBlockValues>;
 
@@ -221,26 +190,10 @@ export function SpecBlock({
   const tones = pieceTones(agent, scheme);
   const { accent } = tones;
   const blockKey = `${id}@${version}`;
-  const blockIdentity = useMemo(() => ({ id, version }), [id, version]);
-  const compiled = useMemo(() => {
-    try {
-      return compileBlock(parseBlockSpec(raw));
-    } catch {
-      return null;
-    }
-  }, [raw]);
-  const values = useBlockValues(orgId, id, version);
-  const reply = useBlockReply(orgId, id);
-  const acting = useBlockAct(orgId, id);
-  const thousand = t("mobile.blocks.thousand");
-  const words = useMemo<BlockWords>(() => ({ locale: i18n.language, thousand }), [i18n.language, thousand]);
-  const view = useMemo(
-    () => (compiled ? viewBlock(compiled, values.state, words) : null),
-    [compiled, values.state, words],
-  );
-  const firstCopy = useMemo(() => (view ? (findCopyPart(view.parts)?.text ?? "") : ""), [view]);
-  const [sent, setSent] = useState<Sent | null>(keptOf(blockKey).sent ?? null);
-  const [open, setOpen] = useState(keptOf(blockKey).open ?? false);
+  const { blockIdentity, values, view, firstCopy, compiled } = useSpecBlock(orgId, id, version, raw, {
+    locale: i18n.language,
+    thousand: t("mobile.blocks.thousand"),
+  });
   // How tall its parts are whole, kept across the list's unmounts (`kept-sizes.ts`): a block coming back is cut from
   // its first frame. Never measured yet, it shows no taller than the card, a point past it (`PAST_RULE`): a tall one
   // drew whole for a frame and then shrank, moving every row under it as the person scrolled. Its own for each version,
@@ -249,19 +202,40 @@ export function SpecBlock({
   const [sized, setSized] = useState(() => ({ key: sizeKey, height: keptSize(sizeKey) ?? 0 }));
   if (sized.key !== sizeKey) setSized({ key: sizeKey, height: keptSize(sizeKey) ?? 0 });
   const height = sized.height;
-  const [said, setSaid] = useState<ReadonlySet<string>>(() => new Set(keptOf(blockKey).said));
-  // A content block's next step (docs/adr/doug-0152-jev-content-pipeline.md): what it holds, and its approval.
-  const content = useMemo(() => {
-    try {
-      return classifyContentBlock(parseBlockSpec(raw), title);
-    } catch {
-      return null;
-    }
-  }, [raw, title]);
+  const content = useMemo(() => (compiled ? classifyContentBlock(compiled.spec, title) : null), [compiled, title]);
   const approve = useBlockPipelineApprove(orgId, id);
   const [asked, setAsked] = useState(0);
-  // A press on its way (the approval first, then the message): a second press in between does nothing.
-  const saying = useRef(false);
+  const { open, openWhole, sent, said, say, send, act, note, acting, busy } = useBlockActions(
+    orgId,
+    id,
+    version,
+    me?.user?.id,
+    view,
+    {
+      uuid: randomUUID,
+      tap: tapHaptic,
+      success: haptics.success,
+      sendFailed: () => toast({ title: t("mobile.blocks.sendFailed"), icon: "x" }),
+      actFailed: () => toast({ title: t("mobile.blocks.actFailed"), icon: "x" }),
+      approve: content?.applicable
+        ? async (key, text, label) => {
+            if (approve.isPending) return;
+            setAsked((n) => n + 1);
+            try {
+              await approve.mutateAsync({
+                version,
+                clientRequestId: randomUUID(),
+                label: label ?? null,
+                say: text,
+                buttonKey: key,
+              });
+            } catch {
+              toast({ title: pipelineWords(i18n.language).failed, icon: "x" });
+            }
+          }
+        : undefined,
+    },
+  );
 
   if (!compiled || !view) {
     return (
@@ -287,91 +261,6 @@ export function SpecBlock({
   // so a measure taken then only ever raises the height kept (`keptHeightAfter`). Kept as measured, a block with one
   // long text read short cut, showed whole, read tall and was cut again, on every layout. Opened, it has no cap at all.
   const capped = !screen && !open && (tall || height === 0);
-  const openWhole = () => {
-    tapHaptic();
-    keptOf(blockKey).open = true;
-    setOpen(true);
-  };
-  const send = () => {
-    const draft = view.send;
-    if (!draft?.ready || reply.isPending) return;
-    tapHaptic();
-    const text = draft.text;
-    reply.mutate(
-      { text, clientId: randomUUID() },
-      {
-        onSuccess: () => {
-          const done = { text, at: new Date().toISOString() };
-          keptOf(blockKey).sent = done;
-          setSent(done);
-        },
-        onError: () => toast({ title: t("mobile.blocks.sendFailed"), icon: "x" }),
-      },
-    );
-  };
-  const same = sent !== null && sent.text === view.send?.text;
-  const say: SayFn = async (key, text, label, approves, openingIndex) => {
-    if (reply.isPending || saying.current) return;
-    tapHaptic();
-    // A button that approves content's work also approves it on the server, first: everyone sees it approved, the
-    // card with its next step opens under the block, and the agent's run that the message starts already reads that
-    // the card has the next step (it never hands the work on a second time). The message goes either way.
-    if (content?.applicable && (approves ?? isApprovalAction(label ?? "", text))) {
-      saying.current = true;
-      try {
-        await approveWork(key, text, label ?? null);
-      } finally {
-        saying.current = false;
-      }
-    }
-    reply.mutate(
-      {
-        text,
-        clientId: randomUUID(),
-        opening: openingIndex === undefined ? undefined : { version, index: openingIndex },
-      },
-      {
-        onSuccess: () => {
-          const next = new Set(said).add(key);
-          keptOf(blockKey).said = next;
-          setSaid(next);
-          haptics.success();
-        },
-        onError: () => toast({ title: t("mobile.blocks.sendFailed"), icon: "x" }),
-      },
-    );
-  };
-  // Settles either way: a failed approval is said in a toast, and the message to the agent still goes.
-  const approveWork = async (key: string, text: string, label: string | null) => {
-    if (approve.isPending) return;
-    setAsked((n) => n + 1);
-    try {
-      await approve.mutateAsync({ version, clientRequestId: randomUUID(), label, say: text, buttonKey: key });
-    } catch {
-      toast({ title: pipelineWords(i18n.language).failed, icon: "x" });
-    }
-  };
-  const note = (text: string) =>
-    new Promise<boolean>((done) => {
-      reply.mutate(
-        { text, clientId: randomUUID() },
-        {
-          onSuccess: () => done(true),
-          onError: () => {
-            toast({ title: t("mobile.blocks.sendFailed"), icon: "x" });
-            done(false);
-          },
-        },
-      );
-    });
-  const act = (name: string) => {
-    if (acting.isPending) return;
-    tapHaptic();
-    acting.mutate(name, {
-      onSuccess: () => haptics.success(),
-      onError: () => toast({ title: t("mobile.blocks.actFailed"), icon: "x" }),
-    });
-  };
   const openPlace = (to: BlockOpen) => {
     tapHaptic();
     const target = blockOpenPhone(to);
@@ -381,11 +270,7 @@ export function SpecBlock({
       router.push(`${target.path}${query}` as never);
     }
   };
-  const time = sent
-    ? new Intl.DateTimeFormat(i18n.language, { hour: clockHour(i18n.language), minute: "2-digit" }).format(
-        new Date(sent.at),
-      )
-    : "";
+  const time = sent ? formatTime(i18n.language, sent.at) : "";
 
   return (
     <View>
@@ -406,7 +291,7 @@ export function SpecBlock({
               accentInk: tones.markInk,
               say,
               said,
-              busy: reply.isPending,
+              busy,
               agentName: agent?.name ?? "",
               note,
               act,
@@ -446,7 +331,7 @@ export function SpecBlock({
         </View>
       ) : null}
       {view.send ? (
-        same ? (
+        sent ? (
           <View style={[styles.foot, { borderTopColor: c.line2 }]}>
             <View style={styles.sent}>
               <View style={[styles.mark, { backgroundColor: c.ok }]} />
@@ -467,7 +352,7 @@ export function SpecBlock({
               wide
               label={view.send.label}
               disabled={!view.send.ready}
-              loading={reply.isPending}
+              loading={busy}
               onPress={send}
             />
           </View>
@@ -945,17 +830,6 @@ export function Part({ part: p, values, accent }: { part: BlockViewPart; values:
   }
 }
 
-function findCopyPart(list: BlockViewPart[]): Extract<BlockViewPart, { kind: "copy" }> | null {
-  for (const p of list) {
-    if (p.kind === "copy") return p;
-    if ("parts" in p) {
-      const found = findCopyPart(p.parts);
-      if (found) return found;
-    }
-  }
-  return null;
-}
-
 function Eyebrow({ text }: { text: string }) {
   return (
     <Text variant="caption" tone="muted" style={styles.eyebrow}>
@@ -1158,38 +1032,21 @@ function Timeline({ part: p, values }: { part: Extract<BlockViewPart, { kind: "t
   const copy = useContext(Copy);
   const { fonts } = useTheme();
   const [open, setOpen] = useState<number | null>(null);
-  const [mode, setMode] = useState<"storyboard" | "teleprompter">("storyboard");
-  const [copied, setCopied] = useState(false);
-  const [activeIdx, setActiveIdx] = useState(0);
-  const [playing, setPlaying] = useState(false);
-  const [burned, setBurned] = useState(true);
-  useEffect(() => {
-    if (!copied) return;
-    const timer = setTimeout(() => setCopied(false), 1600);
-    return () => clearTimeout(timer);
-  }, [copied]);
-  useEffect(() => {
-    if (!playing || p.items.length < 2) return;
-    const timer = setInterval(() => {
-      setActiveIdx((i) => (i + 1) % p.items.length);
-    }, 1400);
-    return () => clearInterval(timer);
-  }, [playing, p.items.length]);
-  const safeIdx = Math.min(activeIdx, Math.max(0, p.items.length - 1));
-  const activeBeat = p.items[safeIdx];
-  const progressPct = p.items.length > 0 ? Math.round(((safeIdx + 1) / p.items.length) * 100) : 100;
-  const toggleFlag = (idx: number) => {
-    haptics.selection();
-    const raw = values.state[p.stateKey];
-    const obj = typeof raw === "object" && raw !== null && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
-    const prev =
-      typeof obj.flagged === "object" && obj.flagged !== null && !Array.isArray(obj.flagged)
-        ? { ...(obj.flagged as Record<string, string>) }
-        : {};
-    if (prev[String(idx)]) delete prev[String(idx)];
-    else prev[String(idx)] = "1";
-    values.set({ [p.stateKey]: { ...obj, flagged: prev } });
-  };
+  const {
+    mode,
+    setMode,
+    copied,
+    setCopied,
+    playing,
+    setPlaying,
+    burned,
+    setBurned,
+    safeIdx,
+    setActiveIdx,
+    activeBeat,
+    progressPct,
+    toggleFlag,
+  } = useTimeline(p, values, haptics.selection);
   const beat = (x: (typeof p.items)[number], big: boolean) => {
     const { main, support } = splitSupport(x.text);
     return (
@@ -1458,36 +1315,7 @@ function Slides({ part, values }: { part: Extract<BlockViewPart, { kind: "slides
   const studio = useMemo(() => copyStudioWords(i18n.language), [i18n.language]);
   const captionFold = useMemo(() => (caption ? instagramCaptionFold(caption) : null), [caption]);
 
-  const updateSlide = (index: number, patch: Partial<SlideEdit>) => {
-    const base = part.items[index];
-    if (!base) return;
-    const rawCurrent = values.state[part.stateKey];
-    const nextMap: Record<string, SlideEdit> =
-      typeof rawCurrent === "object" && rawCurrent !== null && !Array.isArray(rawCurrent)
-        ? { ...(rawCurrent as Record<string, SlideEdit>) }
-        : {};
-    const prev = nextMap[String(index)] ?? {};
-    const nextTitle = patch.title !== undefined ? patch.title : (prev.title ?? base.title);
-    const nextText = patch.text !== undefined ? patch.text : (prev.text ?? base.text);
-    const nextArt = patch.art !== undefined ? patch.art : (prev.art ?? base.art);
-    const entry: SlideEdit = {};
-    if (nextTitle !== base.baseTitle) entry.title = nextTitle;
-    if (nextText !== base.baseText) entry.text = nextText;
-    if (nextArt !== base.baseArt) entry.art = nextArt;
-    if (Object.keys(entry).length === 0) delete nextMap[String(index)];
-    else nextMap[String(index)] = entry;
-    values.set({ [part.stateKey]: nextMap });
-  };
-
-  const resetSlide = (index: number) => {
-    const rawCurrent = values.state[part.stateKey];
-    const nextMap: Record<string, SlideEdit> =
-      typeof rawCurrent === "object" && rawCurrent !== null && !Array.isArray(rawCurrent)
-        ? { ...(rawCurrent as Record<string, SlideEdit>) }
-        : {};
-    delete nextMap[String(index)];
-    values.set({ [part.stateKey]: nextMap });
-  };
+  const { updateSlide, resetSlide } = slideEdits(part, values);
 
   return (
     <View style={styles.slidesWrap}>
@@ -1687,12 +1515,7 @@ function IdeasDeck({ part: p, values }: { part: Extract<BlockViewPart, { kind: "
   const shown = activeFilter === "all" ? p.items : p.items.filter((x) => x.group === activeFilter);
   const toggle = (id: string) => {
     haptics.selection();
-    const next = p.selectedIds.includes(id) ? p.selectedIds.filter((x) => x !== id) : [...p.selectedIds, id];
-    const patch: Record<string, unknown> = { [p.stateKey]: next };
-    if (p.collaborative && viewer) {
-      patch[p.voteKey] = { ...p.voteMap, [viewer.id]: { name: viewer.name, pick: next } };
-    }
-    values.set(patch);
+    values.set(studioPick(p, viewer, id));
   };
   const devKey = `${p.key}.develop`;
   const schedKey = `${p.key}.schedule`;
@@ -1867,11 +1690,7 @@ function HookPicker({ part: p, values }: { part: Extract<BlockViewPart, { kind: 
   const activeItem = p.items.find((x) => x.selected) ?? p.items[0];
   const pickHook = (text: string) => {
     haptics.selection();
-    const patch: Record<string, unknown> = { [p.name]: text };
-    if (p.collaborative && viewer) {
-      patch[p.voteKey] = { ...p.voteMap, [viewer.id]: { name: viewer.name, pick: text } };
-    }
-    values.set(patch);
+    values.set(studioPick(p, viewer, text));
   };
   if (p.items[0]?.cuts) {
     return (

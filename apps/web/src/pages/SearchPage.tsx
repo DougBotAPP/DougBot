@@ -1,13 +1,7 @@
 import type { SearchHit } from "@dougbot/client";
 import { relativeTime } from "@dougbot/client/lib/format";
 import { searchHitText } from "@dougbot/client/lib/message-body";
-import {
-  groupHitsByPlace,
-  markTerms,
-  SEARCH_SORTS,
-  type SearchSort,
-  searchTerms,
-} from "@dougbot/client/lib/search-filters";
+import { groupHitsByPlace, SEARCH_SORTS, type SearchSort, searchTerms } from "@dougbot/client/lib/search-filters";
 import { Button, EmptyState, List, PageHeader, Select, TabPanel, Tabs } from "@dougbot/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
@@ -16,7 +10,7 @@ import { ActorAvatar } from "@/components/AgentAvatar";
 import { ErrorState, LoadingList } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { SearchBox } from "@/components/search/SearchBox";
-import { SearchHitContext } from "@/components/search/SearchHitContext";
+import { markedHit, SearchHitContext } from "@/components/search/SearchHitContext";
 import { SearchRecovery } from "@/components/search/SearchRecovery";
 import { groupHits, hitLink, type SearchFilter, useWorkspaceSearch } from "@/hooks/useWorkspaceSearch";
 
@@ -42,18 +36,17 @@ export function SearchPage({
   const navigate = useNavigate();
   const ws = useWorkspaceSearch(false, { q: initialQ, filter: initialFilter, sort: initialSort });
   const { chips, setChips, q, filter, setFilter, search, hits, active, filtered, placeOf, dmWith, remember } = ws;
-  const { places } = ws;
   const terms = searchTerms(q);
   // The channel or DM it was opened from, once its name is known; only once per scope value, so removing the chip
   // sticks when the channel list refetches.
   const scopedFor = useRef<string | undefined>(undefined);
   useEffect(() => {
     if (!scope || scopedFor.current === scope) return;
-    const place = places.find((p) => p.id === scope);
+    const place = placeOf(scope);
     if (!place) return;
     scopedFor.current = scope;
     setChips((cs) => (cs.some((c) => c.op === "in") ? cs : [{ op: "in", place }, ...cs]));
-  }, [scope, places, setChips]);
+  }, [scope, placeOf, setChips]);
 
   // Sync external URL query changes (e.g. picking a search from ⌘K while already on /search).
   const lastInitialQ = useRef(initialQ);
@@ -229,7 +222,7 @@ export function SearchPage({
 
 /**
  * One hit: its author's face and name, when, the text. A message opens at itself: a reply in its thread, a DM's
- * message in the DM (the channel route only knows channels).
+ * message in the named conversation.
  */
 function HitRow({
   orgId,
@@ -245,22 +238,13 @@ function HitRow({
   terms: readonly string[];
   channelId?: string;
   /** Who the DM is with, when the hit's place is a DM. */
-  dm?: { type: "person" | "agent"; id: string };
+  dm?: { type: "person" | "agent"; id: string; tabbed?: boolean };
   /** Shown in the line (hits not grouped by channel). */
   channel?: string;
   onOpen: () => void;
 }) {
   const { t, i18n } = useTranslation();
-  const marked = markTerms(searchHitText(t, hit), terms).map((s, i) =>
-    s.mark ? (
-      // biome-ignore lint/suspicious/noArrayIndexKey: segments of one fixed text
-      <mark key={i} className="search-hit__mark">
-        {s.text}
-      </mark>
-    ) : (
-      s.text
-    ),
-  );
+  const marked = markedHit(searchHitText(t, hit), terms);
   // An action's title is the tool's id: people see who did it instead.
   const meta = [
     hit.kind === "message" || hit.kind === "action" ? (hit.author?.name ?? null) : hit.title,

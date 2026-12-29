@@ -25,16 +25,13 @@ import {
   ValidationError,
   withoutFinance,
 } from "../src";
-import { type Fixture, setup } from "./fixtures";
+import { setupEach } from "./fixtures";
 
-let f: Fixture;
-afterEach(async () => {
-  await f?.close();
-});
+const setup = setupEach(afterEach);
 
 describe("manual card stage progression, external approval, history, and client portal policy", () => {
   test("moves an off-portal card through all 7 stages on a fake/bridge portal with history, external approval channel, and manual delivery", async () => {
-    f = await setup();
+    const f = await setup();
     const portal = createFakeApprovalPortal();
     const card = await portal.createCard("aurora", { title: "Catálogo impresso", members: [f.owner.id] });
     const workflows = cardWorkflowsForOrg(f.db, f.org.id);
@@ -157,7 +154,7 @@ describe("manual card stage progression, external approval, history, and client 
   });
 
   test("enforces per-client portalPolicy=required and blocks moves past doing and off-portal approvals", async () => {
-    f = await setup();
+    const f = await setup();
     const portal = createFakeApprovalPortal();
     const card = await portal.createCard("strict-client", { title: "Post obrigatório" });
 
@@ -204,7 +201,7 @@ describe("manual card stage progression, external approval, history, and client 
   });
 
   test("embedded portal: manual move reconciles portal_posts silently, and sending via Portal clears manual override and logs sent_to_portal", async () => {
-    f = await setup();
+    const f = await setup();
     const blobs = createMemoryBlobStore();
     const portal = createEmbeddedApprovalPortal({
       orgId: f.org.id,
@@ -276,7 +273,7 @@ describe("manual card stage progression, external approval, history, and client 
   });
 
   test("withoutFinance blocks non-admins from moving finance cards", async () => {
-    f = await setup();
+    const f = await setup();
     const portal = createFakeApprovalPortal();
     const financeList = await portal.createList("aurora", "A cobrar", "finance");
     const financeCard = await portal.createCard("aurora", { title: "Fatura Dezembro", list: financeList.id });
@@ -292,7 +289,7 @@ describe("manual card stage progression, external approval, history, and client 
   });
 
   test("syncPortalTasks respects manual stages without repeating announcements on subsequent passes", async () => {
-    f = await setup();
+    const f = await setup();
     const deps = { db: f.db, pubsub: f.pubsub };
     const portal = createFakeApprovalPortal();
     const card = await portal.createCard("acme", { title: "Apresentação comercial", members: [f.owner.id] });

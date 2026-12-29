@@ -1,5 +1,6 @@
-import { boolean, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, index, integer, jsonb, pgTable, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { agents } from "./agents";
+import { cascadeUuid, timestampNow, timestamptz } from "./columns";
 import { organizations } from "./tenancy";
 
 /**
@@ -47,12 +48,8 @@ export const agentCliSessions = pgTable(
   "agent_cli_sessions",
   {
     id: uuid().primaryKey(),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
-    agentId: uuid()
-      .notNull()
-      .references(() => agents.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
+    agentId: cascadeUuid(() => agents.id),
     conversation: uuid().notNull(),
     brain: text().notNull(),
     sessionId: text().notNull(),
@@ -63,9 +60,9 @@ export const agentCliSessions = pgTable(
     delivered: jsonb().$type<CliSessionDelivered | null>(),
     turns: integer().notNull().default(0),
     reviewedTurns: integer().notNull().default(0),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    lastTurnAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    unloadedAt: timestamp({ withTimezone: true }),
+    createdAt: timestampNow(),
+    lastTurnAt: timestampNow(),
+    unloadedAt: timestamptz(),
   },
   (t) => [uniqueIndex().on(t.orgId, t.agentId, t.conversation, t.brain), index().on(t.state, t.lastTurnAt)],
 );
@@ -80,17 +77,13 @@ export const agentWorkEvents = pgTable(
   "agent_work_events",
   {
     id: uuid().primaryKey(),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
-    agentId: uuid()
-      .notNull()
-      .references(() => agents.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
+    agentId: cascadeUuid(() => agents.id),
     runId: uuid().notNull(),
     seq: integer().notNull(),
     type: text().notNull(),
     payload: jsonb().$type<Record<string, unknown>>().notNull().default({}),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
   },
   (t) => [uniqueIndex().on(t.runId, t.seq), index().on(t.orgId, t.agentId, t.createdAt)],
 );
@@ -105,12 +98,8 @@ export const brainSessions = pgTable(
   "brain_sessions",
   {
     id: text().primaryKey(),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
-    agentId: uuid()
-      .notNull()
-      .references(() => agents.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
+    agentId: cascadeUuid(() => agents.id),
     channelId: uuid().notNull(),
     threadRootId: uuid(),
     provider: text().notNull(),
@@ -129,7 +118,7 @@ export const brainSessions = pgTable(
     ineffectiveCompactions: integer().notNull().default(0),
     failedCompactions: integer().notNull().default(0),
     lastCompactedTokens: integer(),
-    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestampNow(),
   },
   (t) => [index().on(t.orgId, t.agentId, t.channelId, t.threadRootId)],
 );

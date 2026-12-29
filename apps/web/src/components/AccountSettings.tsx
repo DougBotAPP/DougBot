@@ -57,7 +57,6 @@ import { StartChoice } from "@/components/settings/StartChoice";
 import { ZoneSelect } from "@/components/ZoneSelect";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useSignInAgain } from "@/hooks/useSignInAgain";
-import { localePatch, rememberLocale } from "@/i18n";
 import { picksAppIcon } from "@/lib/app-icon";
 import { type MenuLook, menuLook, onMenuLookChange, setMenuLook } from "@/lib/context-menu";
 import { inDesktopApp } from "@/lib/desktop";
@@ -267,15 +266,7 @@ export function AccountSection() {
             id="account-language"
             icon="globe"
             label={t("shell.language")}
-            control={
-              <LanguageSelect
-                signedIn
-                align="end"
-                onPick={(choice) =>
-                  void api.account.updateMe(localePatch(choice)).catch(() => rememberLocale(choice, true))
-                }
-              />
-            }
+            control={<LanguageSelect signedIn align="end" send={(patch) => api.account.updateMe(patch)} />}
           />
           <PrefRow
             id="account-sounds"

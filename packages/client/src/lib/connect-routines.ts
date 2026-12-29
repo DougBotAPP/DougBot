@@ -1,3 +1,4 @@
+import { ymd } from "@dougbot/ui/calendar-days";
 import { CONNECTION_TEMPLATES } from "@dougbot/ui/proactivity";
 import type { TFunction } from "i18next";
 import type { Agent, ApiRule, ConnectorDef, CustomServer, Routine, RoutineInput } from "../api/types";
@@ -165,7 +166,4 @@ export function connectRoutineInput(
 }
 
 /** Today in this device's calendar (YYYY-MM-DD): where a new rule starts. */
-export function todayYmd(now = new Date()) {
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-}
+export const todayYmd = (now = new Date()) => ymd(now);

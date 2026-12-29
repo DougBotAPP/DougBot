@@ -5,7 +5,6 @@
 import type {
   Agent,
   AgentQuestion,
-  Approval,
   Channel,
   DirectMessage,
   HeldPlace,
@@ -23,7 +22,6 @@ import type {
 import {
   ApiError,
   agentStateOfRun,
-  type BrainEffortSetting,
   browserHandoffOf,
   browserTrailOf,
   type ConnectionStatus,
@@ -31,9 +29,9 @@ import {
   desktopTrailOf,
   fileCommentOf,
   fileConversationOf,
+  sessionFloor as floorOf,
   heldRowsIn,
   heldRunsOf,
-  inCurrentSession,
   inMainTimeline,
   isQuiet,
   isScreenTool,
@@ -42,21 +40,18 @@ import {
   lateRepliesIn,
   MESSAGES_PAGE,
   messageLiveRef,
-  type OlderPages,
   OPEN_THREAD,
+  olderPageWriter,
   QUIET_AFTER_MS,
   runsInChannel,
   type StreamsState,
   sendHelpers,
+  sessionFilter,
   typingAgent,
   typingIn,
   useAddChannelMember,
   useAgentSkills,
   useAiStatus,
-  useApproval,
-  useApprovals,
-  useCachedMessages,
-  useCardApprovals,
   useChannelCategories,
   useChannelMembers,
   useChannels,
@@ -72,6 +67,7 @@ import {
   useJoinChannel,
   useMarkChannelRead,
   useMarkThreadRead,
+  useMessageApprovals,
   useMessages,
   useMissionControl,
   useModels,
@@ -79,6 +75,7 @@ import {
   usePlaceChannel,
   usePostMessage,
   useRoster,
+  useRoutineReport,
   useSendVoice,
   useSessions,
   useSetChannelIcon,
@@ -105,9 +102,9 @@ import {
   barEntries,
   bothAtIt,
   consultDetails,
-  entriesOffScreen,
   lineStep,
   someoneTypes,
+  turnAtWork,
   waitsForWords,
 } from "@dougbot/client/lib/activity";
 import type { AgentTab } from "@dougbot/client/lib/agent-edit";
@@ -115,10 +112,9 @@ import { foldTalk, TALK_LINE_CHARS, talksToAgent } from "@dougbot/client/lib/age
 import { returnsHere } from "@dougbot/client/lib/agent-work";
 import { answerCardsOf, answerSourcesOf } from "@dougbot/client/lib/answers";
 import { looksLikeApiKey } from "@dougbot/client/lib/api-key-text";
-import { approvalCardItems, asOfNow, cardDeadline } from "@dougbot/client/lib/approval-card";
 import { artifactRefs } from "@dougbot/client/lib/artifacts";
 import { canTalk, managesAgent, seesDetails, unavailableNotice } from "@dougbot/client/lib/audience";
-import { viewSpeedFits } from "@dougbot/client/lib/brain-advanced";
+import { brainCommand, reloadSkills, watchSchedule } from "@dougbot/client/lib/brain-commands";
 import { accessInput, accessOf, accessValid, type ChannelAccess } from "@dougbot/client/lib/channel-access";
 import { channelTitle } from "@dougbot/client/lib/channel-name";
 import { channelRefsOf } from "@dougbot/client/lib/channel-refs";
@@ -126,18 +122,17 @@ import {
   entersWithMotion,
   isScrollUpKey,
   messageUsage,
-  NEAR_BOTTOM_PX,
   type RunPosition,
   runPosition,
   screenAboveEnd,
+  seekPage,
   usageLine,
 } from "@dougbot/client/lib/chat";
-import { firstUnreadId, opensAtLastRead, unreadThreadRootId } from "@dougbot/client/lib/chat-look";
+import { opensAtLastRead, unreadThreadRootId } from "@dougbot/client/lib/chat-look";
 import { choiceReplyLine } from "@dougbot/client/lib/choices";
 import { draftKeyOf } from "@dougbot/client/lib/composer-drafts";
 import { type ConsultPairItem, consultsForLine, type RelayedAnswer } from "@dougbot/client/lib/consult-group";
 import { consultationsOf } from "@dougbot/client/lib/consultations";
-import type { ContextLimit } from "@dougbot/client/lib/context-limits";
 import { deviceWaitOf } from "@dougbot/client/lib/devices";
 import { dmOfChannel } from "@dougbot/client/lib/dm-tabs";
 import { clearDraft, draftJoins, onDraftFor, peekDraft } from "@dougbot/client/lib/drafts";
@@ -171,7 +166,7 @@ import {
   workIsOver,
 } from "@dougbot/client/lib/long-work";
 import { messageToolOff, supersededBrainNotices } from "@dougbot/client/lib/machine-outages";
-import { hasWideBlock } from "@dougbot/client/lib/markdown";
+import { hasWideBlock, parseMentionHandles } from "@dougbot/client/lib/markdown";
 import { isMediaAfterReply, isMediaAlone, messageMediaOf, quoteText } from "@dougbot/client/lib/media";
 import { serverBody } from "@dougbot/client/lib/message-body";
 import { joinDrafts, tooLongToSend } from "@dougbot/client/lib/message-length";
@@ -189,7 +184,7 @@ import {
   taskNoticeOf,
 } from "@dougbot/client/lib/missions";
 import { aiStateOf, noAiCardOf } from "@dougbot/client/lib/no-ai";
-import { isTalkerReply, noticeOf, routineReportText, talkerWaited } from "@dougbot/client/lib/notices";
+import { isTalkerReply, noticeOf, talkerWaited } from "@dougbot/client/lib/notices";
 import { messageAlertRef } from "@dougbot/client/lib/notifications";
 import { brainUnavailableOf, isOfflineNotice } from "@dougbot/client/lib/outages";
 import { pageRefOf } from "@dougbot/client/lib/page-ref";
@@ -237,9 +232,10 @@ import {
   contextMarks,
   hiddenByThreads,
   rangeCandidates,
+  threadReplyFilter,
   threadStartOf,
 } from "@dougbot/client/lib/threads";
-import { buildTimeline, lastPostedId, mergeTimeline, type TimelineItem } from "@dougbot/client/lib/timeline";
+import { buildTimeline, lastPostedId, mergeTimeline } from "@dougbot/client/lib/timeline";
 import { usageWaitOf } from "@dougbot/client/lib/usage-pause";
 import { usePrintQueue } from "@dougbot/client/lib/use-print-review";
 import { appAuthor, appVia, fromWhatsApp } from "@dougbot/client/lib/via";
@@ -247,12 +243,12 @@ import { listedText, voiceOf } from "@dougbot/client/lib/voice";
 import { waitingAway, waitingNotification } from "@dougbot/client/lib/waiting";
 import {
   barStep,
+  liveToolCalls,
   makingMedia,
   STEP_WORDS_AFTER_MS,
   showsActivity,
   splitCanceled,
   statusReplyTime,
-  toolCalls,
   toolItemsLive,
   waitStep,
 } from "@dougbot/client/lib/work";
@@ -303,7 +299,8 @@ import {
 import { answerRefs, withoutStrayDirectives } from "@dougbot/ui/answer/cards";
 import { clipWhole } from "@dougbot/ui/clip";
 import { plainLine } from "@dougbot/ui/markdown";
-import { insertQuotes, quotesIn, removeQuote, withoutQuotes } from "@dougbot/ui/quote";
+import { insertQuotes, quotesIn, removeQuote } from "@dougbot/ui/quote";
+import { compareUtc } from "@dougbot/ui/session-roots";
 import type { VoiceFix } from "@dougbot/ui/voice-facts";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useRouter } from "@tanstack/react-router";
@@ -314,7 +311,6 @@ import {
   type Dispatch,
   type DragEvent,
   Fragment,
-  lazy,
   memo,
   type ReactElement,
   type ReactNode,
@@ -336,7 +332,6 @@ import { Trans, useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { useAttachRecall } from "@/chat/AttachRecall";
 import { anchorShift, anchorsScroll, type RowResize } from "@/chat/anchor";
-import { tokenizeBody } from "@/chat/body";
 import { ChannelSkeleton } from "@/chat/ChannelSkeleton";
 import { ChatMedia } from "@/chat/ChatMedia";
 import { ChatVoice } from "@/chat/ChatVoice";
@@ -353,16 +348,18 @@ import { useBrowserOffline } from "@/chat/offline";
 import { onScreen } from "@/chat/on-screen";
 import { OpenPickContext, PickedFiles } from "@/chat/PickedFiles";
 import { QuoteSelection } from "@/chat/QuoteSelection";
-import { ownLanding, readingLanding } from "@/chat/reading";
+import { openingLine, ownLanding, readId, readingLanding, scrollAction } from "@/chat/reading";
 // Doug: the text a failed run copies.
 import { failedRunDetails } from "@/chat/run-details";
 import {
-  blockRowByRun,
+  blockKeyFor,
   nextSlots,
   type RunSlot,
   rowShows,
-  SLOT_HOLD_MS,
   sameSlots,
+  slotChanges,
+  slotDeadline,
+  timelineIndex,
   waitingLast,
 } from "@/chat/run-slots";
 import { runStepWords } from "@/chat/run-step";
@@ -476,7 +473,6 @@ import {
   RequestHeadContext,
   sameAsk,
   showRequest,
-  useExpired,
   usePendingAsks,
   WaitMark,
 } from "@/components/RequestCard";
@@ -510,7 +506,6 @@ import {
   type ChannelThreadsView,
   ClosedThreadLine,
   ThreadReplyingLine,
-  ThreadReplyingProvider,
   ThreadReplyLine,
   ThreadStartLine,
   useChannelThreadsView,
@@ -551,6 +546,7 @@ import { onAgentPanel, takeAgentPanel } from "@/lib/agent-panel-ask";
 import { dropPendingAnnotatedPage, usePendingAnnotatedPage } from "@/lib/annotations";
 import { takeTypeAhead } from "@/lib/arrival-typing";
 import { onChannelDetails, takeChannelDetails } from "@/lib/channel-details";
+import { skillSuggestions, wikiSuggestions } from "@/lib/composer-search";
 import { copyText, selectingIn } from "@/lib/context-menu";
 import { useDocumentTitle } from "@/lib/desktop";
 import { dropBesidePage, inExtension, useExtensionPage } from "@/lib/extension";
@@ -559,6 +555,7 @@ import { composes, typingInField } from "@/lib/keys";
 import { lookOf } from "@/lib/look";
 import { type AgentPanelPlace, agentPanelSearch, threadSearch, useAgentPanel, useThreadPanel } from "@/lib/open-param";
 import { reportPainted } from "@/lib/perf";
+import { lazyNamed } from "@/lib/ready-lazy";
 import { useToast } from "@/lib/toast";
 import { voiceLabels } from "@/lib/voice-labels";
 import { CallButton } from "@/live-voice/LiveVoice";
@@ -575,172 +572,87 @@ import {
   useTypingSender,
 } from "@/realtime/context";
 
-const LazyThreadPage = lazy(() => import("./ThreadPage").then((m) => ({ default: m.ThreadPage })));
-const LazyActionCard = lazy(() => import("@/components/ActionCard").then((m) => ({ default: m.ActionCard })));
-const LazyAgentPanel = lazy(() => import("@/components/AgentPanel").then((m) => ({ default: m.AgentPanel })));
-const LazyAgentSidebar = lazy(() =>
-  import("@/components/agents/AgentSidebar").then((m) => ({ default: m.AgentSidebar })),
+const LazyThreadPage = lazyNamed(() => import("./ThreadPage"), "ThreadPage");
+const LazyActionCard = lazyNamed(() => import("@/components/ActionCard"), "ActionCard");
+const LazyAgentPanel = lazyNamed(() => import("@/components/AgentPanel"), "AgentPanel");
+const LazyAgentSidebar = lazyNamed(() => import("@/components/agents/AgentSidebar"), "AgentSidebar");
+const LazyAgentTasksPanel = lazyNamed(() => import("@/components/tasks/AgentTasksPanel"), "AgentTasksPanel");
+const LazyGoogleDocTabs = lazyNamed(() => import("@/components/google-doc/GoogleDocPanel"), "GoogleDocTabs");
+const LazyMembersColumn = lazyNamed(() => import("@/components/members/MembersColumn"), "MembersColumn");
+const LazyMembersSheet = lazyNamed(() => import("@/components/members/MembersColumn"), "MembersSheet");
+const LazySearchResultsPanel = lazyNamed(() => import("@/components/search/SearchResultsPanel"), "SearchResultsPanel");
+const LazyConsultationDialog = lazyNamed(() => import("@/components/ConsultationDialog"), "ConsultationDialog");
+const LazyDeleteChannelDialog = lazyNamed(() => import("@/components/DeleteChannelDialog"), "DeleteChannelDialog");
+const LazyNewMissionDialog = lazyNamed(() => import("@/components/missions/MissionDialogs"), "NewMissionDialog");
+const LazySaveRunSkillDialog = lazyNamed(() => import("@/components/SaveRunSkillDialog"), "SaveRunSkillDialog");
+const LazyChannelIconDialog = lazyNamed(() => import("@/components/ProfilePhoto"), "ChannelIconDialog");
+const LazyKeyGuardDialog = lazyNamed(() => import("@/components/NoAi"), "KeyGuardDialog");
+const LazyChannelAccessChoice = lazyNamed(() => import("@/components/NewChannelDialog"), "ChannelAccessChoice");
+const LazyCategorySelect = lazyNamed(() => import("@/components/ChannelCategoryDialogs"), "CategorySelect");
+const LazyChannelPermissions = lazyNamed(() => import("@/components/ChannelPermissions"), "ChannelPermissions");
+const LazyChannelPoliciesFields = lazyNamed(
+  () => import("@/components/ChannelPoliciesFields"),
+  "ChannelPoliciesFields",
 );
-const LazyAgentTasksPanel = lazy(() =>
-  import("@/components/tasks/AgentTasksPanel").then((m) => ({ default: m.AgentTasksPanel })),
-);
-const LazyGoogleDocTabs = lazy(() =>
-  import("@/components/google-doc/GoogleDocPanel").then((m) => ({ default: m.GoogleDocTabs })),
-);
-const LazyMembersColumn = lazy(() =>
-  import("@/components/members/MembersColumn").then((m) => ({ default: m.MembersColumn })),
-);
-const LazyMembersSheet = lazy(() =>
-  import("@/components/members/MembersColumn").then((m) => ({ default: m.MembersSheet })),
-);
-const LazySearchResultsPanel = lazy(() =>
-  import("@/components/search/SearchResultsPanel").then((m) => ({ default: m.SearchResultsPanel })),
-);
-const LazyConsultationDialog = lazy(() =>
-  import("@/components/ConsultationDialog").then((m) => ({ default: m.ConsultationDialog })),
-);
-const LazyDeleteChannelDialog = lazy(() =>
-  import("@/components/DeleteChannelDialog").then((m) => ({ default: m.DeleteChannelDialog })),
-);
-const LazyNewMissionDialog = lazy(() =>
-  import("@/components/missions/MissionDialogs").then((m) => ({ default: m.NewMissionDialog })),
-);
-const LazySaveRunSkillDialog = lazy(() =>
-  import("@/components/SaveRunSkillDialog").then((m) => ({ default: m.SaveRunSkillDialog })),
-);
-const LazyChannelIconDialog = lazy(() =>
-  import("@/components/ProfilePhoto").then((m) => ({ default: m.ChannelIconDialog })),
-);
-const LazyKeyGuardDialog = lazy(() => import("@/components/NoAi").then((m) => ({ default: m.KeyGuardDialog })));
-const LazyChannelAccessChoice = lazy(() =>
-  import("@/components/NewChannelDialog").then((m) => ({ default: m.ChannelAccessChoice })),
-);
-const LazyCategorySelect = lazy(() =>
-  import("@/components/ChannelCategoryDialogs").then((m) => ({ default: m.CategorySelect })),
-);
-const LazyChannelPermissions = lazy(() =>
-  import("@/components/ChannelPermissions").then((m) => ({ default: m.ChannelPermissions })),
-);
-const LazyChannelPoliciesFields = lazy(() =>
-  import("@/components/ChannelPoliciesFields").then((m) => ({ default: m.ChannelPoliciesFields })),
-);
-const LazyModelStandInLine = lazy(() =>
-  import("@/components/ai/ModelStandInLine").then((m) => ({ default: m.ModelStandInLine })),
-);
+const LazyModelStandInLine = lazyNamed(() => import("@/components/ai/ModelStandInLine"), "ModelStandInLine");
 const loadMediaMaking = () => import("@/components/artifacts/MediaMaking");
-const LazyMediaMaking = lazy(() => loadMediaMaking().then((m) => ({ default: m.MediaMaking })));
-const LazyBrowserTrailCard = lazy(() =>
-  import("@/components/browser/BrowserTrailCard").then((m) => ({ default: m.BrowserTrailCard })),
+const LazyMediaMaking = lazyNamed(() => loadMediaMaking(), "MediaMaking");
+const LazyBrowserTrailCard = lazyNamed(() => import("@/components/browser/BrowserTrailCard"), "BrowserTrailCard");
+const LazyInlineProposal = lazyNamed(() => import("@/components/ChatCards"), "InlineProposal");
+const LazyMemoryChangeCard = lazyNamed(() => import("@/components/ChatCards"), "MemoryChangeCard");
+const LazyQuestionCard = lazyNamed(() => import("@/components/ChatCards"), "QuestionCard");
+const LazySecretCard = lazyNamed(() => import("@/components/ChatCards"), "SecretCard");
+const LazyDeviceWaitCard = lazyNamed(() => import("@/components/devices/DeviceWaitCard"), "DeviceWaitCard");
+const LazyMissionDecisionCard = lazyNamed(() => import("@/components/missions/MissionCards"), "MissionDecisionCard");
+const LazyMissionDeliveryCard = lazyNamed(() => import("@/components/missions/MissionCards"), "MissionDeliveryCard");
+const LazySlashCommandCard = lazyNamed(() => import("@/components/SlashCommandCard"), "SlashCommandCard");
+const LazyChangeAiDialog = lazyNamed(() => import("@/components/ai/ChangeAiDialog"), "ChangeAiDialog");
+const LazyMissionEphemeral = lazyNamed(() => import("@/components/missions/MissionCards"), "MissionEphemeral");
+const LazyMissionLinkCard = lazyNamed(() => import("@/components/missions/MissionCards"), "MissionLinkCard");
+const LazyMissionPlanCard = lazyNamed(() => import("@/components/missions/MissionCards"), "MissionPlanCard");
+const LazyMissionReviewCard = lazyNamed(() => import("@/components/missions/MissionCards"), "MissionReviewCard");
+const LazyMissionSetupCard = lazyNamed(() => import("@/components/missions/MissionCards"), "MissionSetupCard");
+const LazyAutoApprovedLine = lazyNamed(() => import("@/components/missions/MissionCards"), "AutoApprovedLine");
+const LazyMissionPlanChangeLine = lazyNamed(
+  () => import("@/components/missions/MissionCards"),
+  "MissionPlanChangeLine",
 );
-const LazyInlineProposal = lazy(() => import("@/components/ChatCards").then((m) => ({ default: m.InlineProposal })));
-const LazyMemoryChangeCard = lazy(() =>
-  import("@/components/ChatCards").then((m) => ({ default: m.MemoryChangeCard })),
+const LazyMissionReportExtras = lazyNamed(() => import("@/components/missions/MissionCards"), "MissionReportExtras");
+const LazyMissionStartLink = lazyNamed(() => import("@/components/missions/MissionCards"), "MissionStartLink");
+const LazyMissionSuggestionBar = lazyNamed(() => import("@/components/missions/MissionCards"), "MissionSuggestionBar");
+const LazyTaskNoticeLine = lazyNamed(() => import("@/components/missions/MissionCards"), "TaskNoticeLine");
+const LazyChatApproval = lazyNamed(() => import("@/components/ApprovalAsk"), "ChatApproval");
+const LazyAwayPill = lazyNamed(() => import("@/components/MachineOutages"), "AwayPill");
+const LazyWaitingCard = lazyNamed(() => import("@/components/MachineOutages"), "WaitingCard");
+const LazyUsageWaitCancel = lazyNamed(() => import("@/components/UsagePauseCard"), "UsageWaitCancel");
+const LazyUsageWaitClosed = lazyNamed(() => import("@/components/UsagePauseCard"), "UsageWaitClosed");
+const LazyMissionCommandCard = lazyNamed(
+  () => import("@/components/missions/MissionCommandCard"),
+  "MissionCommandCard",
 );
-const LazyQuestionCard = lazy(() => import("@/components/ChatCards").then((m) => ({ default: m.QuestionCard })));
-const LazySecretCard = lazy(() => import("@/components/ChatCards").then((m) => ({ default: m.SecretCard })));
-const LazyDeviceWaitCard = lazy(() =>
-  import("@/components/devices/DeviceWaitCard").then((m) => ({ default: m.DeviceWaitCard })),
+const LazyFailedRunFix = lazyNamed(() => import("@/components/NoAi"), "FailedRunFix");
+const LazyNoAiBanner = lazyNamed(() => import("@/components/NoAi"), "NoAiBanner");
+const LazyNoAiCard = lazyNamed(() => import("@/components/NoAi"), "NoAiCard");
+const LazyReachLines = lazyNamed(() => import("@/components/ReachLines"), "ReachLines");
+const LazyRoutineReportCard = lazyNamed(() => import("@/components/RoutineReportCard"), "RoutineReportCard");
+const LazyReplyChips = lazyNamed(() => import("@/components/TeamPlan"), "ReplyChips");
+const LazyLiveTools = lazyNamed(() => import("@/components/ToolCalls"), "LiveTools");
+const LazySavedTools = lazyNamed(() => import("@/components/ToolCalls"), "SavedTools");
+const LazyHeldBrowserCard = lazyNamed(() => import("@/components/browser/BrowserCard"), "HeldBrowserCard");
+const LazyRunBrowserCard = lazyNamed(() => import("@/components/browser/BrowserCard"), "RunBrowserCard");
+const LazyBrowserHandoffCard = lazyNamed(() => import("@/components/browser/BrowserHandoffCard"), "BrowserHandoffCard");
+const LazyActiveWorkStrip = lazyNamed(() => import("@/components/BackgroundWork"), "ActiveWorkStrip");
+const LazyMessageWorkLine = lazyNamed(() => import("@/components/BackgroundWork"), "MessageWorkLine");
+const LazyQueueWaitTurns = lazyNamed(() => import("@/components/ComputerQueue"), "QueueWaitTurns");
+const LazyWaitToolOffAction = lazyNamed(() => import("@/components/devices/ToolOneClick"), "WaitToolOffAction");
+const LazyTeamChecks = lazyNamed(() => import("@/components/TeamChecks"), "TeamChecks");
+const LazyReviewCards = lazyNamed(() => import("@/components/video-review/ReviewCards"), "ReviewCards");
+const LazyReviewDecisionHead = lazyNamed(
+  () => import("@/components/video-review/ReviewDecision"),
+  "ReviewDecisionHead",
 );
-const LazyMissionDecisionCard = lazy(() =>
-  import("@/components/missions/MissionCards").then((m) => ({ default: m.MissionDecisionCard })),
-);
-const LazyMissionDeliveryCard = lazy(() =>
-  import("@/components/missions/MissionCards").then((m) => ({ default: m.MissionDeliveryCard })),
-);
-const LazySlashCommandCard = lazy(() =>
-  import("@/components/SlashCommandCard").then((m) => ({ default: m.SlashCommandCard })),
-);
-const LazyChangeAiDialog = lazy(() =>
-  import("@/components/ai/ChangeAiDialog").then((m) => ({ default: m.ChangeAiDialog })),
-);
-const LazyMissionEphemeral = lazy(() =>
-  import("@/components/missions/MissionCards").then((m) => ({ default: m.MissionEphemeral })),
-);
-const LazyMissionLinkCard = lazy(() =>
-  import("@/components/missions/MissionCards").then((m) => ({ default: m.MissionLinkCard })),
-);
-const LazyMissionPlanCard = lazy(() =>
-  import("@/components/missions/MissionCards").then((m) => ({ default: m.MissionPlanCard })),
-);
-const LazyMissionReviewCard = lazy(() =>
-  import("@/components/missions/MissionCards").then((m) => ({ default: m.MissionReviewCard })),
-);
-const LazyMissionSetupCard = lazy(() =>
-  import("@/components/missions/MissionCards").then((m) => ({ default: m.MissionSetupCard })),
-);
-const LazyAutoApprovedLine = lazy(() =>
-  import("@/components/missions/MissionCards").then((m) => ({ default: m.AutoApprovedLine })),
-);
-const LazyMissionPlanChangeLine = lazy(() =>
-  import("@/components/missions/MissionCards").then((m) => ({ default: m.MissionPlanChangeLine })),
-);
-const LazyMissionReportExtras = lazy(() =>
-  import("@/components/missions/MissionCards").then((m) => ({ default: m.MissionReportExtras })),
-);
-const LazyMissionStartLink = lazy(() =>
-  import("@/components/missions/MissionCards").then((m) => ({ default: m.MissionStartLink })),
-);
-const LazyMissionSuggestionBar = lazy(() =>
-  import("@/components/missions/MissionCards").then((m) => ({ default: m.MissionSuggestionBar })),
-);
-const LazyTaskNoticeLine = lazy(() =>
-  import("@/components/missions/MissionCards").then((m) => ({ default: m.TaskNoticeLine })),
-);
-const LazyApprovalAsk = lazy(() => import("@/components/ApprovalAsk").then((m) => ({ default: m.ApprovalAsk })));
-const LazyApprovalGroupAsk = lazy(() =>
-  import("@/components/ApprovalAsk").then((m) => ({ default: m.ApprovalGroupAsk })),
-);
-const LazyAwayPill = lazy(() => import("@/components/MachineOutages").then((m) => ({ default: m.AwayPill })));
-const LazyWaitingCard = lazy(() => import("@/components/MachineOutages").then((m) => ({ default: m.WaitingCard })));
-const LazyUsageWaitCancel = lazy(() =>
-  import("@/components/UsagePauseCard").then((m) => ({ default: m.UsageWaitCancel })),
-);
-const LazyUsageWaitClosed = lazy(() =>
-  import("@/components/UsagePauseCard").then((m) => ({ default: m.UsageWaitClosed })),
-);
-const LazyMissionCommandCard = lazy(() =>
-  import("@/components/missions/MissionCommandCard").then((m) => ({ default: m.MissionCommandCard })),
-);
-const LazyFailedRunFix = lazy(() => import("@/components/NoAi").then((m) => ({ default: m.FailedRunFix })));
-const LazyNoAiBanner = lazy(() => import("@/components/NoAi").then((m) => ({ default: m.NoAiBanner })));
-const LazyNoAiCard = lazy(() => import("@/components/NoAi").then((m) => ({ default: m.NoAiCard })));
-const LazyReachLines = lazy(() => import("@/components/ReachLines").then((m) => ({ default: m.ReachLines })));
-const LazyRoutineReportCard = lazy(() =>
-  import("@/components/RoutineReportCard").then((m) => ({ default: m.RoutineReportCard })),
-);
-const LazyReplyChips = lazy(() => import("@/components/TeamPlan").then((m) => ({ default: m.ReplyChips })));
-const LazyLiveTools = lazy(() => import("@/components/ToolCalls").then((m) => ({ default: m.LiveTools })));
-const LazySavedTools = lazy(() => import("@/components/ToolCalls").then((m) => ({ default: m.SavedTools })));
-const LazyHeldBrowserCard = lazy(() =>
-  import("@/components/browser/BrowserCard").then((m) => ({ default: m.HeldBrowserCard })),
-);
-const LazyRunBrowserCard = lazy(() =>
-  import("@/components/browser/BrowserCard").then((m) => ({ default: m.RunBrowserCard })),
-);
-const LazyBrowserHandoffCard = lazy(() =>
-  import("@/components/browser/BrowserHandoffCard").then((m) => ({ default: m.BrowserHandoffCard })),
-);
-const LazyActiveWorkStrip = lazy(() =>
-  import("@/components/BackgroundWork").then((m) => ({ default: m.ActiveWorkStrip })),
-);
-const LazyMessageWorkLine = lazy(() =>
-  import("@/components/BackgroundWork").then((m) => ({ default: m.MessageWorkLine })),
-);
-const LazyQueueWaitTurns = lazy(() =>
-  import("@/components/ComputerQueue").then((m) => ({ default: m.QueueWaitTurns })),
-);
-const LazyWaitToolOffAction = lazy(() =>
-  import("@/components/devices/ToolOneClick").then((m) => ({ default: m.WaitToolOffAction })),
-);
-const LazyTeamChecks = lazy(() => import("@/components/TeamChecks").then((m) => ({ default: m.TeamChecks })));
-const LazyReviewCards = lazy(() =>
-  import("@/components/video-review/ReviewCards").then((m) => ({ default: m.ReviewCards })),
-);
-const LazyReviewDecisionHead = lazy(() =>
-  import("@/components/video-review/ReviewDecision").then((m) => ({ default: m.ReviewDecisionHead })),
-);
-const LazyErrorState = lazy(() => import("@/components/Loading").then((m) => ({ default: m.ErrorState })));
-const LazyRunPeek = lazy(() => import("@/components/tasks/RunPeek").then((m) => ({ default: m.RunPeek })));
+const LazyErrorState = lazyNamed(() => import("@/components/Loading"), "ErrorState");
+const LazyRunPeek = lazyNamed(() => import("@/components/tasks/RunPeek"), "RunPeek");
 
 function HeldBrowserGate({
   agentId,
@@ -794,13 +706,6 @@ const useSecond = (active: boolean) => useSyncExternalStore(active ? secondClock
 
 /** Defers secondary queries until after the channel timeline settles its first paint. */
 const SecondaryReadyContext = createContext(false);
-
-/**
- * Live statuses of a run still at work on its conversation (a new message steers into it). A run held on a card
- * (an approval, a question) isn't one: a message that doesn't quote the card starts a run of its own, so its
- * "pensando…" shows at once (docs/adr/doug-0152-task-scoped-cards.md).
- */
-const WORKING: ReadonlySet<string> = new Set(["thinking", "queued", "running"]);
 
 /** The sidebar of a DM with an agent, as its header's toggle reads it. */
 export interface DmSideControl {
@@ -1159,10 +1064,7 @@ function ChannelView({
   // Live runs shown here: a thread view shows its own; the channel, those answering in the channel
   // (asked there). A thread's runs are in its panel; the channel shows its line. A "pensando…"
   // the app guessed hangs off the message sent: shown here when that message is in the channel.
-  const topLevelIds = useMemo(
-    () => new Set((channelMessages.data ?? []).flatMap((m) => (m.threadId ? [] : [m.id]))),
-    [channelMessages.data],
-  );
+  const topLevelIds = useMemo(() => new Set(topLevel?.map((m) => m.id)), [topLevel]);
   // The runs that stayed in the session before the pencil (docs/adr/doug-0056-conversation-sessions.md): their
   // "pensando" and live text stay there with their reply, never in the new session's timeline (set below, once the
   // current session is read). Without it a reply of the session before streamed into the new one, next to its own.
@@ -1641,7 +1543,8 @@ function ChannelView({
   );
   // What the channel suggests or picks for me goes to an agent that answers me (`canTalk`: who manages agents can't
   // talk to a locked one either), one people can read: a handle that is an id only when every agent's is.
-  const queueMachine = useAgentsMachineId(useMemo(() => channelAgents.map((a) => a.id), [channelAgents]));
+  const channelAgentIds = useMemo(() => channelAgents.map((a) => a.id), [channelAgents]);
+  const queueMachine = useAgentsMachineId(channelAgentIds);
   const talkable = channelAgents.filter(canTalk);
   const suggestedAgent = talkable.find((a) => !isIdHandle(a.handle)) ?? talkable[0];
   const aiStatus = useAiStatus(org.id, !org.deletion).data;
@@ -1661,11 +1564,15 @@ function ChannelView({
   );
 
   /** Agents of this channel the text mentions (instant "pensando…" before the server answers). */
-  const mentioned = (body: string) =>
-    tokenizeBody(withoutQuotes(body))
-      .flatMap((tok) => (tok.type === "mention" ? [dir.agentByHandle.get(tok.handle.toLowerCase())] : []))
-      .filter((a): a is Agent => Boolean(a && canTalk(a) && channelAgents.some((c) => c.id === a.id)))
-      .map((a) => a.id);
+  const mentioned = (body: string) => {
+    const handles = parseMentionHandles(body);
+    if (!handles.length) return [];
+    const members = new Set(channelAgentIds);
+    return handles.flatMap((h) => {
+      const agent = dir.agentByHandle.get(h);
+      return agent && canTalk(agent) && members.has(agent.id) ? [agent.id] : [];
+    });
+  };
 
   const toast = useToast();
   const qc = useQueryClient();
@@ -1680,22 +1587,11 @@ function ChannelView({
         : chrome?.dmAgentId && !chrome.locked
           ? [chrome.dmAgentId]
           : [];
-      // An agent already at work here takes the message into that work ("lê na próxima pausa"): the
-      // server starts no second run, so no second "pensando…" (a DM: any of its runs here; a thread: there).
-      const atWork = (agentId: string) =>
-        Object.values(live.get().streams.runs).some(
-          (r) =>
-            !r.provisional &&
-            r.agentId === agentId &&
-            r.channelId === channel.id &&
-            WORKING.has(r.status) &&
-            (chrome?.dmAgentId ? true : Boolean(local.threadId) && r.threadId === local.threadId),
-        );
-      const fresh = agents.filter((id) => !atWork(id));
-      if (fresh.length > 0) live.expect(channel.id, local.id, fresh, local.threadId ?? undefined);
+      if (agents.length)
+        live.expect(channel.id, local.id, agents, local.threadId ?? undefined, Boolean(chrome?.dmAgentId));
       // No one guessed in a channel with agents: the router picks, and its `message.routed` always follows. The
       // clock at once, as its own `message.routing` says; a GIF or a sticker alone routes to nobody, so no clock.
-      else if (agents.length === 0 && !chrome?.dmAgentId && channelAgents.length > 0 && !isMediaAlone(local))
+      else if (!chrome?.dmAgentId && channelAgents.length > 0 && !isMediaAlone(local))
         live.apply({ type: "message.routing", channelId: channel.id, messageId: local.id, step: "plan" });
     },
     onSent: (message, local) => live.retarget(local.id, message.id),
@@ -1762,7 +1658,6 @@ function ChannelView({
 
   // Older pages, loaded on scroll-up or carried for a reopened session tab. Stored in the query cache and read
   // reactively so `agent.work`, `meta.workEnd` and active-run reconciliation immediately update older anchors too.
-  const olderKey = useMemo(() => keys.olderPages(org.id, channel.id), [org.id, channel.id]);
   const olderData = useOlderPages(org.id, channel.id);
   const older = olderData.pages;
   const [olderState, setOlderState] = useState<"idle" | "loading" | "error" | "done">(() =>
@@ -1786,9 +1681,7 @@ function ChannelView({
         : undefined,
     [inNewSession, session, me.user.id],
   );
-  const sessionFloor = session
-    ? [session.startedAt, ...session.spans.map((s) => s.from)].reduce((a, b) => (b < a ? b : a))
-    : null;
+  const sessionFloor = floorOf(session);
   // The conversation's opening card (an agent's greeting, its first card) belongs to its first session: a new one
   // starts clean, as a new chat (docs/adr/doug-0056-conversation-sessions.md).
   const intro = session?.id ? undefined : chrome?.intro;
@@ -1797,25 +1690,25 @@ function ChannelView({
     if (thread || !messages.data) return;
     if (olderState === "loading" || olderState === "done" || (olderState === "error" && !force)) return;
     const oldest = older[0] ?? messages.data[0];
-    if (!oldest || messages.data.length < MESSAGES_PAGE || (sessionFloor && oldest.createdAt <= sessionFloor)) {
+    if (
+      !oldest ||
+      messages.data.length < MESSAGES_PAGE ||
+      (sessionFloor && compareUtc(oldest.createdAt, sessionFloor) <= 0)
+    ) {
       setOlderState("done");
       return;
     }
+    const accept = olderPageWriter(qc, org.id, channel.id, limit);
     setOlderState("loading");
     api.chat
       .messages(org.id, channel.id, { before: oldest.createdAt, limit })
       .then((page) => {
-        // Keep what's on screen where it is: remember the distance from the bottom.
         const el = scroller.current;
         if (el) anchor.current = { height: el.scrollHeight, top: el.scrollTop };
-        qc.setQueryData<OlderPages>(olderKey, (cur) => {
-          const prev = cur?.pages ?? [];
-          const freshById = new Map(page.map((m) => [m.id, m]));
-          const known = new Set(prev.map((m) => m.id));
-          const updated = prev.map((m) => freshById.get(m.id) ?? m);
-          const next = [...page.filter((m) => !known.has(m.id)), ...updated];
-          return { pages: next, done: page.length < limit };
-        });
+        if (!accept(page)) {
+          anchor.current = null;
+          return setOlderState("idle");
+        }
         setOlderState(page.length < limit ? "done" : "idle");
       })
       .catch(() => setOlderState("error"));
@@ -1836,47 +1729,19 @@ function ChannelView({
       carriedFor.current = session.id;
       return;
     }
-    if (!oldestLoaded || oldestLoaded <= sessionFloor) return;
+    if (!oldestLoaded || compareUtc(oldestLoaded, sessionFloor) <= 0) return;
     const sessionId = session.pending ? carriedFrom : session.id;
     carriedFor.current = sessionId;
+    const accept = olderPageWriter(qc, org.id, channel.id);
     api.sessions
       .messages(org.id, channel.id, sessionId)
-      .then(({ messages: carried }) =>
-        qc.setQueryData<OlderPages>(olderKey, (cur) => {
-          const prev = cur?.pages ?? [];
-          const page = channelMessages.data ?? [];
-          const inPage = new Set(page.map((m) => m.id));
-          const pageStart = page[0]?.createdAt ?? "";
-          // Older than the latest page only: the page itself holds everything after its first message.
-          const relevant = carried.filter((m) => !inPage.has(m.id) && (!pageStart || m.createdAt < pageStart));
-          if (relevant.length === 0) return cur ?? { pages: prev, done: false };
-          const freshById = new Map(relevant.map((m) => [m.id, m]));
-          const known = new Set(prev.map((m) => m.id));
-          const refreshed = prev.map((m) => freshById.get(m.id) ?? m);
-          const added = relevant.filter((m) => !known.has(m.id));
-          const next =
-            added.length > 0
-              ? [...refreshed, ...added].sort((a, b) => a.createdAt.localeCompare(b.createdAt))
-              : refreshed;
-          return { pages: next, done: cur?.done ?? false };
-        }),
-      )
+      .then(({ messages }) => {
+        if (!accept(messages)) carriedFor.current = null;
+      })
       .catch(() => {
         carriedFor.current = null;
       });
-  }, [
-    thread,
-    session,
-    api.sessions,
-    pageFull,
-    sessionFloor,
-    oldestLoaded,
-    org.id,
-    channel.id,
-    channelMessages.data,
-    olderKey,
-    qc,
-  ]);
+  }, [thread, session, api.sessions, pageFull, sessionFloor, oldestLoaded, org.id, channel.id, qc]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs when older rows were prepended
   useLayoutEffect(() => {
     const el = scroller.current;
@@ -1900,14 +1765,16 @@ function ChannelView({
   // The channel's messages: only what was said in the channel (agents asked there answer there).
   const channelList = useMemo(() => {
     if (thread) return null;
-    const top = [...older, ...(channelMessages.data ?? [])];
+    const latest = channelMessages.data ?? NO_MESSAGES;
+    const top = older.length ? older.concat(latest) : latest;
+    const visibleInSession = sessionFilter(session);
     const hidden = hiddenByThreads(threadList, top);
     // My replies from the panel wait in the channel's page until sent: they belong to the thread.
-    const visible = top.filter((m) => !m.threadId && !hidden(m) && inCurrentSession(m, session));
+    const visible = top.filter((m) => !m.threadId && !hidden(m) && visibleInSession(m));
     // What a run of the session before answered after the pencil: one quiet line per run where it landed.
     const late = lateRepliesIn(top, session);
-    return { visible, lines: threadLines, late };
-  }, [thread, older, channelMessages.data, threadList, threadLines, session]);
+    return { visible, lines: threadLines, late, marks: contextMarks(threadList, top, channel.id) };
+  }, [thread, older, channelMessages.data, threadList, threadLines, session, channel.id]);
   const lateLines = useMemo(
     () =>
       (channelList?.late ?? []).map((late) => ({
@@ -1919,37 +1786,38 @@ function ChannelView({
   );
   // The channel's threads as the timeline draws them (none in a thread view). Every row reads this context, so it
   // must not change with the messages: a new message or an older page would draw every row again.
+  // Opening the panel only changes the highlight, never the timeline or its indices.
+  const threadById = useMemo(
+    () => new Map(threadList.filter((x) => x.state !== "archived").map((x) => [x.id, x])),
+    [threadList],
+  );
   const threadsView = useMemo<ChannelThreadsView | null>(() => {
     if (thread) return null;
     return {
-      byId: new Map(threadList.filter((x) => x.state !== "archived").map((x) => [x.id, x])),
+      byId: threadById,
       open: panel?.id ?? null,
       lines: threadLines,
     };
-  }, [thread, threadList, threadLines, panel?.id]);
-  // Messages that are a thread's context and still in the channel: the gutter mark.
-  const contextMarkIds = useMemo(
-    () => (thread ? NO_MARKS : contextMarks(threadList, [...older, ...(channelMessages.data ?? [])], channel.id)),
-    [thread, threadList, older, channelMessages.data, channel.id],
-  );
+  }, [thread, threadById, threadLines, panel?.id]);
   // Approvals with nothing left to see or do leave the conversation (doug-0046, addendum 2026-12-24).
   const hiddenApprovals = useHiddenApprovals(
     org.id,
     org,
     thread ? (threadMessages.data ?? NO_MESSAGES) : (channelList?.visible ?? NO_MESSAGES),
   );
+  const { data: movedRange } = useThreadRange(
+    org.id,
+    thread,
+    Boolean(readable && thread?.context?.moved && thread.context.direct),
+  );
   const timeline = useMemo(() => {
     if (thread) {
-      // The thread's conversation. One made from a range: not its root (the channel's marker) nor the
-      // moved messages (written before the root; the context block lists them).
+      const isReply = threadReplyFilter(thread, movedRange);
       const mine = (channelMessages.data ?? []).filter((m) => m.local && m.threadId === thread.id);
       // A task's conversation: not its root, which stands for the task beside it (ADR 0145); a live file's the same
       // (ADR 0199).
       const list = mergeTimeline(threadMessages.data ?? [], [mine]).filter(
-        (m) =>
-          !taskConversationOf(m.meta) &&
-          !fileConversationOf(m.meta) &&
-          (!thread.context || m.local || (m.id !== thread.id && m.createdAt > thread.createdAt)),
+        (m) => !taskConversationOf(m.meta) && !fileConversationOf(m.meta) && isReply(m),
       );
       const passed = supersededBrainNotices(list);
       return buildTimeline(
@@ -1962,7 +1830,7 @@ function ChannelView({
     }
     const visible = channelList?.visible ?? [];
     const passed = supersededBrainNotices(visible);
-    const items = buildTimeline(
+    return buildTimeline(
       // A background work's own anchor with nothing left to say (`silentWorkAnchor`) or a settled approval is not a
       // row, unless its thread line hangs from it.
       visible.filter(
@@ -1971,14 +1839,23 @@ function ChannelView({
       ),
       [],
       [],
+      // A marker, a closed line or a thread's line is not a message: nothing groups under it.
+      (m) =>
+        Boolean(threadStartOf(m.meta)) ||
+        threadById.get(m.id)?.state === "closed" ||
+        Boolean(channelList?.lines.has(m.id)),
     );
-    // A marker, a closed line or a thread's line is not a message: nothing groups under it.
-    const special = (m: MessageType) =>
-      Boolean(threadStartOf(m.meta)) ||
-      threadsView?.byId.get(m.id)?.state === "closed" ||
-      Boolean(channelList?.lines.has(m.id));
-    return ungroupAfter(items, special);
-  }, [thread, channelList, channelMessages.data, threadMessages.data, threadsView, org, threadLines, hiddenApprovals]);
+  }, [
+    thread,
+    movedRange,
+    channelList,
+    channelMessages.data,
+    threadMessages.data,
+    threadById,
+    org,
+    threadLines,
+    hiddenApprovals,
+  ]);
 
   // The agents' blocks (one per run, from "pensando" to its final message: `chat/run-slots.ts`), at the end. They
   // change when runs start or end, never on another of a run's events.
@@ -1988,11 +1865,7 @@ function ChannelView({
       .map((r) => `${r.runId}\t${r.agentId}\t${r.provisional ? 1 : 0}`)
       .join("\n"),
   );
-  const landedRuns = useMemo(
-    () =>
-      new Set(timeline.flatMap((i) => (i.kind === "message" && i.message.agentRunId ? [i.message.agentRunId] : []))),
-    [timeline],
-  );
+  const index = useMemo(() => timelineIndex(timeline), [timeline]);
   const slotsRef = useRef<RunSlot[]>([]);
   // Every block's key by run (the final message is drawn under it), kept for this view, and every key handed out:
   // a new block never takes one a landed message is still drawn under (`nextSlots`'s `taken`).
@@ -2009,37 +1882,42 @@ function ChannelView({
       : [];
     // Its message is in a cache already (it lands in the timeline on the next render), or came without its body and
     // is being read: hold the block.
-    const expected = (runId: string) =>
-      Boolean(live.get().streams.landing?.[runId]) ||
-      qc
-        .getQueriesData<MessageType[]>({ queryKey: ["org", org.id, "channel", channel.id] })
-        .some(([, list]) => Array.isArray(list) && list.some((m) => m?.agentRunId === runId));
+    let cached: Set<string> | undefined;
+    const expected = (runId: string) => {
+      if (live.get().streams.landing?.[runId]) return true;
+      if (!cached) {
+        cached = new Set();
+        for (const [, list] of qc.getQueriesData<MessageType[]>({ queryKey: ["org", org.id, "channel", channel.id] })) {
+          if (Array.isArray(list))
+            for (const m of list) if (m?.agentRunId && !isMediaAfterReply(m.meta)) cached.add(m.agentRunId);
+        }
+      }
+      return cached.has(runId);
+    };
     const next = nextSlots(slotsRef.current, onScreen, {
-      landed: (runId) => landedRuns.has(runId),
+      landed: (runId) => index.lastByRun.has(runId),
       expected,
       now: Date.now(),
       taken: (key) => handedKeys.current.has(key),
     });
+    if (sameSlots(slotsRef.current, next)) return slotsRef.current;
     for (const slot of next) {
       runKeys.current.set(slot.runId, slot.key);
       handedKeys.current.add(slot.key);
     }
-    const kept = sameSlots(slotsRef.current, next) ? slotsRef.current : next;
-    slotsRef.current = kept;
-    return kept;
-  }, [liveRunsKey, landedRuns, holdTick, qc, org.id, channel.id, live]);
-  // A block waiting for its message: look again once the wait is over (it goes if nothing came).
+    slotsRef.current = next;
+    return next;
+  }, [liveRunsKey, index, holdTick, qc, org.id, channel.id, live]);
+  const deadline = useMemo(() => slotDeadline(slots), [slots]);
   useEffect(() => {
-    if (!slots.some((x) => x.goneAt !== null)) return;
-    const timer = setTimeout(() => setHoldTick((n) => n + 1), SLOT_HOLD_MS + 50);
+    if (!Number.isFinite(deadline)) return;
+    const timer = setTimeout(() => setHoldTick(holdTick + 1), Math.max(0, deadline - Date.now()));
     return () => clearTimeout(timer);
-  }, [slots]);
-  const slotsKey = slots.map((x) => x.key).join(" ");
+  }, [deadline, holdTick]);
   // Questions the agents asked other agents from here, drawn inside the replies that asked them: how their answers'
   // notices draw, and which ones the working line leaves to a reply near the end (a run at work draws none yet).
-  const consultRows = useMemo(() => timeline.flatMap((i) => (i.kind === "message" ? [i.message] : [])), [timeline]);
   const liveRuns = useMemo(() => new Set(slots.map((slot) => slot.runId)), [slots]);
-  const consultGroups = useConsultGroups(channel.id, consultRows, liveRuns, consultId);
+  const consultGroups = useConsultGroups(channel.id, index.messages, liveRuns, consultId);
 
   // Newest at the bottom: follow new messages and streaming text while the person is at the
   // bottom; if they scrolled up, the round button at the top right leads back instead of jumping.
@@ -2207,19 +2085,21 @@ function ChannelView({
       (!height || !el.querySelector(".channel__window-sentinel") || typeof IntersectionObserver === "undefined")
     )
       loadOlder();
-    if (upByPerson && previousTop !== null && top < previousTop) {
-      letGo();
-      return;
-    }
-    const near = gap < NEAR_BOTTOM_PX;
-    if (!near && (!byPerson || Date.now() < autoScrollUntil.current)) return;
-    // Pinned again only when the person comes back down, not by layout.
-    const movedDown = previousTop !== null && top > previousTop;
-    if (near && !stick.current && !(byPerson && movedDown)) return;
-    stick.current = near;
-    if (near) clearUnseen();
+    const action = scrollAction(
+      previousTop,
+      top,
+      gap,
+      stick.current,
+      byPerson,
+      upByPerson,
+      Date.now() < autoScrollUntil.current,
+    );
+    if (action === "keep") return;
+    if (action === "release") return letGo();
+    stick.current = true;
+    clearUnseen();
     // The person reached the end by themselves: the answer was read, the hold is over.
-    if (near && byPerson) {
+    if (byPerson) {
       markRead();
       if (holdingRef.current) setHold(false);
     }
@@ -2507,6 +2387,13 @@ function ChannelView({
     };
   }, [isMember]);
   const lastKey = timeline.at(-1)?.key;
+  const openUnread = (line: { id: string; key: string }) => {
+    openLine.current = { ...line, until: Date.now() + OPEN_DECIDE_MS };
+    stick.current = false;
+    landingAtRead.current = true;
+    catchUp.current = true;
+    markUnseen(line.key);
+  };
   const previousLastKey = useRef(lastKey);
   /** The person asked for the end (the round button, "Fim da resposta", a correction sent). */
   const toBottom = (smooth = false) => {
@@ -2557,60 +2444,43 @@ function ChannelView({
     catchUp.current = false;
     // The rows swapped in are this tab's, not arrivals: the effect below finds nothing new in them.
     previousLastKey.current = lastKey;
-    previousKeys.current = new Set(timeline.map((i) => i.key));
-    previousSlots.current = slotsKey;
+    previousKeys.current = index.keys;
+    previousSlots.current = slots;
     // Seen in this page: since it was left; never: since the last read mark the conversation opened with.
-    const seenUntil = (sessionTab ? tabLeftAt.current.get(sessionTab) : undefined) ?? openedUnread.at;
-    const items = timeline.flatMap((i) => (i.kind === "message" ? [i] : []));
-    const unread = seenUntil
-      ? firstUnreadId(
-          items.map((i) => i.message),
-          seenUntil,
-          me.user.id,
-        )
-      : null;
-    const key = unread ? items.find((i) => i.message.id === unread)?.key : undefined;
-    openLine.current = key && unread ? { key, id: unread, until: Date.now() + OPEN_DECIDE_MS } : null;
-    if (key) {
-      stick.current = false;
-      landingAtRead.current = true;
-      catchUp.current = true;
-      markUnseen(key);
-      return;
-    }
+    const seenUntil = tabLeftAt.current.get(sessionTab) ?? openedUnread.at;
+    const line = seenUntil && openingLine(index, seenUntil, me.user.id, false).line;
+    if (line) return openUnread(line);
+    openLine.current = null;
     stick.current = true;
     follow();
   }, [sessionTab]);
-  const previousSlots = useRef(slotsKey);
-  const previousKeys = useRef<ReadonlySet<string>>(new Set());
+  const previousSlots = useRef(slots);
+  const previousKeys = useRef<ReadonlyMap<string, number>>(new Map());
   // biome-ignore lint/correctness/useExhaustiveDependencies: scroll whenever rows or agents' blocks come
   useLayoutEffect(() => {
     // A new row glides down (streaming text is followed by the ResizeObserver above).
     // Not while the channel is still loading (first page, thread replies): that lands at once.
     const before = previousLastKey.current;
     const newRow = before !== lastKey;
+    const prev = previousSlots.current;
+    const { newBlock, gone } = slotChanges(prev, slots);
+    previousSlots.current = slots;
+    // A provisional block can change ownership without a new row appearing.
+    if (!newRow && prev !== slots && !newBlock && !gone.size) return;
     const settled = before !== undefined && Date.now() - openedAt.current > 1500;
     previousLastKey.current = lastKey;
     const keysBefore = previousKeys.current;
-    previousKeys.current = new Set(timeline.map((i) => i.key));
-    const blocks = previousSlots.current.split(" ");
-    const shown = slotsKey.split(" ");
-    const newBlock = shown.some((k) => k && !blocks.includes(k));
-    // Runs whose block just went: each one's message can sit above rows that came after it (`PLACE_KEPT_MS`).
-    const gone = new Set(
-      [...runKeys.current].flatMap(([runId, key]) => (blocks.includes(key) && !shown.includes(key) ? [runId] : [])),
-    );
-    previousSlots.current = slotsKey;
+    previousKeys.current = index.keys;
     if (scroller.current) measureFar(scroller.current);
     if (stick.current) follow((newRow || newBlock) && settled);
     else {
-      const landed = gone.size > 0 ? landedKey(timeline, blockRowByRun(timeline, new Set()), gone, keysBefore) : null;
-      const first = earlierKey(timeline, newRow ? firstNewKey(timeline, before) : null, landed);
+      const landed = gone.size > 0 ? landedKey(index, gone, keysBefore) : null;
+      const first = earlierKey(index, newRow ? firstNewKey(index, before) : null, landed);
       if (first) {
         const drawn = unseenFromRef.current !== null;
         markUnseen(
           first,
-          drawn && first !== unseenFromRef.current && earlierKey(timeline, unseenFromRef.current, first) === first,
+          drawn && first !== unseenFromRef.current && earlierKey(index, unseenFromRef.current, first) === first,
         );
         // Nobody reading up there (and not holding a long answer at its start): go to what is new once drawn.
         if (settled && !holdingRef.current && idleAway()) {
@@ -2620,7 +2490,7 @@ function ChannelView({
       }
       if (newBlock) setUnseenRun(true);
     }
-  }, [lastKey, slotsKey]);
+  }, [lastKey, slots]);
 
   // Which agents' blocks are on screen: the line above the composer speaks only for those out of view.
   // By run: a "pensando…" hands its block (same key) to the real run, and that run must count as in view.
@@ -2652,10 +2522,7 @@ function ChannelView({
   // …and what waits on me here with its card not loaded (older, or in a thread): the line counts it and goes to the
   // oldest (ADR 0172).
   const waitingOnMe = useWaitingOnMe(org.id).data?.items;
-  const loadedIds = useMemo(
-    () => new Set(timeline.flatMap((i) => (i.kind === "message" ? [i.message.id] : []))),
-    [timeline],
-  );
+  const loadedIds = index.ids;
   const activeLongWorks = useMemo(
     () => (thread ? background.active : conversationWorks(channelList?.visible ?? [], null).active),
     [thread, background, channelList?.visible],
@@ -2784,164 +2651,154 @@ function ChannelView({
   const commandAgent = dmAgent ?? suggestedAgent;
   const navigateTo = useNavigate();
   const commandPrefix = dmAgent || !commandAgent ? "" : `@${commandAgent.handle} `;
-  const cg = agentGrammar(commandAgent?.name ?? "");
-  const commands: ComposerCommand[] = commandAgent
-    ? [
-        {
-          key: "report",
-          label: t("composer.report"),
-          description: t("composer.reportText", cg),
-          leading: <Icon name="document" size={16} />,
-          insert: `${commandPrefix}${t("composer.reportInsert")}`,
-        },
-        {
-          key: "routine",
-          label: t("composer.routine"),
-          description: t("composer.routineText"),
-          leading: <Icon name="routines" size={16} />,
-          // The command's names before the lay words (`/rotina`, `/routine`) still find it for people used to them.
-          aliases: ["/rotina", "/routine"],
-          insert: "",
-          onPick: () => void navigateTo({ to: "/org/$orgId/routines", params: { orgId: org.id } }),
-        },
-        {
-          key: "pc",
-          label: t("composer.pc"),
-          description: t("composer.pcText", cg),
-          leading: <Icon name="code" size={16} />,
-          insert: `${commandPrefix}${t("composer.pcInsert")}`,
-        },
-      ]
-    : [];
-  // Mission commands (English, like the server's): `/mission` anywhere with an agent; the rest in a mission's thread.
   const threadMission = useThreadMission(org.id, thread?.id);
   const homeMission = threadMission.data && isOpenMission(threadMission.data) ? threadMission.data : null;
-  if (commandAgent && !homeMission) {
-    commands.push({
-      key: "mission",
-      label: "/mission",
-      description: t("missions.commands.mission"),
-      leading: <Icon name="flag" size={16} />,
-      insert: "/mission ",
-    });
-  }
-  if (homeMission) {
-    const run = (text: string) => () => void runCommand(text);
-    const can = homeMission.canAct;
-    commands.push(
-      ...[
-        { key: "summary" as const, icon: "layers" as const, show: true },
-        { key: "plan" as const, icon: "document" as const, show: true },
-        { key: "pause" as const, icon: "pause" as const, show: can && homeMission.status === "active" },
-        { key: "resume" as const, icon: "play" as const, show: can && homeMission.status === "paused" },
-        { key: "stop" as const, icon: "stop" as const, show: can && homeMission.status !== "proposed" },
-      ]
-        .filter((c) => c.show)
-        .map((c) => ({
-          key: c.key,
-          label: `/${c.key}`,
-          description: t(`missions.commands.${c.key}`),
-          leading: <Icon name={c.icon} size={16} />,
-          ...(c.key === "stop" ? { insert: "/stop" } : { insert: "", onPick: run(`/${c.key}`) }),
-        })),
-    );
-  }
   const createMission = useCreateMission(org.id);
   const missionControl = useMissionControl(org.id);
   const agentSkills = useAgentSkills(org.id, commandAgent?.id ?? "", Boolean(commandAgent));
   const compactConversation = useCompactConversation(org.id, channel.id);
   const setRonda = useSetRonda(org.id, commandAgent?.id ?? "");
-  const slashIcons: Record<SlashCommandId, IconName> = {
-    new: "edit",
-    compact: "layers",
-    autocompact: "settings",
-    context: "layers",
-    skill: "sparkle",
-    "reload-skills": "refresh",
-    fast: "bolt",
-    model: "cog",
-    effort: "bolt",
-    mcp: "plug",
-    watch: "clock",
-    clear: "edit",
-    side: "message",
-    usage: "database",
-    cost: "database",
-    goal: "flag",
-    bug: "alert",
+  // A channel can render many times before anyone opens the slash menu.
+  // Cache only within this render so picks always use the current agent, thread and locale.
+  let menu: ComposerCommand[] | undefined;
+  const commandMenu = {
+    get listLabel() {
+      return t("composer.commands");
+    },
+    get list() {
+      menu ??= buildCommands();
+      return menu;
+    },
   };
-  const immediateSlash = new Set<SlashCommandId>([
-    "new",
-    "context",
-    "reload-skills",
-    "model",
-    "effort",
-    "mcp",
-    "watch",
-    "clear",
-    "usage",
-    "cost",
-    "goal",
-    "bug",
-  ]);
-  const agentRequiredSlash = new Set<SlashCommandId>(["autocompact", "skill", "fast", "model", "effort", "watch"]);
-  const sessionRequiredSlash = new Set<SlashCommandId>(["new", "clear"]);
-  for (const meta of COMPOSER_SLASH_COMMANDS) {
-    if (agentRequiredSlash.has(meta.id) && !commandAgent) continue;
-    if (sessionRequiredSlash.has(meta.id) && !hasAgents) continue;
-    commands.push({
-      key: `slash:${meta.id}`,
-      label: meta.command,
-      description: t(`composer.slash.${meta.id}`),
-      leading: <Icon name={slashIcons[meta.id]} size={16} />,
-      ...(meta.argsHint ? { hint: meta.argsHint } : {}),
-      ...(meta.aliases ? { aliases: [...meta.aliases] } : {}),
-      ...(meta.keywords ? { keywords: [...meta.keywords] } : {}),
-      ...(meta.id === "skill"
-        ? { insert: "/skill:", keepOpen: true }
-        : immediateSlash.has(meta.id)
-          ? { insert: "", onPick: () => void runCommand(meta.command) }
-          : { insert: `${meta.command} ` }),
-    });
+  function buildCommands() {
+    const cg = agentGrammar(commandAgent?.name ?? "");
+    const commands: ComposerCommand[] = commandAgent
+      ? [
+          {
+            key: "report",
+            label: t("composer.report"),
+            description: t("composer.reportText", cg),
+            leading: <Icon name="document" size={16} />,
+            insert: `${commandPrefix}${t("composer.reportInsert")}`,
+          },
+          {
+            key: "routine",
+            label: t("composer.routine"),
+            description: t("composer.routineText"),
+            leading: <Icon name="routines" size={16} />,
+            // The command's names before the lay words (`/rotina`, `/routine`) still find it for people used to them.
+            aliases: ["/rotina", "/routine"],
+            insert: "",
+            onPick: () => void navigateTo({ to: "/org/$orgId/routines", params: { orgId: org.id } }),
+          },
+          {
+            key: "pc",
+            label: t("composer.pc"),
+            description: t("composer.pcText", cg),
+            leading: <Icon name="code" size={16} />,
+            insert: `${commandPrefix}${t("composer.pcInsert")}`,
+          },
+        ]
+      : [];
+    // Mission commands (English, like the server's): `/mission` anywhere with an agent; the rest in a mission's thread.
+    if (commandAgent && !homeMission) {
+      commands.push({
+        key: "mission",
+        label: "/mission",
+        description: t("missions.commands.mission"),
+        leading: <Icon name="flag" size={16} />,
+        insert: "/mission ",
+      });
+    }
+    if (homeMission) {
+      const run = (text: string) => () => void runCommand(text);
+      const can = homeMission.canAct;
+      commands.push(
+        ...[
+          { key: "summary" as const, icon: "layers" as const, show: true },
+          { key: "plan" as const, icon: "document" as const, show: true },
+          { key: "pause" as const, icon: "pause" as const, show: can && homeMission.status === "active" },
+          { key: "resume" as const, icon: "play" as const, show: can && homeMission.status === "paused" },
+          { key: "stop" as const, icon: "stop" as const, show: can && homeMission.status !== "proposed" },
+        ]
+          .filter((c) => c.show)
+          .map((c) => ({
+            key: c.key,
+            label: `/${c.key}`,
+            description: t(`missions.commands.${c.key}`),
+            leading: <Icon name={c.icon} size={16} />,
+            ...(c.key === "stop" ? { insert: "/stop" } : { insert: "", onPick: run(`/${c.key}`) }),
+          })),
+      );
+    }
+    for (const meta of COMPOSER_SLASH_COMMANDS) {
+      if (agentRequiredSlash.has(meta.id) && !commandAgent) continue;
+      if (sessionRequiredSlash.has(meta.id) && !hasAgents) continue;
+      commands.push({
+        key: `slash:${meta.id}`,
+        label: meta.command,
+        description: t(`composer.slash.${meta.id}`),
+        leading: <Icon name={slashIcons[meta.id]} size={16} />,
+        ...(meta.argsHint ? { hint: meta.argsHint } : {}),
+        ...(meta.aliases ? { aliases: [...meta.aliases] } : {}),
+        ...(meta.keywords ? { keywords: [...meta.keywords] } : {}),
+        ...(meta.id === "skill"
+          ? { insert: "/skill:", keepOpen: true }
+          : immediateSlash.has(meta.id)
+            ? { insert: "", onPick: () => void runCommand(meta.command) }
+            : { insert: `${meta.command} ` }),
+      });
+    }
+    return commands;
   }
   const reloadSkillsNow = () => {
-    void qc.invalidateQueries({ queryKey: keys.skills(org.id) });
-    if (commandAgent) void qc.invalidateQueries({ queryKey: keys.agentSkills(org.id, commandAgent.id) });
-    void api.skills.computer?.(org.id).catch(() => null);
+    reloadSkills(api, qc, org.id, commandAgent?.id);
     toast.show(t("composer.slash.toast.skillsReloaded"));
   };
-  const invalidateAgentBrain = (agentId: string) => {
-    void qc.invalidateQueries({ queryKey: keys.agentBrain(org.id, agentId) });
-    void qc.invalidateQueries({ queryKey: keys.agents(org.id) });
-    void qc.invalidateQueries({ queryKey: ["org", org.id, "channel", channel.id, "context-status"] });
+  const makeMission = (goal: string) => {
+    const named = mentioned(goal)[0];
+    const agentId = named ?? dmAgent?.id ?? (talkable.length === 1 ? talkable[0]?.id : undefined);
+    if (!agentId) {
+      setMissionDraft(goal);
+      return;
+    }
+    createMission.mutate(
+      { agentId, goal: goal, ...(thread ? { threadId: thread.id } : { channelId: channel.id }) },
+      {
+        onSuccess: (mission) => {
+          toast.show(t("missions.new.created", { name: dir.agentById.get(agentId)?.name ?? "" }));
+          if (mission.threadId !== thread?.id) {
+            void navigateTo({
+              to: "/org/$orgId/threads/$threadId",
+              params: { orgId: org.id, threadId: mission.threadId },
+            });
+          }
+        },
+        onError: (error) => toast.show(errorText(t, error), "error"),
+      },
+    );
   };
-  /** `/mission`, `/stop`, `/pause`, `/resume`, `/summary`, `/plan` and T3 Code slash commands. True when handled. */
-  async function runCommand(text: string): Promise<boolean> {
+  const actOnMission = (missionId: string, action: "stop" | "pause" | "resume") => {
+    missionControl.mutate(
+      { missionId, action },
+      {
+        onSuccess: (out) =>
+          toast.show(
+            action === "stop"
+              ? t("missions.toast.stopped", { count: out.canceledTasks ?? 0 })
+              : t(`missions.toast.${action}`),
+          ),
+        onError: (error) => toast.show(errorText(t, error), "error"),
+      },
+    );
+  };
+  // Return false for literal messages, including explicit skill mentions.
+  function runCommand(text: string): boolean {
     const cmd = parseMissionCommand(text);
     if (cmd) {
       setDraft("");
       if (cmd.command === "mission") {
-        const named = mentioned(cmd.arg)[0];
-        const agentId = named ?? dmAgent?.id ?? (talkable.length === 1 ? talkable[0]?.id : undefined);
-        if (!agentId) {
-          setMissionDraft(cmd.arg);
-          return true;
-        }
-        createMission.mutate(
-          { agentId, goal: cmd.arg, ...(thread ? { threadId: thread.id } : { channelId: channel.id }) },
-          {
-            onSuccess: (mission) => {
-              toast.show(t("missions.new.created", { name: dir.agentById.get(agentId)?.name ?? "" }));
-              if (mission.threadId !== thread?.id) {
-                void navigateTo({
-                  to: "/org/$orgId/threads/$threadId",
-                  params: { orgId: org.id, threadId: mission.threadId },
-                });
-              }
-            },
-            onError: (error) => toast.show(errorText(t, error), "error"),
-          },
-        );
+        makeMission(cmd.arg);
         return true;
       }
       const mission = threadMission.data;
@@ -2953,19 +2810,7 @@ function ChannelView({
         setEphemeral({ kind: cmd.command, missionId: mission.id });
         return true;
       }
-      const action = cmd.command;
-      missionControl.mutate(
-        { missionId: mission.id, action },
-        {
-          onSuccess: (out) =>
-            toast.show(
-              action === "stop"
-                ? t("missions.toast.stopped", { count: out.canceledTasks ?? 0 })
-                : t(`missions.toast.${action}`),
-            ),
-          onError: (error) => toast.show(errorText(t, error), "error"),
-        },
-      );
+      actOnMission(mission.id, cmd.command);
       return true;
     }
 
@@ -2989,47 +2834,24 @@ function ChannelView({
         );
         return true;
       }
-      case "autocompact": {
-        if (!chatCmd.arg || !commandAgent) {
-          setSlashCard({ kind: "context", agentId: commandAgent?.id });
+      case "autocompact":
+      case "fast":
+      case "model":
+      case "effort": {
+        const { command, arg } = chatCmd;
+        if (!commandAgent) {
+          if (command === "autocompact") setSlashCard({ kind: "context" });
+          else toast.show(t("slashCard.common.noAgent"), "error");
           return true;
         }
-        const raw = chatCmd.arg.toLowerCase();
-        const limitMap: Record<string, ContextLimit> = {
-          "200k": 200_000,
-          "200000": 200_000,
-          "400k": 400_000,
-          "400000": 400_000,
-          "1m": 1_000_000,
-          "1000000": 1_000_000,
-        };
-        const patch =
-          raw === "on"
-            ? { autoCompact: true }
-            : raw === "off"
-              ? { autoCompact: false }
-              : raw === "auto" || raw === "default"
-                ? { autoCompact: true, contextTokens: null }
-                : limitMap[raw]
-                  ? { autoCompact: true, contextTokens: limitMap[raw] }
-                  : null;
-        if (!patch) {
-          setSlashCard({ kind: "context", agentId: commandAgent.id });
-          return true;
-        }
-        try {
-          await api.agents.setBrain(org.id, commandAgent.id, patch);
-          invalidateAgentBrain(commandAgent.id);
-          toast.show(
-            t(
-              patch.autoCompact === false
-                ? "composer.slash.toast.autoCompactOff"
-                : "composer.slash.toast.autoCompactOn",
-            ),
-          );
-        } catch (error) {
-          toast.show(errorText(t, error), "error");
-        }
+        const agentId = commandAgent.id;
+        void brainCommand({ api, qc, t, orgId: org.id, agentId, channelId: channel.id }, command, arg)
+          .then((message) => {
+            if (message !== null) toast.show(message);
+            else if (command === "model") setModelDialogAgent(commandAgent);
+            else setSlashCard({ kind: command === "effort" ? "effort" : "context", agentId });
+          })
+          .catch((error) => toast.show(errorText(t, error), "error"));
         return true;
       }
       case "context":
@@ -3045,40 +2867,12 @@ function ChannelView({
       case "reload-skills":
         reloadSkillsNow();
         return true;
-      case "fast": {
-        if (!commandAgent) {
-          toast.show(t("slashCard.common.noAgent"), "error");
-          return true;
-        }
-        const arg = chatCmd.arg.toLowerCase();
-        try {
-          const brain = await api.agents.brain(org.id, commandAgent.id);
-          if (arg === "status") {
-            toast.show(t(brain.speed === "fast" ? "composer.slash.toast.fastOn" : "composer.slash.toast.fastOff"));
-            return true;
-          }
-          const nextSpeed =
-            arg === "on" ? "fast" : arg === "off" ? "standard" : brain.speed === "fast" ? "standard" : "fast";
-          await api.agents.setBrain(org.id, commandAgent.id, { speed: nextSpeed });
-          invalidateAgentBrain(commandAgent.id);
-          toast.show(
-            nextSpeed === "fast" && !viewSpeedFits(brain)
-              ? t("composer.slash.toast.fastSavedNotApplied")
-              : t(nextSpeed === "fast" ? "composer.slash.toast.fastOn" : "composer.slash.toast.fastOff"),
-          );
-        } catch (error) {
-          toast.show(errorText(t, error), "error");
-        }
-        return true;
-      }
       case "mcp":
         setSlashCard({ kind: "mcp", agentId: commandAgent?.id, ...(chatCmd.arg ? { filter: chatCmd.arg } : {}) });
         return true;
       case "watch": {
-        const rondaMatch = /^ronda\s+(off|daily|three_daily|hourly)$/i.exec(chatCmd.arg);
-        const rawSchedule = rondaMatch?.[1]?.toLowerCase();
-        if (rawSchedule && commandAgent) {
-          const schedule = rawSchedule as "off" | "daily" | "three_daily" | "hourly";
+        const schedule = watchSchedule(chatCmd.arg);
+        if (schedule && commandAgent) {
           setRonda.mutate(
             { schedule },
             {
@@ -3099,53 +2893,13 @@ function ChannelView({
         setSlashCard({ kind: "watch", agentId: commandAgent?.id });
         return true;
       }
-      case "model": {
-        if (!commandAgent) {
-          toast.show(t("slashCard.common.noAgent"), "error");
-          return true;
-        }
-        if (!chatCmd.arg) {
-          setModelDialogAgent(commandAgent);
-          return true;
-        }
-        try {
-          const brain = await api.agents.brain(org.id, commandAgent.id);
-          if (brain.brain === "model") {
-            await api.agents.update(org.id, commandAgent.id, { model: chatCmd.arg });
-          } else {
-            await api.agents.setBrain(org.id, commandAgent.id, { model: chatCmd.arg });
-          }
-          invalidateAgentBrain(commandAgent.id);
-          toast.show(t("composer.slash.toast.modelUpdated", { model: chatCmd.arg }));
-        } catch (error) {
-          toast.show(errorText(t, error), "error");
-        }
-        return true;
-      }
-      case "effort": {
-        if (!commandAgent) {
-          toast.show(t("slashCard.common.noAgent"), "error");
-          return true;
-        }
-        const level = chatCmd.arg.toLowerCase();
-        if (!level || !["low", "medium", "high", "xhigh", "max", "auto"].includes(level)) {
-          setSlashCard({ kind: "effort", agentId: commandAgent.id });
-          return true;
-        }
-        try {
-          await api.agents.setBrain(org.id, commandAgent.id, { effort: level as BrainEffortSetting });
-          invalidateAgentBrain(commandAgent.id);
-          toast.show(t("composer.slash.toast.effortUpdated", { effort: level }));
-        } catch (error) {
-          toast.show(errorText(t, error), "error");
-        }
-        return true;
-      }
       case "new":
       case "clear":
         if (chrome?.newTab) {
           try {
-            await chrome.newTab(chatCmd.arg ? `${commandPrefix}${chatCmd.arg}` : undefined);
+            void chrome
+              .newTab(chatCmd.arg ? `${commandPrefix}${chatCmd.arg}` : undefined)
+              .catch((error) => toast.show(errorText(t, error), "error"));
           } catch (error) {
             toast.show(errorText(t, error), "error");
           }
@@ -3208,43 +2962,9 @@ function ChannelView({
           setSlashCard({ kind: "goal", agentId: commandAgent?.id });
           return true;
         }
-        if (homeMission && (lower === "pause" || lower === "resume" || lower === "stop")) {
-          const action = lower;
-          missionControl.mutate(
-            { missionId: homeMission.id, action },
-            {
-              onSuccess: (out) =>
-                toast.show(
-                  action === "stop"
-                    ? t("missions.toast.stopped", { count: out.canceledTasks ?? 0 })
-                    : t(`missions.toast.${action}`),
-                ),
-              onError: (error) => toast.show(errorText(t, error), "error"),
-            },
-          );
-          return true;
-        }
-        const named = mentioned(chatCmd.arg)[0];
-        const agentId = named ?? dmAgent?.id ?? (talkable.length === 1 ? talkable[0]?.id : undefined);
-        if (!agentId) {
-          setMissionDraft(chatCmd.arg);
-          return true;
-        }
-        createMission.mutate(
-          { agentId, goal: chatCmd.arg, ...(thread ? { threadId: thread.id } : { channelId: channel.id }) },
-          {
-            onSuccess: (mission) => {
-              toast.show(t("missions.new.created", { name: dir.agentById.get(agentId)?.name ?? "" }));
-              if (mission.threadId !== thread?.id) {
-                void navigateTo({
-                  to: "/org/$orgId/threads/$threadId",
-                  params: { orgId: org.id, threadId: mission.threadId },
-                });
-              }
-            },
-            onError: (error) => toast.show(errorText(t, error), "error"),
-          },
-        );
+        if (homeMission && (lower === "pause" || lower === "resume" || lower === "stop"))
+          actOnMission(homeMission.id, lower);
+        else makeMission(chatCmd.arg);
         return true;
       }
       case "bug":
@@ -3266,7 +2986,7 @@ function ChannelView({
   const [focusDone, setFocusDone] = useState(!focusMessageId);
   const focusPages = useRef(0);
   const jumping = useRef(false);
-  const found = focusTarget ? timeline.some((i) => i.kind === "message" && i.message.id === focusTarget) : false;
+  const found = focusTarget ? index.ids.has(focusTarget) : false;
   // biome-ignore lint/correctness/useExhaustiveDependencies: steps while the timeline grows
   useEffect(() => {
     if (focusDone || !focusTarget || !serverRead) return;
@@ -3294,10 +3014,13 @@ function ChannelView({
       jumping.current = false;
       return;
     }
-    // A thread view holds all it can show: nothing to page in.
-    if (thread || olderState === "done" || olderState === "error" || focusPages.current >= FOCUS_MAX_PAGES) {
-      // A cached page refreshing may still bring it.
-      if (messages.isFetching) return;
+    const step = seekPage(
+      olderState === "loading",
+      messages.isFetching,
+      !!thread || olderState === "done" || olderState === "error" || focusPages.current >= FOCUS_MAX_PAGES,
+    );
+    if (step === "wait") return;
+    if (step === "stop") {
       setFocusDone(true);
       if (olderState === "error") {
         jumping.current = false;
@@ -3318,10 +3041,8 @@ function ChannelView({
       toast.show(t("channel.jumpMissing"), "error");
       return;
     }
-    if (olderState === "idle") {
-      focusPages.current += 1;
-      loadOlder(FOCUS_PAGE);
-    }
+    focusPages.current += 1;
+    loadOlder(FOCUS_PAGE);
   }, [found, focusDone, focusTarget, serverRead, olderState, older.length, messages.isFetching, hiddenApprovals]);
   /** A quote was clicked: the original on screen, or paged in like `?m=`. */
   const jumpTo = (messageId: string) => {
@@ -3639,14 +3360,9 @@ function ChannelView({
       return;
     if (!opts?.attachChecked && !missionReply) {
       // A file that came a moment ago (as a message's attachment) is what "essa foto" means: no question then.
-      const lastFile = (messages.data ?? []).reduce<string | undefined>((latest, m) => {
-        const sent = m.meta?.artifacts;
-        if (!Array.isArray(sent) || sent.length === 0) return latest;
-        return !latest || m.createdAt > latest ? m.createdAt : latest;
-      }, undefined);
       const kind = forgottenAttachment(text, {
         attached: attached.length > 0 || hasAnnotatedShot,
-        lastFileAgoMs: lastFile ? Date.now() - Date.parse(lastFile) : null,
+        messages: messages.data ?? [],
       });
       if (kind) {
         recall.want();
@@ -3659,12 +3375,7 @@ function ChannelView({
       setKeyAsk({ text, key, interrupt: opts?.interrupt });
       return;
     }
-    const chatCmd = attached.length === 0 && !pendingAnnotated ? parseChatCommand(text) : null;
-    const isExecutableChatCmd = Boolean(chatCmd && !(chatCmd.command === "skill" && chatCmd.skillSlug));
-    if (attached.length === 0 && !pendingAnnotated && (parseMissionCommand(text) || isExecutableChatCmd)) {
-      void runCommand(text);
-      return;
-    }
+    if (attached.length === 0 && !pendingAnnotated && runCommand(text)) return;
     if (missionReply && text) {
       const target = missionReply;
       setDraft("");
@@ -3852,24 +3563,22 @@ function ChannelView({
   // The round button's count (red for a mention of me), and its label: how many, who spoke, who is writing now.
   const myHandle = dir.memberById.get(me.user.id)?.handle?.toLowerCase();
   const unseenSummary = useMemo(
-    () => unseenOf(timeline, unseenFrom, me.user.id, myHandle),
-    [timeline, unseenFrom, me.user.id, myHandle],
+    () => unseenOf(index, unseenFrom, me.user.id, myHandle),
+    [index, unseenFrom, me.user.id, myHandle],
   );
-  const writingAgents = useStreamsStructural((s) =>
-    scopedRuns(s)
-      .filter((r) => r.status === "running")
-      .map((r) => r.agentId)
-      .filter((id, i, all) => all.indexOf(id) === i)
-      .join(" "),
-  );
+  const writingAgents = useStreamsStructural((s) => {
+    const ids = new Set<string>();
+    for (const r of scopedRuns(s)) if (r.status === "running") ids.add(r.agentId);
+    return [...ids].join(" ");
+  });
   const pillOn = unseenFrom !== null || unseenRun;
-  const pillWriting = pillOn && writingAgents ? writingAgents.split(" ") : [];
-  const pillAuthors = unseenSummary.authors.filter((a) => !(a.type === "agent" && pillWriting.includes(a.id ?? "")));
+  const pillWriting = new Set(pillOn && writingAgents ? writingAgents.split(" ") : []);
+  const pillAuthors = unseenSummary.authors.filter((a) => !(a.type === "agent" && pillWriting.has(a.id ?? "")));
   const pillText = pillParts(
     t,
     unseenSummary.count,
     pillAuthors.map((a) => dir.authorName(a)),
-    pillWriting.map((id) => dir.agentById.get(id)?.name ?? t("channel.unknownAgent")),
+    [...pillWriting].map((id) => dir.agentById.get(id)?.name ?? t("channel.unknownAgent")),
     unseenSummary.mentionsMe,
   );
   /** A catch-up while away: to the "Novas" divider when it is far up, else to the end. */
@@ -3905,26 +3614,11 @@ function ChannelView({
   // biome-ignore lint/correctness/useExhaustiveDependencies: once, when the page with them arrives
   useLayoutEffect(() => {
     if (atReadDone.current || !serverRead) return;
-    const items = timeline.flatMap((i) => (i.kind === "message" ? [i] : []));
-    const id = firstUnreadId(
-      items.map((i) => i.message),
-      readFrom?.at,
-      me.user.id,
-    );
-    const key = items.find((i) => i.message.id === id)?.key;
-    if (!id || !key) {
-      // A page kept from an earlier visit has none of them: the end, until the fresh one lands.
-      atReadDone.current = !messages.isFetching;
-      stick.current = true;
-      followRef.current();
-      return;
-    }
-    atReadDone.current = true;
-    openLine.current = { key, id, until: Date.now() + OPEN_DECIDE_MS };
-    stick.current = false;
-    landingAtRead.current = true;
-    catchUp.current = true;
-    markUnseen(key);
+    const { line, done } = openingLine(index, readFrom?.at, me.user.id, messages.isFetching);
+    atReadDone.current = done;
+    if (line) return openUnread(line);
+    stick.current = true;
+    followRef.current();
   }, [serverRead, messages.isFetching]);
   // No ready-made suggestion chips under an empty conversation (the owner, docs/adr/doug-0055-redesign-vidro.md).
 
@@ -4446,7 +4140,8 @@ function ChannelView({
                                     <>
                                       <Timeline
                                         intro={windowIntro && !inNewSession ? intro : undefined}
-                                        items={timeline}
+                                        source={index}
+                                        liveRuns={liveRuns}
                                         ready={serverRead}
                                         slots={slots}
                                         runKeys={runKeys.current}
@@ -4459,7 +4154,7 @@ function ChannelView({
                                         dmPersonId={thread ? undefined : chrome?.dmPersonId}
                                         consultGroups={consultGroups}
                                         seenId={thread ? null : seenId}
-                                        marks={contextMarkIds}
+                                        marks={channelList?.marks ?? NO_MARKS}
                                         progressive={(opensAtEnd || !!focusMessageId) && older.length === 0}
                                         sessionStart={sessionStart}
                                         lateLines={lateLines}
@@ -4755,42 +4450,28 @@ function ChannelView({
                                         links: {
                                           listLabel: t("wiki.editor.suggest"),
                                           search: (q) =>
-                                            (wikiPages.data ?? [])
-                                              .filter((p) => p.title.toLowerCase().includes(q.trim().toLowerCase()))
-                                              .slice(0, 8)
-                                              .map((p) => ({
-                                                key: `wiki:${p.slug}`,
-                                                insert: p.title,
-                                                label: p.title,
-                                                description: p.folder || undefined,
-                                                leading: <Icon name="book" size={16} />,
-                                              })),
+                                            wikiSuggestions(wikiPages.data ?? [], q, "source").map((p) => ({
+                                              key: `wiki:${p.slug}`,
+                                              insert: p.title,
+                                              label: p.title,
+                                              description: p.folder || undefined,
+                                              leading: <Icon name="book" size={16} />,
+                                            })),
                                         },
-                                        commands:
-                                          commands.length > 0
-                                            ? { listLabel: t("composer.commands"), list: commands }
-                                            : undefined,
+                                        commands: commandMenu,
                                         skills: commandAgent
                                           ? {
                                               listLabel: t("composer.slash.skillsList"),
                                               search: (q) => {
-                                                const needle = q.trim().toLowerCase();
-                                                return (agentSkills.data ?? [])
-                                                  .filter((s) => s.enabled)
-                                                  .filter(
-                                                    (s) =>
-                                                      !needle ||
-                                                      s.name.toLowerCase().includes(needle) ||
-                                                      s.description.toLowerCase().includes(needle),
-                                                  )
-                                                  .slice(0, 12)
-                                                  .map((s) => ({
+                                                return skillSuggestions(agentSkills.data ?? [], q, "agent", 12).map(
+                                                  (s) => ({
                                                     key: `skill:${s.id}`,
                                                     insert: s.name,
                                                     label: `$${s.name}`,
                                                     description: s.description,
                                                     leading: <Icon name="sparkle" size={16} />,
-                                                  }));
+                                                  }),
+                                                );
                                               },
                                             }
                                           : undefined,
@@ -5196,20 +4877,6 @@ function ChannelView({
   );
 }
 
-/** Rows right after a thread marker or a closed thread's line keep their own header. */
-function ungroupAfter(items: TimelineItem[], special: (m: MessageType) => boolean): TimelineItem[] {
-  let after = false;
-  return items.map((item) => {
-    if (item.kind !== "message") {
-      after = false;
-      return item;
-    }
-    const out = after && item.grouped ? { ...item, grouped: false } : item;
-    after = special(item.message);
-    return out;
-  });
-}
-
 const unshownLine = () => <UnshownLine />;
 const unshownPart = () => <UnshownLine part />;
 
@@ -5234,6 +4901,42 @@ function Parts({ resetKey, children }: { resetKey: unknown; children: ReactNode 
  * drawn block's place without a remount. Memoized: a run's events don't re-render it.
  */
 const EMPTY_AGENTS: Agent[] = [];
+
+const slashIcons: Record<SlashCommandId, IconName> = {
+  new: "edit",
+  compact: "layers",
+  autocompact: "settings",
+  context: "layers",
+  skill: "sparkle",
+  "reload-skills": "refresh",
+  fast: "bolt",
+  model: "cog",
+  effort: "bolt",
+  mcp: "plug",
+  watch: "clock",
+  clear: "edit",
+  side: "message",
+  usage: "database",
+  cost: "database",
+  goal: "flag",
+  bug: "alert",
+};
+const immediateSlash = new Set<SlashCommandId>([
+  "new",
+  "context",
+  "reload-skills",
+  "model",
+  "effort",
+  "mcp",
+  "watch",
+  "clear",
+  "usage",
+  "cost",
+  "goal",
+  "bug",
+]);
+const agentRequiredSlash = new Set<SlashCommandId>(["autocompact", "skill", "fast", "model", "effort", "watch"]);
+const sessionRequiredSlash = new Set<SlashCommandId>(["new", "clear"]);
 
 /** Isolates draft state from `ChannelView` so keystrokes only re-render the composer dock. */
 const ChannelComposerDock = memo(function ChannelComposerDock({
@@ -5308,13 +5011,7 @@ const ChannelComposerDock = memo(function ChannelComposerDock({
   const finishing = handed !== undefined && /:\s*$/.test(handed) && draft === handed;
   const draftAgents = useMemo(() => {
     if (!draft.includes("@")) return EMPTY_AGENTS;
-    return [
-      ...new Set(
-        tokenizeBody(withoutQuotes(draft)).flatMap((tok) =>
-          tok.type === "mention" ? [agentByHandle.get(tok.handle.toLowerCase())?.id] : [],
-        ),
-      ),
-    ]
+    return [...new Set(parseMentionHandles(draft).map((handle) => agentByHandle.get(handle)?.id))]
       .map((id) => (id ? agentById.get(id) : undefined))
       .filter((a): a is Agent => Boolean(a));
   }, [draft, agentByHandle, agentById]);
@@ -5435,7 +5132,8 @@ const HISTORY_AHEAD_PX = 640;
 const WINDOW_STEP = 20;
 
 const Timeline = memo(function Timeline({
-  items: originalItems,
+  source,
+  liveRuns,
   intro,
   ready,
   slots,
@@ -5454,7 +5152,8 @@ const Timeline = memo(function Timeline({
   sessionStart,
   lateLines,
 }: {
-  items: ReturnType<typeof buildTimeline>;
+  source: ReturnType<typeof timelineIndex>;
+  liveRuns: ReadonlySet<string>;
   intro?: ReactNode;
   /** The first page loaded: rows from then on slide in. */
   ready: boolean;
@@ -5495,7 +5194,14 @@ const Timeline = memo(function Timeline({
   progressive?: boolean;
 }) {
   const { t, i18n } = useTranslation();
-  const items = useRewriteRows(originalItems, focusMessageId);
+  const items = useRewriteRows(source.items, focusMessageId);
+  const {
+    messages: shownMessages,
+    lastByRun,
+    keys: shownKeys,
+    ids: shownIds,
+    rowKeys,
+  } = useMemo(() => (items === source.items ? source : timelineIndex(items)), [items, source]);
   const initialWindow = !progressive
     ? Number.POSITIVE_INFINITY
     : !(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT &&
@@ -5527,18 +5233,15 @@ const Timeline = memo(function Timeline({
   const from = useMemo(() => {
     if (!progressive) return 0;
     return windowStart({
-      keys: items.map((i) => i.key),
+      keys: rowKeys,
       limit,
       kept: keptRef.current,
       focus: [
-        {
-          index: focusMessageId ? items.findIndex((i) => i.kind === "message" && i.message.id === focusMessageId) : -1,
-          before: 8,
-        },
-        { index: divider?.key ? items.findIndex((i) => i.key === divider.key) : -1, before: 4 },
+        { index: focusMessageId ? (shownIds.get(focusMessageId) ?? -1) : -1, before: 8 },
+        { index: divider?.key ? (shownKeys.get(divider.key) ?? -1) : -1, before: 4 },
       ],
     });
-  }, [progressive, items, limit, focusMessageId, divider?.key, trims]);
+  }, [progressive, rowKeys, shownIds, shownKeys, limit, focusMessageId, divider?.key, trims]);
   useLayoutEffect(() => {
     keptRef.current = progressive ? (items[from]?.key ?? null) : null;
   }, [progressive, items, from]);
@@ -5641,28 +5344,23 @@ const Timeline = memo(function Timeline({
   const [unshown, setUnshown] = useState<ReadonlySet<string>>(() => new Set());
   const markUnshown = (key: string | null) => key !== null && setUnshown((s) => (s.has(key) ? s : new Set(s).add(key)));
   // Keys of the first load (idempotent, so a double render in StrictMode agrees).
-  const initialKeys = useRef<Set<string> | null>(null);
-  if (ready && initialKeys.current === null) initialKeys.current = new Set(items.map((i) => i.key));
+  const initialKeys = useRef<ReadonlyMap<string, number> | null>(null);
+  if (ready && initialKeys.current === null) initialKeys.current = shownKeys;
   const initial = initialKeys.current;
   // A block slides in once, when it first shows (not the ones already working when the page opened).
   const blockEnters = useRef(new Map<string, boolean>());
   const threadsView = useChannelThreadsView();
   // Threads a mission link card already points to (the agent's reply): their start marker stays out.
-  const linked = useMemo(
-    () =>
-      new Set(
-        items.flatMap((i) => {
-          const link = i.kind === "message" ? missionLinkOf(i.message.meta) : null;
-          return link ? [link.threadId] : [];
-        }),
-      ),
-    [items],
-  );
+  const linked = useMemo(() => {
+    const threads = new Set<string>();
+    for (const m of shownMessages) {
+      const link = missionLinkOf(m.meta);
+      if (link) threads.add(link.threadId);
+    }
+    return threads;
+  }, [shownMessages]);
   // Commands allowed without a card, a minute apart: one line for the run of them.
-  const autoApproved = useMemo(
-    () => groupAutoApproved(items.flatMap((i) => (i.kind === "message" ? [i.message] : []))),
-    [items],
-  );
+  const autoApproved = useMemo(() => groupAutoApproved(shownMessages), [shownMessages]);
   /** A closed thread is one line; the root of a thread made from a range is its marker (or stub). */
   const threadRow = (key: string, m: MessageType) => {
     // What reached an agent's conversation (a routine's report nobody answered yet, another agent's
@@ -5715,18 +5413,6 @@ const Timeline = memo(function Timeline({
     }
     return start ? <ThreadStartLine key={key} message={m} start={start} thread={info} /> : null;
   };
-  // A run can post more than one message (text before a card, the card, the final reply): only its
-  // last one is drawn under the block's key, the others under their own (keys stay unique).
-  const blockRows = useMemo(() => blockRowByRun(items, new Set(slots.map((s) => s.runId))), [items, slots]);
-  // Each run's last message here carries its browser card while a take over holds it (`HeldBrowserCard`).
-  // The sticker or GIF an agent adds after its reply (ADR 0091) is never its run's last message: the reply is.
-  const lastByRun = useMemo(() => {
-    const out = new Map<string, string>();
-    for (const i of items)
-      if (i.kind === "message" && i.message.agentRunId && !isMediaAfterReply(i.message.meta))
-        out.set(i.message.agentRunId, i.key);
-    return out;
-  }, [items]);
   // Every agent at work has its block; the ones still waiting for their first words stay last.
   const waitingKey = useStreamsStructural((s) =>
     slots
@@ -5748,12 +5434,11 @@ const Timeline = memo(function Timeline({
       heldRowsIn(heldPlaces, {
         channelId,
         visible: (threadId) => runVisible.current({ threadId: threadId ?? null }),
-        live: new Set(slots.map((x) => x.runId)),
-        landed: new Set(lastByRun.keys()),
+        live: liveRuns,
+        landed: lastByRun,
       }),
-    [heldPlaces, channelId, runVisible, slots, lastByRun],
+    [heldPlaces, channelId, runVisible, liveRuns, lastByRun],
   );
-  const shownMessages = useMemo(() => items.flatMap((i) => (i.kind === "message" ? [i.message] : [])), [items]);
   const hasQueuedWaits = useLiveSlice(
     "receipts",
     (receipts) =>
@@ -5783,8 +5468,9 @@ const Timeline = memo(function Timeline({
   let lateAt = 0;
   // A row after a consulted agent's words folded into its asker's quote (or replaced by a pair row) doesn't group under them.
   let afterRelayed = false;
-  for (const [at, item] of items.entries()) {
-    if (at < from) continue;
+  for (let at = from; at < items.length; at++) {
+    const item = items[at];
+    if (!item) continue;
     // A consulted agent's words: the quote at the top of its asker's message right below, else its question's pair
     // row in their place (agents' talk never takes a row of its own here).
     if (item.kind === "message" && consultGroups.relayed.has(item.message.id)) {
@@ -5832,7 +5518,7 @@ const Timeline = memo(function Timeline({
       continue;
     }
     const entering = !m.rewrite && initial !== null && entersWithMotion(item.key, m.createdAt, initial, mountedAt);
-    const blockKey = m.agentRunId && blockRows.get(m.agentRunId) === item.key ? runKeys.get(m.agentRunId) : undefined;
+    const blockKey = blockKeyFor(m.agentRunId, item.key, lastByRun, liveRuns, runKeys);
     rows.push(
       blockKey && m.agentRunId ? (
         // Seen live: the same block, grouped as it was while it worked.
@@ -5846,7 +5532,7 @@ const Timeline = memo(function Timeline({
           modelLabels={modelLabels}
           contextMark={marks.has(m.id)}
           replyContext={item.context}
-          lastOfRun={lastByRun.get(m.agentRunId) === item.key}
+          lastOfRun
           run={run}
           relay={consultGroups.relays.get(m.id)}
         />
@@ -5888,27 +5574,25 @@ const Timeline = memo(function Timeline({
     <OpenPickContext.Provider value={openPick}>
       <ConsultGroupsProvider value={consultGroups}>
         <StopsProvider value={stops}>
-          <ThreadReplyingProvider channelId={channelId}>
-            {from === 0 || typeof IntersectionObserver === "undefined" ? intro : null}
-            {from > 0 && (
-              <div
-                ref={sentinelRef}
-                className="channel__window-sentinel"
-                style={{ height: 1, flexShrink: 0 }}
-                aria-hidden="true"
-              />
-            )}
-            {rows.map((row) => (
-              <ErrorBoundary
-                key={row.key}
-                resetKey={row.props.message}
-                onError={() => markUnshown(row.key)}
-                fallback={unshownLine}
-              >
-                {row}
-              </ErrorBoundary>
-            ))}
-          </ThreadReplyingProvider>
+          {from === 0 || typeof IntersectionObserver === "undefined" ? intro : null}
+          {from > 0 && (
+            <div
+              ref={sentinelRef}
+              className="channel__window-sentinel"
+              style={{ height: 1, flexShrink: 0 }}
+              aria-hidden="true"
+            />
+          )}
+          {rows.map((row) => (
+            <ErrorBoundary
+              key={row.key}
+              resetKey={row.props.message}
+              onError={() => markUnshown(row.key)}
+              fallback={unshownLine}
+            >
+              {row}
+            </ErrorBoundary>
+          ))}
         </StopsProvider>
       </ConsultGroupsProvider>
     </OpenPickContext.Provider>
@@ -6149,12 +5833,13 @@ function LiveWorkSummary({ run, name, color }: { run: LiveRun; name: string; col
   // A retry counts down by the second; otherwise the line moves slowly.
   const now = useNow(true, run.retry ? 1000 : 15_000);
   const work = run.work ?? [];
-  const calls = toolCalls(toolItemsLive(work));
+  if (calmChat(org)) return null;
+  const calls = liveToolCalls(work);
   const elapsed = Math.max(0, now - (run.workingSince ?? run.startedAt ?? now));
   // A provider retrying shows at once, even before the run's first call: the person sees why it takes longer.
   const look = run.retry ? (liveLook(elapsed, calls) === "card" ? "card" : "line") : liveLook(elapsed, calls);
   // Calm chat (ADR doug-0046 addendum 2026-12-04): the dots under the last message say it is at work, nothing more.
-  if (look === "none" || calmChat(org)) return null;
+  if (look === "none") return null;
   const said = run.retry
     ? retryWords(t, run.retry, now)
     : waitStep(t, work, elapsed >= STEP_WORDS_AFTER_MS ? run.step : undefined, simpleScreens(org));
@@ -6624,16 +6309,14 @@ function ActivityBar({
   // At work, its row shows only what it has to show meanwhile (its browser card): the bar says what it does, for how
   // long, and stops it. A row that says all that (none at work now) leaves the agent out while it is in view.
   const rowInView = (r: LiveRun) => !waitsForWords(r) && !outOfView(r.runId);
-  const entries = entriesOffScreen(
-    barEntries(
-      runs,
-      ids,
-      (id) => dir.agentById.get(id)?.name ?? t("channel.unknownAgent"),
-      (id) => dir.memberById.get(id)?.name,
-      consults,
-    ),
-    runs,
-    rowInView,
+  // Every active turn waits for words, so none can also have a visible working row.
+  // Keep failed runs here to suppress outstanding consultation events for those runs.
+  const entries = barEntries(
+    all,
+    ids,
+    (id) => dir.agentById.get(id)?.name ?? t("channel.unknownAgent"),
+    (id) => dir.memberById.get(id)?.name,
+    consults,
   );
   const active = entries.length > 0;
   // The agents at work here, each said under the last message (none waiting on an approval: its card says that).
@@ -6655,8 +6338,7 @@ function ActivityBar({
   const firstAgent = agents[0];
   // The time, "Ver" and the stop are one run's: with several agents, or one agent at work on two things at once
   // (docs/adr/doug-0038-parallel-work.md), the line can't say whose (each row and the composer still stop).
-  const firstRuns = firstAgent ? runs.filter((r) => r.agentId === firstAgent.id) : [];
-  const soloRun = agents.length === 1 && firstRuns.length === 1 ? firstRuns[0] : undefined;
+  const soloRun = turnAtWork(entries, runs);
   // Only while its row is out of view (a question it asks keeps its phrase here, its row in view or not).
   const soloAway = soloRun && !rowInView(soloRun) ? soloRun : undefined;
   const took = soloAway ? barElapsed(t, entries, runs, now) : null;
@@ -7259,10 +6941,7 @@ const TimelineRow = memo(function TimelineRow({
   // Its report in parts (`meta.routineReport`): a card in place of the tag, under the words it opens with.
   const routineParts = routine ? routineReportOf(m.meta) : null;
   const [reportOpen, setReportOpen] = useState(false);
-  // The other message it shows a piece of: its routine's report.
-  const shownIds = useMemo(() => (routine?.noticeId ? [routine.noticeId] : []), [routine?.noticeId]);
-  const shown = useCachedMessages(org.id, m.channelId, m.threadId, shownIds);
-  const report = routine?.noticeId ? routineReportText(shown, routine.noticeId) : null;
+  const report = useRoutineReport(org.id, m, routine?.noticeId);
   // A short reply it gave while its task kept working (the talker): its message, "enquanto trabalha".
   const talker = m.author.type === "agent" && isTalkerReply(m.meta);
   const wikiLink = useWikiLinkRenderer();
@@ -7487,14 +7166,16 @@ const TimelineRow = memo(function TimelineRow({
   const feedback = !readOnly && m.author.type === "agent" && !card && !m.local && !live && !mediaAfter;
   // Watched live here: the steps it took stay in the block, folded ("3 passos"), instead of the summary.
   const keptAll = seenLive?.work?.length ? seenLive.work : null;
-  const keptSteps =
-    keptAll && onCards.length > 0
+  const keptItems = useMemo(() => {
+    if (!keptAll) return null;
+    const steps = onCards.length
       ? keptAll.filter((w) => !(w.kind === "call" && onCards.some((s) => isScreenTool(w.tool, s))))
       : keptAll;
+    return steps.length ? toolItemsLive(steps, true) : null;
+  }, [keptAll, onCards]);
   // The work behind the reply: under it for a person who turned it on, else folded behind "Ver detalhes" (ADR
   // doug-0046). What waits for the person (approvals, files, questions) never folds.
   const workShown = showsActivity(org);
-  const keptShown = Boolean(keptSteps?.length && seenLive);
   const savedShown = Boolean(
     m.author.type === "agent" && replyRun && !card && !m.local && !keptAll && !m.meta?.consultation,
   );
@@ -7502,7 +7183,7 @@ const TimelineRow = memo(function TimelineRow({
   // Card or line (ADR doug-0046 addendum 2026-11-27): long work in a card, a quick reply's one quiet line.
   const workInput = {
     trails: trailsHere ? browserTrail.length + desktopTrail.length : 0,
-    items: keptShown && keptSteps ? toolItemsLive(keptSteps, true) : null,
+    items: keptItems,
     meta: savedShown ? m.meta : undefined,
     skipScreens: onCards,
   };
@@ -7590,10 +7271,10 @@ const TimelineRow = memo(function TimelineRow({
   const foldedSteps = workFolded ? (
     <>
       {trailCards}
-      {keptShown && keptSteps ? (
+      {keptItems ? (
         <Suspense fallback={null}>
           <LazyLiveTools
-            work={keptSteps}
+            kept={keptItems}
             agentName={name}
             color={colorOf(agent)}
             done
@@ -7723,15 +7404,7 @@ const TimelineRow = memo(function TimelineRow({
         data-live={live?.status}
         // What someone else wrote (an agent's answer, a teammate's message): lands at its start when long, read
         // from the top (an answer shares its live block's id, so only once). Never your own message.
-        data-read-id={
-          m.local
-            ? undefined
-            : m.author.type === "agent"
-              ? (replyRun ?? m.id)
-              : m.author.type === "person" && m.author.id !== me.user.id
-                ? m.id
-                : undefined
-        }
+        data-read-id={readId(m, replyRun, me.user.id)}
         grouped={grouped && !waiting && !pair}
         own={own}
         run={run}
@@ -8186,10 +7859,10 @@ const TimelineRow = memo(function TimelineRow({
                 <MessageInitiative orgId={org.id} message={m} />
               )}
               {/* Its tools after its words and what it changed: the same place live, kept and saved. */}
-              {keptShown && keptSteps && seenLive && look !== "none" ? (
+              {keptItems && look !== "none" ? (
                 <Suspense fallback={null}>
                   <LazyLiveTools
-                    work={keptSteps}
+                    kept={keptItems}
                     agentName={name}
                     color={colorOf(agent)}
                     done
@@ -8447,26 +8120,11 @@ function MessageApproval({
   members: Map<string, Member>;
 }) {
   const { org } = useOrg();
-  const approvals = useApprovals(org.id);
-  const listed: Approval | undefined = approvals.data?.find((a) => a.id === approvalId);
-  const one = useApproval(org.id, approvalId, !listed && approvals.isSuccess);
-  // Older than the list reaches: its card's requests by the card (the list holds everything newer than the first).
-  const card = useCardApprovals(org.id, messageId, !listed && approvals.isSuccess);
-  const approval = listed ?? one.data;
-  const items = approvalCardItems([...(approvals.data ?? []), ...(card.data ?? [])], messageId, approval);
-  // Drawn again when the card's earliest deadline passes.
-  useExpired(cardDeadline(items));
+  const { approval, items } = useMessageApprovals(org.id, approvalId, messageId);
   if (!approval) return null;
-  // One card, waiting or decided: several requests list on it, each row with how it ended.
-  if (items.length > 1)
-    return (
-      <Suspense fallback={null}>
-        <LazyApprovalGroupAsk items={items.map((a) => asOfNow(a))} agent={agent} members={members} />
-      </Suspense>
-    );
   return (
     <Suspense fallback={null}>
-      <LazyApprovalAsk approval={approval} agent={agent} members={members} />
+      <LazyChatApproval approval={approval} items={items} agent={agent} members={members} />
     </Suspense>
   );
 }

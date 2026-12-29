@@ -10,7 +10,7 @@ import {
 } from "@dougbot/engine";
 import { z } from "@hono/zod-openapi";
 import { ComputerTarget } from "../machines";
-import { type AppDeps, body, createAppRouter, errors, json, OrgParams, requireSession, sessionRoutes } from "./context";
+import { type AppDeps, described, OrgParams, objectBody, organizationRoutes, returns, scalar } from "./context";
 
 const tags = ["Agent computer"];
 const Computer = z
@@ -23,20 +23,20 @@ const Computer = z
   .openapi("AgentComputer");
 const Settings = z
   .object({
-    enabled: z.boolean(),
-    execTimeoutSeconds: z.number(),
-    maxTimeoutSeconds: z.number(),
-    requireApproval: z.boolean(),
+    enabled: scalar.boolean,
+    execTimeoutSeconds: scalar.number,
+    maxTimeoutSeconds: scalar.number,
+    requireApproval: scalar.boolean,
   })
   .openapi("SandboxSettings");
-const AgentParams = OrgParams.extend({ agentId: z.uuid() });
+const AgentParams = OrgParams.extend({ agentId: scalar.uuid });
 const AgentBrowser = z
   .object({
     allowedDomains: z
-      .array(z.string())
+      .array(scalar.text)
       .nullable()
       .openapi({ description: "Sites the browser may open (`*.example.com` covers the domain too); null = any." }),
-    available: z.boolean().openapi({ description: "Its computer serves the browser now (it may still be offline)." }),
+    available: described.boolean("Its computer serves the browser now (it may still be offline)."),
     reason: z
       .enum(["no_machine", "machine_removed", "outdated", "switched_off", "not_installed", "not_reported"])
       .nullable()
@@ -44,12 +44,11 @@ const AgentBrowser = z
         description:
           "Why not: no connected computer, removed, runner too old, turned off on the computer, not ready there, or not reported yet.",
       }),
-    detail: z.string().nullable().openapi({ description: "The computer's own words when it isn't ready." }),
-    machine: z.object({ id: z.uuid(), name: z.string() }).nullable(),
-    profileId: z
-      .uuid()
-      .nullable()
-      .openapi({ description: "Its default browser: a shared browser profile it may use (ADR 0110); null = its own." }),
+    detail: described.nullableText("The computer's own words when it isn't ready."),
+    machine: z.object({ id: scalar.uuid, name: scalar.text }).nullable(),
+    profileId: described.nullableUuid(
+      "Its default browser: a shared browser profile it may use (ADR 0110); null = its own.",
+    ),
   })
   .openapi("AgentBrowser");
 
@@ -59,9 +58,7 @@ const AgentBrowser = z
  */
 export function sandboxRoutes(deps: AppDeps) {
   const { db } = deps;
-  const app = createAppRouter(deps);
-  const endpoints = sessionRoutes(app, tags);
-  app.use("/organizations/*", requireSession(deps.auth));
+  const { app, workspace } = organizationRoutes(deps, tags);
   const settingsView = async (orgId: string) => {
     const s = await getSandboxSettings(db, orgId);
     return {
@@ -71,91 +68,70 @@ export function sandboxRoutes(deps: AppDeps) {
       requireApproval: s.requireApproval,
     };
   };
-  endpoints.get(
-    "/organizations/{orgId}/agents/{agentId}/computer",
+  workspace.get(
+    "/agents/{agentId}/computer",
     {
       summary: "Which computer the agent uses (owner or admins)",
-      request: { params: AgentParams },
-      responses: { 200: json(Computer), ...errors },
+      params: AgentParams,
+      responses: returns.ok(Computer),
     },
-    async (c) => {
-      const { orgId, agentId } = c.req.valid("param");
-      return c.json(await getAgentComputer(db, c.get("user").id, orgId, agentId), 200);
-    },
+    async (c, { orgId, agentId }, userId) => c.json(await getAgentComputer(db, userId, orgId, agentId), 200),
   );
 
-  endpoints.get(
-    "/organizations/{orgId}/sandbox-settings",
+  workspace.get(
+    "/sandbox-settings",
     {
       summary: "Settings of the agents' computers in the organization",
-      request: { params: OrgParams },
-      responses: { 200: json(Settings), ...errors },
+      responses: returns.ok(Settings),
     },
-    async (c) => {
-      const { orgId } = c.req.valid("param");
-      await requirePermission(db, c.get("user").id, orgId, "read");
+    async (c, { orgId }, userId) => {
+      await requirePermission(db, userId, orgId, "read");
       return c.json(await settingsView(orgId), 200);
     },
   );
 
-  endpoints.put(
-    "/organizations/{orgId}/sandbox-settings",
+  workspace.put(
+    "/sandbox-settings",
     {
       summary: "Change the computers' settings (admins): on/off, a command's default timeout, approval",
-      request: {
-        params: OrgParams,
-        body: body(
-          z.object({
-            enabled: z.boolean().optional(),
-            execTimeoutSeconds: z.number().int().min(5).max(SANDBOX_LIMITS.maxTimeoutSeconds).optional(),
-            requireApproval: z.boolean().optional(),
-          }),
-        ),
-      },
-      responses: { 200: json(Settings), ...errors },
+      body: objectBody({
+        enabled: scalar.optionalBoolean,
+        execTimeoutSeconds: z.number().int().min(5).max(SANDBOX_LIMITS.maxTimeoutSeconds).optional(),
+        requireApproval: scalar.optionalBoolean,
+      }),
+      responses: returns.ok(Settings),
     },
-    async (c) => {
-      const { orgId } = c.req.valid("param");
-      await updateSandboxSettings(db, c.get("user").id, orgId, c.req.valid("json"));
+    async (c, { orgId }, userId) => {
+      await updateSandboxSettings(db, userId, orgId, c.req.valid("json"));
       return c.json(await settingsView(orgId), 200);
     },
   );
 
   const machinesHub = () => deps.extras?.sandbox?.machines?.hub;
-  endpoints.get(
-    "/organizations/{orgId}/agents/{agentId}/browser",
+  workspace.get(
+    "/agents/{agentId}/browser",
     {
       summary: "The agent's browser: whether its computer can serve it, and the sites it may open (ADR 0040)",
-      request: { params: AgentParams },
-      responses: { 200: json(AgentBrowser), ...errors },
+      params: AgentParams,
+      responses: returns.ok(AgentBrowser),
     },
-    async (c) => {
-      const { orgId, agentId } = c.req.valid("param");
-      return c.json(await getAgentBrowser(db, machinesHub(), c.get("user").id, orgId, agentId), 200);
-    },
+    async (c, { orgId, agentId }, userId) =>
+      c.json(await getAgentBrowser(db, machinesHub(), userId, orgId, agentId), 200),
   );
 
-  endpoints.put(
-    "/organizations/{orgId}/agents/{agentId}/browser",
+  workspace.put(
+    "/agents/{agentId}/browser",
     {
       summary: "Set the sites the agent's browser may open (owner or admins); null or empty = any site",
-      request: {
-        params: AgentParams,
-        body: body(
-          z.object({
-            allowedDomains: z.array(z.string().max(253)).max(MAX_BROWSER_DOMAINS).nullable(),
-          }),
-        ),
-      },
-      responses: { 200: json(AgentBrowser), ...errors },
+      params: AgentParams,
+      body: objectBody({
+        allowedDomains: z.array(z.string().max(253)).max(MAX_BROWSER_DOMAINS).nullable(),
+      }),
+      responses: returns.ok(AgentBrowser),
     },
-    async (c) => {
-      const { orgId, agentId } = c.req.valid("param");
+    async (c, { orgId, agentId }, userId) => {
       const { allowedDomains } = c.req.valid("json");
-      return c.json(
-        await setAgentBrowserDomains(db, machinesHub(), c.get("user").id, orgId, agentId, allowedDomains),
-        200,
-      );
+      return c.json(await setAgentBrowserDomains(db, machinesHub(), userId, orgId, agentId, allowedDomains), 200);
     },
   );
 

@@ -13,6 +13,7 @@
  */
 
 import { and, type Database, type Executor, eq, isNull, schema } from "@dougbot/db";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { z } from "zod";
 import { recordAudit } from "./audit";
 import { caches } from "./cache";
@@ -26,34 +27,16 @@ const { connectorConnections, dbConnections, organizationSettings, organizationM
 // ── Types ────────────────────────────────────────────────────────────────────
 
 /** Protocol 3 of the Data Foundation: public, internal, confidential or sensitive. */
-export type DataClassification = "publica" | "interna" | "confidencial" | "sensivel";
+export type DataClassification = AppApi.DataClassification;
 export const DATA_CLASSIFICATIONS: readonly DataClassification[] = ["publica", "interna", "confidencial", "sensivel"];
 
 /** A data source agents read: a workspace connection (connected app) or a database connection. */
-export type DataSourceKind = "connection" | "database";
+export type DataSourceKind = AppApi.DataSourceKind;
 export const DATA_SOURCE_KINDS: readonly DataSourceKind[] = ["connection", "database"];
 
-export interface DataDictionaryTerm {
-  term: string;
-  meaning: string;
-}
+export type DataDictionaryTerm = AppApi.DataDictionaryTerm;
 
-export interface DataCatalogEntry {
-  kind: DataSourceKind;
-  sourceId: string;
-  /** The business domain ("Financeiro", "Contratos"). */
-  domain: string;
-  /** The person responsible for the source (a member's id), or nobody yet. */
-  ownerUserId: string | null;
-  classification: DataClassification | null;
-  /** What the source is and what it holds, in the business's words. */
-  description: string;
-  dictionary: DataDictionaryTerm[];
-  /** How long the source keeps its data, in days (documented; the source applies it). */
-  retentionDays: number | null;
-  updatedAt: string;
-  updatedByUserId: string | null;
-}
+export type DataCatalogEntry = AppApi.DataCatalogEntry;
 
 export interface DataCatalog {
   entries: DataCatalogEntry[];
@@ -221,15 +204,7 @@ export function catalogLineage(entry: DataCatalogEntry | null) {
 
 // ── The sources, listed for Governança ───────────────────────────────────────
 
-export interface DataSourceView {
-  kind: DataSourceKind;
-  sourceId: string;
-  /** The connection's or database's name, as people named it. */
-  label: string;
-  /** The connector's id (`github`, `gmail`) or the database's provider (`postgres`, `supabase`). */
-  service: string;
-  entry: DataCatalogEntry | null;
-}
+export type DataSourceView = AppApi.DataSource;
 
 /**
  * Every workspace source agents can read (shared connections, not a person's own, and databases), each with its

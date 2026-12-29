@@ -1,15 +1,12 @@
 import { afterEach, expect, test } from "bun:test";
 import { createFakeApprovalPortal } from "@dougbot/adapters";
 import { makePortalBoard, PORTAL_NAMES_BLOCK, portalClientNaming, portalNamesBlock, portalOverview } from "../src";
-import { type Fixture, setup } from "./fixtures";
+import { setupEach } from "./fixtures";
 
-let f: Fixture;
-afterEach(async () => {
-  await f?.close();
-});
+const setup = setupEach(afterEach);
 
 test("agents read the two names only where the board is used; a made client or project shows while empty", async () => {
-  f = await setup();
+  const f = await setup();
   const orgId = f.org.id;
   expect(await portalNamesBlock(f.db, orgId)).toBe("");
   const known = ["lancamento"];

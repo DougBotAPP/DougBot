@@ -49,18 +49,23 @@ type Rankable = Pick<HaveItem, "usage" | "off" | "signIn" | "isKey">;
  * A plan that is used in one click first, the one with most room on top (one that doesn't say counts as half used);
  * then one that asks for a sign-in, the workspace's keys, a plan at its limit, and last what can't be picked.
  */
+function rank(i: Rankable, now: number) {
+  const s = i.usage ? planState(i.usage, now) : null;
+  return (
+    (i.off ? 8000 : 0) +
+    (s?.state === "limited" ? 4000 : 0) +
+    (i.isKey ? 2000 : 0) +
+    (i.signIn ? 1000 : 0) +
+    (s?.used ?? 50)
+  );
+}
+
 export function sortHave<T extends Rankable>(items: readonly T[]): T[] {
-  const rank = (i: Rankable) => {
-    const s = roomOf(i.usage);
-    return (
-      (i.off ? 8000 : 0) +
-      (s?.state === "limited" ? 4000 : 0) +
-      (i.isKey ? 2000 : 0) +
-      (i.signIn ? 1000 : 0) +
-      (s?.used ?? 50)
-    );
-  };
-  return [...items].sort((a, b) => rank(a) - rank(b));
+  const now = Date.now();
+  return items
+    .map((item) => ({ item, score: rank(item, now) }))
+    .sort((a, b) => a.score - b.score)
+    .map((x) => x.item);
 }
 
 /** A row the person can't pick: someone else's they may not use, or a plan that can't run on that computer now. */
@@ -76,8 +81,19 @@ const rankOf = (r: ExistingAi, dims: (choice: PlanChoice) => boolean): Rankable 
 
 /** The row a list opens on: the usable one with most room, never one at its limit while another has room. */
 export function bestHave(rows: readonly ExistingAi[], dims: (choice: PlanChoice) => boolean): string | undefined {
-  const first = sortHave(rows.map((r) => ({ r, ...rankOf(r, dims) }))).find((x) => !x.off);
-  return first ? haveId(first.r) : undefined;
+  const now = Date.now();
+  let best: ExistingAi | undefined;
+  let score = Infinity;
+  for (const row of rows) {
+    const item = rankOf(row, dims);
+    if (item.off) continue;
+    const candidate = rank(item, now);
+    if (!best || candidate < score) {
+      best = row;
+      score = candidate;
+    }
+  }
+  return best ? haveId(best) : undefined;
 }
 
 /** Up to this many rows the list shows them all, in groups; past it, this many with most room and a way to the rest. */
@@ -86,17 +102,16 @@ export const HAVE_SHOWN = 3;
 const firstName = (name: string | null | undefined) => name?.split(" ")[0] ?? "";
 
 /** What the person already has (`ExistingAi`), as the list's rows. */
-function itemOf(t: TFunction, r: ExistingAi, agentName: string, dims: (choice: PlanChoice) => boolean): HaveItem {
+type AccountRow = Rankable & { id: string; row: ExistingAi; agentName: string };
+function itemOf(t: TFunction, { row: r, agentName, ...ranked }: AccountRow): HaveItem {
   if (r.kind === "key") {
     return {
-      id: haveId(r),
+      ...ranked,
       title: r.key.label,
       about: keyLine(t, r.key),
       whose: t("connectAi.chat.keys"),
       group: { key: "keys", label: t("connectAi.chat.keys") },
       mark: <Icon name="key" size={20} className="arrival-have__mark" />,
-      usage: null,
-      isKey: true,
     };
   }
   const a = r.choice.login;
@@ -105,7 +120,7 @@ function itemOf(t: TFunction, r: ExistingAi, agentName: string, dims: (choice: P
     ? t("connectAi.chat.yours")
     : t("agentPage.work.brain.accountOf", { name: firstName(a.ownerName) });
   return {
-    id: haveId(r),
+    ...ranked,
     title: accountTitle(a),
     // In its owner's group, who else thinks with it; someone else's says nothing more there.
     about: !a.mine
@@ -116,7 +131,6 @@ function itemOf(t: TFunction, r: ExistingAi, agentName: string, dims: (choice: P
     whose,
     group: a.mine ? { key: "mine", label: t("connectAi.chat.mine") } : { key: `owner:${a.ownerId}`, label: whose },
     mark: <ProviderLogo id={a.provider ?? a.kind} size="xs" />,
-    ...rankOf(r, dims),
   };
 }
 
@@ -211,7 +225,7 @@ export function HaveList({
   label,
   byAi = false,
 }: {
-  items: readonly HaveItem[];
+  items: readonly (HaveItem | AccountRow)[];
   value: string | undefined;
   onChange: (id: string) => void;
   all?: boolean;
@@ -224,34 +238,36 @@ export function HaveList({
 }) {
   const { t } = useTranslation();
   const [query, setQuery] = useState("");
-  const list = sortHave(items);
   const many = items.length > HAVE_SHOWN;
+  // Format only the visible rows, keeping a selection made in the full list in sight.
+  const sorted = sortHave(items);
+  const visible = many && !all ? sorted.filter((i, index) => index < HAVE_SHOWN || i.id === value) : sorted;
+  const list = visible.map((i) => ("row" in i ? itemOf(t, i) : i));
   const row = (i: HaveItem, whose: boolean) => (
     <HaveRow key={i.id} item={i} checked={i.id === value} whose={whose} disabled={disabled} />
   );
 
   /** By owner: the person's, the workspace's keys, each other owner's; in `all`, those at their limit last. */
   const groups = () => {
-    const out: { key: string; label: string; rows: HaveItem[] }[] = [];
+    const out = new Map<string, { key: string; label: string; rows: HaveItem[] }>();
     const into = (key: string, label: string, i: HaveItem) => {
-      const group = out.find((g) => g.key === key);
+      const group = out.get(key);
       if (group) group.rows.push(i);
-      else out.push({ key, label, rows: [i] });
+      else out.set(key, { key, label, rows: [i] });
     };
     const open = all ? list.filter((i) => !limited(i)) : list;
     if (byAi) {
       for (const i of open) if (i.ai && !i.isKey) into(i.ai.key, i.ai.label, i);
       for (const i of open) if (!i.ai || i.isKey) into(i.ai?.key ?? i.group.key, i.ai?.label ?? i.group.label, i);
-      if (all) for (const i of list.filter(limited)) into("limit", t("connectAi.chat.atLimit"), i);
-      return out;
+    } else {
+      for (const i of open) if (i.group.key === "mine") into(i.group.key, i.group.label, i);
+      for (const i of open) if (i.group.key === "keys") into(i.group.key, i.group.label, i);
+      for (const i of open) if (i.group.key !== "mine" && i.group.key !== "keys") into(i.group.key, i.group.label, i);
     }
-    for (const i of open) if (i.group.key === "mine") into(i.group.key, i.group.label, i);
-    for (const i of open) if (i.group.key === "keys") into(i.group.key, i.group.label, i);
-    for (const i of open) if (i.group.key !== "mine" && i.group.key !== "keys") into(i.group.key, i.group.label, i);
     if (all) for (const i of list.filter(limited)) into("limit", t("connectAi.chat.atLimit"), i);
-    return out;
+    return [...out.values()];
   };
-  const grouped = (
+  const grouped = () => (
     <>
       {groups().map((g) => (
         <Fragment key={g.key}>
@@ -268,9 +284,8 @@ export function HaveList({
     </>
   );
 
-  const found = query.trim()
-    ? list.filter((i) => `${i.title} ${i.whose}`.toLowerCase().includes(query.trim().toLowerCase()))
-    : null;
+  const needle = query.trim().toLowerCase();
+  const found = all && needle ? list.filter((i) => `${i.title} ${i.whose}`.toLowerCase().includes(needle)) : null;
   return (
     <RadioGroup className="arrival-have" aria-label={label} value={value ?? ""} onValueChange={onChange}>
       {all ? (
@@ -293,7 +308,7 @@ export function HaveList({
                 <p className="arrival-have__none">{t("connectAi.chat.none")}</p>
               )
             ) : (
-              grouped
+              grouped()
             )}
           </div>
         </>
@@ -302,11 +317,7 @@ export function HaveList({
           {top}
           <p className="arrival-opts__label">{t("connectAi.chat.best")}</p>
           {list.slice(0, HAVE_SHOWN).map((i) => row(i, true))}
-          {/* The one picked in the full list stays in sight when it isn't among the three. */}
-          {list
-            .slice(HAVE_SHOWN)
-            .filter((i) => i.id === value)
-            .map((i) => row(i, true))}
+          {list.slice(HAVE_SHOWN).map((i) => row(i, true))}
           <button type="button" className="arrival-have__link" onClick={onAll}>
             <Icon name="layers" size={16} />
             <span>{t("connectAi.chat.seeAll", { count: items.length })}</span>
@@ -316,7 +327,7 @@ export function HaveList({
       ) : (
         <>
           {top}
-          {grouped}
+          {grouped()}
         </>
       )}
     </RadioGroup>
@@ -333,34 +344,18 @@ export function HaveList({
 export function ConnectHave({
   rows,
   agentName,
-  value,
-  onChange,
   dims,
-  all = false,
-  onAll,
-  disabled = false,
-}: {
+  ...list
+}: Omit<Parameters<typeof HaveList>[0], "items" | "label"> & {
   rows: readonly ExistingAi[];
   agentName: string;
-  value: string | undefined;
-  onChange: (id: string) => void;
-  /** A plan that can't sign in on that computer now: its rows are off. */
   dims: (choice: PlanChoice) => boolean;
-  /** Every account, with the search. */
-  all?: boolean;
-  /** Past `HAVE_SHOWN` rows: opens the list of all of them. */
-  onAll?: () => void;
-  disabled?: boolean;
 }) {
   const { t } = useTranslation();
   return (
     <HaveList
-      items={rows.map((r) => itemOf(t, r, agentName, dims))}
-      value={value}
-      onChange={onChange}
-      all={all}
-      onAll={onAll}
-      disabled={disabled}
+      items={rows.map((row) => ({ id: haveId(row), row, agentName, ...rankOf(row, dims) }))}
+      {...list}
       label={t("connectAi.have.title")}
     />
   );

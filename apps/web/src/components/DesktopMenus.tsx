@@ -51,7 +51,7 @@ export function ContextMenuHost() {
       {
         kind: "item",
         id: "copy",
-        label: t("contextMenu.copy"),
+        label: t("common.copy"),
         icon: "copy",
         run: () => void copyText(text, () => toast.show(t("contextMenu.textCopied"))),
       },
@@ -64,7 +64,7 @@ export function ContextMenuHost() {
       return [
         ...(name ? [{ kind: "header", label: name } satisfies MenuEntry] : []),
         here
-          ? { kind: "item", id: "open", label: t("contextMenu.open"), icon: "arrowRight", run: () => link.click() }
+          ? { kind: "item", id: "open", label: t("common.open"), icon: "arrowRight", run: () => link.click() }
           : {
               kind: "item",
               id: "open",
@@ -76,7 +76,7 @@ export function ContextMenuHost() {
         {
           kind: "item",
           id: "copy-link",
-          label: t("contextMenu.copyLink"),
+          label: t("common.copyLink"),
           icon: "link",
           run: () => void copyText(url.href, () => toast.show(t("contextMenu.linkCopied"))),
         },
@@ -91,7 +91,7 @@ export function ContextMenuHost() {
         icon: "chevronRight",
         run: () => router.history.forward(),
       },
-      { kind: "item", id: "reload", label: t("contextMenu.reload"), icon: "refresh", run: () => location.reload() },
+      { kind: "item", id: "reload", label: t("common.reload"), icon: "refresh", run: () => location.reload() },
       ...(window.location.pathname.startsWith("/org/")
         ? ([
             { kind: "separator" },

@@ -2,7 +2,16 @@ import { getMembership } from "@dougbot/engine";
 import { z } from "@hono/zod-openapi";
 import { shareRequestSession } from "../../auth";
 import { apiError } from "../../http/errors";
-import { type AppDeps, createAppRouter, errors, json, OrgParams, requireSession, sessionRoutes } from "./context";
+import {
+  type AppDeps,
+  createAppRouter,
+  described,
+  OrgParams,
+  requireSession,
+  returns,
+  scalar,
+  sessionRoutes,
+} from "./context";
 import { DmSurfaceParam } from "./dms";
 
 const tags = ["Organizations"];
@@ -64,22 +73,19 @@ export function bootRoutes(deps: AppDeps, ask: (request: Request) => Promise<Res
             .openapi({ description: "Comma-separated part names; all when absent.", example: "channels,dms,agents" }),
         }),
       },
-      responses: {
-        200: json(
-          z
-            .object({
-              parts: z.record(
-                z.string(),
-                z.object({
-                  status: z.number().int().openapi({ description: "What its own route answered." }),
-                  body: z.unknown().openapi({ description: "Its own route's JSON body; null when it had none." }),
-                }),
-              ),
-            })
-            .openapi("WorkspaceBoot"),
-        ),
-        ...errors,
-      },
+      responses: returns.ok(
+        z
+          .object({
+            parts: z.record(
+              scalar.text,
+              z.object({
+                status: described.integer("What its own route answered."),
+                body: z.unknown().openapi({ description: "Its own route's JSON body; null when it had none." }),
+              }),
+            ),
+          })
+          .openapi("WorkspaceBoot"),
+      ),
     },
     async (c) => {
       const { orgId } = c.req.valid("param");

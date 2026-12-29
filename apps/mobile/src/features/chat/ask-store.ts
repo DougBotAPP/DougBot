@@ -1,4 +1,5 @@
 import type { Message } from "@dougbot/client";
+import { createSignal } from "@dougbot/client/lib/keyed-listeners";
 
 /**
  * The requests waiting in a conversation, without React Native, so they are unit-tested: which wait on the person,
@@ -80,37 +81,22 @@ export class AskStore {
   private measured = false;
   private away: AwayAsk | null = null;
   private waitingSnapshot: readonly PendingAsk[] = [];
-  private listeners = new Set<() => void>();
-  private askListeners = new Set<() => void>();
-  private watchers = new Set<() => void>();
+  private listeners = createSignal();
+  private askListeners = createSignal();
+  private watchers = createSignal();
 
   /** Hears when the first request out of view, or how many more, changes. */
-  subscribe = (listener: () => void) => {
-    this.listeners.add(listener);
-    return () => {
-      this.listeners.delete(listener);
-    };
-  };
+  subscribe = this.listeners.subscribe;
 
   /** Hears when the map of pending asks in this conversation changes. */
-  subscribeWaiting = (listener: () => void) => {
-    this.askListeners.add(listener);
-    return () => {
-      this.askListeners.delete(listener);
-    };
-  };
+  subscribeWaiting = this.askListeners.subscribe;
 
   getAway = () => this.away;
 
   getWaiting = () => this.waitingSnapshot;
 
   /** Hears when what waits or which cards are drawn changes: the screen looks again. */
-  watch(watcher: () => void) {
-    this.watchers.add(watcher);
-    return () => {
-      this.watchers.delete(watcher);
-    };
-  }
+  watch = this.watchers.subscribe;
 
   hasWaiting() {
     return this.asks.size > 0;
@@ -179,11 +165,11 @@ export class AskStore {
 
   private refreshWaiting() {
     this.waitingSnapshot = [...this.asks.values()];
-    for (const listener of this.askListeners) listener();
+    this.askListeners.notify();
   }
 
   private changed() {
-    for (const watcher of this.watchers) watcher();
+    this.watchers.notify();
   }
 
   private update() {
@@ -205,7 +191,7 @@ export class AskStore {
         prev.more === next.more);
     if (same) return;
     this.away = next;
-    for (const listener of this.listeners) listener();
+    this.listeners.notify();
   }
 }
 

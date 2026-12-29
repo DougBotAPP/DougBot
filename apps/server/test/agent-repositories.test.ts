@@ -1,8 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
-import { browser, createTestServer, seedOrg, signUp, type TestServer } from "./harness";
+import { browser, seedOrg, serverEach, signUp } from "./harness";
 
-let t: TestServer;
-afterEach(() => t.close());
+const createTestServer = serverEach(afterEach);
 
 /** GitHub as the org's connection sees it (an API key; no app configured). */
 const http = (async (input: string | URL | Request) => {
@@ -16,7 +15,7 @@ const http = (async (input: string | URL | Request) => {
 }) as unknown as typeof fetch;
 
 test("an agent's repositories: read, replace in order, refuse what isn't a repository; the org's listing", async () => {
-  t = await createTestServer({ http });
+  const t = await createTestServer({ http });
   const owner = browser(t);
   await signUp(owner, "owner@example.com");
   const { orgId, agentId } = await seedOrg(owner);
@@ -52,7 +51,7 @@ test("an agent's repositories: read, replace in order, refuse what isn't a repos
 });
 
 test("where an agent merges without asking: read and replace; exact repositories only; its owner or an admin", async () => {
-  t = await createTestServer({ http });
+  const t = await createTestServer({ http });
   const owner = browser(t);
   await signUp(owner, "owner@example.com");
   const { orgId, agentId } = await seedOrg(owner);

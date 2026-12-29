@@ -1,6 +1,9 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
+import { keys, type TeamProposalCard } from "@dougbot/client";
 import { answerAfter, answerPicks, BUSINESS_TYPES, replyChipsOf } from "@dougbot/client/lib/team-plan";
+import { QueryClient } from "@tanstack/react-query";
+import { applyToCache } from "../../src/features/chat/live-cache";
 
 const src = (f: string) => readFileSync(new URL(`../../src/features/${f}`, import.meta.url), "utf8");
 
@@ -37,7 +40,23 @@ test("a conversation draws the team card and the answers to tap under a right ha
   ])
     expect(card).toContain(`"${key}"`);
   // A team card's changes reach the open conversation.
-  expect(src("chat/live.ts")).toContain('case "team.proposal.updated":');
+  expect(src("chat/live.ts")).toContain("applyToCache(qc, orgId, channelId, event)");
+});
+
+test("a team event replaces only the addressed card across the open conversation", () => {
+  const qc = new QueryClient();
+  const here = [keys.messages("o", "c"), keys.thread("o", "c", "t")];
+  const elsewhere = [keys.messages("other", "c"), keys.messages("o", "other")];
+  const rows = ["m", "other"].map((id) => ({ id, meta: { keep: true } }));
+  for (const key of [...here, ...elsewhere]) qc.setQueryData(key, rows);
+  for (const state of ["creating", "created", "undone", "denied"] as const) {
+    const card = { kind: "team_proposal", state } as TeamProposalCard;
+    applyToCache(qc, "o", "c", { type: "team.proposal.updated", channelId: "c", threadId: null, messageId: "m", card });
+    for (const key of here)
+      expect(qc.getQueryData(key)).toEqual([{ id: "m", meta: { keep: true, actionCard: card } }, rows[1]]);
+    for (const key of elsewhere) expect(qc.getQueryData(key)).toEqual(rows);
+  }
+  qc.clear();
 });
 
 test("the team card's agents, the first tasks and the map's agents are MediaRows: no face owning a column", () => {

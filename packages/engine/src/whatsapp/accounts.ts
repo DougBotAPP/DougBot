@@ -14,7 +14,8 @@ import {
   type WhatsAppQuote,
   whatsappQuotedFile,
 } from "@dougbot/adapters";
-import { and, asc, type Database, eq, inArray, schema, sql } from "@dougbot/db";
+import { and, asc, type Database, eq, inArray, or, schema, sql } from "@dougbot/db";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { markOrgResource } from "../cache";
 import { openSecret, sealSecret } from "../crypto";
 import { NotFoundError, ValidationError } from "../errors";
@@ -98,74 +99,11 @@ export const WHATSAPP_INSTRUCTIONS_MAX = 20_000;
 /** A QR code WhatsApp still accepts: it makes a new one about every 20 s, and the gateway tells each. */
 export const WHATSAPP_QR_FRESH_MS = 60_000;
 
-export interface WhatsAppAgentStyle {
-  /** Seconds it waits after a message before reading the conversation. */
-  waitSeconds: number;
-  /** How fast it types. */
-  pace: "fast" | "natural" | "slow";
-  /** The most messages one answer is split in. */
-  messages: number;
-  /** Minutes it stays quiet in a conversation after a person wrote there. */
-  quietMinutes: number;
-  /** It sends voice notes: always to a voice message, now and then on its own (`whatsapp/voice-notes.ts`). */
-  voiceNotes: boolean;
-  /** The voice it speaks in (the provider's id); null: the default one. */
-  voice: string | null;
-}
+export type WhatsAppAgentStyle = Required<AppApi.WhatsAppAgentStyle>;
 
-export interface WhatsAppAccountView {
-  id: string;
-  label: string;
-  status: WhatsAppAccountRow["status"];
-  phone: string | null;
-  /** The name the phone shows for itself (outside text). */
-  pushName: string;
-  /** A `data:image/png` address to show now; null when there is none or it is too old to read. */
-  qr: string | null;
-  people: string[];
-  agentId: string | null;
-  /** How the agent carries itself on this number (Markdown); null for someone who can't change the number. */
-  instructions: string | null;
-  /** The agent answers this number's conversations now. */
-  agentOn: boolean;
-  /** How the agent acts when `agentOn`: replies on its own (`auto`) or prepares suggestions for a person (`suggest`). */
-  agentMode: WhatsAppAgentMode;
-  /** How the agent talks here (`WHATSAPP_AGENT_STYLE`). */
-  agentStyle: WhatsAppAgentStyle;
-  /** The number answers with an AI of its own (`whatsapp/brain.ts`); false: with its agent's. */
-  ownAi: boolean;
-  /** The team talks with the Doug on this number (`teamDougHere`, docs/adr/doug-0043-doug-on-whatsapp.md). */
-  teamDoug: boolean;
-  /** An agent may write first from this number when a person asks (docs/adr/doug-0004, addendum 2026-12-20). */
-  agentsStartChats: boolean;
-  /** What carries the number: the gateway, or Meta's own Cloud API. */
-  provider: WhatsAppAccountRow["provider"];
-  /** What the number answers by rule; null: nothing. */
-  autoReply: schema.WhatsAppAutoReplyConfig | null;
-  /** Where its Pix charges are paid to; null: it makes none. */
-  pixConfig: schema.WhatsAppPixConfig | null;
-  /** The board its conversations become cards on. */
-  kanbanBoardId: string | null;
-  /** Messages nobody opened, conversations waiting for a person, and chats with a pending suggestion; 0 for someone not on its list. */
-  unreadCount: number;
-  /** The conversations those unread messages are in. */
-  unreadChats: number;
-  needsPersonCount: number;
-  suggestionsCount: number;
-  ignoredCount: number;
-  /** Whether the asker may read and answer its conversations. */
-  mine: boolean;
-  /** Whether the asker may change or remove it. */
-  manage: boolean;
-  /** True when this number belongs to another workspace and is shared here for the Doug (`doug-0172`). */
-  shared?: boolean;
-  /** Owning workspace id and name when `shared` is true. */
-  sharedFromOrgId?: string | null;
-  sharedFromOrgName?: string | null;
-  /** Workspace ids this owned number is currently shared with (`manage` only). */
-  sharedOrgIds?: string[];
-  createdAt: string;
-}
+type Sharing = "shared" | "sharedFromOrgId" | "sharedFromOrgName" | "sharedOrgIds";
+export type WhatsAppAccountView = Required<Omit<AppApi.WhatsAppAccount, Sharing>> &
+  Pick<AppApi.WhatsAppAccount, Sharing> & { agentStyle: WhatsAppAgentStyle };
 
 /**
  * The Doug answers this conversation (docs/adr/doug-0043-doug-on-whatsapp.md): the number has it on for the team and
@@ -251,7 +189,14 @@ export async function whatsappQuoteOf(
       mentions: messages.mentions,
     })
     .from(messages)
-    .where(and(eq(messages.accountId, account.id), eq(messages.waId, waId)));
+    .innerJoin(schema.whatsappChats, eq(messages.chatId, schema.whatsappChats.id))
+    .where(
+      and(
+        eq(messages.accountId, account.id),
+        eq(messages.waId, waId),
+        or(eq(schema.whatsappChats.jid, bareJid(chatJid)), eq(schema.whatsappChats.lid, bareJid(chatJid))),
+      ),
+    );
   if (!row) return null;
   const sender = row.fromMe
     ? account.jid || account.lid || row.senderJid

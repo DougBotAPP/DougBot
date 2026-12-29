@@ -4,7 +4,7 @@ import { overwriteArray, overwriteMap } from "../restore";
 import { clipRich, richLength, richText } from "../rich/text";
 import { readRich } from "../rich/yjs";
 import { addSlide } from "./ops";
-import { coord, deckMapOf, deckTheme, readSlide, slideIdsOf, slideOrderOf, slidesMapOf } from "./store";
+import { coord, deckMapOf, deckTheme, readSlide, slideIdsOf, slideOrderOf, slidesMapOf, slideViews } from "./store";
 import { DEFAULT_THEME, SLIDE_H, SLIDE_W } from "./themes";
 import { type ElementView, isElementType, isSlideLayout, type SlidesPreview, type SlideView } from "./types";
 
@@ -87,10 +87,8 @@ function elementText(el: ElementView): string {
 export function slidesText(doc: Y.Doc): string {
   const out: string[] = [];
   let length = 0;
-  for (const id of slideIdsOf(doc)) {
-    const slide = readSlide(doc, id);
-    if (!slide) continue;
-    const elements = [...slide.elements].sort((a, b) => a.y - b.y || a.x - b.x);
+  for (const slide of slideViews(doc)) {
+    const elements = slide.elements.sort((a, b) => a.y - b.y || a.x - b.x);
     const words = [...elements.map(elementText), slide.notes].filter((text) => text.trim()).join("\n");
     if (!words) continue;
     out.push(words);

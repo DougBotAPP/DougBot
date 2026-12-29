@@ -6,6 +6,7 @@
  * `pedindo`, `terminou`, `dormindo`) from live runs (`botStateOfRun`/`botStateIn`), presence, and explicit modes.
  */
 import type { RunBotState } from "../realtime/streams";
+import { keyedListeners } from "./keyed-listeners";
 
 export type BotKitState = "ok" | "pensando" | "trabalhando" | "pedindo" | "terminou" | "dormindo";
 
@@ -36,8 +37,8 @@ export interface FinishTracker {
    * triggers celebration; leaving `pedindo` (a wait that ended) does not.
    */
   onTransition(agentId: string, prev: RunBotState | null, next: RunBotState | null, now?: number): boolean;
-  /** Subscribes to celebration state changes (compatible with `useSyncExternalStore`). */
-  subscribe(listener: () => void): () => void;
+  /** Subscribe to one agent, or to all finishes when no id is supplied. */
+  subscribe(listener: () => void, agentId?: string): () => void;
   /** Clears all pending timers and entries (tests / sign-out). */
   reset(): void;
 }
@@ -49,38 +50,34 @@ export interface FinishTracker {
 export function createFinishTracker(holdMs = FINISHED_HOLD_MS): FinishTracker {
   const finishedUntil = new Map<string, number>();
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
-  const listeners = new Set<() => void>();
-
-  const notify = () => {
-    for (const l of listeners) l();
-  };
+  const listeners = keyedListeners<string | undefined>();
+  function notify(id: string) {
+    listeners.notify(id);
+    listeners.notify(undefined);
+  }
 
   const markFinished = (agentId: string, now = Date.now()) => {
     const until = now + holdMs;
     finishedUntil.set(agentId, until);
     const prevTimer = timers.get(agentId);
     if (prevTimer !== undefined) clearTimeout(prevTimer);
-    notify();
     const timer = setTimeout(() => {
       timers.delete(agentId);
       if ((finishedUntil.get(agentId) ?? 0) <= Date.now()) {
         finishedUntil.delete(agentId);
-        notify();
+        notify(agentId);
       }
     }, holdMs + 20);
     timers.set(agentId, timer);
+    // A listener can reset the workspace or start a new window synchronously.
+    notify(agentId);
   };
 
   return {
     markFinished,
     isFinished(agentId, now = Date.now()) {
       const until = finishedUntil.get(agentId);
-      if (until === undefined) return false;
-      if (until <= now) {
-        finishedUntil.delete(agentId);
-        return false;
-      }
-      return true;
+      return until !== undefined && now < until;
     },
     onTransition(agentId, prev, next, now = Date.now()) {
       if (prev !== null && prev !== "pedindo" && next === null) {
@@ -89,17 +86,12 @@ export function createFinishTracker(holdMs = FINISHED_HOLD_MS): FinishTracker {
       }
       return false;
     },
-    subscribe(listener) {
-      listeners.add(listener);
-      return () => {
-        listeners.delete(listener);
-      };
-    },
+    subscribe: (listener, agentId) => listeners.subscribe(agentId, listener),
     reset() {
       for (const timer of timers.values()) clearTimeout(timer);
       timers.clear();
       finishedUntil.clear();
-      notify();
+      listeners.notifyAll();
     },
   };
 }

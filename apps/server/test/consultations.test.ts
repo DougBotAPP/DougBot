@@ -114,6 +114,12 @@ test("an opened question: its part of the agents' DM, to whoever reads the conve
     consultations: { id: string; consultedRunId: string | null }[];
   };
   expect(list.consultations[0]).toMatchObject({ id: consultationId, consultedRunId: target?.id });
+  // Reload and live events must identify the same question, even for the same pair of agents.
+  const active = await owner(`/api/app/organizations/${orgId}/channels/${channelId}/active-runs`);
+  expect(active.status).toBe(200);
+  expect(await active.json()).toMatchObject({
+    consults: [{ consultationId, runId: asker.id, consultedAgentId: infra.id, channelId }],
+  });
   // Its part done, Infra waits on what it handed to Dev: the list says so (ADR 0095).
   await t.db.update(schema.agentRuns).set({ status: "done" }).where(eq(schema.agentRuns.id, target.id));
   await t.db.insert(schema.agentConsultations).values({

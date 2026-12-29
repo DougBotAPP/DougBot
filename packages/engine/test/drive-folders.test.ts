@@ -29,31 +29,26 @@ import {
   updateFolder,
   ValidationError,
 } from "../src";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, type Fixture, setupEach } from "./fixtures";
 
 /** The Drive's folders and drafts (docs/adr/doug-0036-drive-folders.md). */
 
-let f: Fixture;
-afterEach(async () => {
-  const current = f;
-  f = undefined as unknown as Fixture;
-  await current?.close();
-});
+const setup = setupEach(afterEach);
 
 const DRIVE = ["drive:read", "drive:write"].map((scope) => ({ connectionId: null, scope }));
 const person = (userId: string) => ({ type: "person" as const, userId });
-const agentActor = (): ArtifactActor => ({ type: "agent", agentId: f.agent.id, channelId: f.general.id });
+const agentActor = (f: Fixture): ArtifactActor => ({ type: "agent", agentId: f.agent.id, channelId: f.general.id });
 // A table: a document is a live file now, changed only through its own tools (ADR 0200).
 const doc = (text: string) => ({ kind: "table" as const, columns: ["a"], rows: [[text]] });
 
-async function paths() {
+async function paths(f: Fixture) {
   const list = await listFolders(f.db, person(f.owner.id), f.org.id);
   return [...folderPaths(list).values()].sort();
 }
 
 describe("folders", () => {
   test("a path is made once, matched whatever its case, and files filed there are listed by folder", async () => {
-    f = await setup({});
+    const f = await setup({});
     const me = person(f.owner.id);
     const a = await createArtifact(f.artifactDeps, me, f.org.id, { title: "Roteiro", content: doc("# 1") });
     const b = await createArtifact(f.artifactDeps, me, f.org.id, { title: "Solto", content: doc("# 2") });
@@ -61,7 +56,7 @@ describe("folders", () => {
     expect(made?.made).toEqual(["Clientes", "Aurora", "Roteiros"]);
     const again = await folderAtPath(f.artifactDeps, me, f.org.id, "clientes/AURORA/roteiros", { create: true });
     expect(again).toEqual({ id: made?.id ?? null, made: [], madeIds: [] });
-    expect(await paths()).toEqual(["Clientes", "Clientes/Aurora", "Clientes/Aurora/Roteiros"]);
+    expect(await paths(f)).toEqual(["Clientes", "Clientes/Aurora", "Clientes/Aurora/Roteiros"]);
 
     const [filed] = await fileArtifacts(f.artifactDeps, me, f.org.id, [a.id], made?.id ?? null);
     expect(filed?.folderId).toBe(made?.id ?? "");
@@ -77,7 +72,7 @@ describe("folders", () => {
   });
 
   test("names are unique per place, a folder never goes inside itself, and removing one keeps every file", async () => {
-    f = await setup({});
+    const f = await setup({});
     const me = person(f.owner.id);
     const projects = await createFolder(f.artifactDeps, me, f.org.id, { name: "Projetos" });
     await expect(createFolder(f.artifactDeps, me, f.org.id, { name: "projetos" })).rejects.toBeInstanceOf(
@@ -95,7 +90,7 @@ describe("folders", () => {
     await fileArtifacts(f.artifactDeps, me, f.org.id, [file.id], projects.id);
 
     expect(await deleteFolder(f.artifactDeps, me, f.org.id, projects.id)).toEqual({ files: 1, folders: 2 });
-    expect(await paths()).toEqual(["Rascunhos", "Rascunhos (2)", "Site"]);
+    expect(await paths(f)).toEqual(["Rascunhos", "Rascunhos (2)", "Site"]);
     const kept = await getArtifact(f.artifactDeps, me, f.org.id, file.id);
     expect(kept.folderId).toBeNull();
     expect(draftsHere.id).toBeTruthy();
@@ -104,7 +99,7 @@ describe("folders", () => {
   });
 
   test("a person without upload_files can't change folders or file files", async () => {
-    f = await setup({});
+    const f = await setup({});
     const bia = await addMember(f.db, f.org.id, "member", "bia");
     await f.db
       .update(schema.orgRoles)
@@ -121,8 +116,8 @@ describe("folders", () => {
 
 describe("drafts and clearing out", () => {
   test("a draft goes to the trash after its time unless a new version renews it; restored, it is kept", async () => {
-    f = await setup({});
-    const actor = agentActor();
+    const f = await setup({});
+    const actor = agentActor(f);
     const old = await createArtifact(f.artifactDeps, actor, f.org.id, { title: "Teste", content: doc("a") });
     const worked = await createArtifact(f.artifactDeps, actor, f.org.id, { title: "Export", content: doc("b") });
     await setDraft(f.artifactDeps, actor, f.org.id, old.id, true);
@@ -150,8 +145,8 @@ describe("drafts and clearing out", () => {
   });
 
   test("an agent clears out only its own files", async () => {
-    f = await setup({});
-    const actor = agentActor() as Extract<ArtifactActor, { type: "agent" }>;
+    const f = await setup({});
+    const actor = agentActor(f) as Extract<ArtifactActor, { type: "agent" }>;
     const mine = await createArtifact(f.artifactDeps, actor, f.org.id, { title: "Meu", content: doc("a") });
     const theirs = await createArtifact(f.artifactDeps, person(f.owner.id), f.org.id, {
       title: "Da Ana",
@@ -170,7 +165,7 @@ describe("the agent's tools", () => {
 
   test("a folder an agent makes beside one with a like name is said, so a project's files don't split", async () => {
     const results: string[] = [];
-    f = await setup({
+    const f = await setup({
       artifactTools: true,
       reply: (req) => {
         const text = last(req);
@@ -217,7 +212,7 @@ describe("the agent's tools", () => {
   test("an agent saves into a project folder as a draft, sees the folders and files loose files", async () => {
     const results: string[] = [];
     let filing = "";
-    f = await setup({
+    const f = await setup({
       artifactTools: true,
       reply: (req) => {
         const text = last(req);
@@ -260,7 +255,7 @@ describe("the agent's tools", () => {
     const [row] = await f.db.select().from(schema.artifacts);
     expect(row?.folderId).toBeTruthy();
     expect(row?.expiresAt).toBeInstanceOf(Date);
-    expect(await paths()).toEqual(["Clientes", "Clientes/Aurora"]);
+    expect(await paths(f)).toEqual(["Clientes", "Clientes/Aurora"]);
 
     await post("@dev quais pastas tem?");
     await drainOutbox(f.db, f.handlers);
@@ -280,7 +275,7 @@ describe("the agent's tools", () => {
 
 describe("live files (docs/adr/doug-0048-live-files.md)", () => {
   test("a spreadsheet goes in a folder, moves, lists there, goes to the trash and comes back in its folder", async () => {
-    f = await setup({});
+    const f = await setup({});
     const owner = person(f.owner.id);
     const budget = await createFolder(f.artifactDeps, owner, f.org.id, { name: "Financeiro" });
     const archive = await createFolder(f.artifactDeps, owner, f.org.id, { name: "Arquivo" });

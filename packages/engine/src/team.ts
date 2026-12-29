@@ -6,36 +6,42 @@ import {
   loadAgentStatuses,
   loadDelegatorAgentStats,
 } from "./agent-status";
-import { currentHandles } from "./agents";
+import { agentHomes, currentHandles } from "./agents";
 import { type AiStatusDeps, agentAiStates } from "./ai-status";
 import type { AgentAppearance } from "./appearance";
 import {
+  ACCESS_COLUMNS,
+  type AgentAccessFields,
   canTalkTo,
   listsAgentTo,
   managesAgent,
+  NO_PERSON,
   type Speaker,
   seesAgentDetails,
   speakerFor,
   speakerOf,
-  workingsOpenTo,
+  workingsOpenFor,
 } from "./audience";
-import { inLine, mayCall } from "./autonomy-settings";
-import { agentBrowserStatus } from "./browser/status";
+import { callsFrom, inLine } from "./autonomy-settings";
+import { machineBrowserStatus } from "./browser/status";
 import { BROWSER_SCOPE, DESKTOP_SCOPE } from "./browser/types";
-import { caches, cachesEnabled, hasOrgResource } from "./cache";
+import { cached, caches, cachesEnabled } from "./cache";
 import { capabilityKeys, summarizeScopes } from "./capabilities";
 import { channelAudienceSql } from "./channels";
-import { agentDesktopUseStatus } from "./desktop/status";
+import { machineDesktopUseStatus } from "./desktop/status";
 import { cutText, editDistance } from "./format";
+import { addToGroup, groupBy } from "./groups";
 import { agentMachines, machineWords, type TeamMachine } from "./machine-channels";
-import type { MachineCaller, MachineStatus } from "./machine-hub";
+import type { MachineCaller } from "./machine-hub";
 import { parseMentionHandles } from "./messages";
-import { requirePermission } from "./organizations";
+import { getMembership, requirePermission } from "./organizations";
 import { maySql } from "./permissions";
 import { personBehindCall, routineCreatorOfCall } from "./requester";
+import { toolMachineId } from "./right-hand-seats";
 import { getSandboxSettings } from "./sandbox";
 import { SANDBOX_SCOPE } from "./sandbox-scope";
 import type { ToolContext, ToolDefinition, ToolSource } from "./tools/types";
+import { userNamesOf } from "./user-names";
 import { inWorkspaceWords, isPersonalWorkspace } from "./workspace-mode";
 
 const {
@@ -58,12 +64,12 @@ const {
  */
 export async function agentScopeNames(db: Database, orgId: string, agentIds: string[]) {
   if (agentIds.length === 0) return [];
-  const cacheOn = cachesEnabled();
+  const cacheOn = cachesEnabled(db);
   const out: { agentId: string; scope: string }[] = [];
   let missing: string[] = agentIds;
   if (cacheOn) {
     missing = [];
-    for (const id of agentIds) {
+    for (const id of new Set(agentIds.map((id) => id.toLowerCase()))) {
       const hit = caches.scopes.get(`${orgId}:${id}:names`) as string[] | undefined;
       if (hit) {
         for (const scope of hit) out.push({ agentId: id, scope });
@@ -111,94 +117,73 @@ export async function rosterScopeNames(
   agentIds: string[],
 ) {
   if (agentIds.length === 0) return [];
-  if (cachesEnabled()) {
-    const hasMachines = await hasOrgResource(orgId, "machines", async () => {
-      const [row] = await db
-        .select({ id: schema.machines.id })
-        .from(schema.machines)
-        .where(and(eq(schema.machines.orgId, orgId), isNull(schema.machines.deletedAt)))
-        .limit(1);
-      return row !== undefined;
-    });
-    if (!hasMachines) {
-      const rows = await agentScopeNames(db, orgId, agentIds);
-      return rows.filter((r) => !COMPUTER_SCOPES.has(r.scope));
-    }
-  }
-  // Every run's context reads this: one round trip, and one read per computer however many agents share it.
-  const reads = new Map<string, Promise<MachineStatus | null>>();
-  const hub = machines
-    ? {
-        status: (id: string) => {
-          const read = reads.get(id) ?? machines.status(id);
-          reads.set(id, read);
-          return read;
-        },
-      }
-    : undefined;
-  const [rows, sandbox, statuses] = await Promise.all([
+  // Reuse a known empty workspace. A cold read already loads all requested agents' computers in one batch.
+  if (!machines || (cachesEnabled(db) && caches.orgResources.get(`${orgId}:machines`) === false))
+    return (await agentScopeNames(db, orgId, agentIds)).filter((r) => !COMPUTER_SCOPES.has(r.scope));
+  const [rows, sandbox, team] = await Promise.all([
     agentScopeNames(db, orgId, agentIds),
     getSandboxSettings(db, orgId),
-    Promise.all(
-      agentIds.map(async (agentId) => {
+    agentHomes(db, orgId, agentIds),
+  ]);
+  const code = new Set(rows.filter((r) => r.scope === SANDBOX_SCOPE).map((r) => r.agentId));
+  const homes = new Map<string, string | null>();
+  for (const agent of team)
+    if (agent) homes.set(agent.id, agent.machineId ?? (agent.builtin ? await toolMachineId(db, agent) : null));
+  const ids = new Set([...homes.values()].filter((id): id is string => !!id));
+  const served = new Map(
+    await Promise.all(
+      [...ids].map(async (id) => {
+        const status = machines.status(id);
+        const hub = { status: () => status };
         const [browser, desktop] = await Promise.all([
-          agentBrowserStatus(db, hub, orgId, agentId),
-          agentDesktopUseStatus(db, hub, orgId, agentId),
+          machineBrowserStatus(hub, orgId, id),
+          machineDesktopUseStatus(hub, orgId, id),
         ]);
-        return { agentId, browser, desktop };
+        const computer = browser.available || !["no_machine", "machine_removed"].includes(browser.code);
+        return [
+          id,
+          { code: sandbox.enabled && computer, browser: browser.available, desktop: desktop.available },
+        ] as const;
       }),
     ),
-  ]);
-  const served = new Map(
-    statuses.map(({ agentId, browser, desktop }) => {
-      // No computer, or a removed one, is what the browser's status checks first.
-      const computer = browser.available || !["no_machine", "machine_removed"].includes(browser.code);
-      const code = sandbox.enabled && computer && rows.some((r) => r.agentId === agentId && r.scope === SANDBOX_SCOPE);
-      const scopes = [
-        ...(code ? [SANDBOX_SCOPE] : []),
-        ...(browser.available ? [BROWSER_SCOPE] : []),
-        ...(code && desktop.available ? [DESKTOP_SCOPE] : []),
-      ];
-      return [agentId, new Set(scopes)] as const;
-    }),
   );
-  return rows.filter((r) => !COMPUTER_SCOPES.has(r.scope) || served.get(r.agentId)?.has(r.scope));
+  return rows.filter(({ agentId, scope }) => {
+    if (!COMPUTER_SCOPES.has(scope)) return true;
+    const id = homes.get(agentId);
+    if (!id) return false;
+    const tools = served.get(id);
+    if (scope === BROWSER_SCOPE) return tools?.browser;
+    return tools?.code && code.has(agentId) && (scope === SANDBOX_SCOPE || tools.desktop);
+  });
+}
+
+export function scopesByAgent(rows: { agentId: string; scope: string }[]) {
+  const groups = new Map<string, string[]>();
+  for (const row of rows) addToGroup(groups, row.agentId, row.scope);
+  return (id: string | null) => (id && groups.get(id)) || [];
 }
 
 export const FIND_AGENT_TOOL = "find_agent";
 /** Up to this many teammates are named in every prompt; above it, only a hint to use `find_agent`. */
 export const TEAM_IN_PROMPT = 15;
 
-type Teammate = Pick<
-  typeof agents.$inferSelect,
-  | "id"
-  | "name"
-  | "handle"
-  | "role"
-  | "instructions"
-  | "ownerUserId"
-  | "audienceMode"
-  | "audienceUserIds"
-  | "audienceRoleIds"
-  | "brain"
-  | "editorUserIds"
-  | "editorRoleIds"
-  | "autonomyBrakes"
-  | "reportsToAgentId"
-  | "groupId"
-> & {
-  /** The computer it works on (docs/adr/doug-0160-cross-machine-agent-channels.md); absent or null: none. */
-  machineId?: string | null;
-  /** Its department's name (`groupId`'s), read with the row: null when it is in none. */
-  groupName: string | null;
-};
+type Teammate = AgentAccessFields &
+  Pick<
+    typeof agents.$inferSelect,
+    "id" | "name" | "handle" | "role" | "instructions" | "brain" | "autonomyBrakes" | "reportsToAgentId" | "groupId"
+  > & {
+    /** The computer it works on (docs/adr/doug-0160-cross-machine-agent-channels.md); absent or null: none. */
+    machineId?: string | null;
+    /** Its department's name (`groupId`'s), read with the row: null when it is in none. */
+    groupName: string | null;
+  };
 
 /**
  * The org's active agents, oldest first, each with the name of its department (`groupId`'s, ADR 0083), joined in so
  * a run's context and `find_agent` read it without a query per agent (per-process cache; agent writes drop it).
  */
 export function loadTeam(db: Database, orgId: string): Promise<Teammate[]> {
-  return caches.agents.getOrLoad(`${orgId}:team`, () =>
+  return cached(db, caches.agents, `${orgId}:team`, () =>
     db
       .select({
         id: agents.id,
@@ -206,13 +191,8 @@ export function loadTeam(db: Database, orgId: string): Promise<Teammate[]> {
         handle: agents.handle,
         role: agents.role,
         instructions: agents.instructions,
-        ownerUserId: agents.ownerUserId,
-        audienceMode: agents.audienceMode,
-        audienceUserIds: agents.audienceUserIds,
-        audienceRoleIds: agents.audienceRoleIds,
+        ...ACCESS_COLUMNS,
         brain: agents.brain,
-        editorUserIds: agents.editorUserIds,
-        editorRoleIds: agents.editorRoleIds,
         autonomyBrakes: agents.autonomyBrakes,
         reportsToAgentId: agents.reportsToAgentId,
         groupId: agents.groupId,
@@ -223,14 +203,14 @@ export function loadTeam(db: Database, orgId: string): Promise<Teammate[]> {
       .leftJoin(agentGroups, eq(agentGroups.id, agents.groupId))
       .where(and(eq(agents.orgId, orgId), isNull(agents.archivedAt)))
       .orderBy(asc(agents.createdAt)),
-  ) as Promise<Teammate[]>;
+  );
 }
 
 export const forgetTeam = (orgId: string) => caches.agents.delete(`${orgId}:team`);
 
 /** Handles of the org's archived agents (per-process cache; archiving drops it). */
 function loadArchived(db: Database, orgId: string): Promise<string[]> {
-  return caches.agents.getOrLoad(`${orgId}:archived`, async () =>
+  return cached(db, caches.agents, `${orgId}:archived`, async () =>
     (
       await db
         .select({ handle: agents.handle })
@@ -245,7 +225,7 @@ function loadArchived(db: Database, orgId: string): Promise<string[]> {
           ),
         )
     ).map((r) => r.handle),
-  ) as Promise<string[]>;
+  );
 }
 
 /** Handles offered for one that no agent here has. */
@@ -279,13 +259,21 @@ export async function noAgentText(ctx: ToolContext, handles: string[]): Promise<
     .join(" ");
 }
 
-/**
- * "# Archived agents": the archived agents that what a run reads still names (its instructions, its notes, the
- * conversation), so it neither asks nor mentions them and tells the person when its work counted on one. Empty
- * when it names none.
- */
-export async function archivedAgentsPrompt(db: Database, orgId: string, texts: string[]): Promise<string> {
-  const named = new Set(texts.flatMap((t) => parseMentionHandles(t)));
+// The executor scans the prompt once for both notes. Keep the text entry points for standalone callers.
+const mentioned = (input: string[] | Set<string>) =>
+  input instanceof Set ? input : new Set(input.flatMap(parseMentionHandles));
+
+export function agentNamePrompts(db: Database, orgId: string, texts: string[]) {
+  const named = mentioned(texts);
+  return Promise.all([archivedAgentsPrompt(db, orgId, named), renamedAgentsPrompt(db, orgId, named)]);
+}
+
+export async function archivedAgentsPrompt(
+  db: Database,
+  orgId: string,
+  texts: string[] | Set<string>,
+): Promise<string> {
+  const named = mentioned(texts);
   if (named.size === 0) return "";
   const gone = (await loadArchived(db, orgId)).filter((h) => named.has(h)).map((h) => `@${h}`);
   if (gone.length === 0) return "";
@@ -294,13 +282,9 @@ export async function archivedAgentsPrompt(db: Database, orgId: string, texts: s
   return `# Archived agents\n${gone.join(", ")} ${one ? "is" : "are"} archived: nothing you send reaches ${them}. Don't ask or mention ${them}. If your instructions, notes or this conversation count on ${one ? "it" : "one"}, tell the person.`;
 }
 
-/**
- * "# Renamed agents": the old handles (`currentHandles`) that what a run reads still names (a routine's brief, its
- * notes, the conversation), each with the handle its agent has now, so the run asks and mentions it by that one.
- * Empty when it names none.
- */
-export async function renamedAgentsPrompt(db: Database, orgId: string, texts: string[]): Promise<string> {
-  const named = [...new Set(texts.flatMap((t) => parseMentionHandles(t)))];
+/** In mention order, each old handle and the one that reaches its agent now. */
+export async function renamedAgentsPrompt(db: Database, orgId: string, texts: string[] | Set<string>): Promise<string> {
+  const named = [...mentioned(texts)];
   const now = await currentHandles(db, orgId, named);
   const renamed = named.flatMap((h, i) => (now[i] && now[i] !== h ? [`@${h} is @${now[i]}`] : []));
   if (renamed.length === 0) return "";
@@ -319,12 +303,13 @@ export const teammatesFor = (
   talks: Speaker,
 ) => {
   const self = team.find((a) => a.id === selfId);
+  const allowed = callsFrom(self?.autonomyBrakes);
   return team.filter(
     (a) =>
       a.id !== selfId &&
       !skip.has(a.id) &&
       canTalkTo(a, requester, talks) &&
-      ((!!self && inLine(self, a)) || mayCall(self?.autonomyBrakes, { id: a.id, autonomy: a.autonomyBrakes })),
+      ((!!self && inLine(self, a)) || allowed(a.id, a.autonomyBrakes)),
   );
 };
 
@@ -398,6 +383,17 @@ const words = (s: string) =>
     .split(/[^\p{L}\p{N}]+/u)
     .filter((w) => w.length >= 3);
 
+// Cache tokens only for the lifetime of the loaded team row. Every search still checks the viewer.
+const instructionWords = new WeakMap<Teammate, Set<string>>();
+function searchableWords(a: Teammate) {
+  let tokens = instructionWords.get(a);
+  if (!tokens) {
+    tokens = new Set(words(a.instructions));
+    instructionWords.set(a, tokens);
+  }
+  return tokens;
+}
+
 /** `find_agent` as a personal workspace's agents read it (ADR 0159). */
 const FIND_AGENT_PERSONAL = {
   [FIND_AGENT_TOOL]:
@@ -437,10 +433,14 @@ export function createFindAgentToolSource(deps: { machines?: Pick<MachineCaller,
     async execute(input, ctx) {
       const { db } = ctx;
       const person = await personBehindCall(ctx);
-      const talks = await speakerFor(db, ctx.orgId, person);
-      const everyone = (await loadTeam(db, ctx.orgId)).filter(
-        (a) => a.id !== ctx.agentId && canTalkTo(a, person, talks),
-      );
+      const [all, viewer] = await Promise.all([
+        loadTeam(db, ctx.orgId),
+        person ? getMembership(db, person, ctx.orgId) : null,
+      ]);
+      const talks = person ? speakerOf(viewer) : NO_PERSON;
+      const everyone = all.filter((a) => a.id !== ctx.agentId && canTalkTo(a, person, talks));
+      // Matching and displaying an instruction have the same audience (ADR doug-0201 §3).
+      const open = (a: Teammate) => workingsOpenFor(a, person, viewer);
       const machineAsked = typeof input.machine === "string" ? input.machine.trim().toLowerCase() : "";
       const onlineOnly = input.online_only === true;
       const machineOf =
@@ -460,16 +460,20 @@ export function createFindAgentToolSource(deps: { machines?: Pick<MachineCaller,
       });
       const spread = new Set([...machineOf.values()].map((m) => m.id)).size >= 2 || Boolean(machineAsked);
       const query = words(String(input.query ?? ""));
-      const scored = team
-        .map((a) => {
-          const name = new Set(words(`${a.name} ${a.handle} ${a.role}`));
-          const body = new Set(words(a.instructions));
-          const score = query.reduce((s, w) => s + (name.has(w) ? 3 : 0) + (body.has(w) ? 1 : 0), 0);
-          return { a, score };
-        })
-        .filter((x) => query.length === 0 || x.score > 0)
-        .sort((x, y) => y.score - x.score)
-        .slice(0, 10);
+      const scored =
+        query.length === 0
+          ? team.slice(0, 10)
+          : team
+              .map((a) => {
+                const name = new Set(words(`${a.name} ${a.handle} ${a.role}`));
+                const body = open(a) ? searchableWords(a) : null;
+                const score = query.reduce((s, w) => s + (name.has(w) ? 3 : 0) + (body?.has(w) ? 1 : 0), 0);
+                return { a, score };
+              })
+              .filter((x) => x.score > 0)
+              .sort((x, y) => y.score - x.score)
+              .slice(0, 10)
+              .map((x) => x.a);
       if (scored.length === 0) {
         if ((machineAsked || onlineOnly) && team.length === 0 && everyone.length > 0) {
           const names = [...new Set([...machineOf.values()].map((m) => `"${m.name}"`))];
@@ -484,13 +488,13 @@ export function createFindAgentToolSource(deps: { machines?: Pick<MachineCaller,
               : `No agent matches that. The others: ${team.map((a) => `@${a.handle}${a.role ? ` (${a.role})` : ""}`).join(", ")}.`,
         };
       }
-      const ids = scored.map((x) => x.a.id);
-      const ownerIds = [...new Set(scored.map((x) => x.a.ownerUserId).filter((id): id is string => !!id))];
+      const ids = scored.map((x) => x.id);
       const [scopes, owners, statuses, delegatorStats, channelRows, channelAgentRows] = await Promise.all([
         rosterScopeNames(db, deps.machines, ctx.orgId, ids),
-        ownerIds.length
-          ? db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, ownerIds))
-          : Promise.resolve([]),
+        userNamesOf(
+          db,
+          scored.map((a) => a.ownerUserId),
+        ),
         loadAgentStatuses(db, ctx.orgId, new Date(), ids),
         loadDelegatorAgentStats(db, ctx.orgId, ids),
         ctx.channelId
@@ -513,7 +517,7 @@ export function createFindAgentToolSource(deps: { machines?: Pick<MachineCaller,
           ? new Set(channelAgentRows.flatMap((r) => (r.agentId ? [r.agentId] : [])))
           : null;
       const statusOf = new Map(statuses.map((s) => [s.agentId, s]));
-      const agentsData = scored.map(({ a }) => {
+      const agentsData = scored.map((a) => {
         const stats: DelegatorAgentStats = delegatorStats.get(a.id) ?? {
           agentId: a.id,
           status: "ready",
@@ -536,8 +540,7 @@ export function createFindAgentToolSource(deps: { machines?: Pick<MachineCaller,
           ...(inChannel ? { inChannel: inChannel.has(a.id) } : {}),
         };
       });
-      const open = new Set<string>();
-      for (const { a } of scored) if (await workingsOpenTo(db, ctx.orgId, a, person)) open.add(a.id);
+      const scopesOf = scopesByAgent(scopes);
       // Only who the computer or online filter let through: a name it left out would read as a match.
       const channelMemberHandles = inChannel ? team.filter((a) => inChannel.has(a.id)).map((a) => `@${a.handle}`) : [];
       const channelHint = inChannel
@@ -550,11 +553,9 @@ export function createFindAgentToolSource(deps: { machines?: Pick<MachineCaller,
           }. Delegate in this channel only to its members.\n`
         : "";
       const content = scored
-        .map(({ a }) => {
-          // Its instructions only where the agent's page shows them to whom this is for
-          // (docs/adr/doug-0201-agents-answer-the-whole-team.md §3).
-          const about = (open.has(a.id) ? a.instructions : "").trim().replace(/\s+/g, " ");
-          const owner = owners.find((o) => o.id === a.ownerUserId)?.name;
+        .map((a) => {
+          const about = (open(a) ? a.instructions : "").trim().replace(/\s+/g, " ");
+          const owner = owners.get(a.ownerUserId ?? "");
           const stats = delegatorStats.get(a.id);
           const statBits = stats
             ? [
@@ -570,7 +571,7 @@ export function createFindAgentToolSource(deps: { machines?: Pick<MachineCaller,
           return [
             `@${a.handle}: ${a.name}${a.role ? `, ${a.role}` : ""}${presenceNote(statusOf.get(a.id))}`,
             statBits ? `  State: ${statBits}` : "",
-            `  Can: ${summarizeScopes(scopes.filter((s) => s.agentId === a.id).map((s) => s.scope))}`,
+            `  Can: ${summarizeScopes(scopesOf(a.id))}`,
             spread && machineOf.get(a.id) ? `  Works on: ${machineWords(machineOf.get(a.id) as TeamMachine)}` : "",
             inChannel ? `  In this channel: ${inChannel.has(a.id) ? "yes" : "no"}` : "",
             a.groupName ? `  Department: ${a.groupName}` : "",
@@ -681,13 +682,8 @@ export async function getTeam(db: Database, actorId: string, orgId: string) {
       appearance: agents.appearance,
       photo: agents.photo,
       photoMoods: agents.photoMoods,
-      ownerUserId: agents.ownerUserId,
-      audienceMode: agents.audienceMode,
-      audienceUserIds: agents.audienceUserIds,
-      audienceRoleIds: agents.audienceRoleIds,
+      ...ACCESS_COLUMNS,
       brain: agents.brain,
-      editorUserIds: agents.editorUserIds,
-      editorRoleIds: agents.editorRoleIds,
       reportsToAgentId: agents.reportsToAgentId,
     })
     .from(agents)
@@ -746,6 +742,8 @@ export async function getTeam(db: Database, actorId: string, orgId: string) {
           .orderBy(asc(channels.position), asc(channels.name)),
       ])
     : [[], [], [], [], []];
+  const scopesOf = scopesByAgent(scopes);
+  const seatsByAgent = groupBy(seats, (r) => r.agentId);
   const busyIds = new Set(busy.map((r) => r.agentId));
   const active = new Set(ids);
   return {
@@ -761,9 +759,9 @@ export async function getTeam(db: Database, actorId: string, orgId: string) {
         photoMoods: a.photo ? (a.photoMoods ?? null) : null,
         ownerUserId: a.ownerUserId,
         reportsToAgentId: a.reportsToAgentId,
-        capabilities: seesDetails ? capabilityKeys(scopes.filter((s) => s.agentId === a.id).map((s) => s.scope)) : [],
+        capabilities: seesDetails ? capabilityKeys(scopesOf(a.id)) : [],
         busy: busyIds.has(a.id),
-        channelIds: seats.filter((r) => r.agentId === a.id).map((r) => r.channelId),
+        channelIds: (seatsByAgent.get(a.id) ?? []).map((r) => r.channelId),
         canTalk: canTalkTo(a, actorId, talks),
         seesDetails,
         canManage: managesAgent(a, actorId, membership),

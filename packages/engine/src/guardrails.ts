@@ -41,17 +41,11 @@ const { agents, agentRuns, approvalRules, auditLog, channels, connectorConnectio
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
-export type DomainPolicyMode = "off" | "denylist" | "allowlist";
-export type DlpMode = "off" | "audit" | "approve" | "block" | "redact";
-export type DlpScope = "outbound" | "all_tools";
-export type CodeExecApprovalScope = "all" | "host_and_risky";
-export type MandatoryApprovalCategory =
-  | "external_send"
-  | "delete"
-  | "deploy"
-  | "code_exec"
-  | "browser_act"
-  | "financial";
+export type DomainPolicyMode = AppApi.DomainPolicyMode;
+export type DlpMode = AppApi.DlpMode;
+export type DlpScope = AppApi.DlpScope;
+export type CodeExecApprovalScope = AppApi.CodeExecApprovalScope;
+export type MandatoryApprovalCategory = AppApi.MandatoryApprovalCategory;
 
 export const DOMAIN_POLICY_MODES: readonly DomainPolicyMode[] = ["off", "denylist", "allowlist"];
 export const DLP_MODES: readonly DlpMode[] = ["off", "audit", "approve", "block", "redact"];
@@ -66,14 +60,7 @@ export const MANDATORY_APPROVAL_CATEGORIES: readonly MandatoryApprovalCategory[]
   "financial",
 ];
 
-export interface DlpDetectorsConfig {
-  cpf: boolean;
-  cnpj: boolean;
-  creditCard: boolean;
-  email: boolean;
-  phoneBr: boolean;
-  pixKey: boolean;
-}
+export type DlpDetectorsConfig = AppApi.DlpDetectorsConfig;
 
 export type AiSourcesPolicyConfig = AppApi.AiSourcesPolicyConfig;
 

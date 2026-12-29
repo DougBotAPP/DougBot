@@ -1,5 +1,6 @@
-import { type Database, type Executor, eq, inArray, schema } from "@dougbot/db";
+import { type Database, type Executor, inArray, schema } from "@dougbot/db";
 import { isAutoModel } from "@dougbot/providers";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { type Agent, getAgent } from "./agents";
 import { ownsOrManagesAgent } from "./audience";
 import {
@@ -14,14 +15,14 @@ import {
 } from "./brain-settings";
 import { brainAccountFor, planThinksFor } from "./brains/select";
 import { type BrainKind, isComputerBrain } from "./brains/types";
-import { hasOrgResource } from "./cache";
-import { modelInfoFor } from "./credentials";
+import { modelInfoReader } from "./credentials";
 import { ForbiddenError, NotFoundError } from "./errors";
 import type { ModelGateway } from "./gateway";
 import { getMachine, type MachineRow, machineOnline } from "./machines";
 import type { MissionDeps, MissionExecutor, MissionRow } from "./missions";
 import { missionExecutors, missionOfThread, OPEN_MISSION_STATUSES, requireMission } from "./missions";
 import { missionBrain } from "./missions-engine";
+import { hasRows } from "./org-rows";
 import { type Membership, requirePermission } from "./organizations";
 import {
   type RoutineBrainInput,
@@ -158,13 +159,7 @@ export async function resolveMissionAi(
 }
 
 /** A mission's picked AI as anyone who reads the mission sees it. */
-export interface MissionAiSummary {
-  brain: BrainKind;
-  /** The API model, or the plan's model; null: the plan's default. */
-  model: string | null;
-  /** Its maker (`anthropic`, `deepseek`) or the coding plan's provider; null: the plan's own CLI says it. */
-  provider: string | null;
-}
+export type MissionAiSummary = AppApi.MissionAi<BrainKind>;
 
 /** `MissionView.ai` of each mission, the accounts' providers read once. */
 export async function missionAiSummaries(db: Database, rows: readonly Pick<MissionRow, "id" | "orgId" | "ai">[]) {
@@ -174,27 +169,32 @@ export async function missionAiSummaries(db: Database, rows: readonly Pick<Missi
       return ai ? [[r.id, { ai, orgId: r.orgId }] as const] : [];
     }),
   );
+  if (!picked.size) return () => null;
   const accounts = [...new Set([...picked.values()].flatMap(({ ai }) => (ai.account ? [ai.account] : [])))];
   const { machineAccounts } = schema;
   const providers = new Map(
     accounts.length
       ? (
           await db
-            .select({ id: machineAccounts.id, provider: machineAccounts.provider })
+            .select({ id: machineAccounts.id, orgId: machineAccounts.orgId, provider: machineAccounts.provider })
             .from(machineAccounts)
             .where(inArray(machineAccounts.id, accounts))
-        ).map((a) => [a.id, a.provider] as const)
+        ).map((a) => [`${a.orgId}:${a.id}`, a.provider] as const)
       : [],
   );
+  const info = modelInfoReader(db);
   const makers = new Map<string, string | null>();
   for (const { ai, orgId } of picked.values()) {
-    if (ai.brain !== "model" || !ai.model || isAutoModel(ai.model) || makers.has(ai.model)) continue;
-    makers.set(ai.model, (await modelInfoFor(db, ai.model, orgId).catch(() => null))?.provider ?? null);
+    if (ai.brain !== "model" || !ai.model || isAutoModel(ai.model)) continue;
+    const key = `${orgId}:${ai.model}`;
+    if (!makers.has(key)) makers.set(key, (await info(ai.model, orgId).catch(() => null))?.provider ?? null);
   }
   return (row: Pick<MissionRow, "id">): MissionAiSummary | null => {
-    const ai = picked.get(row.id)?.ai;
-    if (!ai) return null;
-    const provider = ai.brain === "model" ? makers.get(ai.model ?? "") : ai.account && providers.get(ai.account);
+    const pick = picked.get(row.id);
+    if (!pick) return null;
+    const { ai, orgId } = pick;
+    const provider =
+      ai.brain === "model" ? makers.get(`${orgId}:${ai.model}`) : ai.account && providers.get(`${orgId}:${ai.account}`);
     return { brain: ai.brain, model: ai.model, provider: provider || null };
   };
 }
@@ -284,12 +284,7 @@ export async function missionThinker<T extends { orgId: string }>(
   run: { orgId: string; agentId?: string; threadRootId?: string | null; triggerMessageId?: string | null },
 ): Promise<T | null> {
   if (!run.threadRootId || !run.agentId || run.threadRootId === run.triggerMessageId) return null;
-  const any = await hasOrgResource(run.orgId, "missions", async () => {
-    const { missions } = schema;
-    const [row] = await db.select({ id: missions.id }).from(missions).where(eq(missions.orgId, run.orgId)).limit(1);
-    return Boolean(row);
-  });
-  if (!any) return null;
+  if (!(await hasRows(db, run.orgId, "missions"))) return null;
   const mission = await missionOfThread(db, run.orgId, run.threadRootId);
   if (!mission || mission.agentId !== run.agentId || !OPEN_MISSION_STATUSES.includes(mission.status)) return null;
   const ai = routineBrainOf(mission.ai);

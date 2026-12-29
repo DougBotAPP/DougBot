@@ -63,17 +63,12 @@ import { describeWhen, parseWhen } from "./schedule";
 import { localDateTimeOf } from "./schedule-reader";
 import { noAgentText } from "./team";
 import { RUN_APPROVED_ACTION } from "./tools/gateway";
+import { failed, str, withToolErrors } from "./tools/output";
 import { approvalsLevelOf, REFUSALS, WHY_MAX_CHARS, WHY_MIN_CHARS } from "./tools/run-policy";
 import { hasScope } from "./tools/scopes";
 import type { AheadRequest, ToolContext, ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
 
 export const SCHEDULE_SCOPE = "schedule:write";
-
-const str = (v: unknown) => (typeof v === "string" ? v : "");
-const failed = (error: unknown): ToolOutput => ({
-  content: `Failed: ${error instanceof Error ? error.message : String(error)}`,
-  isError: true,
-});
 
 /**
  * The person this run acts for (authority.ts): reminders and routines are
@@ -1299,79 +1294,74 @@ export function createScheduleToolSource(deps: Omit<RoutineDeps, "db">): ToolSou
         },
         additionalProperties: false,
       },
-      async execute(input, ctx) {
-        try {
-          const person = await requesterOf(ctx);
-          const [handle = ""] = await currentHandles(ctx.db, ctx.orgId, [
-            str(input.agent).trim().replace(/^@/, "").toLowerCase(),
-          ]);
-          const { agents } = schema;
-          const team = await ctx.db
-            .select({
-              id: agents.id,
-              handle: agents.handle,
-              ownerUserId: agents.ownerUserId,
-            })
-            .from(agents)
-            .where(and(eq(agents.orgId, ctx.orgId), isNull(agents.archivedAt)));
-          const byId = new Map(team.map((a) => [a.id, a]));
-          let agentId: string | undefined = ctx.agentId;
-          if (handle === "all") agentId = undefined;
-          else if (handle) {
-            const found = team.find((a) => a.handle === handle);
-            if (!found) return { content: await noAgentText(ctx, [handle]), isError: true };
-            agentId = found.id;
-          }
-          const mineOnly = agentId === ctx.agentId;
-          const talks = await speakerFor(ctx.db, ctx.orgId, person);
-          const kind = str(input.kind) || "recurring";
-          const list = (await listOrgRoutines(ctx.db, ctx.orgId, { agentId, viewerId: person })).filter(
-            (r) =>
-              (kind === "once" ? isOnceTask(r) : kind === "all" ? isRoutine(r) || isOnceTask(r) : isRoutine(r)) &&
-              (!str(input.id) || r.id === str(input.id)) &&
-              // Another agent's routines only when the person behind this run may talk to it.
-              (r.agentId === ctx.agentId ||
-                (byId.has(r.agentId) &&
-                  (!person || canTalkTo(byId.get(r.agentId) as (typeof team)[number], person, talks)))),
-          );
-          if (list.length === 0) {
-            if (str(input.id))
-              return { content: `No routine ${str(input.id)} here. Use list_routines.`, isError: true };
-            return {
-              content: mineOnly
-                ? "You have no routines."
-                : handle === "all"
-                  ? "No routines."
-                  : `@${handle} has no routines.`,
-            };
-          }
-          const channelOf = (r: RoutineView) =>
-            r.target.type === "channel" || r.target.type === "conversation" ? r.target.channelId : null;
-          const readable = person
-            ? new Set<string>()
-            : await readableChannels(ctx, [...new Set(list.flatMap((r) => channelOf(r) ?? []))]);
-          const lines = await Promise.all(
-            list.map(async (r) => {
-              const channelId = channelOf(r);
-              // A person behind the run sees what Settings › Rotinas shows them (`viewerId` above); the agent's own
-              // view only when nobody is.
-              const visible = person
-                ? r.prompt !== null
-                : r.agentId === ctx.agentId || (channelId ? readable.has(channelId) : r.target.type === "artifact");
-              return routineLine(
-                r,
-                await whereOf(ctx, r),
-                mineOnly ? null : (byId.get(r.agentId)?.handle ?? null),
-                visible ? (r.prompt ?? "") : null,
-                Boolean(str(input.id)),
-              );
-            }),
-          );
-          return { content: lines.join("\n") };
-        } catch (error) {
-          return failed(error);
+      execute: withToolErrors(async (input, ctx) => {
+        const person = await requesterOf(ctx);
+        const [handle = ""] = await currentHandles(ctx.db, ctx.orgId, [
+          str(input.agent).trim().replace(/^@/, "").toLowerCase(),
+        ]);
+        const { agents } = schema;
+        const team = await ctx.db
+          .select({
+            id: agents.id,
+            handle: agents.handle,
+            ownerUserId: agents.ownerUserId,
+          })
+          .from(agents)
+          .where(and(eq(agents.orgId, ctx.orgId), isNull(agents.archivedAt)));
+        const byId = new Map(team.map((a) => [a.id, a]));
+        let agentId: string | undefined = ctx.agentId;
+        if (handle === "all") agentId = undefined;
+        else if (handle) {
+          const found = team.find((a) => a.handle === handle);
+          if (!found) return { content: await noAgentText(ctx, [handle]), isError: true };
+          agentId = found.id;
         }
-      },
+        const mineOnly = agentId === ctx.agentId;
+        const talks = await speakerFor(ctx.db, ctx.orgId, person);
+        const kind = str(input.kind) || "recurring";
+        const list = (await listOrgRoutines(ctx.db, ctx.orgId, { agentId, viewerId: person })).filter(
+          (r) =>
+            (kind === "once" ? isOnceTask(r) : kind === "all" ? isRoutine(r) || isOnceTask(r) : isRoutine(r)) &&
+            (!str(input.id) || r.id === str(input.id)) &&
+            // Another agent's routines only when the person behind this run may talk to it.
+            (r.agentId === ctx.agentId ||
+              (byId.has(r.agentId) &&
+                (!person || canTalkTo(byId.get(r.agentId) as (typeof team)[number], person, talks)))),
+        );
+        if (list.length === 0) {
+          if (str(input.id)) return { content: `No routine ${str(input.id)} here. Use list_routines.`, isError: true };
+          return {
+            content: mineOnly
+              ? "You have no routines."
+              : handle === "all"
+                ? "No routines."
+                : `@${handle} has no routines.`,
+          };
+        }
+        const channelOf = (r: RoutineView) =>
+          r.target.type === "channel" || r.target.type === "conversation" ? r.target.channelId : null;
+        const readable = person
+          ? new Set<string>()
+          : await readableChannels(ctx, [...new Set(list.flatMap((r) => channelOf(r) ?? []))]);
+        const lines = await Promise.all(
+          list.map(async (r) => {
+            const channelId = channelOf(r);
+            // A person behind the run sees what Settings › Rotinas shows them (`viewerId` above); the agent's own
+            // view only when nobody is.
+            const visible = person
+              ? r.prompt !== null
+              : r.agentId === ctx.agentId || (channelId ? readable.has(channelId) : r.target.type === "artifact");
+            return routineLine(
+              r,
+              await whereOf(ctx, r),
+              mineOnly ? null : (byId.get(r.agentId)?.handle ?? null),
+              visible ? (r.prompt ?? "") : null,
+              Boolean(str(input.id)),
+            );
+          }),
+        );
+        return { content: lines.join("\n") };
+      }),
     },
     {
       name: "update_routine",

@@ -1,9 +1,9 @@
-import type { ThreadActor, ThreadInfo } from "@dougbot/client";
+import type { Actor, ThreadInfo } from "@dougbot/client";
 import { useChannels, useThreadList } from "@dougbot/client";
 import { relativeTime } from "@dougbot/client/lib/format";
 import { STATUS_ICON } from "@dougbot/client/lib/issues";
 import { previewBody } from "@dougbot/client/lib/message-body";
-import { threadStatus, threadTitle } from "@dougbot/client/lib/threads";
+import { threadAuthor, threadFaces, threadStatus, threadTitle } from "@dougbot/client/lib/threads";
 import {
   AvatarStack,
   Button,
@@ -50,9 +50,6 @@ import "./threads.css";
  * floating bar, and the thread itself in the panel beside the list. No unread counts (reads are per
  * channel) and no counts on the tabs (the API doesn't give them).
  */
-
-const actorsOf = (t: ThreadInfo): { type: "person" | "agent"; id: string }[] =>
-  t.participants.flatMap((p) => (p.id && p.type !== "app" ? [{ type: p.type, id: p.id }] : []));
 
 export function ThreadsPage({ initialTab, initialChannel }: { initialTab?: ThreadsTab; initialChannel?: string }) {
   const { t } = useTranslation();
@@ -356,11 +353,11 @@ function ThreadRow({
   const { t, i18n } = useTranslation();
   const actors = useActors();
   const title = threadTitle(thread);
-  const people = actorsOf(thread);
+  const people = threadFaces(thread.participants);
   const last = thread.lastMessage;
   const more = t("threads.more", { title });
   const missionAgent = thread.mission ? actors.name({ type: "agent", id: thread.mission.agentId }) : "";
-  const lead = leadOf(thread);
+  const lead = leadOf(thread, people);
   const status = threadStatus(thread);
   // The tag shows only what asks for something: open and quiet shows nothing.
   const tag =
@@ -412,7 +409,7 @@ function ThreadRow({
           last && (
             <span className="thread-row__last">
               {t("threads.lastLine", {
-                name: actors.name(lastActor(last.author)),
+                name: actors.name(threadAuthor(last.author)),
                 text: previewBody(t, last.excerpt, last.meta ?? null, last.mediaKind),
               })}
             </span>
@@ -475,14 +472,11 @@ function ThreadRow({
 }
 
 /** Who carries the thread: the mission's agent, else the agent who spoke last, else the last agent in it, else whoever started it. */
-function leadOf(thread: ThreadInfo): { type: "person" | "agent"; id: string } {
+function leadOf(thread: ThreadInfo, people: Actor[]): Actor {
   if (thread.mission) return { type: "agent", id: thread.mission.agentId };
   const lastAuthor = thread.lastMessage?.author;
   if (lastAuthor?.type === "agent" && lastAuthor.id) return { type: "agent", id: lastAuthor.id };
-  const agent = actorsOf(thread)
-    .filter((p) => p.type === "agent")
-    .at(-1);
-  return agent ?? lastActor(thread.rootAuthor);
+  return people.findLast((p) => p.type === "agent") ?? threadAuthor(thread.rootAuthor);
 }
 
 /** Threads by where they live, in the list's order (most recent first); every DM goes under one group. */
@@ -497,12 +491,6 @@ function byPlace(threads: ThreadInfo[]) {
   }
   return [...groups.values()];
 }
-
-/** An app (ADR 0251) has no face here: its line names it as nobody's (no member, no agent). */
-const lastActor = (a: ThreadActor) => ({
-  type: a.type === "app" ? ("person" as const) : a.type,
-  id: a.type === "app" ? "" : (a.id ?? ""),
-});
 
 function ThreadsEmpty({
   tab,

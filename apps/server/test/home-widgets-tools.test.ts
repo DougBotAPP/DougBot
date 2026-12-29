@@ -1,13 +1,12 @@
 import { afterEach, expect, test } from "bun:test";
 import { eq, schema } from "@dougbot/db";
 import { createHomeWidgetToolSource } from "@dougbot/engine";
-import { browser, createTestServer, seedOrg, signUp, type TestServer } from "./harness";
+import { browser, seedOrg, serverEach, signUp } from "./harness";
 
-let t: TestServer;
-afterEach(() => t?.close());
+const createTestServer = serverEach(afterEach);
 
 test("agent tools: list, create from template, refuse the sixth, change spec, refresh data with size guard", async () => {
-  t = await createTestServer({ env: { ALLOW_SIGNUP: "true", HOME_WIDGETS: "true" } });
+  const t = await createTestServer({ env: { ALLOW_SIGNUP: "true", HOME_WIDGETS: "true" } });
   const owner = browser(t);
   await signUp(owner, "tools@example.com");
   const { orgId, agentId, channelId } = await seedOrg(owner);
@@ -103,7 +102,7 @@ test("agent tools: list, create from template, refuse the sixth, change spec, re
 });
 
 test("skin agent keeps every valid accent (violet and all others) through tool result, view, API and snapshot; legacy amber stays amber", async () => {
-  t = await createTestServer({ env: { ALLOW_SIGNUP: "true", HOME_WIDGETS: "true" } });
+  const t = await createTestServer({ env: { ALLOW_SIGNUP: "true", HOME_WIDGETS: "true" } });
   const owner = browser(t);
   await signUp(owner, "accent@example.com");
   const { orgId, agentId, channelId } = await seedOrg(owner);

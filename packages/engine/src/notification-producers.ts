@@ -1,17 +1,18 @@
-import { and, asc, eq, inArray, isNotNull, isNull, rowsOf, schema, sql } from "@dougbot/db";
+import { and, asc, eq, inArray, isNotNull, isNull, schema, sql } from "@dougbot/db";
 import { appLocale } from "@dougbot/i18n/locale";
 import type { PlanModel } from "@dougbot/providers/plans";
-import { withoutQuotes } from "@dougbot/ui/quote";
+import { parseMentionHandles } from "@dougbot/ui/markdown";
 import { getAgentCached } from "./agents";
 import { approvalActionTitle } from "./approval-action-title";
-import { approvalCardThreads, approvalOriginOf, notifiedIds } from "./approvals";
+import { approvalCardThreads, approvalOriginOf, notifiedByApproval, notifiedIds } from "./approvals";
 import { agentManagerIds } from "./audience";
 import { accountablePerson, runAuthorityById } from "./authority";
 import { autonomyNoteFor, proposalCardOf } from "./brakes";
 import { caches, cachesEnabled } from "./cache";
-import { getChannelCached, getChannelMembersCached } from "./channel-cache";
+import { getChannelCached } from "./channel-cache";
 import { readableChannelIds } from "./channels";
 import { followThread, threadFollowChoices } from "./follows";
+import { groupBy } from "./groups";
 import { type Assignee, assigneesOfIssue } from "./issue-assignees";
 import { boardReadersAmong } from "./kanban-access";
 import { fileOfConversation } from "./live/conversation";
@@ -19,12 +20,14 @@ import { type TaskEnd, taskEndLine } from "./machine-task-text";
 import { isMediaAfterReply } from "./media";
 import { type PreviewMeta, previewMediaKind, previewMeta, readableBody } from "./message-preview";
 import { isAutoMovedWork, isQuietNotice } from "./notices";
+import { activeRecipient, readsConversation } from "./notification-access";
 import {
   type AlertPlace,
   dropRunFailure,
   joinRunFailure,
   type NotificationActor,
   type NotificationDeps,
+  type NotificationLatest,
   type NotificationSource,
   notificationSnippet,
   notify,
@@ -34,7 +37,6 @@ import {
   retargetNotifications,
   unaskedGroup,
 } from "./notifications";
-import { getMembership } from "./organizations";
 import { maySql, type RolePermission } from "./permissions";
 import {
   type RoutineAlertCard,
@@ -45,7 +47,9 @@ import {
 import { replyThreadOf } from "./runs";
 import { secretLabelOf } from "./secrets";
 import { stretchCardOf } from "./stretch";
-import { fileConversationReaderSql, taskReadersAmong } from "./task-access";
+import { taskReadersAmong } from "./task-access";
+import { canonicalJson } from "./tools/json-schema";
+import { UUID } from "./uuid";
 
 /**
  * Where notifications come from: each flow calls one of these after
@@ -57,7 +61,6 @@ import { fileConversationReaderSql, taskReadersAmong } from "./task-access";
 const {
   messages,
   channels,
-  channelMembers,
   threads,
   agents,
   organizationMembers,
@@ -81,15 +84,6 @@ type MissionRow = typeof missions.$inferSelect;
 const person = (id: string | null | undefined): NotificationActor | null => (id ? { type: "user", id } : null);
 const agent = (id: string | null | undefined): NotificationActor | null => (id ? { type: "agent", id } : null);
 
-/** `@handle` tokens (same rule as chat mentions), lower-cased. */
-function handlesIn(text: string): string[] {
-  const found = new Set<string>();
-  for (const m of withoutQuotes(text).matchAll(/(^|[^\w@.])@([a-zA-Z0-9][a-zA-Z0-9_-]{1,31})(?![\w@-])/g)) {
-    if (m[2]) found.add(m[2].toLowerCase());
-  }
-  return [...found];
-}
-
 /**
  * The people among `userIds` who read the channel: its members and, in a channel, administrators. A DM stays its own.
  * `channel`: its kind and workspace when the caller read them already.
@@ -111,38 +105,17 @@ async function inChannel(
         .where(eq(channels.id, channelId))
     )[0];
   if (!where) return [];
-  if (cachesEnabled() && !("rollback" in deps.db) && (where.kind === "dm" || where.kind === "channel")) {
-    const members = await getChannelMembersCached(deps.db, where.orgId, channelId);
-    const memberSet = new Set<string>();
-    for (const m of members) if (m.userId) memberSet.add(m.userId);
-    const allowed: string[] = [];
-    const unchecked: string[] = [];
-    for (const id of ids) {
-      if (memberSet.has(id)) allowed.push(id);
-      else if (where.kind === "channel") unchecked.push(id);
-    }
-    if (unchecked.length > 0) {
-      const checks = await Promise.all(unchecked.map((id) => getMembership(deps.db, id, where.orgId)));
-      for (let i = 0; i < unchecked.length; i++) {
-        if (checks[i]?.permissions.has("administrator")) allowed.push(unchecked[i] as string);
-      }
-    }
-    return allowed;
-  }
-  // Only its kind's rule is in the statement (a channel's kind never changes): the rules of every kind together made
-  // one Postgres planned again on each call. Administrators read a channel (ADR 0151); a live file's conversation
-  // (ADR 0199) has no people in it: whoever reads the file is there.
-  const besides =
-    where.kind === "channel"
-      ? sql` or ${maySql(sql`${where.orgId}::uuid`, sql`u.id`, "administrator")}`
-      : where.kind === "file"
-        ? sql` or ${fileConversationReaderSql(sql`${channelId}::uuid`, sql`u.id`)}`
-        : sql``;
-  const rows = rowsOf<{ id: string }>(
-    await deps.db.execute(sql`select u.id from ${schema.users} u
-      where u.id = any(${`{${ids.join(",")}}`}::text[]) and (exists (select 1 from ${channelMembers} m
-        where m.channel_id = ${channelId}::uuid and m.user_id = u.id)${besides})`),
-  );
+  const rows = await deps.db
+    .select({ id: organizationMembers.userId })
+    .from(organizationMembers)
+    .where(
+      and(
+        eq(organizationMembers.orgId, where.orgId),
+        inArray(organizationMembers.userId, ids),
+        activeRecipient(),
+        readsConversation(where.orgId, channelId, where.kind),
+      ),
+    );
   return rows.map((r) => r.id);
 }
 
@@ -166,10 +139,6 @@ export async function humanBehindRun(
   runId: string | null,
 ): Promise<string | null> {
   return runId ? (await runAuthorityById(deps.db, orgId, runId)).personId : null;
-}
-
-async function isOrgMember(deps: Pick<NotificationDeps, "db">, orgId: string, userId: string) {
-  return Boolean(await getMembership(deps.db, userId, orgId));
 }
 
 async function agentOwner(deps: Pick<NotificationDeps, "db">, orgId: string, agentId: string) {
@@ -232,8 +201,8 @@ export async function notifyMessage(deps: NotificationDeps, orgId: string, messa
   // Only for its agent, or never news; a long work's progress line (ADR 0121); the line before slow work (ADR 0207).
   if (quietForPeople(meta)) return;
   const channel = await getChannelCached(db, orgId, message.channelId);
-  if (!channel) return;
-  const here = { kind: channel.kind, orgId };
+  if (!channel || channel.deletedAt) return;
+  const here = { kind: channel.kind, channelId: channel.id };
   // A task's conversation (ADR 0145): whoever sees the task, as its comments did.
   if (channel.kind === "task") {
     await notifyTaskMessage(deps, message);
@@ -287,24 +256,17 @@ export async function notifyMessage(deps: NotificationDeps, orgId: string, messa
   const asker = unasked
     ? null
     : (behind ?? card?.forUserId ?? proposalCardOf(meta)?.forUserId ?? autonomyNoteFor(meta) ?? owner);
-  const ownerSees =
-    asker !== null &&
-    asker === owner &&
-    channel.kind === "channel" &&
-    channel.visibility === "public" &&
-    (await isOrgMember(deps, orgId, asker));
   if (
     asker &&
     !message.mentionedUserIds.includes(asker) &&
     // A work the person stopped themselves tells them nothing new.
-    (meta.workEnd as { byUserId?: unknown } | undefined)?.byUserId !== asker &&
-    (ownerSees || (await inChannel(deps, message.channelId, [asker], here)).length > 0)
+    (meta.workEnd as { byUserId?: unknown } | undefined)?.byUserId !== asker
   ) {
     // A long work's report (ADR 0121) is news of its own, never merged into the conversation's open reply.
     const workEnd = (meta.workEnd as { id?: unknown } | undefined)?.id;
     await notify(deps, {
       orgId,
-      userIds: [asker],
+      userIds: { ...here, among: [asker], publicOwner: asker === owner },
       kind: "agent_reply",
       groupKey:
         typeof workEnd === "string" ? `work_end:${workEnd}` : agentReplyGroup(message.channelId, message.threadId),
@@ -321,11 +283,9 @@ export async function notifyMessage(deps: NotificationDeps, orgId: string, messa
   if (channel.kind === "dm") {
     if (message.authorType !== "person" && !meta.agentDm && !meta.routine && !meta.viaRoutine && !unasked) return;
     if (saysNothingNew(meta)) return;
-    const others = await getChannelMembersCached(db, orgId, message.channelId);
-    const to = others.flatMap((o) => (o.userId && o.userId !== authorUser ? [o.userId] : []));
     await notify(deps, {
       orgId,
-      userIds: to,
+      userIds: { channelId: channel.id, kind: "dm", among: null },
       kind: "dm",
       groupKey: unasked ? `${unaskedGroup(message.channelId)}${message.id}` : `dm:${message.id}`,
       actor,
@@ -335,12 +295,7 @@ export async function notifyMessage(deps: NotificationDeps, orgId: string, messa
     return;
   }
 
-  const mentioned = await inChannel(
-    deps,
-    message.channelId,
-    message.mentionedUserIds.filter((u) => !done.has(u)),
-    here,
-  );
+  const mentioned = message.mentionedUserIds.filter((u) => !done.has(u));
   let threadLabel: string | undefined;
   let rootRow: { authorUserId: string | null; body: string; meta: Record<string, unknown> } | null | undefined;
   const loadRoot = async () => {
@@ -367,7 +322,7 @@ export async function notifyMessage(deps: NotificationDeps, orgId: string, messa
   if (mentioned.length > 0) {
     await notify(deps, {
       orgId,
-      userIds: mentioned,
+      userIds: { ...here, among: mentioned },
       kind: "mention",
       groupKey: `mention:${message.id}`,
       actor,
@@ -400,11 +355,9 @@ export async function notifyMessage(deps: NotificationDeps, orgId: string, messa
   const inThread = [starter, ...people.map((p) => p.userId), ...choices.followers].filter(
     (u): u is string => !!u && !done.has(u) && !choices.muted.has(u),
   );
-  const to = await inChannel(deps, message.channelId, inThread, here);
-  if (to.length === 0) return;
   await notify(deps, {
     orgId,
-    userIds: to,
+    userIds: { ...here, among: inThread },
     kind: "thread_reply",
     groupKey: `thread:${message.threadId}`,
     actor,
@@ -486,20 +439,23 @@ export async function notifyReaction(
 // ── Agent questions ───────────────────────────────────────────────────────────
 
 /** An agent asked (`ask_user`) and waits: the person it is for, else the person behind the run, else the agent's owner. */
-export async function notifyQuestion(deps: NotificationDeps, q: QuestionRow) {
+export async function notifyQuestion(deps: NotificationDeps, q: QuestionRow, { released = false } = {}) {
   const to =
     q.requestedForUserId ??
     (await requesterOfRun(deps, q.orgId, q.runId)) ??
     (await agentOwner(deps, q.orgId, q.agentId));
   if (!to) return;
+  // The requester may have lost the room along with the addressee. Do not follow its thread or recreate their notice.
+  if (released && !(await readableChannelIds(deps.db, q.orgId, to, [q.channelId])).has(q.channelId)) return;
   const [channel] = await deps.db
     .select({ kind: channels.kind, name: channels.name })
     .from(channels)
-    .where(eq(channels.id, q.channelId));
+    .where(and(eq(channels.id, q.channelId), eq(channels.orgId, q.orgId)));
   if (q.threadId) await followThread(deps.db, q.orgId, q.channelId, q.threadId, [to]).catch(() => {});
   await notify(deps, {
     orgId: q.orgId,
-    userIds: [to],
+    userIds:
+      released && channel?.kind === "channel" ? { channelId: q.channelId, kind: channel.kind, among: [to] } : [to],
     kind: "agent_question",
     groupKey: `agent_question:${q.id}`,
     waiting: true,
@@ -518,8 +474,11 @@ export async function notifyQuestion(deps: NotificationDeps, q: QuestionRow) {
 }
 
 /** Answered (by anyone) or expired: out of everyone's inbox. */
-export async function resolveQuestionNotifications(deps: NotificationDeps, orgId: string, questionId: string) {
-  await resolveNotifications(deps, orgId, { groupKey: `agent_question:${questionId}` });
+export async function resolveQuestionNotifications(deps: NotificationDeps, orgId: string, ids: string | string[]) {
+  await resolveNotifications(deps, orgId, {
+    kind: "agent_question",
+    groupKey: [ids].flat().map((id) => `agent_question:${id}`),
+  });
 }
 
 // ── Secret requests (ADR 0027) ────────────────────────────────────────────────
@@ -571,13 +530,17 @@ const approvalGroupKey = (approval: Pick<ApprovalRow, "id" | "messageId">) =>
   approval.messageId ? `approval-card:${approval.messageId}` : `approval:${approval.id}`;
 
 export async function notifyApproval(deps: NotificationDeps, approval: ApprovalRow, deciders: string[]) {
+  return sendApproval(deps, approval, deciders, false);
+}
+
+async function sendApproval(deps: NotificationDeps, approval: ApprovalRow, deciders: string[], alreadyOldest: boolean) {
   const [[channel], cardThreads, [first], [linkedIssue]] = await Promise.all([
     deps.db
       .select({ kind: channels.kind, name: channels.name, visibility: channels.visibility })
       .from(channels)
       .where(eq(channels.id, approval.channelId)),
     approvalCardThreads(deps.db, [approval]),
-    approval.messageId
+    approval.messageId && !alreadyOldest
       ? deps.db
           .select({ id: approvals.id })
           .from(approvals)
@@ -646,6 +609,14 @@ export async function resolveApprovalNotifications(
   deps: NotificationDeps,
   approval: Pick<ApprovalRow, "id" | "orgId" | "messageId">,
 ) {
+  return refreshCard(deps, approval);
+}
+
+async function refreshCard(
+  deps: NotificationDeps,
+  approval: Pick<ApprovalRow, "id" | "orgId" | "messageId">,
+  changed?: ReadonlySet<string>,
+) {
   const groupKey = approvalGroupKey(approval);
   // One with no card is its own group: still waiting (its deciders changed), its deciders keep their items.
   const waiting = await deps.db
@@ -658,13 +629,24 @@ export async function resolveApprovalNotifications(
         eq(approvals.status, "pending"),
       ),
     )
-    .orderBy(asc(approvals.createdAt));
+    .orderBy(asc(approvals.createdAt), asc(approvals.id));
   if (waiting.length === 0) return resolveNotifications(deps, approval.orgId, { groupKey });
-  const told = await Promise.all(waiting.map(async (a) => new Set(await notifiedIds(deps.db, a))));
+  const told = await notifiedByApproval(deps.db, waiting);
+  const oldest = new Map<string, ApprovalRow>();
+  const newcomers = new Map<string, ApprovalRow>();
+  for (const row of waiting) {
+    for (const id of told.get(row) ?? []) {
+      const first = oldest.get(id) ?? row;
+      oldest.set(id, first);
+      // A card can also contain requests for other people. Only the affected requests can add a recipient.
+      if (changed?.has(row.id)) newcomers.set(id, first);
+    }
+  }
   await retargetNotifications(deps, approval.orgId, groupKey, (userId) => {
-    const next = waiting.find((_, i) => told[i]?.has(userId));
+    const next = oldest.get(userId);
     return next ? { source: { approvalId: next.id }, latest: approvalLatest(next) } : null;
   });
+  await welcome(deps, approval.orgId, groupKey, newcomers, true);
 }
 
 /**
@@ -673,7 +655,7 @@ export async function resolveApprovalNotifications(
  */
 export async function rerouteApprovals(deps: NotificationDeps, orgId: string, userId: string) {
   const rows = await deps.db
-    .select()
+    .select({ id: approvals.id, orgId: approvals.orgId, messageId: approvals.messageId })
     .from(approvals)
     .where(
       and(
@@ -682,27 +664,38 @@ export async function rerouteApprovals(deps: NotificationDeps, orgId: string, us
         sql`(${approvals.ownerUserId} = ${userId} or ${approvals.approvers} -> 'userIds' @> to_jsonb(${userId}::text))`,
       ),
     );
-  for (const row of rows) {
-    await resolveApprovalNotifications(deps, row);
-    await notifyNewcomers(deps, row);
+  for (const group of groupBy(rows, approvalGroupKey).values()) {
+    const first = group[0];
+    if (first) await refreshCard(deps, first, new Set(group.map((row) => row.id)));
   }
 }
 
 /** Whoever is told about a waiting approval now (`notifiedIds`) and holds no item for its card yet gets one. */
 export async function notifyNewcomers(deps: NotificationDeps, row: ApprovalRow) {
+  const ids = await notifiedIds(deps.db, row);
+  await welcome(deps, row.orgId, approvalGroupKey(row), new Map(ids.map((id) => [id, row])), false);
+}
+
+async function welcome(
+  deps: NotificationDeps,
+  orgId: string,
+  groupKey: string,
+  recipients: Map<string, ApprovalRow>,
+  alreadyOldest: boolean,
+) {
+  if (!recipients.size) return;
   const holding = await deps.db
     .select({ userId: notifications.userId })
     .from(notifications)
-    .where(
-      and(
-        eq(notifications.orgId, row.orgId),
-        eq(notifications.groupKey, approvalGroupKey(row)),
-        isNull(notifications.doneAt),
-      ),
+    .where(and(eq(notifications.orgId, orgId), eq(notifications.groupKey, groupKey), isNull(notifications.doneAt)));
+  for (const { userId } of holding) recipients.delete(userId);
+  for (const [row, entries] of groupBy(recipients, ([, row]) => row))
+    await sendApproval(
+      deps,
+      row,
+      entries.map(([id]) => id),
+      alreadyOldest,
     );
-  const held = new Set(holding.map((h) => h.userId));
-  const newcomers = (await notifiedIds(deps.db, row)).filter((id) => !held.has(id));
-  if (newcomers.length > 0) await notifyApproval(deps, row, newcomers);
 }
 
 // ── Issues ────────────────────────────────────────────────────────────────────
@@ -811,7 +804,7 @@ export async function notifyIssueComment(
   if (!issue) return;
   const source = { ...issueSource(issue), ...(options.messageId ? { messageId: options.messageId } : {}) };
   const snippet = notificationSnippet(text);
-  const handles = handlesIn(text);
+  const handles = parseMentionHandles(text);
   const named = handles.length
     ? await deps.db
         .select({ userId: organizationMembers.userId })
@@ -894,7 +887,7 @@ export async function notifyKanbanCardComment(
   commentId: string,
   text: string,
 ) {
-  const handles = handlesIn(text);
+  const handles = parseMentionHandles(text);
   if (handles.length === 0) return;
   const named = await deps.db
     .select({ userId: organizationMembers.userId })
@@ -980,18 +973,19 @@ export async function notifyMissionEnded(
  * the widget is made (ADR 0135 §16), which raises no notice and is deleted with its routine, so nothing would resolve one.
  */
 async function routineAudience(deps: Pick<NotificationDeps, "db">, orgId: string, routineId: string) {
-  const [r] = await deps.db
+  const [audience] = await deps.db
     .select({
       name: routines.name,
+      owner: agents.ownerUserId,
       creator: routines.createdByUserId,
       agentId: routines.agentId,
       // Written out: Drizzle drops a column's table in a one-table select, and `id` would read the widget's.
       draft: sql<boolean>`exists (select 1 from ${schema.dashboardWidgets} w where w.routine_id = routines.id and w.draft)`,
     })
     .from(routines)
+    .leftJoin(agents, and(eq(agents.id, routines.agentId), eq(agents.orgId, routines.orgId), isNull(agents.deletedAt)))
     .where(and(eq(routines.id, routineId), eq(routines.orgId, orgId)));
-  if (!r) return null;
-  return { ...r, owner: await agentOwner(deps, orgId, r.agentId) };
+  return audience ?? null;
 }
 
 /**
@@ -1059,14 +1053,7 @@ export async function openRoutineAlerts(
     )
     .orderBy(notifications.groupKey, sql`${notifications.updatedAt} desc`);
   return rows.map((r) => {
-    const l = r.latest as {
-      title?: string;
-      text?: string;
-      dueAt?: string;
-      card?: RoutineAlertCard;
-      reply?: RoutineAlertReply;
-      executorAgentId?: string;
-    };
+    const l = r.latest as NotificationLatest;
     return {
       key: r.groupKey.slice(prefix.length),
       title: l.title ?? "",
@@ -1118,14 +1105,14 @@ export async function notifyRoutineAlerts(
 ): Promise<{ raised: number; resolved: number }> {
   const r = await routineAudience(deps, input.orgId, input.routineId);
   if (!r || r.draft) return { raised: 0, resolved: 0 };
-  const open = await openRoutineAlerts(deps.db, input.orgId, input.routineId);
+  const open = new Map(
+    (await openRoutineAlerts(deps.db, input.orgId, input.routineId)).map((alert) => [alert.key, alert]),
+  );
   const listed = new Set(input.alerts.map((a) => a.key));
-  let resolved = 0;
-  for (const gone of open.filter((o) => !listed.has(o.key)))
-    resolved += await resolveNotifications(deps, input.orgId, {
-      groupKey: routineAlertGroup(input.routineId, gone.key),
-      kind: "routine_alert",
-    });
+  const gone = [...open.keys()].filter((key) => !listed.has(key)).map((key) => routineAlertGroup(input.routineId, key));
+  const resolved = gone.length
+    ? await resolveNotifications(deps, input.orgId, { groupKey: gone, kind: "routine_alert" })
+    : 0;
   const to = r.creator ?? r.owner;
   if (!to) return { raised: 0, resolved };
   const place = input.said ? await alertPlace(deps, input.orgId, to, input.said) : null;
@@ -1134,19 +1121,20 @@ export async function notifyRoutineAlerts(
     a.title === b.title &&
     (a.text ?? "") === (b.text ?? "") &&
     (a.dueAt ?? "") === (b.dueAt ?? "") &&
-    JSON.stringify(a.card ?? null) === JSON.stringify(b.card ?? null) &&
+    // JSONB reorders object keys and serializes -0 as 0. Array order still matters.
+    (a.card === b.card || canonicalJson(a.card) === canonicalJson(b.card)) &&
     (a.executorAgentId ?? "") === (b.executorAgentId ?? "");
-  let raised = 0;
-  for (const asked of input.alerts) {
-    let executorAgentId: string | undefined;
-    if (asked.executorAgentId && /^[0-9a-f-]{36}$/i.test(asked.executorAgentId)) {
-      const [execAgent] = await deps.db
+  const ids = new Set<string>();
+  for (const { executorAgentId: id } of input.alerts) if (id && UUID.test(id)) ids.add(id.toLowerCase());
+  const executors = ids.size
+    ? await deps.db
         .select({ id: agents.id })
         .from(agents)
-        .where(and(eq(agents.id, asked.executorAgentId), eq(agents.orgId, input.orgId), isNull(agents.archivedAt)))
-        .limit(1);
-      if (execAgent) executorAgentId = execAgent.id;
-    }
+        .where(and(inArray(agents.id, [...ids]), eq(agents.orgId, input.orgId), isNull(agents.archivedAt)))
+    : [];
+  let raised = 0;
+  for (const asked of input.alerts) {
+    const executorAgentId = executors.find((a) => a.id === asked.executorAgentId?.toLowerCase())?.id;
     // As it is kept, so it compares with what is open.
     const alert: RoutineAlert = {
       key: asked.key,
@@ -1157,12 +1145,7 @@ export async function notifyRoutineAlerts(
       ...(executorAgentId ? { executorAgentId } : {}),
     };
     const groupKey = routineAlertGroup(input.routineId, alert.key);
-    if (
-      same(
-        alert,
-        open.find((o) => o.key === alert.key),
-      )
-    ) {
+    if (same(alert, open.get(alert.key))) {
       if (place) await placeRoutineAlerts(deps, input.orgId, { userId: to, groupKey }, place);
       continue;
     }
@@ -1553,14 +1536,23 @@ export async function resolveRunFailed(
 
 /** A routine ran well again: its failure streak and computer outage notifications are done. */
 export async function resolveRoutineTrouble(deps: NotificationDeps, orgId: string, routineId: string) {
-  await resolveNotifications(deps, orgId, { groupKeyPrefix: `routine_failed:${routineId}:` });
-  await resolveNotifications(deps, orgId, { groupKeyPrefix: `routine_stalled:${routineId}:` });
-  await resolveNotifications(deps, orgId, { groupKeyPrefix: `routine_waiting_plan:${routineId}:` });
+  await resolveNotifications(deps, orgId, {
+    groupKeyPrefix: [
+      `routine_failed:${routineId}:`,
+      `routine_stalled:${routineId}:`,
+      `routine_waiting_plan:${routineId}:`,
+    ],
+  });
 }
 
 /** A person resumed or took over a routine: its pause notifications are done. */
-export async function resolveRoutinePaused(deps: NotificationDeps, orgId: string, routineId: string) {
-  await resolveNotifications(deps, orgId, { groupKeyPrefix: `routine_paused:${routineId}:` });
+export async function resolveRoutinePaused(deps: NotificationDeps, orgId: string, routineId: string | string[]) {
+  const ids = typeof routineId === "string" ? [routineId] : routineId;
+  // Bound the number of prefix predicates in a single update.
+  for (let i = 0; i < ids.length; i += 128)
+    await resolveNotifications(deps, orgId, {
+      groupKeyPrefix: ids.slice(i, i + 128).map((id) => `routine_paused:${id}:`),
+    });
 }
 
 // ── Dashboards and widgets (ADR 0135) ──────────────────────────────────────────
@@ -2076,9 +2068,9 @@ export async function notifyBrowserHandoff(
   ];
   if (userIds.length === 0) return;
   const [channel] = await deps.db
-    .select({ kind: channels.kind, name: channels.name })
+    .select({ kind: channels.kind, name: channels.name, orgId: channels.orgId })
     .from(channels)
-    .where(eq(channels.id, where.channelId));
+    .where(and(eq(channels.orgId, h.orgId), eq(channels.id, where.channelId)));
   const handoff = { handoffId: h.id, agentId: h.agentId, ...(h.screen !== "browser" ? { screen: h.screen } : {}) };
   const base = {
     orgId: h.orgId,
@@ -2088,7 +2080,7 @@ export async function notifyBrowserHandoff(
     actor: agent(h.agentId),
     latest: { text: notificationSnippet(h.instructions), expiresAt: h.expiresAt.toISOString() },
   } as const;
-  const members = await inChannel(deps, where.channelId, userIds);
+  const members = channel ? await inChannel(deps, where.channelId, userIds, channel) : [];
   await notify(deps, {
     ...base,
     userIds: members,
@@ -2102,7 +2094,8 @@ export async function notifyBrowserHandoff(
     },
   });
   // Who can't open the card's conversation gets no link to it: the request opens on the agent's computer.
-  const others = userIds.filter((id) => !members.includes(id));
+  const linked = new Set(members);
+  const others = userIds.filter((id) => !linked.has(id));
   if (others.length > 0) await notify(deps, { ...base, userIds: others, source: handoff });
 }
 

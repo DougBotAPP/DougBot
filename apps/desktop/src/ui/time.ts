@@ -1,4 +1,5 @@
-import { clockHour } from "@dougbot/client/lib/format";
+import { clockHour, dateFormat } from "@dougbot/client/lib/format";
+import { formatList } from "@dougbot/i18n/format";
 import type { TFunction } from "i18next";
 
 /** "agora", "2 min", "3 h" since a time. */
@@ -15,9 +16,9 @@ export function clock(iso: string, locale: string, now: Date = new Date()): stri
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";
   const sameDay = d.toDateString() === now.toDateString();
-  const time = d.toLocaleTimeString(locale, { hour: clockHour(locale), minute: "2-digit" });
+  const time = dateFormat(locale, { hour: clockHour(locale), minute: "2-digit" }).format(d);
   if (sameDay) return time;
-  return `${d.toLocaleDateString(locale, { weekday: "short" })} ${time}`;
+  return `${dateFormat(locale, { weekday: "short" }).format(d)} ${time}`;
 }
 
 /** A day heading for dates older than yesterday: "12 de outubro". */
@@ -66,7 +67,7 @@ export function nightAt(): Date {
 /** "Ada, Bento e Lia" / "Ada, Bento and Lia". */
 export function listNames(names: readonly string[], locale: string): string {
   try {
-    return new Intl.ListFormat(locale, { style: "long", type: "conjunction" }).format(names);
+    return formatList(locale, names);
   } catch {
     return names.join(", ");
   }

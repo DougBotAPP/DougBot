@@ -7,7 +7,6 @@ import {
   archiveAgent,
   type Brain,
   type BrainEvent,
-  type BrainTurn,
   BUSY_RETRIES,
   CANCELED_NOTE_QUIET_MS,
   cancelRun,
@@ -27,7 +26,6 @@ import {
   listRoutines,
   loadAgentStatuses,
   loadReplyPolicy,
-  type MachineStatus,
   nextMonthStart,
   noticeCategoryOf,
   operatorRuns,
@@ -56,7 +54,13 @@ import {
   wakePlanWaits,
 } from "../src";
 import { addMember, type Fixture, setup } from "./fixtures";
-import { pairMachine } from "./machine-fixtures";
+import {
+  computerAgent,
+  pairMachine,
+  MAC_RUNNER as RUNNER,
+  scriptedComputerBrain as scripted,
+  macStatus as statusOf,
+} from "./machine-fixtures";
 
 /**
  * The usage-aware design, Phase 1: at a plan's limit or an agent's budget the run waits in its own session
@@ -72,49 +76,6 @@ afterEach(() => {
   f = undefined as unknown as Fixture;
   return fx?.close();
 });
-
-const RUNNER = {
-  hostname: "mac",
-  os: "darwin" as const,
-  arch: "arm64",
-  version: "0.8.0",
-  protocol: MACHINE_PROTOCOL_VERSION,
-  workspace: "/Users/w/agentes",
-};
-
-const statusOf = (machineId: string): MachineStatus => ({
-  id: machineId,
-  orgId: "org",
-  name: "MacBook",
-  online: true,
-  execAllowed: true,
-  os: "darwin",
-  protocol: 8,
-  executors: { claude: { version: "2.1.300", loggedIn: true }, detectedAt: new Date().toISOString() },
-});
-
-async function computerAgent(fx: Fixture, over: Partial<typeof schema.agents.$inferInsert> = {}) {
-  const deps = { db: fx.db, pubsub: fx.pubsub, publicUrl: "https://agentes.chat" };
-  const paired = await pairMachine(deps, fx.owner.id, fx.org.id, { name: "MacBook", ...RUNNER, exec: true });
-  await fx.db
-    .update(schema.agents)
-    .set({ machineId: paired.machineId, brain: "claude_code", ...over })
-    .where(eq(schema.agents.id, fx.agent.id));
-  return paired.machineId;
-}
-
-function scripted(script: (n: number) => BrainEvent[]) {
-  const seen: BrainTurn[] = [];
-  const brain: Brain = {
-    kind: "claude_code",
-    async *run(turn) {
-      const n = seen.length;
-      seen.push({ ...turn, system: "", messages: [] });
-      yield* script(n);
-    },
-  };
-  return { brain, seen };
-}
 
 const handlersWith = (fx: Fixture, brain: Brain) =>
   createJobHandlers({

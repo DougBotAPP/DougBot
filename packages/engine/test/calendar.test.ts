@@ -19,14 +19,9 @@ import {
   respondToEvent,
   uniqueActors,
 } from "../src";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, setupEach } from "./fixtures";
 
-let f: Fixture;
-afterEach(async () => {
-  const current = f;
-  f = undefined as unknown as Fixture;
-  await current?.close();
-});
+const setup = setupEach(afterEach);
 
 const at = (iso: string) => new Date(iso);
 
@@ -74,7 +69,7 @@ describe("recurrence", () => {
 
 describe("calendar", () => {
   test("people create events; invitees are notified, RSVP, and see it in their range with routines and deadlines", async () => {
-    f = await setup();
+    const f = await setup();
     const deps = { db: f.db, pubsub: f.pubsub, publicUrl: "https://chat.example.com" };
     const bia = await addMember(f.db, f.org.id, "member", "bia");
     const outsider = await addMember(f.db, f.org.id, "member", "caio");
@@ -137,7 +132,7 @@ describe("calendar", () => {
   });
 
   test("the invitation email's time names its zone: the reader's, or the event's when they have none", async () => {
-    f = await setup();
+    const f = await setup();
     const deps = { db: f.db, pubsub: f.pubsub, publicUrl: "https://chat.example.com" };
     const bia = await addMember(f.db, f.org.id, "member", "bia");
     await f.db.update(schema.users).set({ locale: "en" }).where(eq(schema.users.id, bia.id));
@@ -156,7 +151,7 @@ describe("calendar", () => {
   });
 
   test("free time: everyone's busy blocks, weekdays 9:00 to 18:00", async () => {
-    f = await setup();
+    const f = await setup();
     const deps = { db: f.db, pubsub: f.pubsub };
     const bia = await addMember(f.db, f.org.id, "member", "bia");
     await createCalendarEvent(deps, f.owner.id, f.org.id, {
@@ -179,7 +174,7 @@ describe("calendar", () => {
   });
 
   test("a due date says who has the task, so the calendar opens it with their face", async () => {
-    f = await setup();
+    const f = await setup();
     const deps = { db: f.db, pubsub: f.pubsub };
     const bia = await addMember(f.db, f.org.id, "member", "bia");
     const owner = { type: "person" as const, userId: f.owner.id };
@@ -201,7 +196,7 @@ describe("calendar", () => {
   });
 
   test("a proposal names each person once, even one saved naming someone twice", async () => {
-    f = await setup();
+    const f = await setup();
     const bia = await addMember(f.db, f.org.id, "member", "bia");
     const twice = [
       { type: "person" as const, id: bia.id },
@@ -233,7 +228,7 @@ describe("calendar", () => {
   });
 
   test("an agent proposes an event; nothing exists until the person who asked confirms", async () => {
-    f = await setup({
+    const f = await setup({
       calendarTools: true,
       reply: (req: ModelRequest) =>
         JSON.stringify(req.messages.at(-1)?.content).includes("tool_result")

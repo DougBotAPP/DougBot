@@ -1,6 +1,12 @@
-import { useArchivedChannels, useChannelCard, useChannels, useJoinChannel, useUnarchiveChannel } from "@dougbot/client";
+import {
+  useArchivedChannels,
+  useChannelCard,
+  useChannelRef,
+  useJoinChannel,
+  useUnarchiveChannel,
+} from "@dougbot/client";
 import { joinable } from "@dougbot/client/lib/channel-access";
-import { channelCardFacts, resolveChannelRef } from "@dougbot/client/lib/channel-refs";
+import { channelCardFacts } from "@dougbot/client/lib/channel-refs";
 import { errorText } from "@dougbot/client/lib/errors";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Text as RNText, StyleSheet, View } from "react-native";
@@ -22,11 +28,9 @@ export function ChannelRefText({ name, text, refs }: { name: string; text: strin
   const toast = useToast();
   const orgId = useOrgId();
   const sheet = useSheetIfAny();
-  const channels = useChannels(orgId).data ?? [];
-  const ref = resolveChannelRef(name, refs, channels);
-  const lookup = useChannelCard(orgId, ref?.id ?? "", Boolean(ref && !ref.known));
-  if (!ref || (!ref.known && !lookup.data)) return <RNText>{text}</RNText>;
-  const shown = ref.known?.name ?? lookup.data?.name ?? name;
+  const ref = useChannelRef(orgId, name, refs);
+  if (!ref) return <RNText>{text}</RNText>;
+  const shown = ref.target.name;
   const id = ref.id;
   const card = sheet
     ? {
@@ -35,7 +39,7 @@ export function ChannelRefText({ name, text, refs }: { name: string; text: strin
         onAccessibilityAction: () => sheet.open(<ChannelCardSheet channelId={id} onDone={sheet.close} />),
       }
     : {};
-  if (!ref.known && lookup.data?.archived) {
+  if (ref.archived) {
     return (
       <RNText
         accessibilityRole="button"

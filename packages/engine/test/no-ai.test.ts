@@ -24,7 +24,7 @@ import {
   runAuthorityById,
 } from "../src";
 import { addMember, everyoneWithout, type Fixture, setup } from "./fixtures";
-import { pairMachine } from "./machine-fixtures";
+import { macStatus, pairMachine } from "./machine-fixtures";
 
 /**
  * ADR 0061 §2 and §5: a run that can't think fails with `no_ai` right after its agent is read (no judge,
@@ -264,17 +264,11 @@ test("a turn its computer's own sign-in refuses says so on the card, as the comp
     .set({ brain: "claude_code", machineId: paired.machineId })
     .where(eq(schema.agents.id, f.agent.id));
   await revokeKeys();
-  const status: MachineStatus = {
-    id: paired.machineId,
+  const status: MachineStatus = macStatus(paired.machineId, {
     orgId: f.org.id,
-    name: "MacBook",
     pairedByUserId: f.owner.id,
-    online: true,
-    execAllowed: true,
-    os: "darwin",
     protocol: 26,
-    executors: { claude: { version: "2.1.300", loggedIn: true }, detectedAt: new Date().toISOString() },
-  };
+  });
   // The CLI said it was signed in; the turn finds out it isn't.
   const refused: Brain = {
     kind: "claude_code",

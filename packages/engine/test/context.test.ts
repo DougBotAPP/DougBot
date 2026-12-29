@@ -19,7 +19,7 @@ import {
   toTurns,
   turnNotes,
 } from "../src";
-import { type Fixture, setup } from "./fixtures";
+import { type Fixture, mentionRun, setup } from "./fixtures";
 
 const msg = (over: Partial<Message>): Message =>
   ({ authorUserId: null, authorAgentId: null, body: "", ...over }) as Message;
@@ -308,20 +308,7 @@ test("the hand-offs block: only this agent's, from this conversation, the last d
       author: { type: "person", userId: f.owner.id },
       body: "pedido",
     });
-    const [run] = await f.db
-      .insert(schema.agentRuns)
-      .values({
-        orgId: f.org.id,
-        agentId,
-        channelId: f.general.id,
-        threadRootId: thread ?? m.id,
-        triggerMessageId: m.id,
-        trigger: "mention",
-        hop: 1,
-        status: "done",
-      })
-      .returning();
-    if (!run) throw new Error("no run");
+    const run = await mentionRun(f, m.id, { agentId, threadRootId: thread ?? m.id, status: "done" });
     return run;
   };
   const handed = (

@@ -24,7 +24,7 @@ import {
   undoRightHandDecision,
   ValidationError,
 } from "../src";
-import { addMember, everyoneWithout, type Fixture, setup, withAgentGoal } from "./fixtures";
+import { addMember, everyoneWithout, type Fixture, mentionRun, setup, withAgentGoal } from "./fixtures";
 
 let f: Fixture;
 afterEach(async () => {
@@ -81,20 +81,7 @@ async function runFor(
           meta,
         })
       : { id: by.triggerMessageId };
-  const [run] = await f.db
-    .insert(schema.agentRuns)
-    .values({
-      orgId: f.org.id,
-      agentId,
-      channelId: f.general.id,
-      threadRootId: trigger.id,
-      triggerMessageId: trigger.id,
-      trigger: "mention",
-      hop: 1,
-      status: "done",
-    })
-    .returning();
-  if (!run) throw new Error("no run");
+  const run = await mentionRun(f, trigger.id, { agentId, status: "done" });
   return {
     db: f.db,
     orgId: f.org.id,

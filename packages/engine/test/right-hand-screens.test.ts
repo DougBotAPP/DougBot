@@ -33,7 +33,7 @@ import {
   type ToolContext,
   waitIfPersonInControl,
 } from "../src";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, type Fixture, mentionContext, setup } from "./fixtures";
 import { fakeRunner, pairMachine } from "./machine-fixtures";
 
 /**
@@ -103,29 +103,7 @@ async function lodiRun(lodiId: string, userId: string): Promise<ToolContext> {
     author: { type: "person", userId },
     body: "run it",
   });
-  const [run] = await f.db
-    .insert(schema.agentRuns)
-    .values({
-      orgId: f.org.id,
-      agentId: lodiId,
-      channelId: place,
-      threadRootId: trigger.id,
-      triggerMessageId: trigger.id,
-      trigger: "mention",
-      hop: 1,
-      status: "running",
-    })
-    .returning();
-  if (!run) throw new Error("no run");
-  return {
-    db: f.db,
-    orgId: f.org.id,
-    agentId: lodiId,
-    runId: run.id,
-    channelId: place,
-    threadRootId: trigger.id,
-    triggerMessageId: trigger.id,
-  };
+  return mentionContext(f, trigger.id, { agentId: lodiId, channelId: place, status: "running" });
 }
 
 const seatId = async (userId: string) => {

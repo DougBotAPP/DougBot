@@ -100,6 +100,7 @@ describe("Android pill logic", () => {
 
 describe("Android layout and bar invariants", () => {
   const layout = readMobile("app/(app)/(tabs)/_layout.android.tsx");
+  const shared = readMobile("src/features/shell/useFloatingTabs.tsx");
   const bar = readMobile("src/features/shell/AndroidGlassTabBar.tsx");
   const native = readMobile("app/(app)/(tabs)/_layout.tsx");
 
@@ -119,23 +120,26 @@ describe("Android layout and bar invariants", () => {
   });
 
   test("the bar is glass with a bevel, no shadow, and a UI-thread spring", () => {
-    expect(bar).not.toContain("boxShadow");
-    expect(bar).not.toContain("elevation");
+    expect(bar + shared).not.toContain("boxShadow");
+    expect(bar + shared).not.toContain("elevation");
     expect(bar).toContain("<Glass liquid intensity={55}");
     expect(bar).toContain("borderTopColor");
-    expect(bar).toContain("mass: 1");
-    expect(bar).toContain("ReduceMotion.Never");
+    expect(shared).toContain("mass: 1");
+    expect(shared).toContain("ReduceMotion.Never");
     expect(bar).toContain("useLightMotion()");
-    expect(bar).toContain("withSpring(targetX, LENS_SPRING)");
+    expect(shared).toContain("withSpring(targetX, spring)");
     expect(bar).toContain('position: "absolute"');
     expect(bar).toContain("androidTabBarBottom(insets.bottom)");
-    expect(bar).toContain("<TabGlyphSvg");
-    expect(bar).toContain("TAB_BADGE");
+    expect(bar).toMatch(/useFloatingTabs\(\s*props,/);
+    expect(shared).not.toContain('{" "}');
+    expect(shared).toContain("<TabGlyphSvg");
+    expect(shared).toContain("aria-selected={web ? focused : undefined}");
+    expect(shared).toContain("TAB_BADGE");
     expect(bar).toContain("haptics.selection()");
     expect(bar).toContain('recordAction("Tabs", "select")');
     expect(bar).toContain('<Icon name="search"');
     expect(bar).toContain("SEARCH_TAB_ROUTE");
-    expect(bar).not.toContain("BlurContext");
+    expect(bar + shared).not.toContain("BlurContext");
     expect(bar).not.toMatch(/import\s*\{[^}]*\brouter\b[^}]*\}\s*from\s*"expo-router"/);
   });
 

@@ -1,26 +1,12 @@
 import type { SearchHit } from "@dougbot/client";
-import {
-  dedupe,
-  formatSearch,
-  parseSearch,
-  rememberSearch,
-  type SearchPlace,
-  type SearchSort,
-  searchChipKey,
-  searchSortFor,
-  searchWords,
-  typingOperator,
-} from "@dougbot/client/lib/search-filters";
-import { useSearchChips } from "@dougbot/client/lib/search-recovery";
-import { useMemo, useRef, useState } from "react";
+import type { SearchPlace } from "@dougbot/client/lib/search-filters";
+import { useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, type TextInputInstance, View } from "react-native";
-import { STORED } from "@/lib/storage";
 import { SearchField } from "@/ui";
-import { useOrgId } from "../shared/hooks";
 import { SheetTitle } from "../shared/PromptForm";
-import { useRecentSearches, useSearchDirectory } from "./hooks";
-import { conversationScope, idleIn, typeSearch } from "./logic";
+import { useSearchDraft } from "./hooks";
+import { idleIn } from "./logic";
 import { FilterChips, FilteredResults, OperatorPicker, SearchOptions } from "./SearchFilters";
 
 /**
@@ -30,47 +16,18 @@ import { FilterChips, FilteredResults, OperatorPicker, SearchOptions } from "./S
  */
 export function ConversationSearch({ place, onPick }: { place: SearchPlace; onPick: (hit: SearchHit) => void }) {
   const { t } = useTranslation();
-  const orgId = useOrgId();
-  const words = useMemo(() => searchWords(t), [t]);
-  const all = useSearchDirectory();
-  // The conversation is always a place its `in:` chip (and a recent search's) can name.
-  const directory = useMemo(
-    () => (all.places.some((p) => p.id === place.id) ? all : { ...all, places: [...all.places, place] }),
-    [all, place],
-  );
-  const [q, setQ] = useState("");
-  const { chips, setChips, remove, undo } = useSearchChips(orgId, q, [{ op: "in", place }]);
-  const [sort, setSort] = useState<SearchSort | null>(null);
   const field = useRef<TextInputInstance>(null);
-  const [recent, saveRecent] = useRecentSearches(STORED.conversationSearchRecent, `${orgId}:${place.id}`);
-  const scope = conversationScope(place, chips);
-  const text = parseSearch(q, directory, words).text;
-  const typing = typingOperator(q, words);
-
-  const remember = () => {
-    const s = formatSearch(scope.shown, text);
-    if (s) saveRecent(rememberSearch(recent, s));
-  };
-  const pickRecent = (s: string) => {
-    const parsed = parseSearch(s, directory, words);
-    setChips(parsed.chips);
-    setQ(parsed.text);
-    saveRecent(rememberSearch(recent, s));
-  };
-  const change = (value: string) => {
-    const next = typeSearch(value, chips, directory, words, scope.ops);
-    setChips(next.chips);
-    setQ(next.q);
-  };
+  const s = useSearchDraft(place);
+  const { results } = s;
 
   return (
     <>
       <SheetTitle title={t("searchPage.searchHere")} />
       <SearchField
         ref={field}
-        value={q}
-        onChangeText={change}
-        onSubmitEditing={remember}
+        value={s.q}
+        onChangeText={s.change}
+        onSubmitEditing={s.remember}
         placeholder={t("searchPage.searchHere")}
         autoFocus
         autoCapitalize="none"
@@ -79,47 +36,23 @@ export function ConversationSearch({ place, onPick }: { place: SearchPlace; onPi
       />
       {/* Edge to edge as in the search tab: these pad themselves, the sheet's own padding (18) is undone. */}
       <View style={styles.bleed}>
-        {scope.shown.length > 0 ? (
-          <FilterChips
-            chips={scope.shown}
-            onRemove={(c) => setChips(chips.filter((x) => searchChipKey(x) !== searchChipKey(c)))}
-          />
-        ) : null}
-        {typing && scope.ops.includes(typing.op) ? (
-          <OperatorPicker
-            text={q}
-            directory={directory}
-            words={words}
-            onPick={(chip, rest) => {
-              setChips(dedupe([...chips, chip]));
-              setQ(rest);
-            }}
-          />
-        ) : !undo && idleIn(place, scope.searched, text) ? (
+        {s.shown.length > 0 ? <FilterChips chips={s.shown} onRemove={s.onRemove} /> : null}
+        {s.picker ? (
+          <OperatorPicker {...s.picker} />
+        ) : !results.undo && idleIn(place, results.chips, results.text) ? (
           <SearchOptions
-            words={words}
-            ops={scope.ops}
+            words={s.words}
+            ops={s.ops}
             onInsert={(word) => {
-              setQ(word);
+              s.show(word);
               field.current?.focus();
             }}
-            recent={recent}
-            onPickRecent={pickRecent}
-            onClearRecent={() => saveRecent([])}
+            recent={s.recent}
+            onPickRecent={s.pickRecent}
+            onClearRecent={s.clearRecent}
           />
         ) : (
-          <FilteredResults
-            chips={scope.searched}
-            remove={remove}
-            undo={undo}
-            text={text}
-            directory={directory}
-            sort={searchSortFor(sort, text)}
-            onSort={setSort}
-            {...(place.dm ? {} : { onClear: () => setChips([]) })}
-            onOpen={remember}
-            onPick={onPick}
-          />
+          <FilteredResults {...results} onPick={onPick} />
         )}
       </View>
     </>

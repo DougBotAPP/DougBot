@@ -7,7 +7,12 @@ import { ValidationError } from "./errors";
  * are prefixed with `'` on export so spreadsheet tools cannot execute them as formulas.
  */
 
-const FORMULA_TRIGGER = /^[\t\r\n ]*[=+\-@\t\r]/;
+// Add one guard even after literal quotes, so =x and '=x remain distinct.
+const FORMULA_TRIGGER = /^'*[\t\r\n ]*[=+\-@\t\r]/;
+
+// Remove exactly the guard added by our exporter. A literal leading quote is otherwise data.
+export const importedCsvCell = (raw: string) =>
+  raw.startsWith("'") && FORMULA_TRIGGER.test(raw.slice(1)) ? raw.slice(1) : raw;
 
 export function neutralizeCsvCell(value: unknown): string {
   if (value === null || value === undefined) return "";
@@ -20,12 +25,15 @@ export function neutralizeCsvCell(value: unknown): string {
   return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
 }
 
+/** Report cells keep the scalar string conversion used by the audit and usage exports. */
+export const csvCell = (value: unknown) => neutralizeCsvCell(String(value ?? ""));
+
+export function spreadsheetCsv(rows: readonly (readonly unknown[])[], bom = true) {
+  return `${bom ? "\uFEFF" : ""}${rows.map((row) => row.map(csvCell).join(",")).join("\r\n")}\r\n`;
+}
+
 export function formatCsv(headers: readonly string[], rows: readonly (readonly unknown[])[]): string {
-  const lines = [headers.map(neutralizeCsvCell).join(",")];
-  for (const row of rows) {
-    lines.push(row.map(neutralizeCsvCell).join(","));
-  }
-  return `${lines.join("\n")}\n`;
+  return `${[headers, ...rows].map((row) => row.map(neutralizeCsvCell).join(",")).join("\n")}\n`;
 }
 
 export function parseCsvRecords(
@@ -42,21 +50,20 @@ export function parseCsvRecords(
     blanks: "records",
     malformed: () => new ValidationError("Malformed CSV: unclosed quote", "csv.malformed"),
   });
-  if (records.length === 0) {
+  const first = records[0];
+  if (!first) {
     throw new ValidationError("CSV has no header row", "csv.empty");
   }
   if (records.length - 1 > maxRows) {
     throw new ValidationError(`CSV exceeds limit of ${maxRows} rows`, "csv.limit");
   }
-  const rawHeaders = records[0]!.map((h) => h.trim());
+  const rawHeaders = first.map((h) => h.trim());
   if (rawHeaders.every((h) => !h)) {
     throw new ValidationError("CSV has empty headers", "csv.headers");
   }
   const headers = rawHeaders.map((h, i) => h || `col_${i + 1}`);
-  const outRows: Record<string, string>[] = [];
-  for (let r = 1; r < records.length; r++) {
-    const line = records[r]!;
-    outRows.push(Object.fromEntries(headers.map((header, c) => [header, (line[c] ?? "").trim()])));
-  }
+  const outRows = records
+    .slice(1)
+    .map((line) => Object.fromEntries(headers.map((header, c) => [header, (line[c] ?? "").trim()])));
   return { headers, rows: outRows };
 }

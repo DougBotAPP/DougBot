@@ -7,7 +7,15 @@ import { caches } from "../cache";
 import { ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { can, type Membership, requirePermission } from "../organizations";
 import { ownerApprovers, personalUseCheck } from "../personal-use";
-import { ALL_TOOLS, grantedScopeKeys, grantKey, isAllowed, listAgentScopes, toolAccess } from "../tools/scopes";
+import {
+  ALL_TOOLS,
+  grantedScopeKeys,
+  grantKey,
+  heldConnections,
+  isAllowed,
+  listAgentScopes,
+  toolAccess,
+} from "../tools/scopes";
 import type { ToolContext, ToolDefinition } from "../tools/types";
 
 const { connectorConnections } = schema;
@@ -136,9 +144,9 @@ export async function usableConnections(ctx: ToolContext, connections: Connector
     grantedScopeKeys(ctx.db, ctx.orgId, ctx.agentId),
   ]);
   const ownGrants = new Set([...keys].filter((k) => k !== grantKey(null, ALL_TOOLS)));
-  const held = (id: string) => [...ownGrants].some((k) => k.startsWith(`${id}|`) && !k.includes("|deny:"));
+  const held = heldConnections(ownGrants);
   return {
-    connections: connections.filter((c) => !c.ownerUserId || (held(c.id) && check(c.ownerUserId))),
+    connections: connections.filter((c) => !c.ownerUserId || (held.has(c.id) && check(c.ownerUserId))),
     ownGrants,
   };
 }
@@ -246,7 +254,9 @@ export async function personalAgents(
     );
   for (const g of grants) {
     if (!g.connectionId) continue;
-    out.set(g.connectionId, [...(out.get(g.connectionId) ?? []), g.agentId]);
+    const group = out.get(g.connectionId);
+    if (group) group.push(g.agentId);
+    else out.set(g.connectionId, [g.agentId]);
   }
   return out;
 }

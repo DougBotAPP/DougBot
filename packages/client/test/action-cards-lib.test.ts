@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { array, bool, forAll, pick, record } from "@dougbot/ui/testing/property";
 import type { TFunction } from "i18next";
 import type { AgentProposalCard, CalendarProposal, WorkspaceActionCard } from "../src/api/types";
 import {
@@ -715,7 +716,7 @@ const open = (email: string, patch: Record<string, unknown> = {}) => ({
   email,
   role: "member" as const,
   status: "pending" as const,
-  expiresAt: "2026-11-06T12:00:00Z",
+  expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
   createdAt: "2026-10-30T12:00:00Z",
   invitedBy: "Walter",
   url: `https://x/invite/${email}`,
@@ -767,4 +768,51 @@ test("someone a request let in: the email telling them that didn't go leaves the
   expect(cardMailRows(card, { invitations: [], emails: false, workspaceUrl: "https://x/org/o" })).toEqual([
     { email: "ana@x.com", state: "none", url: "https://x/org/o" },
   ]);
+});
+
+test("card mail and invite completion follow live addresses across expiry, delivery states and repeated listings", () => {
+  const emails = ["ana@x.com", "bia@x.com"];
+  const card = invited({ invited: emails.join(", "), mail_failed: emails.join(", ") });
+  const offer = { kind: "invite_people" as const, forUserId: null, emails, why: "Team" };
+  const row = record({
+    email: pick([...emails, "ANA@x.com", "other@x.com"]),
+    delivery: pick(["sending", "sent", "retrying", "failed", undefined] as const),
+    expired: bool,
+    past: bool,
+  });
+  forAll(record({ rows: array(row, { max: 50 }), send: bool, member: bool }), ({ rows, send, member }) => {
+    const invitations = rows.map(({ expired, past, delivery, email }, i) => ({
+      ...open(email),
+      delivery,
+      id: String(i),
+      url: String(i),
+      status: expired ? ("expired" as const) : ("pending" as const),
+      expiresAt: new Date(past ? 0 : 8e15).toISOString(),
+    }));
+    const expected = emails.flatMap<ReturnType<typeof cardMailRows>[number]>((email) => {
+      const index = rows.findIndex((r) => r.email.toLowerCase() === email);
+      const first = rows[index];
+      if (!first || first.expired || first.past) return [];
+      const state = !send
+        ? "none"
+        : first.delivery === "sending"
+          ? "sending"
+          : ["failed", "retrying"].includes(first.delivery ?? "")
+            ? "failed"
+            : null;
+      return state ? [{ email, state, url: String(index) }] : [];
+    });
+    const live = { invitations, emails: send, workspaceUrl: "org" };
+    for (const email of [...emails, ...emails]) {
+      const single = invited({ invited: email });
+      expect(cardMailRows(single, live)).toEqual(expected.filter((r) => r.email === email));
+    }
+    expect(cardMailRows(card, live)).toEqual(expected);
+    expect(inviteDone(offer, member ? ["ANA@x.com"] : [], invitations)).toBe(
+      emails.every(
+        (email) =>
+          (member && email === emails[0]) || rows.some((r) => r.email.toLowerCase() === email && !r.expired && !r.past),
+      ),
+    );
+  });
 });

@@ -172,6 +172,84 @@ const DEEPSEEK_PEAK = [
 // The efforts OpenDesign Go lists for its models, highest first.
 const OPENDESIGN_EFFORTS = ["max", "high", "low"] as const;
 
+// Token rates in nano-USD, in TokenPrices order. A write normally costs the input rate.
+function rates(input: number, output: number, cacheRead: number, cacheWrite = input): TokenPrices {
+  return { input, output, cacheRead, cacheWrite };
+}
+
+type PartnerOptions = Pick<
+  ModelInfo,
+  "longContext" | "offPeak" | "tier" | "cheap" | "recommended" | "router" | "leastThinking" | "structuredOutput"
+>;
+
+// All current GPT-6 Standard rows double prompt rates and charge 1.5x for output above 272K.
+function gpt6(
+  label: string,
+  prices: TokenPrices,
+  flags: Pick<ModelInfo, "tier" | "cheap" | "recommended" | "router" | "leastThinking"> = {},
+): ModelInfo {
+  const { input, output, cacheRead, cacheWrite } = prices;
+  return {
+    provider: "openai",
+    label,
+    prices,
+    longContext: { aboveInputTokens: 272_000, prices: rates(2 * input, 1.5 * output, 2 * cacheRead, 2 * cacheWrite) },
+    contextWindow: 1_050_000,
+    serverSideFallback: false,
+    reasoning: true,
+    ...flags,
+  };
+}
+
+// Keep the field order of the published model feed.
+function commandCode(
+  label: string,
+  prices: TokenPrices,
+  contextWindow: number,
+  { longContext, offPeak, ...flags }: PartnerOptions = {},
+): ModelInfo {
+  return {
+    provider: "commandcode",
+    pick: false,
+    label,
+    prices,
+    ...(longContext && { longContext }),
+    ...(offPeak && { offPeak }),
+    contextWindow,
+    serverSideFallback: false,
+    ...flags,
+  };
+}
+
+function openDesign(
+  label: string,
+  prices: TokenPrices,
+  {
+    longContext,
+    contextWindow = 1_048_000,
+    maxOutputTokens = 232_000,
+    efforts = OPENDESIGN_EFFORTS,
+    ...flags
+  }: Omit<PartnerOptions, "offPeak"> & {
+    contextWindow?: number;
+    maxOutputTokens?: number;
+    efforts?: readonly string[] | null;
+  } = {},
+): ModelInfo {
+  return {
+    provider: "opendesign",
+    pick: false,
+    label,
+    prices,
+    ...(longContext && { longContext }),
+    contextWindow,
+    maxOutputTokens,
+    ...(efforts && { efforts }),
+    serverSideFallback: false,
+    ...flags,
+  };
+}
+
 export const MODEL_CATALOG: Record<string, ModelInfo> = {
   // Claude Fable 5.2, Fable 5.1's successor at a lower price: $8 / $0.20 / $10 / $40 across its whole 1M-token
   // window (2026-11-17). Like 5.1, no tier and no pick for routing or system tasks: people choose it.
@@ -252,109 +330,23 @@ export const MODEL_CATALOG: Record<string, ModelInfo> = {
   // GPT-6.3 Astra (developers.openai.com/api/docs/models/gpt-6.3-astra, read 2026-12-11): OpenAI's flagship, at
   // 6.2 Astra's rates ($8 / $0.40 / $10 / $40, $16 / $0.80 / $20 / $60 above 272K), the same window, 128K output.
   // No tier and no pick for routing or system tasks, so "Automático" never chooses it, people do.
-  "gpt-6.3-astra": {
-    provider: "openai",
-    label: "GPT-6.3 Astra",
-    prices: { input: 8000, output: 40000, cacheRead: 400, cacheWrite: 10000 },
-    longContext: {
-      aboveInputTokens: 272_000,
-      prices: { input: 16000, output: 60000, cacheRead: 800, cacheWrite: 20000 },
-    },
-    contextWindow: 1_050_000,
-    serverSideFallback: false,
-    reasoning: true,
-  },
+  "gpt-6.3-astra": gpt6("GPT-6.3 Astra", rates(8000, 40000, 400, 10000)),
   // The previous flagship: no tier, people pick it.
-  "gpt-6.2-astra": {
-    provider: "openai",
-    label: "GPT-6.2 Astra",
-    prices: { input: 8000, output: 40000, cacheRead: 400, cacheWrite: 10000 },
-    longContext: {
-      aboveInputTokens: 272_000,
-      prices: { input: 16000, output: 60000, cacheRead: 800, cacheWrite: 20000 },
-    },
-    contextWindow: 1_050_000,
-    serverSideFallback: false,
-    reasoning: true,
-  },
-  "gpt-6.2-sol": {
-    provider: "openai",
-    label: "GPT-6.2 Sol",
-    prices: { input: 2000, output: 10000, cacheRead: 100, cacheWrite: 2500 },
-    longContext: {
-      aboveInputTokens: 272_000,
-      prices: { input: 4000, output: 15000, cacheRead: 200, cacheWrite: 5000 },
-    },
-    contextWindow: 1_050_000,
-    serverSideFallback: false,
-    reasoning: true,
-    recommended: true,
-    tier: "medium",
-  },
+  "gpt-6.2-astra": gpt6("GPT-6.2 Astra", rates(8000, 40000, 400, 10000)),
+  "gpt-6.2-sol": gpt6("GPT-6.2 Sol", rates(2000, 10000, 100, 2500), { recommended: true, tier: "medium" }),
   // OpenAI's previous flagship, 5× GPT-6.1 Sol's prices: no tier and no pick for routing or system tasks, so
   // "Automático" never chooses it, people do.
-  "gpt-6-astra": {
-    provider: "openai",
-    label: "GPT-6 Astra",
-    prices: { input: 10000, output: 50000, cacheRead: 1000, cacheWrite: 12500 },
-    longContext: {
-      aboveInputTokens: 272_000,
-      prices: { input: 20000, output: 75000, cacheRead: 2000, cacheWrite: 25000 },
-    },
-    contextWindow: 1_050_000,
-    serverSideFallback: false,
-    reasoning: true,
-  },
-  "gpt-6.1-sol": {
-    provider: "openai",
-    label: "GPT-6.1 Sol",
-    prices: { input: 2000, output: 10000, cacheRead: 100, cacheWrite: 2500 },
-    longContext: {
-      aboveInputTokens: 272_000,
-      prices: { input: 4000, output: 15000, cacheRead: 200, cacheWrite: 5000 },
-    },
-    contextWindow: 1_050_000,
-    serverSideFallback: false,
-    reasoning: true,
-  },
+  "gpt-6-astra": gpt6("GPT-6 Astra", rates(10000, 50000, 1000, 12500)),
+  "gpt-6.1-sol": gpt6("GPT-6.1 Sol", rates(2000, 10000, 100, 2500)),
   // No tier and no pick for routing or system tasks: "Automático" never chooses it, people do.
-  "gpt-6.1-terra": {
-    provider: "openai",
-    label: "GPT-6.1 Terra",
-    prices: { input: 1000, output: 5000, cacheRead: 50, cacheWrite: 1250 },
-    longContext: {
-      aboveInputTokens: 272_000,
-      prices: { input: 2000, output: 7500, cacheRead: 100, cacheWrite: 2500 },
-    },
-    contextWindow: 1_050_000,
-    serverSideFallback: false,
-    reasoning: true,
-  },
-  "gpt-6-sol": {
-    provider: "openai",
-    label: "GPT-6 Sol",
-    prices: { input: 2000, output: 10000, cacheRead: 200, cacheWrite: 2500 },
-    longContext: {
-      aboveInputTokens: 272_000,
-      prices: { input: 4000, output: 15000, cacheRead: 400, cacheWrite: 5000 },
-    },
-    contextWindow: 1_050_000,
-    serverSideFallback: false,
-    reasoning: true,
-  },
-  "gpt-6-luna": {
-    provider: "openai",
-    label: "GPT-6 Luna",
-    prices: { input: 100, output: 500, cacheRead: 10, cacheWrite: 125 },
-    longContext: { aboveInputTokens: 272_000, prices: { input: 200, output: 750, cacheRead: 20, cacheWrite: 250 } },
-    contextWindow: 1_050_000,
-    serverSideFallback: false,
-    reasoning: true,
+  "gpt-6.1-terra": gpt6("GPT-6.1 Terra", rates(1000, 5000, 50, 1250)),
+  "gpt-6-sol": gpt6("GPT-6 Sol", rates(2000, 10000, 200, 2500)),
+  "gpt-6-luna": gpt6("GPT-6 Luna", rates(100, 500, 10, 125), {
     cheap: true,
     router: true,
     leastThinking: "off",
     tier: "small",
-  },
+  }),
   // Gemini (Interactions API), Standard tier, from ai.google.dev/gemini-api/docs/pricing (2026-10-27). Thinking is
   // billed as output. Caching is implicit, with no write charge, so a cache write costs the input rate (none is ever
   // reported). Argon and 3.8 Flash cost half until the day in `intro`. Gemini 4 Hydrogen (GA 2026-11-12, the Flash
@@ -493,245 +485,82 @@ export const MODEL_CATALOG: Record<string, ModelInfo> = {
   },
   // Command Code at its published rates (commandcode.ai/docs/resources/pricing-limits); its model list has no prices.
   // Claude's and GPT's rows keep their makers' long-context prices.
-  "commandcode:claude-opus-5-5": {
-    provider: "commandcode",
-    pick: false,
-    label: "Claude Opus 5.5",
-    prices: { input: 4000, output: 20000, cacheRead: 200, cacheWrite: 5000 },
-    contextWindow: 1_000_000,
-    serverSideFallback: false,
-  },
-  "commandcode:claude-sonnet-5-5": {
-    provider: "commandcode",
-    pick: false,
-    label: "Claude Sonnet 5.5",
-    prices: { input: 2000, output: 10000, cacheRead: 100, cacheWrite: 2500 },
-    contextWindow: 1_000_000,
-    serverSideFallback: false,
+  "commandcode:claude-opus-5-5": commandCode("Claude Opus 5.5", rates(4000, 20000, 200, 5000), 1_000_000),
+  "commandcode:claude-sonnet-5-5": commandCode("Claude Sonnet 5.5", rates(2000, 10000, 100, 2500), 1_000_000, {
     tier: "large",
-  },
-  "commandcode:claude-haiku-5-5": {
-    provider: "commandcode",
-    pick: false,
-    label: "Claude Haiku 5.5",
-    prices: { input: 100, output: 500, cacheRead: 10, cacheWrite: 125 },
-    longContext: { aboveInputTokens: 100_000, prices: { input: 500, output: 2500, cacheRead: 50, cacheWrite: 625 } },
-    contextWindow: 1_000_000,
-    serverSideFallback: false,
+  }),
+  "commandcode:claude-haiku-5-5": commandCode("Claude Haiku 5.5", rates(100, 500, 10, 125), 1_000_000, {
+    longContext: { aboveInputTokens: 100_000, prices: rates(500, 2500, 50, 625) },
     router: true,
     leastThinking: "off",
-  },
-  "commandcode:gpt-6.1-sol": {
-    provider: "commandcode",
-    pick: false,
-    label: "GPT-6.1 Sol",
-    prices: { input: 2000, output: 10000, cacheRead: 100, cacheWrite: 2500 },
-    longContext: {
-      aboveInputTokens: 272_000,
-      prices: { input: 4000, output: 15000, cacheRead: 200, cacheWrite: 5000 },
-    },
-    contextWindow: 1_050_000,
-    serverSideFallback: false,
-  },
-  "commandcode:gpt-6-luna": {
-    provider: "commandcode",
-    pick: false,
-    label: "GPT-6 Luna",
-    prices: { input: 100, output: 500, cacheRead: 10, cacheWrite: 125 },
-    longContext: { aboveInputTokens: 272_000, prices: { input: 200, output: 750, cacheRead: 20, cacheWrite: 250 } },
-    contextWindow: 1_050_000,
-    serverSideFallback: false,
-  },
-  "commandcode:zai-org/GLM-5.3": {
-    provider: "commandcode",
-    pick: false,
-    label: "GLM-5.3",
-    prices: { input: 1400, output: 4400, cacheRead: 260, cacheWrite: 1400 },
-    contextWindow: 1_000_000,
-    serverSideFallback: false,
+  }),
+  "commandcode:gpt-6.1-sol": commandCode("GPT-6.1 Sol", rates(2000, 10000, 100, 2500), 1_050_000, {
+    longContext: { aboveInputTokens: 272_000, prices: rates(4000, 15000, 200, 5000) },
+  }),
+  "commandcode:gpt-6-luna": commandCode("GPT-6 Luna", rates(100, 500, 10, 125), 1_050_000, {
+    longContext: { aboveInputTokens: 272_000, prices: rates(200, 750, 20, 250) },
+  }),
+  "commandcode:zai-org/GLM-5.3": commandCode("GLM-5.3", rates(1400, 4400, 260), 1_000_000, {
     recommended: true,
     tier: "medium",
-  },
-  "commandcode:moonshotai/Kimi-K3.1-Pro": {
-    provider: "commandcode",
-    pick: false,
-    label: "Kimi K3.1 Pro",
-    prices: { input: 2000, output: 10000, cacheRead: 200, cacheWrite: 2000 },
-    contextWindow: 1_048_576,
-    serverSideFallback: false,
-  },
-  "commandcode:deepseek/deepseek-v4-pro": {
-    provider: "commandcode",
-    pick: false,
-    label: "DeepSeek V4 Pro",
-    prices: { input: 1320, output: 3960, cacheRead: 44, cacheWrite: 1320 },
-    offPeak: {
-      prices: { input: 660, output: 1980, cacheRead: 22, cacheWrite: 660 },
-      peakHoursUtc: DEEPSEEK_PEAK,
-    },
-    contextWindow: 1_000_000,
-    serverSideFallback: false,
-  },
-  "commandcode:deepseek/deepseek-v4.1-flash": {
-    provider: "commandcode",
-    pick: false,
-    label: "DeepSeek V4.1 Flash",
-    prices: { input: 300, output: 1200, cacheRead: 6, cacheWrite: 300 },
-    offPeak: {
-      prices: { input: 150, output: 600, cacheRead: 3, cacheWrite: 150 },
-      peakHoursUtc: DEEPSEEK_PEAK,
-    },
-    contextWindow: 1_000_000,
-    serverSideFallback: false,
+  }),
+  "commandcode:moonshotai/Kimi-K3.1-Pro": commandCode("Kimi K3.1 Pro", rates(2000, 10000, 200), 1_048_576),
+  "commandcode:deepseek/deepseek-v4-pro": commandCode("DeepSeek V4 Pro", rates(1320, 3960, 44), 1_000_000, {
+    offPeak: { prices: rates(660, 1980, 22), peakHoursUtc: DEEPSEEK_PEAK },
+  }),
+  "commandcode:deepseek/deepseek-v4.1-flash": commandCode("DeepSeek V4.1 Flash", rates(300, 1200, 6), 1_000_000, {
+    offPeak: { prices: rates(150, 600, 3), peakHoursUtc: DEEPSEEK_PEAK },
     cheap: true,
     tier: "small",
-  },
-  "commandcode:google/gemini-3.8-flash": {
-    provider: "commandcode",
-    pick: false,
-    label: "Gemini 3.8 Flash",
-    prices: { input: 1500, output: 7500, cacheRead: 150, cacheWrite: 1500 },
-    contextWindow: 1_000_000,
-    serverSideFallback: false,
-  },
-  "commandcode:deepseek/deepseek-v4.1-flash-fast": {
-    provider: "commandcode",
-    pick: false,
-    label: "DeepSeek V4.1 Flash Fast",
-    prices: { input: 320, output: 1160, cacheRead: 32, cacheWrite: 320 },
-    offPeak: {
-      prices: { input: 160, output: 580, cacheRead: 16, cacheWrite: 160 },
-      peakHoursUtc: DEEPSEEK_PEAK,
-    },
-    contextWindow: 1_000_000,
-    serverSideFallback: false,
-  },
-  "commandcode:deepseek/deepseek-v4.1-flash-ultrafast": {
-    provider: "commandcode",
-    pick: false,
-    label: "DeepSeek V4.1 Flash Ultrafast",
-    prices: { input: 2400, output: 9600, cacheRead: 48, cacheWrite: 2400 },
-    contextWindow: 1_048_576,
-    serverSideFallback: false,
-  },
-  "commandcode:z-ai/glm-5.3-flash": {
-    provider: "commandcode",
-    pick: false,
-    label: "GLM-5.3 Flash",
-    prices: { input: 150, output: 500, cacheRead: 30, cacheWrite: 150 },
-    contextWindow: 1_048_576,
-    serverSideFallback: false,
-  },
-  "commandcode:z-ai/glm-5.3-flashx": {
-    provider: "commandcode",
-    pick: false,
-    label: "GLM-5.3 FlashX",
-    prices: { input: 370, output: 1250, cacheRead: 75, cacheWrite: 370 },
-    contextWindow: 1_000_000,
-    serverSideFallback: false,
+  }),
+  "commandcode:google/gemini-3.8-flash": commandCode("Gemini 3.8 Flash", rates(1500, 7500, 150), 1_000_000),
+  "commandcode:deepseek/deepseek-v4.1-flash-fast": commandCode(
+    "DeepSeek V4.1 Flash Fast",
+    rates(320, 1160, 32),
+    1_000_000,
+    { offPeak: { prices: rates(160, 580, 16), peakHoursUtc: DEEPSEEK_PEAK } },
+  ),
+  "commandcode:deepseek/deepseek-v4.1-flash-ultrafast": commandCode(
+    "DeepSeek V4.1 Flash Ultrafast",
+    rates(2400, 9600, 48),
+    1_048_576,
+  ),
+  "commandcode:z-ai/glm-5.3-flash": commandCode("GLM-5.3 Flash", rates(150, 500, 30), 1_048_576),
+  "commandcode:z-ai/glm-5.3-flashx": commandCode("GLM-5.3 FlashX", rates(370, 1250, 75), 1_000_000, {
     structuredOutput: false,
-  },
-  "commandcode:moonshotai/Kimi-K2.7-Code": {
-    provider: "commandcode",
-    pick: false,
-    label: "Kimi K2.7 Code",
-    prices: { input: 950, output: 4000, cacheRead: 190, cacheWrite: 950 },
-    contextWindow: 256_000,
-    serverSideFallback: false,
-  },
-  "commandcode:moonshotai/Kimi-K2.7-Code-Highspeed": {
-    provider: "commandcode",
-    pick: false,
-    label: "Kimi K2.7 Code HighSpeed",
-    prices: { input: 1900, output: 8000, cacheRead: 380, cacheWrite: 1900 },
-    contextWindow: 262_000,
-    serverSideFallback: false,
-  },
-  "commandcode:minimax/minimax-m3.1-flash": {
-    provider: "commandcode",
-    pick: false,
-    label: "MiniMax M3.1 Flash",
-    prices: { input: 150, output: 600, cacheRead: 15, cacheWrite: 150 },
-    contextWindow: 1_000_000,
-    serverSideFallback: false,
+  }),
+  "commandcode:moonshotai/Kimi-K2.7-Code": commandCode("Kimi K2.7 Code", rates(950, 4000, 190), 256_000),
+  "commandcode:moonshotai/Kimi-K2.7-Code-Highspeed": commandCode(
+    "Kimi K2.7 Code HighSpeed",
+    rates(1900, 8000, 380),
+    262_000,
+  ),
+  "commandcode:minimax/minimax-m3.1-flash": commandCode("MiniMax M3.1 Flash", rates(150, 600, 15), 1_000_000, {
     structuredOutput: false,
-  },
-  "commandcode:xiaomi/mimo-v2.6-pro": {
-    provider: "commandcode",
-    pick: false,
-    label: "MiMo V2.6 Pro",
-    prices: { input: 435, output: 870, cacheRead: 4, cacheWrite: 435 },
-    contextWindow: 1_048_576,
-    serverSideFallback: false,
+  }),
+  "commandcode:xiaomi/mimo-v2.6-pro": commandCode("MiMo V2.6 Pro", rates(435, 870, 4), 1_048_576, {
     structuredOutput: false,
-  },
-  "commandcode:xiaomi/mimo-v2.6-pro-ultraspeed": {
-    provider: "commandcode",
-    pick: false,
-    label: "MiMo V2.6 Pro UltraSpeed",
-    prices: { input: 4350, output: 8700, cacheRead: 36, cacheWrite: 4350 },
-    contextWindow: 1_048_576,
-    serverSideFallback: false,
+  }),
+  "commandcode:xiaomi/mimo-v2.6-pro-ultraspeed": commandCode(
+    "MiMo V2.6 Pro UltraSpeed",
+    rates(4350, 8700, 36),
+    1_048_576,
+    { structuredOutput: false },
+  ),
+  "commandcode:xiaomi/mimo-v2.6-flash": commandCode("MiMo V2.6 Flash", rates(140, 280, 3), 1_048_576, {
     structuredOutput: false,
-  },
-  "commandcode:xiaomi/mimo-v2.6-flash": {
-    provider: "commandcode",
-    pick: false,
-    label: "MiMo V2.6 Flash",
-    prices: { input: 140, output: 280, cacheRead: 3, cacheWrite: 140 },
-    contextWindow: 1_048_576,
-    serverSideFallback: false,
-    structuredOutput: false,
-  },
+  }),
   // Meta's own prices (2026-12-19); `meta/muse-ember`, below, is Ember 1.0.
-  "commandcode:meta/muse-ember-1.1": {
-    provider: "commandcode",
-    pick: false,
-    label: "Muse Ember 1.1",
-    prices: { input: 70, output: 350, cacheRead: 2, cacheWrite: 70 },
-    contextWindow: 1_048_576,
-    serverSideFallback: false,
-  },
-  "commandcode:meta/muse-wonder-1.0": {
-    provider: "commandcode",
-    pick: false,
-    label: "Muse Wonder 1.0",
-    prices: { input: 4000, output: 20000, cacheRead: 200, cacheWrite: 4000 },
-    contextWindow: 1_048_576,
-    serverSideFallback: false,
-  },
-  "commandcode:meta/muse-spark-1.3": {
-    provider: "commandcode",
-    pick: false,
-    label: "Muse Spark 1.3",
-    prices: { input: 1250, output: 4250, cacheRead: 150, cacheWrite: 1250 },
-    contextWindow: 1_048_576,
-    serverSideFallback: false,
-  },
-  "commandcode:meta/muse-spark-1.3-contributor": {
-    provider: "commandcode",
-    pick: false,
-    label: "Muse Spark 1.3 Contributor",
-    prices: { input: 100, output: 200, cacheRead: 2, cacheWrite: 100 },
-    contextWindow: 1_048_576,
-    serverSideFallback: false,
-  },
-  "commandcode:meta/muse-spark-open": {
-    provider: "commandcode",
-    pick: false,
-    label: "Muse Spark Open",
-    prices: { input: 1250, output: 4250, cacheRead: 150, cacheWrite: 1250 },
-    contextWindow: 1_048_576,
-    serverSideFallback: false,
-  },
-  "commandcode:meta/muse-ember": {
-    provider: "commandcode",
-    pick: false,
-    label: "Muse Ember",
-    prices: { input: 100, output: 500, cacheRead: 4, cacheWrite: 100 },
-    contextWindow: 1_048_576,
-    serverSideFallback: false,
-  },
+  "commandcode:meta/muse-ember-1.1": commandCode("Muse Ember 1.1", rates(70, 350, 2), 1_048_576),
+  "commandcode:meta/muse-wonder-1.0": commandCode("Muse Wonder 1.0", rates(4000, 20000, 200), 1_048_576),
+  "commandcode:meta/muse-spark-1.3": commandCode("Muse Spark 1.3", rates(1250, 4250, 150), 1_048_576),
+  "commandcode:meta/muse-spark-1.3-contributor": commandCode(
+    "Muse Spark 1.3 Contributor",
+    rates(100, 200, 2),
+    1_048_576,
+  ),
+  "commandcode:meta/muse-spark-open": commandCode("Muse Spark Open", rates(1250, 4250, 150), 1_048_576),
+  "commandcode:meta/muse-ember": commandCode("Muse Ember", rates(100, 500, 4), 1_048_576),
   // Meta's Muse on Meta's Model API (docs/adr/doug-0213-muse-provider.md), from dev.meta.ai/docs/pricing-rate-limits
   // (2026-12-19): one price at any context length, caching automatic with no write charge. Output caps: Ember's from
   // its page, Spark's and Wonder's from models.dev. None can stop thinking.
@@ -776,17 +605,11 @@ export const MODEL_CATALOG: Record<string, ModelInfo> = {
   // of go.open-design.ai/models (2026-11-15). Where it lists no cache write, the input's rate counts; a price below a
   // thousandth of a dollar per million tokens rounds up. Context windows, output caps and efforts are its own.
   // Claude Haiku 5.5's row, its long-context prices too.
-  "opendesign:claude-haiku-5.5": {
-    provider: "opendesign",
-    pick: false,
-    label: "Claude Haiku 5.5",
-    prices: { input: 100, output: 500, cacheRead: 10, cacheWrite: 125 },
-    longContext: { aboveInputTokens: 100_000, prices: { input: 500, output: 2500, cacheRead: 50, cacheWrite: 625 } },
+  "opendesign:claude-haiku-5.5": openDesign("Claude Haiku 5.5", rates(100, 500, 10, 125), {
     contextWindow: 1_000_000,
+    longContext: { aboveInputTokens: 100_000, prices: rates(500, 2500, 50, 625) },
     maxOutputTokens: 132_000,
-    efforts: OPENDESIGN_EFFORTS,
-    serverSideFallback: false,
-  },
+  }),
   // Inception's list prices (2026-12-09, $0.20 in and $0.70 out per million; launch prices are half): errs high.
   // The navigator's alone: no picker offers it.
   "mercury-3": {
@@ -799,134 +622,44 @@ export const MODEL_CATALOG: Record<string, ModelInfo> = {
     serverSideFallback: false,
     structuredOutput: false,
   },
-  "opendesign:deepseek-v4-flash": {
-    provider: "opendesign",
-    pick: false,
-    label: "DeepSeek V4 Flash",
-    prices: { input: 440, output: 1320, cacheRead: 14, cacheWrite: 440 },
-    contextWindow: 1_048_000,
-    maxOutputTokens: 232_000,
-    efforts: OPENDESIGN_EFFORTS,
-    serverSideFallback: false,
-  },
+  "opendesign:deepseek-v4-flash": openDesign("DeepSeek V4 Flash", rates(440, 1320, 14)),
   // DeepSeek V4 Pro's row.
-  "opendesign:deepseek-v4-pro": {
-    provider: "opendesign",
-    pick: false,
-    label: "DeepSeek V4 Pro",
-    prices: { input: 1320, output: 3960, cacheRead: 44, cacheWrite: 1320 },
-    contextWindow: 1_048_000,
-    maxOutputTokens: 232_000,
-    efforts: OPENDESIGN_EFFORTS,
-    serverSideFallback: false,
-    tier: "large",
-  },
+  "opendesign:deepseek-v4-pro": openDesign("DeepSeek V4 Pro", rates(1320, 3960, 44), { tier: "large" }),
   // `deepseek-flash`'s row, which is V4.1 Flash. Chat Completions sends it no reasoning field, so its thinking can't
   // be turned off: `minimal` is the least.
-  "opendesign:deepseek-v4.1-flash": {
-    provider: "opendesign",
-    pick: false,
-    label: "DeepSeek V4.1 Flash",
-    prices: { input: 300, output: 1200, cacheRead: 6, cacheWrite: 300 },
-    contextWindow: 1_048_000,
-    maxOutputTokens: 232_000,
-    efforts: OPENDESIGN_EFFORTS,
-    serverSideFallback: false,
+  "opendesign:deepseek-v4.1-flash": openDesign("DeepSeek V4.1 Flash", rates(300, 1200, 6), {
     cheap: true,
     router: true,
     leastThinking: "minimal",
     recommended: true,
     tier: "small",
-  },
+  }),
   // `deepseek-flash`'s row: the same V4.1 Flash, for batch work.
-  "opendesign:deepseek-v4.1-flash-eco": {
-    provider: "opendesign",
-    pick: false,
-    label: "DeepSeek V4.1 Flash Eco",
-    prices: { input: 300, output: 1200, cacheRead: 6, cacheWrite: 300 },
-    contextWindow: 1_048_000,
-    maxOutputTokens: 232_000,
-    efforts: OPENDESIGN_EFFORTS,
-    serverSideFallback: false,
-  },
+  "opendesign:deepseek-v4.1-flash-eco": openDesign("DeepSeek V4.1 Flash Eco", rates(300, 1200, 6)),
   // Z.ai's `glm-5.3-flash` row. The only model sent to Anthropic Messages (`opendesign.ts`).
-  "opendesign:glm-5.3-flash": {
-    provider: "opendesign",
-    pick: false,
-    label: "GLM-5.3 Flash",
-    prices: { input: 150, output: 500, cacheRead: 30, cacheWrite: 150 },
-    contextWindow: 1_048_000,
-    maxOutputTokens: 232_000,
-    efforts: OPENDESIGN_EFFORTS,
-    serverSideFallback: false,
-  },
-  "opendesign:glm-5.3-flashx": {
-    provider: "opendesign",
-    pick: false,
-    label: "GLM-5.3 FlashX",
-    prices: { input: 370, output: 1250, cacheRead: 75, cacheWrite: 370 },
+  "opendesign:glm-5.3-flash": openDesign("GLM-5.3 Flash", rates(150, 500, 30)),
+  "opendesign:glm-5.3-flashx": openDesign("GLM-5.3 FlashX", rates(370, 1250, 75), {
     contextWindow: 1_000_000,
-    maxOutputTokens: 232_000,
-    efforts: OPENDESIGN_EFFORTS,
-    serverSideFallback: false,
     structuredOutput: false,
-  },
+  }),
   // GPT-6 Luna's row, its long-context prices too. OpenDesign lists no efforts for it.
-  "opendesign:gpt-6-luna": {
-    provider: "opendesign",
-    pick: false,
-    label: "GPT-6 Luna",
-    prices: { input: 100, output: 500, cacheRead: 10, cacheWrite: 125 },
-    longContext: { aboveInputTokens: 272_000, prices: { input: 200, output: 750, cacheRead: 20, cacheWrite: 250 } },
+  "opendesign:gpt-6-luna": openDesign("GPT-6 Luna", rates(100, 500, 10, 125), {
     contextWindow: 1_050_000,
+    efforts: null,
+    longContext: { aboveInputTokens: 272_000, prices: rates(200, 750, 20, 250) },
     maxOutputTokens: 304_000,
-    serverSideFallback: false,
-  },
-  "opendesign:kimi-k2.7-code": {
-    provider: "opendesign",
-    pick: false,
-    label: "Kimi K2.7 Code",
-    prices: { input: 950, output: 4000, cacheRead: 190, cacheWrite: 950 },
+  }),
+  "opendesign:kimi-k2.7-code": openDesign("Kimi K2.7 Code", rates(950, 4000, 190), {
     contextWindow: 262_000,
     maxOutputTokens: 262_000,
-    efforts: OPENDESIGN_EFFORTS,
-    serverSideFallback: false,
-  },
-  "opendesign:mimo-v2.6-flash": {
-    provider: "opendesign",
-    pick: false,
-    label: "MiMo V2.6 Flash",
-    prices: { input: 140, output: 280, cacheRead: 3, cacheWrite: 140 },
-    contextWindow: 1_048_000,
-    maxOutputTokens: 232_000,
-    efforts: OPENDESIGN_EFFORTS,
-    serverSideFallback: false,
-    structuredOutput: false,
-  },
-  "opendesign:mimo-v2.6-pro": {
-    provider: "opendesign",
-    pick: false,
-    label: "MiMo V2.6 Pro",
-    prices: { input: 435, output: 870, cacheRead: 4, cacheWrite: 435 },
-    contextWindow: 1_048_000,
-    maxOutputTokens: 232_000,
-    efforts: OPENDESIGN_EFFORTS,
-    serverSideFallback: false,
+  }),
+  "opendesign:mimo-v2.6-flash": openDesign("MiMo V2.6 Flash", rates(140, 280, 3), { structuredOutput: false }),
+  "opendesign:mimo-v2.6-pro": openDesign("MiMo V2.6 Pro", rates(435, 870, 4), {
     structuredOutput: false,
     tier: "medium",
-  },
+  }),
   // MiniMax's `MiniMax-M3.1-Flash` row: OpenDesign's price page doesn't list it.
-  "opendesign:minimax-m3.1-flash": {
-    provider: "opendesign",
-    pick: false,
-    label: "MiniMax M3.1 Flash",
-    prices: { input: 150, output: 600, cacheRead: 15, cacheWrite: 150 },
-    contextWindow: 1_048_000,
-    maxOutputTokens: 232_000,
-    efforts: OPENDESIGN_EFFORTS,
-    serverSideFallback: false,
-    structuredOutput: false,
-  },
+  "opendesign:minimax-m3.1-flash": openDesign("MiniMax M3.1 Flash", rates(150, 600, 15), { structuredOutput: false }),
 };
 
 /**
@@ -941,18 +674,55 @@ export const CLAUDE_CODE_ALIASES: Record<"fable" | "opus" | "sonnet" | "haiku", 
 };
 
 /** Models a provider lists at run time (OpenRouter's, `openrouter.ts`), beside the fixed catalog. */
-let listed = new Map<string, ModelInfo>();
+let runtimeRows: [string, ModelInfo][] = [];
+interface ProviderChoices {
+  cheap?: string;
+  recommended?: string;
+  router?: string;
+  tiers: Record<ModelTier, string[]>;
+}
+
+const listed = new Map<string, ModelInfo>();
+const choices = new Map<string, ProviderChoices>();
+
+function indexChoice(id: string, m: ModelInfo) {
+  if (!m.tier && !m.cheap && !m.recommended && !m.router) return;
+  let group = choices.get(m.provider);
+  if (!group) {
+    group = { tiers: { small: [], medium: [], large: [] } };
+    choices.set(m.provider, group);
+  }
+  if (m.tier) group.tiers[m.tier].push(id);
+  if (m.structuredOutput === false) return;
+  if (m.cheap) group.cheap ??= id;
+  if (m.recommended) group.recommended ??= id;
+  if (m.router) group.router ??= id;
+}
+
+// Rebuild once after either list changes. Workspace endpoints are never global picks.
+function refreshListed() {
+  choices.clear();
+  listed.clear();
+  for (const [id, m] of Object.entries(MODEL_CATALOG)) indexChoice(id, m);
+  for (const [id, m] of runtimeRows) {
+    if (Object.hasOwn(MODEL_CATALOG, id)) continue;
+    listed.set(id, m);
+    indexChoice(id, m);
+  }
+}
+refreshListed();
 
 /** Replaces the models listed at run time. A catalog id is never shadowed. */
 export function setListedModels(models: Record<string, ModelInfo>) {
-  listed = new Map(Object.entries(models).filter(([id]) => !Object.hasOwn(MODEL_CATALOG, id)));
+  runtimeRows = Object.entries(models);
+  refreshListed();
 }
 
 /**
  * A workspace's own endpoint's models (ADR 0146), by organization, under ids `custom:<credentialId>:<model>`: the
  * credential in the id keeps two workspaces' models (and the catalog's ids) apart. Never in `listedModels`.
  */
-let custom = new Map<string, Map<string, ModelInfo>>();
+const custom = new Map<string, Map<string, ModelInfo>>();
 /**
  * Every endpoint model this process has loaded, kept after it is removed or its key revoked: a call already running
  * still settles its cost by it. Only `modelInfo` reads it; who may call a model is `customModelOf`.
@@ -997,10 +767,21 @@ export function endpointModelId(
 
 /** Replaces an organization's endpoint models (full ids); an empty record forgets them. */
 export function setCustomModels(orgId: string, models: Record<string, ModelInfo>) {
-  custom = new Map(custom);
-  for (const [id, info] of Object.entries(models)) lastKnown.set(id, info);
-  if (Object.keys(models).length === 0) custom.delete(orgId);
-  else custom.set(orgId, new Map(Object.entries(models)));
+  prepareCustomModels(orgId, Object.entries(models))();
+}
+
+/** Build the snapshot once. A cache hit can reinstall it after a transaction loaded another list. */
+export function prepareCustomModels(orgId: string, entries: Iterable<readonly [string, ModelInfo]>) {
+  const snapshot = new Map(entries);
+  return () => {
+    if (custom.get(orgId) === snapshot) return;
+    if (!snapshot.size) {
+      custom.delete(orgId);
+      return;
+    }
+    for (const [id, info] of snapshot) lastKnown.set(id, info);
+    custom.set(orgId, snapshot);
+  };
 }
 
 /** An organization's endpoint models, in the order they were set. */
@@ -1018,8 +799,67 @@ export function modelInfo(model: string): ModelInfo | undefined {
   return isCustomModel(model) ? lastKnown.get(model) : listed.get(model);
 }
 
+/** An OpenRouter model id (`z-ai/glm-5.3`, `~z-ai/glm-latest`): the catalog's ids have a slash only on Command Code's. */
+export const isOpenRouterModel = (model: string) =>
+  model.includes("/") && !isCustomModel(model) && !model.startsWith("commandcode:");
+
+/**
+ * A model's provider: a workspace endpoint's by its id, the catalog's or the list's, else OpenRouter's by the id's
+ * shape (its list not read yet).
+ */
+export const modelProvider = (model: string) =>
+  isCustomModel(model)
+    ? "custom"
+    : (modelInfo(model)?.provider ?? (isOpenRouterModel(model) ? "openrouter" : undefined));
+
+/** Persisted identity of a retry slot, shared by the picker and the executor. */
+export function fallbackSlotKey(slot: {
+  kind: string;
+  provider?: string | null;
+  credentialId?: string | null;
+  machineId?: string | null;
+  machineAccountId?: string | null;
+  model?: string | null;
+}) {
+  const model = slot.model || AUTO_MODEL;
+  if (slot.kind !== "api")
+    return `plan:${slot.kind}:${slot.machineId ?? "none"}:${slot.machineAccountId ?? "default"}:${model}`;
+  const provider = slot.provider ?? (isAutoModel(model) ? undefined : modelProvider(model)) ?? "unknown";
+  return `api:${provider}:${slot.credentialId ?? "default"}:${model}`;
+}
+
+/** The primary's automatic API provider is selected at run time. */
+export function primarySlotKey(agent: {
+  brain?: string | null;
+  model?: string | null;
+  credentialId?: string | null;
+  machineId?: string | null;
+  brainAccountId?: string | null;
+  brainModel?: string | null;
+}) {
+  const kind = agent.brain ?? "model";
+  if (kind !== "model")
+    return fallbackSlotKey({
+      kind,
+      machineId: agent.machineId ?? null,
+      machineAccountId: agent.brainAccountId ?? null,
+      model: agent.brainModel ?? null,
+    });
+  const model = agent.model || AUTO_MODEL;
+  return fallbackSlotKey({
+    kind: "api",
+    model,
+    credentialId: agent.credentialId ?? null,
+    provider: isAutoModel(model) ? AUTO_MODEL : null,
+  });
+}
+
 /** Every model: the catalog's, then the listed ones in their list's order. */
-export const listedModels = (): [string, ModelInfo][] => [...Object.entries(MODEL_CATALOG), ...listed];
+export function listedModels(): [string, ModelInfo][] {
+  const rows = Object.entries(MODEL_CATALOG);
+  for (const entry of listed) rows.push(entry);
+  return rows;
+}
 
 /** What may stand before a model's id in a provider's words ("models/gemini-…", "zai-org/GLM-…"). */
 const MODEL_PATH = "(?:(?:models|google|anthropic|openai|deepseek|zai-org|z-ai|moonshotai|minimax|xiaomi|meta)/)*";
@@ -1034,6 +874,7 @@ let modelNames: RegExp | undefined;
 /** The catalog changed: its names are read again. */
 export const forgetModelNames = () => {
   modelNames = undefined;
+  refreshListed();
 };
 const modelNamePattern = () => {
   const known = Object.entries(MODEL_CATALOG).flatMap(([id, model]) => {
@@ -1064,14 +905,20 @@ export function withoutModelNames(text: string): string {
  * one, else its recommended one (a line with no small model, like Kimi's).
  */
 export function cheapModelOf(provider: string): string | null {
-  const own = listedModels().filter(([, m]) => m.provider === provider);
-  return (own.find(([, m]) => m.cheap) ?? own.find(([, m]) => m.recommended))?.[0] ?? null;
+  const own = choices.get(provider);
+  return own?.cheap ?? own?.recommended ?? null;
 }
 
 /** The provider's model for routing and the judge, never a large one: null for a line with none (Kimi). */
 export function routerModelOf(provider: string): string | null {
-  return listedModels().find(([, m]) => m.provider === provider && m.router)?.[0] ?? null;
+  return choices.get(provider)?.router ?? null;
 }
+
+const tierOrder: Record<ModelTier, readonly ModelTier[]> = {
+  small: MODEL_TIERS,
+  medium: ["medium", "small", "large"],
+  large: ["large", "medium", "small"],
+};
 
 /**
  * Of one provider's models, the one for a tier: that tier, else the nearest
@@ -1083,8 +930,7 @@ export function nearestTier<T>(
   tier: ModelTier,
   tierOf: (model: T) => ModelTier | undefined,
 ): T | undefined {
-  const at = MODEL_TIERS.indexOf(tier);
-  for (const t of [...MODEL_TIERS.slice(0, at + 1).reverse(), ...MODEL_TIERS.slice(at + 1)]) {
+  for (const t of tierOrder[tier]) {
     const hit = models.find((m) => tierOf(m) === t);
     if (hit !== undefined) return hit;
   }
@@ -1093,8 +939,13 @@ export function nearestTier<T>(
 
 /** A provider's model for a tier (`nearestTier`); null when the provider has no tiered model. */
 export function modelForTier(provider: string, tier: ModelTier): string | null {
-  const own = listedModels().filter(([, m]) => m.provider === provider);
-  return nearestTier(own, tier, ([, m]) => m.tier)?.[0] ?? null;
+  const own = choices.get(provider);
+  if (!own) return null;
+  for (const t of tierOrder[tier]) {
+    const id = own.tiers[t][0];
+    if (id !== undefined) return id;
+  }
+  return null;
 }
 
 /**
@@ -1105,10 +956,13 @@ export function modelForTier(provider: string, tier: ModelTier): string | null {
 export function siblingModels(model: string): string[] {
   const own = modelInfo(model);
   if (!own?.tier) return [];
-  const at = MODEL_TIERS.indexOf(own.tier);
-  const order = [...MODEL_TIERS.slice(0, at + 1).reverse(), ...MODEL_TIERS.slice(at + 1)];
-  const others = listedModels().filter(([id, m]) => id !== model && m.provider === own.provider && m.tier);
-  return order.flatMap((tier) => others.filter(([, m]) => m.tier === tier).map(([id]) => id));
+  const group = choices.get(own.provider);
+  const siblings: string[] = [];
+  if (!group) return siblings;
+  for (const tier of tierOrder[own.tier]) {
+    for (const id of group.tiers[tier]) if (id !== model) siblings.push(id);
+  }
+  return siblings;
 }
 
 /** The model's context window in tokens (`DEFAULT_CONTEXT_WINDOW` when the catalog doesn't say). */
@@ -1198,32 +1052,43 @@ export function summedCostNanoUsd(model: string, usage: ModelUsage): number {
   return tokensCost(infoOf(model).prices, usage);
 }
 
-/**
- * Upper bound of a call's cost, for budget reservations: every prompt token at
- * the most expensive input rate (a cache write, a 1-hour one with `longCache`), every allowed output token
- * at the output rate, long-context prices when the prompt may cross the threshold.
- */
+export const higherPrices = (a: TokenPrices, b: TokenPrices): TokenPrices => ({
+  input: Math.max(a.input, b.input),
+  output: Math.max(a.output, b.output),
+  cacheRead: Math.max(a.cacheRead, b.cacheRead),
+  cacheWrite: Math.max(a.cacheWrite, b.cacheWrite),
+});
+
+// Cover every prompt category and price schedule possible up to this token count.
+// An endpoint may charge more for reading cache than for fresh input.
+function reservation(model: string, promptTokens: number, longCache: boolean) {
+  const info = infoOf(model);
+  let prices = info.prices;
+  if (info.intro) prices = higherPrices(prices, info.intro.prices);
+  if (info.offPeak) prices = higherPrices(prices, info.offPeak.prices);
+  if (info.longContext && promptTokens > info.longContext.aboveInputTokens)
+    prices = higherPrices(prices, info.longContext.prices);
+  const write = longCache ? Math.max(prices.cacheWrite, LONG_CACHE_WRITE * prices.input) : prices.cacheWrite;
+  return { prompt: promptTokens * Math.max(prices.input, prices.cacheRead, write), output: prices.output };
+}
+
+/** Upper bound of a call's cost for budget reservations. */
 export function maxCostNanoUsd(
   model: string,
   promptTokens: number,
   maxOutputTokens: number,
   longCache = false,
 ): number {
-  const info = infoOf(model);
-  const p =
-    info.longContext && promptTokens > info.longContext.aboveInputTokens ? info.longContext.prices : info.prices;
-  const write = longCache ? Math.max(p.cacheWrite, LONG_CACHE_WRITE * p.input) : p.cacheWrite;
-  return promptTokens * Math.max(p.input, write) + maxOutputTokens * p.output;
+  const { prompt, output } = reservation(model, promptTokens, longCache);
+  return prompt + maxOutputTokens * output;
 }
 
 /** Output tokens that fit in `nanoUsd` after paying for the prompt (worst case), or 0. */
 export function outputTokensWithin(model: string, promptTokens: number, nanoUsd: number, longCache = false): number {
-  const info = infoOf(model);
-  const p =
-    info.longContext && promptTokens > info.longContext.aboveInputTokens ? info.longContext.prices : info.prices;
-  const write = longCache ? Math.max(p.cacheWrite, LONG_CACHE_WRITE * p.input) : p.cacheWrite;
-  const left = nanoUsd - promptTokens * Math.max(p.input, write);
-  return left <= 0 ? 0 : Math.floor(left / p.output);
+  const { prompt, output } = reservation(model, promptTokens, longCache);
+  const left = nanoUsd - prompt;
+  if (nanoUsd <= 0 || left < 0) return 0;
+  return output === 0 ? Infinity : Math.floor(left / output);
 }
 
 export const nanoUsdToUsd = (nano: number) => nano / 1e9;

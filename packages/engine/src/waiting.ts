@@ -1,42 +1,26 @@
-import { and, asc, type Executor, eq, schema, sql } from "@dougbot/db";
-import { cachesEnabled, hasOrgResource } from "./cache";
-import { readableChannelIds } from "./channels";
+import { and, asc, type Executor, eq, isNotNull, isNull, or, schema, sql } from "@dougbot/db";
+import type * as AppApi from "@dougbot/ui/app-api";
+import { readableChannelsQuery } from "./channels";
 import { cutText } from "./format";
 import {
   inboxVisible,
-  type NotificationActor,
   type NotificationDeps,
   type NotificationKind,
   type NotificationLatest,
   type NotificationSource,
 } from "./notifications";
+import { mayHaveRows } from "./org-rows";
 import { requirePermission } from "./organizations";
-import type { RoutineAlertCard, RoutineAlertReply } from "./routine-alerts";
+import { uuidFromText } from "./uuid";
 
-const { agents, notifications } = schema;
+const { agents, notifications, channels } = schema;
 
 /**
  * "Esperando você" (ADR 0172): everything that waits on one person in a workspace, read from their inbox's waiting
  * rows. Each flow that blocks on a person already writes one there and resolves it when the wait ends (a question
  * answered, an approval decided, a secret given), so this is a view of the inbox and never a second record.
  */
-export interface WaitingItem {
-  /** The inbox row: the apps act on it (done, snooze) and open it as they open any notification. */
-  id: string;
-  kind: NotificationKind;
-  /** Who asks: the agent or the person; null when the wait has no one behind it (a workspace's notice). */
-  asker: NotificationActor | null;
-  /** Where it was asked and what it opens (the inbox's own shape, read by every opener). */
-  source: NotificationSource;
-  /** What is asked, in one line. */
-  question: string;
-  /** `routine_alert` (doug-0165): why it matters, in the agent's words, and its deadline when it has one. */
-  detail?: string;
-  dueAt?: string;
-  card?: RoutineAlertCard;
-  reply?: RoutineAlertReply;
-  since: string;
-}
+export interface WaitingItem extends AppApi.WaitingItem<NotificationKind, NotificationSource> {}
 
 /** The most one list holds: a person with more waiting reads the oldest first. */
 export const MAX_WAITING = 100;
@@ -75,37 +59,55 @@ export async function listWaiting(
 ): Promise<{ items: WaitingItem[]; count: number }> {
   const { db } = deps;
   await requirePermission(db, userId, orgId, "read");
+  // Check visibility before the limit, including when a full page of older questions has lost its audience.
+  const ref = sql`${notifications.source}->>'channelId'`;
+  const visible = readableChannelsQuery(
+    db,
+    orgId,
+    userId,
+    sql`${channels.id} = ${uuidFromText(ref)} and ${channels.deletedAt} is null`,
+  )
+    .limit(1)
+    .as("visible");
   const rows = await db
-    .select()
+    .select({
+      id: notifications.id,
+      kind: notifications.kind,
+      actors: notifications.actors,
+      source: notifications.source,
+      latest: notifications.latest,
+      createdAt: notifications.createdAt,
+      visible: visible.id,
+    })
     .from(notifications)
+    .leftJoinLateral(visible, sql`true`)
     .where(
       and(
         inboxVisible(orgId, userId, deps.now?.() ?? new Date()),
-        eq(notifications.waiting, true),
-        options.channelId ? sql`${notifications.source}->>'channelId' = ${options.channelId}` : undefined,
+        sql`${notifications.waiting}`,
+        options.channelId ? sql`lower(${ref}) = ${options.channelId.toLowerCase()}` : undefined,
+        or(isNull(ref), isNotNull(visible.id), eq(notifications.kind, "routine_alert")),
       ),
     )
     .orderBy(asc(notifications.createdAt), asc(notifications.id))
     .limit(MAX_WAITING);
-  const asked = rows.flatMap((r) => (typeof r.source.channelId === "string" ? [r.source.channelId] : []));
-  const readable = await readableChannelIds(db, orgId, userId, asked);
-  const items = rows
-    .flatMap((r) => {
-      if (typeof r.source.channelId !== "string" || readable.has(r.source.channelId)) return [r];
-      // A routine's alert is the person's own (doug-0165): its message out of reach, it stays as its own words.
-      if (r.kind !== "routine_alert") return [];
-      const { channelId: _c, threadId: _t, messageId: _m, dmId: _d, ...source } = r.source;
-      return [{ ...r, source }];
-    })
-    .map((r) => ({
+  const items = rows.map((r) => {
+    let source = r.source;
+    // Routine alerts remain the person's own, without a link into an inaccessible conversation.
+    if (!r.visible && r.kind === "routine_alert") {
+      const { channelId: _c, threadId: _t, messageId: _m, dmId: _d, ...rest } = source;
+      source = rest;
+    }
+    return {
       id: r.id,
       kind: r.kind as NotificationKind,
       asker: r.actors[0] ?? null,
-      source: r.source as NotificationSource,
+      source: source as NotificationSource,
       question: questionOf(r.kind, r.latest as NotificationLatest),
       ...alertParts(r.kind, r.latest as NotificationLatest),
       since: r.createdAt.toISOString(),
-    }));
+    };
+  });
   return { items, count: items.length };
 }
 
@@ -129,45 +131,37 @@ export async function waitingOnPerson(
   exceptAgentId: string,
   channelId: string,
 ): Promise<WaitingOnPerson[]> {
-  if (cachesEnabled() && !("rollback" in db)) {
-    const anyWaiting = await hasOrgResource(orgId, "waitingNotifications", async () => {
-      const [row] = await db
-        .select({ id: notifications.id })
-        .from(notifications)
-        .where(and(eq(notifications.orgId, orgId), eq(notifications.waiting, true)))
-        .limit(1);
-      return Boolean(row);
-    });
-    if (!anyWaiting) return [];
-  }
-  const asker = sql`${notifications.actors}->0->>'id'`;
+  if (!(await mayHaveRows(db, orgId, "waitingNotifications"))) return [];
+  const asker = uuidFromText(sql`${notifications.actors}->0->>'id'`);
+  // A routine's private alert never competes for the places reserved for local questions.
+  const conversation = sql<string | null>`case when ${notifications.kind} <> 'routine_alert'
+    then lower(${notifications.source}->>'channelId') end`;
   const rows = await db
     .select({
       agentName: agents.name,
       kind: notifications.kind,
-      source: notifications.source,
+      channelId: conversation,
       latest: notifications.latest,
     })
     .from(notifications)
-    .innerJoin(agents, and(eq(agents.orgId, notifications.orgId), sql`${agents.id}::text = ${asker}`))
+    .innerJoin(agents, and(eq(agents.orgId, notifications.orgId), eq(agents.id, asker)))
     .where(
       and(
         inboxVisible(orgId, userId, new Date()),
-        eq(notifications.waiting, true),
+        sql`${notifications.waiting}`,
         sql`${notifications.actors}->0->>'type' = 'agent'`,
-        sql`${asker} <> ${exceptAgentId}`,
+        sql`${agents.id}::text <> ${exceptAgentId.toLowerCase()}`,
       ),
     )
     .orderBy(
-      sql`(${notifications.source}->>'channelId' is distinct from ${channelId})`,
+      sql`(${conversation} is distinct from ${channelId.toLowerCase()})`,
       asc(notifications.createdAt),
       asc(notifications.id),
     )
     .limit(MAX_IN_PROMPT + 1);
   return rows.map((r) => ({
     agentName: r.agentName,
-    // Nobody asked a routine's alert in the conversation it opens: its words are the person's own, never quoted there.
-    channelId: typeof r.source.channelId === "string" && r.kind !== "routine_alert" ? r.source.channelId : null,
+    channelId: r.channelId,
     question: questionOf(r.kind, r.latest as NotificationLatest),
   }));
 }
@@ -179,7 +173,8 @@ export async function waitingOnPerson(
  */
 export function waitingOnPersonBlock(rows: WaitingOnPerson[], channelId: string): string | null {
   if (rows.length === 0) return null;
-  const asked = rows.filter((r) => r.channelId === channelId);
+  const hereId = channelId.toLowerCase();
+  const asked = rows.filter((r) => r.channelId?.toLowerCase() === hereId);
   const here = asked.slice(0, MAX_IN_PROMPT);
   const elsewhere = rows.length - asked.length;
   const more = rows.length > MAX_IN_PROMPT ? "or more " : "";

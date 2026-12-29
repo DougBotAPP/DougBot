@@ -20,14 +20,9 @@ import {
   teamNoticeText,
   updateOrgSettings,
 } from "../src";
-import { type Fixture, setup } from "./fixtures";
+import { type Fixture, mentionContext, setupEach } from "./fixtures";
 
-let f: Fixture;
-afterEach(async () => {
-  const current = f;
-  f = undefined as unknown as Fixture;
-  await current?.close();
-});
+const setup = setupEach(afterEach);
 
 describe("targets", () => {
   test("addresses, numbers, pages and code; never the text or the sender", () => {
@@ -141,27 +136,7 @@ describe("team actions in the Tool Gateway", () => {
     const msg = await postPersonMessage({ db: fx.db, pubsub: fx.pubsub }, fx.owner.id, fx.org.id, channelId, {
       body: "arruma o login",
     });
-    const [run] = await fx.db
-      .insert(schema.agentRuns)
-      .values({
-        orgId: fx.org.id,
-        agentId,
-        channelId,
-        threadRootId: msg.id,
-        triggerMessageId: msg.id,
-        trigger: "mention",
-        hop: 1,
-      })
-      .returning();
-    return {
-      db: fx.db,
-      orgId: fx.org.id,
-      agentId,
-      runId: run?.id ?? "",
-      channelId,
-      threadRootId: msg.id,
-      triggerMessageId: msg.id,
-    };
+    return mentionContext(fx, msg.id, { agentId, channelId });
   }
 
   async function team(fx: Fixture) {
@@ -192,7 +167,7 @@ describe("team actions in the Tool Gateway", () => {
   };
 
   test("records what went out; a teammate is told once, goes on with a why; the reply carries it", async () => {
-    f = await setup();
+    const f = await setup();
     const { prs, tools, qa } = await team(f);
     await addChannelMember(f.db, f.owner.id, f.org.id, f.general.id, { agentId: qa.id });
 
@@ -252,7 +227,7 @@ describe("team actions in the Tool Gateway", () => {
   });
 
   test("outside the agent's view: only that someone did it, and when", async () => {
-    f = await setup();
+    const f = await setup();
     const { prs, tools, qa } = await team(f);
     const room = await createChannel(f.db, f.owner.id, f.org.id, { name: "sala-qa", visibility: "private" });
     await addChannelMember(f.db, f.owner.id, f.org.id, room.id, { agentId: qa.id });
@@ -269,7 +244,7 @@ describe("team actions in the Tool Gateway", () => {
   });
 
   test("the workspace switch: off, nothing is held; actions are still recorded", async () => {
-    f = await setup();
+    const f = await setup();
     const { prs, tools, qa } = await team(f);
     await addChannelMember(f.db, f.owner.id, f.org.id, f.general.id, { agentId: qa.id });
     await updateOrgSettings(f.db, f.owner.id, f.org.id, { actionCheck: false });
@@ -283,7 +258,7 @@ describe("team actions in the Tool Gateway", () => {
   });
 
   test("computer commands: held as a refusal, recorded when allowed or waiting, forgotten when a person says no", async () => {
-    f = await setup();
+    const f = await setup();
     const { prs, tools, qa } = await team(f);
     await addChannelMember(f.db, f.owner.id, f.org.id, f.general.id, { agentId: qa.id });
     const push = { tool_name: "Bash", input: { command: "gh pr create -R acme/app --head fix/login --title Fix" } };

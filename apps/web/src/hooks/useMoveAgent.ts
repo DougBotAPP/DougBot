@@ -35,7 +35,7 @@ export function useMoveAgent(groups: AgentGroup[]) {
               : t("agentGroups.movedOut", { name, group: from?.name ?? "" }),
             "info",
             {
-              label: t("agentGroups.undo"),
+              label: t("common.undo"),
               run: () => action.mutate({ type: "move", agentId, groupId: from?.id ?? null, index: at, pinAt }),
             },
           );

@@ -1,10 +1,8 @@
 import type { OrgPlanUsage, PlanAccountUsage, PlanServes, PlanUseKind } from "@dougbot/client";
 import {
   keys,
-  useAiAccounts,
   useApi,
   useComposioUsage,
-  usePlanUsage,
   useSettings,
   useUpdateSettings,
   useUsageReport,
@@ -20,7 +18,6 @@ import {
   accountOwner,
   accountShares,
   brandOf,
-  groupUsageAccounts,
   loginsText,
   noWindowsText,
   planMeterText,
@@ -30,6 +27,7 @@ import {
 } from "@dougbot/client/lib/plan-usage";
 import { planName, planOf } from "@dougbot/client/lib/plans";
 import { parseAmount } from "@dougbot/client/lib/text";
+import { useGroupedUsage } from "@dougbot/client/lib/use-grouped-usage";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
 import { gradientOf } from "@dougbot/ui/agent/engine";
 import { PLAN_ALMOST, planLevel, planLine } from "@dougbot/ui/plan-state";
@@ -91,7 +89,7 @@ export function UsageScreen() {
   const api = useApi();
   const c = useColors();
   const insets = useSafeAreaInsets();
-  const usage = usePlanUsage(orgId);
+  const { usage, data } = useGroupedUsage(orgId);
   const hold = usePlanHold(orgId, org);
   const allowed = can(org, "view_usage");
   const usesApi = useWorkspaceUsesApi(orgId);
@@ -104,9 +102,6 @@ export function UsageScreen() {
   }, [api, orgId]);
   // Uso › Pessoas (ADR 0141): each person's month for who sees money, else one's own.
   const [view, setView] = useState<"summary" | "people">("summary");
-  // The viewer's own logins of one account are one row, as their plans group them.
-  const mine = useAiAccounts(orgId);
-  const data = usage.data ? { ...usage.data, accounts: groupUsageAccounts(usage.data.accounts, mine.data) } : undefined;
   const several = new Set(data?.accounts.map((a) => a.machineId)).size > 1;
   // Whose the accounts are and who uses them, said once over the list when the same for all (every row said it).
   const common = data
@@ -274,10 +269,10 @@ function AccountRow({
   const line = account.usage ? planLine(account.usage, text) : null;
   const [open, setOpen] = useState(line != null && line.state !== "ok");
   const tone = usePlanTone()(planLevel(line?.top?.used ?? 0, line?.state === "limited"));
-  const shares = accountShares(account);
-  const window = shares.window ? text.short(shares.window) : null;
+  const shares = open ? accountShares(account) : null;
+  const window = shares?.window ? text.short(shares.window) : null;
   const list =
-    shares.shown.length > 0 ? (
+    shares && shares.shown.length > 0 ? (
       <>
         <AgentShares shares={shares} window={window} />
         <KindShares account={account} window={window} />
@@ -528,7 +523,7 @@ function KindShares({ account, window }: { account: PlanAccountUsage; window: st
               <Text variant="small" tone="ink" style={styles.bold}>
                 {t(`usage.kinds.${k.kind}`)}
               </Text>
-              {shareWords(t, i18n.language, window, { share: k.percent ?? 0 })}
+              {k.percent === null ? null : shareWords(t, i18n.language, window, { share: k.percent })}
             </Text>
           </View>
         ))}

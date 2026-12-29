@@ -1,28 +1,25 @@
 import {
-  type Agent,
   type Edition,
-  type Member,
   type RealtimeConnection,
   useAllAgents,
   useAuthConfig,
   useComputerSetup,
-  useFormerAgents,
   useMachines,
   useMe,
   useMembers,
 } from "@dougbot/client";
 import { computerEdition } from "@dougbot/client/lib/computer";
-import { formerById } from "@dougbot/client/lib/directory";
 import { errorText } from "@dougbot/client/lib/errors";
-import { clockHour } from "@dougbot/client/lib/format";
 import { namesComputers } from "@dougbot/client/lib/machines";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { AppState } from "react-native";
 import { useOrg } from "@/providers/org";
 import { useRealtime } from "@/providers/realtime";
 import { haptics, rememberAgentLooks, useTheme, useToast } from "@/ui";
-import { agentLook, daysAgo, displayCase, type PacedClock, pacedClock, whenKind } from "./logic";
+import { type Directory, DirectoryContext } from "./directory";
+import { agentLook, daysAgo, type PacedClock, pacedClock } from "./logic";
+import { shortCache, whenFormatsOf } from "./time-labels";
 
 /** The current organization's id. */
 export function useOrgId(): string {
@@ -54,79 +51,15 @@ export function useMyHandle(): string | null {
   return members.data?.find((m) => m.userId === meId)?.handle?.toLowerCase() || null;
 }
 
-export interface Directory {
-  agents: Agent[];
-  agentById: Map<string, Agent>;
-  /** The team's agent, or one no longer in it (archived or deleted): what it left still names it. */
-  anyAgent: (id: string) => Agent | undefined;
-  memberById: Map<string, Member>;
-  /** People by lower-cased @handle. */
-  memberByHandle: Map<string, Member>;
-  loading: boolean;
-  /** A person's or an agent's name ("" when unknown). */
-  nameOf: (who: { type: string; id: string | null } | null | undefined) => string;
-}
-
-type DirectoryInputs = [
-  orgId: string,
-  agents: Agent[] | undefined,
-  former: Parameters<typeof formerById>[0],
-  members: Member[] | undefined,
-  agentsLoading: boolean,
-  membersLoading: boolean,
-];
-
-/** The last directory made per workspace, with what it was made from. */
-const directories = new Map<string, { inputs: DirectoryInputs; directory: Directory }>();
-
-function buildDirectory([, agents, former, members, agentsLoading, membersLoading]: DirectoryInputs): Directory {
-  // Every name in display case where it shows ("junin", "JUNIN" → "Junin"); what is stored stays as typed.
-  const shown = (agents ?? []).map((a) => {
-    const name = displayCase(a.name);
-    return name === a.name ? a : { ...a, name };
-  });
-  const agentById = new Map(shown.map((a) => [a.id, a]));
-  const gone = formerById(former);
-  const anyAgent = (id: string) => agentById.get(id) ?? gone.get(id);
-  const memberById = new Map((members ?? []).map((m) => [m.userId, m]));
-  const memberByHandle = new Map((members ?? []).filter((m) => m.handle).map((m) => [m.handle.toLowerCase(), m]));
-  return {
-    agents: shown.filter((a) => a.listed !== false),
-    agentById,
-    anyAgent,
-    memberById,
-    memberByHandle,
-    loading: agentsLoading || membersLoading,
-    nameOf: (who) => {
-      if (!who?.id) return "";
-      return who.type === "agent" ? (anyAgent(who.id)?.name ?? "") : (memberById.get(who.id)?.name ?? "");
-    },
-  };
-}
-
-/**
- * One `Directory` per workspace and data: every row and face of a long list asks for it, and each used to build its
- * own maps. The same lists (the query cache keeps their identity) give back the very same object.
- */
-export function directoryOf(...inputs: DirectoryInputs): Directory {
-  const kept = directories.get(inputs[0]);
-  if (kept?.inputs.every((value, i) => value === inputs[i])) return kept.directory;
-  const directory = buildDirectory(inputs);
-  directories.set(inputs[0], { inputs, directory });
-  return directory;
-}
+export type { Directory } from "./directory";
+export { directoryOf } from "./directory";
 
 /** Agents and people of the organization, by id. `agents` is what lists and pickers offer (`listed`); the lookups
  * also resolve an agent unlisted to me, whose messages and public card still show. */
 export function useDirectory(): Directory {
-  const orgId = useOrgId();
-  const agents = useAllAgents(orgId);
-  const former = useFormerAgents(orgId);
-  const members = useMembers(orgId);
-  return useMemo(
-    () => directoryOf(orgId, agents.data, former.data, members.data, agents.isLoading, members.isLoading),
-    [orgId, agents.data, former.data, members.data, agents.isLoading, members.isLoading],
-  );
+  const store = useContext(DirectoryContext);
+  if (!store) throw new Error("useDirectory must be used inside an organization route");
+  return useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
 }
 
 /** Toasts and other places that only know an agent's id draw it from these looks (once, at the app's root). */
@@ -147,34 +80,6 @@ export function useColors() {
   return useTheme().colors;
 }
 
-/** The formats `useWhen` writes times in, for one language. */
-interface WhenFormats {
-  time: Intl.DateTimeFormat;
-  weekday: Intl.DateTimeFormat;
-  date: Intl.DateTimeFormat;
-  day: Intl.DateTimeFormat;
-}
-
-/**
- * Made once per language and kept: a format is costly to build (it reads the language's data), and every row of a
- * list asks for its time through `useWhen`.
- */
-const whenFormats = new Map<string, WhenFormats>();
-
-function whenFormatsOf(locale: string): WhenFormats {
-  let formats = whenFormats.get(locale);
-  if (!formats) {
-    formats = {
-      time: new Intl.DateTimeFormat(locale, { hour: clockHour(locale), minute: "2-digit" }),
-      weekday: new Intl.DateTimeFormat(locale, { weekday: "short" }),
-      date: new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" }),
-      day: new Intl.DateTimeFormat(locale, { weekday: "long", day: "numeric", month: "long" }),
-    };
-    whenFormats.set(locale, formats);
-  }
-  return formats;
-}
-
 /** Times as the lists say them: "9:41" today, "Ontem", "seg", "12 out". */
 export function useWhen() {
   const { t, i18n } = useTranslation();
@@ -182,36 +87,7 @@ export function useWhen() {
   return useMemo(() => {
     const formats = whenFormatsOf(locale);
     const time = (iso: string) => formats.time.format(new Date(iso));
-    let cachedDay = -1;
-    const shortCache = new Map<string, string>();
-    const short = (iso: string) => {
-      if (!iso) return "";
-      const bucket = Math.floor(Date.now() / 86_400_000);
-      if (bucket !== cachedDay) {
-        cachedDay = bucket;
-        shortCache.clear();
-      }
-      const hit = shortCache.get(iso);
-      if (hit !== undefined) return hit;
-      let formatted: string;
-      switch (whenKind(iso)) {
-        case "time":
-          formatted = time(iso);
-          break;
-        case "yesterday":
-          formatted = t("mobile.time.yesterday");
-          break;
-        case "weekday":
-          formatted = formats.weekday.format(new Date(iso)).replace(".", "");
-          break;
-        case "date":
-          formatted = formats.date.format(new Date(iso)).replace(".", "");
-          break;
-      }
-      if (shortCache.size >= 512) shortCache.clear();
-      shortCache.set(iso, formatted);
-      return formatted;
-    };
+    const short = shortCache(formats, t("mobile.time.yesterday"));
     const day = (iso: string) => {
       const d = daysAgo(iso);
       if (d <= 0) return t("mobile.time.today");

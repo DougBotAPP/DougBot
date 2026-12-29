@@ -1,16 +1,19 @@
 import { and, type Database, eq, inArray, isNull, rowsOf, schema, sql } from "@dougbot/db";
+import { reportingLines } from "@dougbot/tokens/reporting";
 import { lineInEnglish, loadAgentStatuses } from "./agent-status";
 import { readerOfRun } from "./agents-dm-reads";
 import { listApprovals } from "./approvals";
-import { seesAgentDetails } from "./audience";
-import { publicChannelIds, readsOrMayJoin } from "./channels";
+import { ACCESS_COLUMNS, seesAgentDetails } from "./audience";
+import { visiblePlaces } from "./channels";
 import { proposalsWaitingFor } from "./context/proposals";
-import { listIssues, nameableIn } from "./issues";
+import { addToGroup, groupBy } from "./groups";
+import { teamTasks } from "./issues";
 import { oneLine } from "./mail/text";
 import { appPageLink } from "./message-links";
-import { getMembership } from "./organizations";
+import { requireActiveMembership } from "./organizations";
 import { personBehindCall } from "./requester";
 import { isRightHandId, readsAlone, rightHandReader } from "./right-hand";
+import { ACTIVE_RUN_STATUSES } from "./run-inbox";
 import { loadTeam } from "./team";
 import { incidentReader } from "./team-incident-reader";
 import type { ToolDefinition, ToolSource } from "./tools/types";
@@ -18,7 +21,7 @@ import { cleanOutside } from "./untrusted";
 import { liveWorksByAgent } from "./works";
 import { isPersonalWorkspace } from "./workspace-mode";
 
-const { agentGroups, agentQuestions, agentRuns, agents, channels } = schema;
+const { agentGroups, agentQuestions, agentRuns, agents } = schema;
 
 export const TEAM_STATUS_TOOL = "team_status";
 
@@ -60,34 +63,33 @@ export async function teamStatus(
   now = new Date(),
   only?: SupervisorScope,
 ) {
-  const membership = await getMembership(db, personId, orgId);
+  const membership = await requireActiveMembership(db, personId, orgId);
   // The department's name comes with the row: one join, never a query per agent.
   const team = (
     await db
-      .select({ agent: agents, groupName: agentGroups.name })
+      .select({ id: agents.id, handle: agents.handle, ...ACCESS_COLUMNS, groupName: agentGroups.name })
       .from(agents)
       .leftJoin(agentGroups, eq(agentGroups.id, agents.groupId))
       .where(and(eq(agents.orgId, orgId), isNull(agents.archivedAt), isNull(agents.builtin)))
       .orderBy(agents.createdAt)
-  )
-    .map((r) => ({ ...r.agent, groupName: r.groupName }))
-    .filter((a) => !only || only.agentIds.has(a.id));
+  ).filter((a) => !only || only.agentIds.has(a.id));
   const visible = team.filter((a) => seesAgentDetails(a, personId, membership));
   const seen = visible.slice(0, TEAM_MAX);
   const ids = seen.map((a) => a.id);
   const since = new Date(now.getTime() - LATELY_MS).toISOString();
-  const [statuses, works, runsNow, ended, allTasks, approvals, proposals, questions] = await Promise.all([
-    loadAgentStatuses(db, orgId, now, ids),
-    liveWorksByAgent(db, orgId, ids),
+  const live = liveWorksByAgent(db, orgId, ids);
+  const [statuses, works, runsNow, ended, tasks, approvals, proposals, questions] = await Promise.all([
+    loadAgentStatuses(db, orgId, now, ids, { works: live }),
+    live,
     ids.length
       ? db
-          .select({ id: agentRuns.id, agentId: agentRuns.agentId, channelId: agentRuns.channelId })
+          .select({ runId: agentRuns.id, agentId: agentRuns.agentId, channelId: agentRuns.channelId })
           .from(agentRuns)
           .where(
             and(
               eq(agentRuns.orgId, orgId),
               inArray(agentRuns.agentId, ids),
-              inArray(agentRuns.status, ["queued", "running", "waiting_approval", "waiting_input"]),
+              inArray(agentRuns.status, [...ACTIVE_RUN_STATUSES]),
             ),
           )
       : [],
@@ -100,12 +102,12 @@ export async function teamStatus(
             group by r.agent_id, r.channel_id`),
         )
       : [],
-    listIssues(db, { type: "person", userId: personId }, orgId, { limit: 200 }),
+    teamTasks(db, orgId, personId, membership, only),
     only ? [] : listApprovals(db, personId, orgId, { status: "pending", limit: 200 }),
     only ? 0 : proposalsWaitingFor(db, personId, orgId),
     ids.length && !only
       ? db
-          .select({ runId: agentQuestions.runId })
+          .select({ runId: agentQuestions.runId, target: agentQuestions.requestedForUserId })
           .from(agentQuestions)
           .where(
             and(
@@ -116,48 +118,18 @@ export async function teamStatus(
           )
       : [],
   ]);
-  const reportsTask = (t: (typeof allTasks)[number]) =>
-    t.assignees.some((a) => a.type === "agent" && !!only?.agentIds.has(a.id));
-  let tasks = only ? allTasks.filter(reportsTask) : allTasks;
-  if (only?.shared) {
-    const named = await Promise.all(tasks.map((t) => nameableIn(db, only.channelId, t)));
-    tasks = tasks.filter((_, i) => named[i]);
-  }
-  const places = [
-    ...runsNow.map((r) => r.channelId),
-    ...[...works.values()].flat().map((w) => w.channelId),
-    ...ended.map((r) => r.channel_id),
-  ];
-  let reads = await readsOrMayJoin(db, orgId, personId, places);
-  if (only?.shared) {
-    const open = await publicChannelIds(db, orgId, places);
-    reads = new Set([...reads].filter((id) => open.has(id) || id === only.channelId));
-  }
-  const forThem = async (runIds: (string | null)[]) => {
-    const ids = [...new Set(runIds.filter((id): id is string => !!id))];
-    const readers = await Promise.all(ids.map((id) => readerOfRun(db, orgId, id)));
-    return new Set(ids.filter((_, i) => readers[i] === personId));
-  };
-  // What they handed on runs in the agents' DM, which no person reads: it is still theirs to hear about, not others'.
-  const theirs = await forThem(
-    only?.shared
-      ? []
-      : [...runsNow.map((r) => ({ runId: r.id, channelId: r.channelId })), ...[...works.values()].flat()]
-          .filter((r) => !reads.has(r.channelId))
-          .map((r) => r.runId),
-  );
+  const current = [...runsNow, ...[...works.values()].flat()];
+  const places = [...current.map((r) => r.channelId), ...ended.map((r) => r.channel_id)];
+  const reads = await visiblePlaces(db, orgId, personId, places, only?.shared ? only.channelId : undefined);
+  // Only an untargeted question follows the run's requester.
+  const hiddenRuns = only?.shared ? [] : current.flatMap((r) => (r.runId && !reads.has(r.channelId) ? [r.runId] : []));
+  const check = [...new Set([...hiddenRuns, ...questions.flatMap((q) => (q.target === null ? [q.runId] : []))])];
+  const readers = await Promise.all(check.map((id) => readerOfRun(db, orgId, id)));
+  const theirs = new Set(check.filter((_, i) => readers[i] === personId));
   const shows = (place: { channelId: string; runId: string | null }) =>
     reads.has(place.channelId) || (!!place.runId && theirs.has(place.runId));
-  const named = reads.size
-    ? await db
-        .select({ id: channels.id, name: channels.name, kind: channels.kind })
-        .from(channels)
-        .where(and(eq(channels.orgId, orgId), inArray(channels.id, [...reads])))
-    : [];
-  const where = (id: string) => {
-    const c = named.find((n) => n.id === id);
-    return c?.kind === "channel" ? ` in #${c.name}` : "";
-  };
+  const runsByAgent = groupBy(current, (r) => r.agentId);
+  const where = (id: string) => (reads.get(id) ? ` in #${reads.get(id)}` : "");
   const handle = new Map(seen.map((a) => [a.id, a.handle]));
   const statusOf = new Map(statuses.map((s) => [s.agentId, s]));
 
@@ -167,7 +139,7 @@ export async function teamStatus(
     const status = statusOf.get(a.id);
     const line = status?.status ?? null;
     const mine = works.get(a.id) ?? [];
-    const here = [...runsNow.filter((r) => r.agentId === a.id).map((r) => ({ ...r, runId: r.id })), ...mine];
+    const here = runsByAgent.get(a.id) ?? [];
     const unseen = here.some((p) => !shows(p));
     const shown = mine.find(shows);
     const plain = line && !line.text && !line.subject && !line.second;
@@ -180,20 +152,15 @@ export async function teamStatus(
     else quiet.push(`@${a.handle}`);
   }
 
-  const agentsOn = (t: (typeof tasks)[number]) => t.assignees.filter((a) => a.type === "agent");
   const owner = (t: (typeof tasks)[number]) =>
-    agentsOn(t).length
-      ? ` (${agentsOn(t)
-          .map((a) => `@${handle.get(a.id) ?? "an agent"}`)
-          .join(", ")})`
-      : "";
+    t.agentIds.length ? ` (${t.agentIds.map((id) => `@${handle.get(id) ?? "an agent"}`).join(", ")})` : "";
   const task = (t: (typeof tasks)[number]) =>
     `- #${t.number} ${clean(t.title)}${owner(t)} ${appPageLink(orgId, `/issues/${t.number}`)}`;
   const open = tasks.filter((t) => t.status === "todo" || t.status === "in_progress");
   const inReview = tasks.filter((t) => t.status === "in_review");
-  const moved = (t: (typeof tasks)[number]) => new Date(t.updatedAt).getTime();
+  const moved = (t: (typeof tasks)[number]) => t.updatedAt.getTime();
   const stuck = open.filter(
-    (t) => agentsOn(t).length > 0 && t.status === "in_progress" && now.getTime() - moved(t) > STUCK_MS,
+    (t) => t.agentIds.length > 0 && t.status === "in_progress" && now.getTime() - moved(t) > STUCK_MS,
   );
   const done = tasks.filter((t) => t.status === "done" && now.getTime() - moved(t) < LATELY_MS);
 
@@ -205,18 +172,17 @@ export async function teamStatus(
         return `- @${handle.get(r.agent_id)}: ${r[key]}${seenHere ? where(r.channel_id) : " somewhere this person can't see"}`;
       });
   const waiting = approvals.filter((a) => a.canDecide);
-  const asked = await forThem(questions.map((q) => q.runId));
+  const asked = questions.filter((q) => (q.target === null ? theirs.has(q.runId) : q.target === personId)).length;
   const needs = [
     waiting.length ? `- ${waiting.length} approvals: offer_approvals shows them` : "",
     proposals ? `- ${proposals} proposed changes on Aprovações` : "",
-    asked.size ? `- ${asked.size} questions from agents, unanswered` : "",
+    asked ? `- ${asked} questions from agents, unanswered` : "",
   ].filter(Boolean);
   const hidden = team.length - visible.length;
 
   // Which department each listed agent is in, so the report can route work to the right one (ADR 0083).
   const departments = new Map<string, string[]>();
-  for (const a of seen)
-    if (a.groupName) departments.set(a.groupName, [...(departments.get(a.groupName) ?? []), `@${a.handle}`]);
+  for (const a of seen) if (a.groupName) addToGroup(departments, a.groupName, `@${a.handle}`);
 
   const section = (title: string, lines: string[]) => (lines.length ? `${title}\n${lines.join("\n")}` : "");
   return [
@@ -243,15 +209,7 @@ export async function teamStatus(
 
 /** The agents under `supervisorId`, all the way down its line (ADR 0148 addendum). */
 export function reportsUnder(team: readonly { id: string; reportsToAgentId: string | null }[], supervisorId: string) {
-  const out = new Set<string>();
-  let level = [supervisorId];
-  while (level.length > 0) {
-    level = team
-      .filter((a) => a.reportsToAgentId && level.includes(a.reportsToAgentId) && !out.has(a.id))
-      .map((a) => a.id);
-    for (const id of level) out.add(id);
-  }
-  return out;
+  return reportingLines(team).reportsUnder(supervisorId);
 }
 
 /**

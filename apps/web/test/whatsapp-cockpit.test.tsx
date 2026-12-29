@@ -13,6 +13,7 @@ import type {
   WhatsAppQuickReply,
   WhatsAppVoice,
 } from "@dougbot/client";
+import { ApiError } from "@dougbot/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { fillQuickReply, parsePixAmount, quickReplyFor } from "@/components/whatsapp/composer-rules";
 import { ADA_ID, createFakeApi, ORG_ID, seedLegacyState } from "./fake-api";
@@ -460,8 +461,13 @@ describe("the conversations' list", () => {
         chats: async (_o: string, _a: string, _b: string | undefined, options?: { filter?: string }) => {
           asked.push(options?.filter);
           // The page holds the latest; the server's own filters reach the older ones (and repeat what is loaded).
-          if (options?.filter === "needs_person") return { chats: [LIST[0], LIST[5], old], next: null };
-          if (options?.filter === "suggestions") return { chats: [ready], next: null };
+          if (options?.filter === "needs_person")
+            return {
+              chats: [LIST[0], LIST[5], old, { ...old, id: id(19), ignored: true, name: "Ignored" }],
+              next: null,
+            };
+          if (options?.filter === "suggestions")
+            return { chats: [ready, { ...ready, id: id(20), ignored: true, name: "Ignored" }], next: null };
           return { chats: LIST, next: "2026-02-01T10:00:00.000Z" };
         },
       },
@@ -1781,6 +1787,35 @@ describe("WhatsApp sales funnel", () => {
     await click(button("Salvar etapas", form));
     expect(saved[0]?.stages.map((stage) => stage.name)).toEqual(["Novo", "Fechando", null, null]);
     expect(saved[0]?.boardId).toBeTruthy();
+  });
+  test("a rejected sale uses the same amount hint as local validation and preserves the draft", async () => {
+    const lead = {
+      chatId: CHAT_ID,
+      name: "Ana",
+      phone: "5511988887777",
+      stage: "new",
+      firstAt: new Date().toISOString(),
+      deal: null,
+    };
+    await go({
+      open: false,
+      over: {
+        funnel: async () => ({ funnel, leads: [lead], totals: [], due: 0, matched: 1, next: null }),
+        saveDeal: async () => {
+          throw new ApiError(400, "whatsapp.sale_amount", "RAW");
+        },
+      },
+    });
+    await click(button("Funil de vendas"));
+    await click(button(/Ana/, dialog("Funil de vendas")));
+    const crm = within(screen().getByRole("complementary", { name: "CRM do contato" }));
+    const input = crm.getByLabelText("Valor (R$)");
+    await type(input, "0");
+    const hint = crm.getByText(/Informe um valor/).textContent;
+    await type(input, "1,23");
+    await click(button("Salvar negociação", crm));
+    expect(crm.getByRole("alert").textContent).toBe(hint);
+    expect((input as HTMLInputElement).value).toBe("1,23");
   });
   test("the funnel stays off shared numbers", async () => {
     await go({ open: false, account: { shared: true } });

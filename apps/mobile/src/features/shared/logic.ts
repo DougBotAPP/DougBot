@@ -4,44 +4,32 @@
  * the keys into words).
  */
 
+import { daysBetween } from "@dougbot/client/lib/format";
 import { isFeminineName } from "@dougbot/client/lib/grammar";
 import { plainLine } from "@dougbot/client/lib/markdown";
-import { AGENT_FIGURES, AGENT_MATERIALS, type AgentFigure, type AgentMaterial } from "@dougbot/tokens/look";
-import { type AgentColorName, isHexColor } from "@dougbot/ui/agent/engine";
+import { type AgentAppearance, type AgentColor, type AgentEyes, normalizeAppearance } from "@dougbot/tokens/look";
+import { nameStart } from "@dougbot/tokens/names";
 
-/** The preset colors; a custom "#rrggbb" ("Personalizar") is a color too. */
-export const AGENT_COLORS = ["sky", "indigo", "violet", "rose", "amber", "green", "teal", "graphite"] as const;
-export type AgentColor = AgentColorName;
-export const AGENT_EYES = ["round", "dots", "wide", "happy", "sleepy"] as const;
-export type AgentEyes = (typeof AGENT_EYES)[number];
-export const AGENT_ACCESSORIES = [
-  "none",
-  "hat",
-  "cap",
-  "headphones",
-  "bow",
-  "crown",
-  "antenna",
-  "headset",
-  "beanie",
-  "party",
-  "flower",
-  "scarf",
-] as const;
-/** What only the DougBot draws (the web's `AGENT_BOT_ACCESSORIES`): allowed beside the pixel ones. */
-export const AGENT_BOT_ACCESSORIES = ["tie", "keys"] as const;
-export type AgentAccessory = (typeof AGENT_ACCESSORIES)[number] | (typeof AGENT_BOT_ACCESSORIES)[number];
-export const ALL_ACCESSORIES: readonly AgentAccessory[] = [...AGENT_ACCESSORIES, ...AGENT_BOT_ACCESSORIES];
-/** The DougBot's forms (the web's `AGENT_SHAPES`): a look with one draws as picked. */
-export const AGENT_SHAPES = ["squircle", "quadrado", "petala", "monitor", "torre", "moeda", "hexagono"] as const;
-export type AgentShape = (typeof AGENT_SHAPES)[number];
-/** The kit's free figures and the body's materials: one list for every app (`@dougbot/tokens/look`). */
-export { AGENT_FIGURES, AGENT_MATERIALS, type AgentFigure, type AgentMaterial };
-
-export interface AgentLook {
+export {
+  AGENT_ACCESSORIES,
+  AGENT_BOT_ACCESSORIES,
+  AGENT_COLORS,
+  AGENT_EYES,
+  AGENT_FIGURES,
+  AGENT_MATERIALS,
+  AGENT_SHAPES,
+  type AgentAccessory,
+  type AgentColor,
+  type AgentEyes,
+  type AgentFigure,
+  type AgentMaterial,
+  type AgentShape,
+  ALL_ACCESSORIES,
+  colorOf,
+} from "@dougbot/tokens/look";
+export interface AgentLook extends AgentAppearance {
   color: AgentColor;
   eyes: AgentEyes;
-  accessory?: AgentAccessory;
   /** Who it is (its DougBot is drawn from its name, handle and role) and its real photo, when the agent is known. */
   id?: string;
   name?: string;
@@ -51,19 +39,7 @@ export interface AgentLook {
   photo?: string | null;
   /** The photo animated in each state (doug-0167): only beside a photo. */
   photoMoods?: Partial<Record<"idle" | "working" | "waiting" | "sleeping", string>>;
-  shape?: AgentShape;
-  /** A free figure of the kit, drawn instead of `shape`. */
-  figure?: AgentFigure;
-  /** The body's material (glass, plush or flat). */
-  material?: AgentMaterial;
 }
-
-const pick = <T extends string>(list: readonly T[], v: unknown): T | undefined =>
-  typeof v === "string" && (list as readonly string[]).includes(v) ? (v as T) : undefined;
-
-/** A stored color the engine can draw: a preset or a custom "#rrggbb" (lowercased), else undefined. */
-export const colorOf = (v: unknown): AgentColor | undefined =>
-  pick(AGENT_COLORS, v) ?? (isHexColor(v) ? (v.toLowerCase() as AgentColor) : undefined);
 
 /** The look the engine draws: only known values (the backend's allow-list), else the default agent. */
 export function agentLook(
@@ -81,12 +57,7 @@ export function agentLook(
     | null
     | undefined,
 ): AgentLook {
-  const raw = agent?.appearance;
-  const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
-  const accessory = pick(ALL_ACCESSORIES, o.accessory);
-  const shape = pick(AGENT_SHAPES, o.shape);
-  const figure = pick(AGENT_FIGURES, o.figure);
-  const material = pick(AGENT_MATERIALS, o.material);
+  const { color = "sky", eyes = "round", accessory, shape, figure, material } = normalizeAppearance(agent?.appearance);
   const text = (v: unknown) => (typeof v === "string" && v ? v : undefined);
   const id = text(agent?.id);
   const name = text(agent?.name);
@@ -96,8 +67,8 @@ export function agentLook(
   const photo = text(agent?.photo);
   const moods = photo && agent?.photoMoods && typeof agent.photoMoods === "object" ? agent.photoMoods : null;
   return {
-    color: colorOf(o.color) ?? "sky",
-    eyes: pick(AGENT_EYES, o.eyes) ?? "round",
+    color,
+    eyes,
     ...(accessory && accessory !== "none" ? { accessory } : {}),
     ...(id ? { id } : {}),
     ...(name ? { name } : {}),
@@ -117,16 +88,10 @@ export const genderOf = (name: string): "F" | "M" => (isFeminineName(name) ? "F"
 
 /** The letter on a person's avatar. */
 export function initialOf(name: string) {
-  const first = name.trim().charAt(0);
-  return first ? first.toUpperCase() : "?";
+  return nameStart(name).initial;
 }
 
-const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-
-/** Whole days between the day of `iso` and today (0 = today), in local time. */
-export function daysAgo(iso: string, now = new Date()) {
-  return Math.round((startOfDay(now) - startOfDay(new Date(iso))) / 86_400_000);
-}
+export const daysAgo = (iso: string, now = new Date()) => daysBetween(iso, now);
 
 /** How a time is said in a list: the clock today, "Ontem", the weekday this week, else the date. */
 export type WhenKind = "time" | "yesterday" | "weekday" | "date";

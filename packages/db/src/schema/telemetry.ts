@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
-import { boolean, check, integer, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, integer, jsonb, pgTable, text, uuid } from "drizzle-orm/pg-core";
+import { timestampNow, timestamptz } from "./columns";
 import type { MachineLoadRecord } from "./machines";
 
 /**
@@ -15,13 +16,13 @@ export const instanceTelemetry = pgTable(
     /** The installation owner's switch in Settings; `TELEMETRY=off` wins over it. */
     enabled: boolean().notNull().default(true),
     /** When the server last started (the report's uptime). */
-    startedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    startedAt: timestampNow(),
     /** How busy the server's host got over the last day, as its last sample left it. */
     hostLoad: jsonb().$type<MachineLoadRecord>(),
     /** The last day's samples behind `hostLoad` (epoch ms), so a restarted server keeps its day. */
     hostSamples: jsonb().$type<{ at: number; load: number; memory: number }[]>(),
     /** When the next report is due; kept so a restart neither delays it nor sends it twice in a day. */
-    nextReportAt: timestamp({ withTimezone: true }),
+    nextReportAt: timestamptz(),
     /**
      * Who has the installation's own settings (this switch, the Jev key, ADR 0073): its first account, pinned so
      * the next oldest never inherits them. No foreign key: a deleted owner's id keeps matching nobody.
@@ -41,14 +42,14 @@ export const instanceServerUpdate = pgTable(
   {
     id: integer().primaryKey().default(1),
     /** When the check last ran, whether it answered or not. */
-    checkedAt: timestamp({ withTimezone: true }),
+    checkedAt: timestamptz(),
     /** The commit this server ran at that check: a server updated since checks again at once. */
     checkedFor: text(),
     /** The newest server's commit; null until a check answered. */
     latestCommit: text(),
     latestVersion: text(),
     /** When the newest server was built. */
-    latestDate: timestamp({ withTimezone: true }),
+    latestDate: timestamptz(),
     /** What it brings, newest first (its changes' first lines). */
     notes: jsonb().$type<string[]>(),
     /** Where the update is explained, and the one command that updates a docker-compose install. */
@@ -69,7 +70,7 @@ export const instanceModelFeed = pgTable(
     id: integer().primaryKey().default(1),
     revision: integer().notNull(),
     signed: jsonb().$type<{ body: string; signature: string; keyId: string }>().notNull(),
-    fetchedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    fetchedAt: timestampNow(),
   },
   (t) => [check("instance_model_feed_one_row", sql`${t.id} = 1`)],
 );

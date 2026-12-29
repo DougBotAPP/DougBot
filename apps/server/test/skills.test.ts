@@ -61,9 +61,13 @@ test("a link holding several skills answers with them, the picked ones install, 
   expect(picked.status).toBe(201);
   expect(((await picked.json()) as { skills: { name: string }[] }).skills.map((s) => s.name)).toEqual(["review"]);
   const its = (await (await b(`/api/app/organizations/${orgId}/agents/${agentId}/skills`)).json()) as {
-    skills: { name: string; enabled: boolean }[];
+    skills: { id: string; name: string; enabled: boolean }[];
   };
   expect(its.skills.map((s) => [s.name, s.enabled])).toEqual([["review", true]]);
+  const usage = `/api/app/organizations/${orgId}/skill-usage`;
+  expect(await (await b(usage)).json()).toEqual({ usage: [{ agentId, skillIds: [its.skills[0]?.id] }] });
+  const member = await joinByInvitation(t, b, orgId, "reader@example.com");
+  expect((await member(usage)).status).toBe(403);
   const one = await importing({ url: "https://github.com/acme/skills/tree/main/skills/deploy" });
   expect(one.status).toBe(201);
   expect(await one.json()).toMatchObject({ name: "deploy", version: 1, source: "url" });

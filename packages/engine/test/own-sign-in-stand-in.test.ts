@@ -4,7 +4,7 @@ import { eq, schema } from "@dougbot/db";
 import { brainAccountFor, type MachineStatus } from "../src";
 import { backgroundAiState } from "../src/ai-status";
 import { addMember, type Fixture, setup } from "./fixtures";
-import { pairMachine } from "./machine-fixtures";
+import { pairMachine, LINUX_RUNNER as RUNNER } from "./machine-fixtures";
 
 /**
  * ADR doug-0009: an agent with no account picked, on a computer that never proved a sign-in of its own for that CLI,
@@ -17,15 +17,6 @@ afterEach(() => {
   f = undefined as unknown as Fixture;
   return fx?.close();
 });
-
-const RUNNER = {
-  hostname: "box",
-  os: "linux" as const,
-  arch: "x64",
-  version: "0.8.0",
-  protocol: MACHINE_PROTOCOL_VERSION,
-  workspace: "/home/agentes/agentes",
-};
 
 const statusOf = (machineId: string): MachineStatus => ({
   id: machineId,

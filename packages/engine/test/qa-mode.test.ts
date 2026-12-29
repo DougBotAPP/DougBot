@@ -1,18 +1,14 @@
 import { afterEach, expect, test } from "bun:test";
 import { eq, schema } from "@dougbot/db";
 import { attachedLine, postPersonMessage, QA_MODE_NOTE, qaModeLine } from "../src";
-import { type Fixture, setup } from "./fixtures";
+import { setupEach } from "./fixtures";
 
 /** The panel's QA mode (docs/adr/doug-0079-person-browser.md, addendum 2026-12-09). */
 
-let f: Fixture | undefined;
-afterEach(async () => {
-  await f?.close();
-  f = undefined;
-});
+const setup = setupEach(afterEach);
 
 test("a QA request from the panel is stored as meta.qa and read by the agent as: test, then report", async () => {
-  f = await setup();
+  const f = await setup();
   const message = await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
     body: "o checkout",
     fromBrowser: true,
@@ -28,7 +24,7 @@ test("a QA request from the panel is stored as meta.qa and read by the agent as:
 });
 
 test("QA only with the panel's own message: not from elsewhere, not without the flag", async () => {
-  f = await setup();
+  const f = await setup();
   const alone = await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
     body: "teste o site",
     qa: true,

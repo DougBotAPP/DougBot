@@ -47,6 +47,38 @@ async function actorFor(ctx: { db: CrmDeps["db"]; orgId: string; agentId: string
 
 const withDb = (deps: Omit<CrmDeps, "db">, ctx: { db: CrmDeps["db"] }): CrmDeps => ({ ...deps, db: ctx.db });
 
+type Input = Record<string, unknown>;
+const nullable = (v: unknown) => (typeof v === "string" || v === null ? v : undefined);
+function common(input: Input) {
+  return {
+    name: typeof input.name === "string" ? input.name : undefined,
+    ownerUserId: nullable(input.owner_user_id),
+    archived: typeof input.archived === "boolean" ? input.archived : undefined,
+    values:
+      input.values && typeof input.values === "object" && !Array.isArray(input.values)
+        ? (input.values as Record<string, unknown>)
+        : undefined,
+  };
+}
+
+function search(input: Input) {
+  return {
+    q: str(input.q),
+    archived: typeof input.archived === "boolean" ? input.archived : undefined,
+    limit: typeof input.limit === "number" ? input.limit : undefined,
+    offset: typeof input.offset === "number" ? input.offset : undefined,
+  };
+}
+
+function results(kind: string, res: { total: number; hasMore: boolean }, lines: string[]): ToolOutput {
+  const outcome = stepOutcomeOf("results_found", lines.length);
+  if (!lines.length) return { content: `No matching CRM ${kind} found.`, data: { total: 0, outcome } };
+  return {
+    content: `Found ${res.total} CRM ${kind} (showing ${lines.length}):\n${untrustedBlock("crm", lines.join("\n"), 8000)}`,
+    data: { total: res.total, hasMore: res.hasMore, outcome },
+  };
+}
+
 export function createCrmToolSource(deps: Omit<CrmDeps, "db">): ToolSource {
   const searchContacts: ToolDefinition = {
     name: "crm_search_contacts",
@@ -69,20 +101,11 @@ export function createCrmToolSource(deps: Omit<CrmDeps, "db">): ToolSource {
     execute: (input, ctx) =>
       guard(async () => {
         const res = await listCrmContacts(ctx.db, await actorFor(ctx), ctx.orgId, {
-          ...(typeof input.q === "string" && { q: input.q }),
-          ...(typeof input.company_id === "string" && { companyId: input.company_id }),
-          ...(typeof input.tag === "string" && { tag: input.tag }),
-          ...(typeof input.owner_user_id === "string" && { ownerUserId: input.owner_user_id }),
-          ...(typeof input.archived === "boolean" && { archived: input.archived }),
-          ...(typeof input.limit === "number" && { limit: input.limit }),
-          ...(typeof input.offset === "number" && { offset: input.offset }),
+          ...search(input),
+          companyId: str(input.company_id),
+          tag: str(input.tag),
+          ownerUserId: str(input.owner_user_id),
         });
-        if (res.contacts.length === 0) {
-          return {
-            content: "No matching CRM contacts found.",
-            data: { total: 0, outcome: stepOutcomeOf("results_found", 0) },
-          };
-        }
         const lines = res.contacts.map((c) => {
           const bits = [
             c.companyName ? `company: ${c.companyName}` : "",
@@ -95,14 +118,7 @@ export function createCrmToolSource(deps: Omit<CrmDeps, "db">): ToolSource {
           ].filter(Boolean);
           return `- ${c.name} (contact id ${c.id})${bits.length ? ` [${bits.join("; ")}]` : ""}`;
         });
-        return {
-          content: `Found ${res.total} CRM contacts (showing ${res.contacts.length}):\n${untrustedBlock("crm", lines.join("\n"), 8000)}`,
-          data: {
-            total: res.total,
-            hasMore: res.hasMore,
-            outcome: stepOutcomeOf("results_found", res.contacts.length),
-          },
-        };
+        return results("contacts", res, lines);
       }),
   };
 
@@ -135,60 +151,30 @@ export function createCrmToolSource(deps: Omit<CrmDeps, "db">): ToolSource {
       guard(async () => {
         const actor = await actorFor(ctx);
         const cd = withDb(deps, ctx);
-        const values =
-          input.values && typeof input.values === "object" && !Array.isArray(input.values)
-            ? (input.values as Record<string, unknown>)
-            : undefined;
-        if (str(input.contact_id)) {
-          const contact = await updateCrmContact(cd, actor, ctx.orgId, str(input.contact_id), {
-            ...(typeof input.name === "string" && { name: input.name }),
-            ...((typeof input.company_id === "string" || input.company_id === null) && {
-              companyId: input.company_id as string | null,
-            }),
-            ...((typeof input.email === "string" || input.email === null) && { email: input.email as string | null }),
-            ...((typeof input.phone === "string" || input.phone === null) && { phone: input.phone as string | null }),
-            ...((typeof input.whatsapp_jid === "string" || input.whatsapp_jid === null) && {
-              whatsappJid: input.whatsapp_jid as string | null,
-            }),
-            ...((typeof input.role === "string" || input.role === null) && { role: input.role as string | null }),
-            ...((typeof input.source === "string" || input.source === null) && {
-              source: input.source as string | null,
-            }),
-            ...(Array.isArray(input.tags) && { tags: strings(input.tags) }),
-            ...(values !== undefined && { values }),
-            ...((typeof input.owner_user_id === "string" || input.owner_user_id === null) && {
-              ownerUserId: input.owner_user_id as string | null,
-            }),
-            ...(typeof input.archived === "boolean" && { archived: input.archived }),
-          });
-          return {
-            content: `Saved CRM contact:\n${untrustedBlock("crm", `${contact.name} (contact id ${contact.id})`, 1000)}`,
-            data: { contactId: contact.id },
-          };
-        }
-        if (!str(input.name)) return refusal("Provide name to create a CRM contact, or contact_id to update one.");
-        const contact = await createCrmContact(cd, actor, ctx.orgId, {
-          name: str(input.name),
-          ...((typeof input.company_id === "string" || input.company_id === null) && {
-            companyId: input.company_id as string | null,
-          }),
-          ...((typeof input.email === "string" || input.email === null) && { email: input.email as string | null }),
-          ...((typeof input.phone === "string" || input.phone === null) && { phone: input.phone as string | null }),
-          ...((typeof input.whatsapp_jid === "string" || input.whatsapp_jid === null) && {
-            whatsappJid: input.whatsapp_jid as string | null,
-          }),
-          ...((typeof input.role === "string" || input.role === null) && { role: input.role as string | null }),
-          ...((typeof input.source === "string" || input.source === null) && { source: input.source as string | null }),
-          ...(Array.isArray(input.tags) && { tags: strings(input.tags) }),
-          ...(values !== undefined && { values }),
-          ...((typeof input.owner_user_id === "string" || input.owner_user_id === null) && {
-            ownerUserId: input.owner_user_id as string | null,
-          }),
-          dedupe: (typeof input.dedupe === "string" ? input.dedupe : "merge") as CrmDedupeMode,
-        });
+        const id = str(input.contact_id);
+        const fields = {
+          ...common(input),
+          companyId: nullable(input.company_id),
+          email: nullable(input.email),
+          phone: nullable(input.phone),
+          whatsappJid: nullable(input.whatsapp_jid),
+          role: nullable(input.role),
+          source: nullable(input.source),
+          tags: Array.isArray(input.tags) ? strings(input.tags) : undefined,
+        };
+        if (!id && !fields.name) return refusal("Provide name to create a CRM contact, or contact_id to update one.");
+        const contact = id
+          ? await updateCrmContact(cd, actor, ctx.orgId, id, fields)
+          : await createCrmContact(cd, actor, ctx.orgId, {
+              ...fields,
+              name: str(input.name),
+              dedupe: (str(input.dedupe) || "merge") as CrmDedupeMode,
+            });
+        const merged = "merged" in contact && Boolean(contact.merged);
+        const verb = id ? "Saved" : merged ? "Merged into existing" : "Created";
         return {
-          content: `${contact.merged ? "Merged into existing" : "Created"} CRM contact:\n${untrustedBlock("crm", `${contact.name} (contact id ${contact.id})`, 1000)}`,
-          data: { contactId: contact.id, merged: Boolean(contact.merged) },
+          content: `${verb} CRM contact:\n${untrustedBlock("crm", `${contact.name} (contact id ${contact.id})`, 1000)}`,
+          data: { contactId: contact.id, ...(!id && { merged }) },
         };
       }),
   };
@@ -210,18 +196,7 @@ export function createCrmToolSource(deps: Omit<CrmDeps, "db">): ToolSource {
     describe: (input) => ({ title: input.q ? `Search companies for ${str(input.q)}` : "Search CRM companies" }),
     execute: (input, ctx) =>
       guard(async () => {
-        const res = await listCrmCompanies(ctx.db, await actorFor(ctx), ctx.orgId, {
-          ...(typeof input.q === "string" && { q: input.q }),
-          ...(typeof input.archived === "boolean" && { archived: input.archived }),
-          ...(typeof input.limit === "number" && { limit: input.limit }),
-          ...(typeof input.offset === "number" && { offset: input.offset }),
-        });
-        if (res.companies.length === 0) {
-          return {
-            content: "No matching CRM companies found.",
-            data: { total: 0, outcome: stepOutcomeOf("results_found", 0) },
-          };
-        }
+        const res = await listCrmCompanies(ctx.db, await actorFor(ctx), ctx.orgId, search(input));
         const lines = res.companies.map((c) => {
           const bits = [
             c.domain ? `domain: ${c.domain}` : "",
@@ -231,14 +206,7 @@ export function createCrmToolSource(deps: Omit<CrmDeps, "db">): ToolSource {
           ].filter(Boolean);
           return `- ${c.name} (company id ${c.id})${bits.length ? ` [${bits.join("; ")}]` : ""}`;
         });
-        return {
-          content: `Found ${res.total} CRM companies (showing ${res.companies.length}):\n${untrustedBlock("crm", lines.join("\n"), 8000)}`,
-          data: {
-            total: res.total,
-            hasMore: res.hasMore,
-            outcome: stepOutcomeOf("results_found", res.companies.length),
-          },
-        };
+        return results("companies", res, lines);
       }),
   };
 
@@ -265,46 +233,19 @@ export function createCrmToolSource(deps: Omit<CrmDeps, "db">): ToolSource {
       guard(async () => {
         const actor = await actorFor(ctx);
         const cd = withDb(deps, ctx);
-        const values =
-          input.values && typeof input.values === "object" && !Array.isArray(input.values)
-            ? (input.values as Record<string, unknown>)
-            : undefined;
-        if (str(input.company_id)) {
-          const company = await updateCrmCompany(cd, actor, ctx.orgId, str(input.company_id), {
-            ...(typeof input.name === "string" && { name: input.name }),
-            ...((typeof input.domain === "string" || input.domain === null) && {
-              domain: input.domain as string | null,
-            }),
-            ...((typeof input.segment === "string" || input.segment === null) && {
-              segment: input.segment as string | null,
-            }),
-            ...(typeof input.notes === "string" && { notes: input.notes }),
-            ...(values !== undefined && { values }),
-            ...((typeof input.owner_user_id === "string" || input.owner_user_id === null) && {
-              ownerUserId: input.owner_user_id as string | null,
-            }),
-            ...(typeof input.archived === "boolean" && { archived: input.archived }),
-          });
-          return {
-            content: `Saved CRM company:\n${untrustedBlock("crm", `${company.name} (company id ${company.id})`, 1000)}`,
-            data: { companyId: company.id },
-          };
-        }
-        if (!str(input.name)) return refusal("Provide name to create a CRM company, or company_id to update one.");
-        const company = await createCrmCompany(cd, actor, ctx.orgId, {
-          name: str(input.name),
-          ...((typeof input.domain === "string" || input.domain === null) && { domain: input.domain as string | null }),
-          ...((typeof input.segment === "string" || input.segment === null) && {
-            segment: input.segment as string | null,
-          }),
-          ...(typeof input.notes === "string" && { notes: input.notes }),
-          ...(values !== undefined && { values }),
-          ...((typeof input.owner_user_id === "string" || input.owner_user_id === null) && {
-            ownerUserId: input.owner_user_id as string | null,
-          }),
-        });
+        const id = str(input.company_id);
+        const fields = {
+          ...common(input),
+          domain: nullable(input.domain),
+          segment: nullable(input.segment),
+          notes: typeof input.notes === "string" ? input.notes : undefined,
+        };
+        if (!id && !fields.name) return refusal("Provide name to create a CRM company, or company_id to update one.");
+        const company = id
+          ? await updateCrmCompany(cd, actor, ctx.orgId, id, fields)
+          : await createCrmCompany(cd, actor, ctx.orgId, { ...fields, name: str(input.name) });
         return {
-          content: `Created CRM company:\n${untrustedBlock("crm", `${company.name} (company id ${company.id})`, 1000)}`,
+          content: `${id ? "Saved" : "Created"} CRM company:\n${untrustedBlock("crm", `${company.name} (company id ${company.id})`, 1000)}`,
           data: { companyId: company.id },
         };
       }),

@@ -5,7 +5,7 @@
  */
 import type { CellError } from "../../values";
 import { type Env, ERR, isErr, type Val } from "../runtime";
-import { arrayNumbers, cleanTrunc, type FnSpec, num, numArg, numbersOf, VARIADIC } from "./spec";
+import { arrayNumbers, cleanTrunc, type FnSpec, mathN, num, numArg, numbersOf, VARIADIC } from "./spec";
 
 function pmt(rate: number, nper: number, pv: number, fv: number, type: number): number {
   if (rate === 0) return -(pv + fv) / nper;
@@ -32,36 +32,6 @@ function ipmt(rate: number, per: number, nper: number, present: number, future: 
   else
     interest = type === 1 ? fv(rate, per - 2, payment, present, 1) - payment : fv(rate, per - 1, payment, present, 0);
   return interest * rate;
-}
-
-/** Numbers from lifted arguments, with defaults for the ones left out. */
-function finance(
-  args: readonly string[],
-  min: number,
-  defaults: readonly number[],
-  f: (xs: number[]) => number | CellError,
-): FnSpec {
-  return {
-    min,
-    max: args.length,
-    lift: "all",
-    args,
-    fn: (vals, env) => {
-      const xs: number[] = [];
-      for (let i = 0; i < args.length; i++) {
-        const v = vals[i];
-        if (v === undefined) {
-          xs.push(defaults[i - min] ?? 0);
-          continue;
-        }
-        const x = numArg(v, env);
-        if (isErr(x)) return x;
-        xs.push(x);
-      }
-      const r = f(xs);
-      return isErr(r) ? r : num(r);
-    },
-  };
 }
 
 const typeOf = (t: number | undefined) => (t ? 1 : 0);
@@ -159,7 +129,11 @@ function npvOf(rate: number, values: readonly number[]): number {
   return s;
 }
 
-function dated(values: Val | undefined, dates: Val | undefined, env: Env): { v: number[]; d: number[] } | CellError {
+function dated(
+  values: Val | undefined,
+  dates: Val | undefined,
+  env: Env,
+): { v: readonly number[]; d: number[] } | CellError {
   const v = arrayNumbers(values, env);
   if (isErr(v)) return v;
   const d = arrayNumbers(dates, env);
@@ -171,7 +145,7 @@ function dated(values: Val | undefined, dates: Val | undefined, env: Env): { v: 
   return { v, d: days };
 }
 
-function xnpv(rate: number, p: { v: number[]; d: number[] }): number {
+function xnpv(rate: number, p: { v: readonly number[]; d: number[] }): number {
   const first = p.d[0] as number;
   let s = 0;
   for (let i = 0; i < p.v.length; i++) s += (p.v[i] as number) / (1 + rate) ** (((p.d[i] as number) - first) / 365);
@@ -179,17 +153,17 @@ function xnpv(rate: number, p: { v: number[]; d: number[] }): number {
 }
 
 export const FINANCE: Record<string, FnSpec> = {
-  PMT: finance(["rate", "nper", "pv", "fv", "type"], 3, [0, 0], ([r, n, p, f, t]) => {
+  PMT: mathN(["rate", "nper", "pv", "fv", "type"], 3, [0, 0], ([r, n, p, f, t]) => {
     if (n === 0) return ERR["#NUM!"];
     return pmt(r as number, n as number, p as number, f as number, typeOf(t));
   }),
-  FV: finance(["rate", "nper", "pmt", "pv", "type"], 3, [0, 0], ([r, n, m, p, t]) =>
+  FV: mathN(["rate", "nper", "pmt", "pv", "type"], 3, [0, 0], ([r, n, m, p, t]) =>
     fv(r as number, n as number, m as number, p as number, typeOf(t)),
   ),
-  PV: finance(["rate", "nper", "pmt", "fv", "type"], 3, [0, 0], ([r, n, m, f, t]) =>
+  PV: mathN(["rate", "nper", "pmt", "fv", "type"], 3, [0, 0], ([r, n, m, f, t]) =>
     pv(r as number, n as number, m as number, f as number, typeOf(t)),
   ),
-  NPER: finance(["rate", "pmt", "pv", "fv", "type"], 3, [0, 0], ([r, m, p, f, t]) => {
+  NPER: mathN(["rate", "pmt", "pv", "fv", "type"], 3, [0, 0], ([r, m, p, f, t]) => {
     const rate = r as number;
     const payment = m as number;
     const present = p as number;
@@ -200,11 +174,11 @@ export const FINANCE: Record<string, FnSpec> = {
     if (!(ratio > 0) || rate <= -1) return ERR["#NUM!"];
     return Math.log(ratio) / Math.log(1 + rate);
   }),
-  IPMT: finance(["rate", "per", "nper", "pv", "fv", "type"], 4, [0, 0], ([r, per, n, p, f, t]) => {
+  IPMT: mathN(["rate", "per", "nper", "pv", "fv", "type"], 4, [0, 0], ([r, per, n, p, f, t]) => {
     if ((per as number) < 1 || (per as number) > (n as number)) return ERR["#NUM!"];
     return ipmt(r as number, per as number, n as number, p as number, f as number, typeOf(t));
   }),
-  PPMT: finance(["rate", "per", "nper", "pv", "fv", "type"], 4, [0, 0], ([r, per, n, p, f, t]) => {
+  PPMT: mathN(["rate", "per", "nper", "pv", "fv", "type"], 4, [0, 0], ([r, per, n, p, f, t]) => {
     if ((per as number) < 1 || (per as number) > (n as number)) return ERR["#NUM!"];
     const type = typeOf(t);
     return (
@@ -212,7 +186,7 @@ export const FINANCE: Record<string, FnSpec> = {
       ipmt(r as number, per as number, n as number, p as number, f as number, type)
     );
   }),
-  CUMIPMT: finance(["rate", "nper", "pv", "start_period", "end_period", "type"], 6, [], ([r, n, p, s, e, t]) => {
+  CUMIPMT: mathN(["rate", "nper", "pv", "start_period", "end_period", "type"], 6, [], ([r, n, p, s, e, t]) => {
     const rate = r as number;
     const nper = cleanTrunc(n as number);
     const start = cleanTrunc(s as number);
@@ -223,7 +197,7 @@ export const FINANCE: Record<string, FnSpec> = {
     for (let per = start; per <= end; per++) sum += ipmt(rate, per, nper, p as number, 0, t);
     return sum;
   }),
-  CUMPRINC: finance(["rate", "nper", "pv", "start_period", "end_period", "type"], 6, [], ([r, n, p, s, e, t]) => {
+  CUMPRINC: mathN(["rate", "nper", "pv", "start_period", "end_period", "type"], 6, [], ([r, n, p, s, e, t]) => {
     const rate = r as number;
     const nper = cleanTrunc(n as number);
     const start = cleanTrunc(s as number);
@@ -235,17 +209,17 @@ export const FINANCE: Record<string, FnSpec> = {
     for (let per = start; per <= end; per++) sum += payment - ipmt(rate, per, nper, p as number, 0, t);
     return sum;
   }),
-  EFFECT: finance(["nominal_rate", "npery"], 2, [], ([r, n]) => {
+  EFFECT: mathN(["nominal_rate", "npery"], 2, [], ([r, n]) => {
     const periods = cleanTrunc(n as number);
     if ((r as number) <= 0 || periods < 1) return ERR["#NUM!"];
     return (1 + (r as number) / periods) ** periods - 1;
   }),
-  NOMINAL: finance(["effect_rate", "npery"], 2, [], ([r, n]) => {
+  NOMINAL: mathN(["effect_rate", "npery"], 2, [], ([r, n]) => {
     const periods = cleanTrunc(n as number);
     if ((r as number) <= 0 || periods < 1) return ERR["#NUM!"];
     return ((1 + (r as number)) ** (1 / periods) - 1) * periods;
   }),
-  SLN: finance(["cost", "salvage", "life"], 3, [], ([c, s, l]) =>
+  SLN: mathN(["cost", "salvage", "life"], 3, [], ([c, s, l]) =>
     l === 0 ? ERR["#DIV/0!"] : ((c as number) - (s as number)) / (l as number),
   ),
   NPV: {
@@ -284,7 +258,7 @@ export const FINANCE: Record<string, FnSpec> = {
       return isErr(r) ? r : num(r);
     },
   },
-  RATE: finance(["nper", "pmt", "pv", "fv", "type", "guess"], 3, [0, 0, 0.1], ([n, m, p, f, t, g]) => {
+  RATE: mathN(["nper", "pmt", "pv", "fv", "type", "guess"], 3, [0, 0, 0.1], ([n, m, p, f, t, g]) => {
     const nper = n as number;
     if (nper <= 0) return ERR["#NUM!"];
     const type = typeOf(t);

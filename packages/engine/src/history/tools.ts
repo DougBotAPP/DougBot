@@ -1,8 +1,7 @@
 import type { BlobStoreResolver } from "@dougbot/adapters";
 import { z } from "zod";
-import { redactCredentials, scrubSignIns } from "../tool-detail";
+import { markedOutside } from "../message-origin";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "../tools/types";
-import { neutralizeUntrusted } from "../untrusted";
 import {
   type ConversationScope,
   HISTORY_UNAVAILABLE_MESSAGE,
@@ -14,6 +13,7 @@ import {
   resolveConversationScope,
   verifyEntriesUnchanged,
 } from "./queries";
+import { cleanText } from "./render";
 import { loadCapturedWorkSteps } from "./work-steps";
 
 /**
@@ -135,11 +135,6 @@ export function safeSlice(text: string, start: number, end: number): { offset: n
   return { offset: s, slice: text.slice(s, e) };
 }
 
-function cleanText(text: string, untrusted: boolean): string {
-  const scrubbed = scrubSignIns(redactCredentials(text), "••••").text;
-  return untrusted ? neutralizeUntrusted(scrubbed) : scrubbed;
-}
-
 const idSchema = z.string().min(1).max(512);
 const cursorTextSchema = z.string().min(1).max(4096);
 
@@ -236,6 +231,39 @@ export interface HistoryEntry {
   nextWorkStepsOffset?: number | null;
   attachmentsOmitted?: number;
   page?: string;
+}
+
+function historyEntry(
+  row: HistoryMessageRow,
+  text: string,
+  offset: number,
+  excerpt: string,
+  files: HistoryAttachment[],
+  pageTitle?: string | null,
+): HistoryEntry {
+  return {
+    messageId: row.id,
+    author: row.author,
+    authorName: cleanText(row.authorName, false),
+    ...(row.sentTo ? { sentTo: row.sentTo } : {}),
+    createdAt: row.createdAt.toISOString(),
+    ...(row.answeredBy ? { answeredBy: { id: row.answeredBy.id, name: cleanText(row.answeredBy.name, false) } } : {}),
+    text: excerpt,
+    offset,
+    nextOffset: offset + excerpt.length < text.length ? offset + excerpt.length : null,
+    totalCharacters: text.length,
+    attachments: files.map((file) => ({
+      id: file.id,
+      name: cleanText(file.name, false),
+      mimeType: cleanText(file.mimeType, false),
+      size: file.size,
+    })),
+    ...(pageTitle != null
+      ? {
+          page: `${cleanText(pageTitle, markedOutside(row.meta))}: history_read with this messageId gives the page text.`,
+        }
+      : {}),
+  };
 }
 
 export interface HistoryPageResult {
@@ -369,7 +397,7 @@ async function runHistorySearch(
       more = false;
       break;
     }
-    const untrusted = row.meta?.readOutside === true;
+    const untrusted = markedOutside(row.meta);
     const text = cleanText(row.body, untrusted);
     const match = matchWindow(text, terms);
     lastScanned = row.id;
@@ -382,24 +410,7 @@ async function runHistorySearch(
       blobs,
     });
 
-    const entry: HistoryEntry = {
-      messageId: row.id,
-      author: row.author,
-      authorName: cleanText(row.authorName, false),
-      ...(row.sentTo ? { sentTo: row.sentTo } : {}),
-      createdAt: iso,
-      ...(row.answeredBy ? { answeredBy: { id: row.answeredBy.id, name: cleanText(row.answeredBy.name, false) } } : {}),
-      text: excerpt,
-      offset,
-      nextOffset: offset + excerpt.length < text.length ? offset + excerpt.length : null,
-      totalCharacters: text.length,
-      attachments: [],
-      ...(blockPage
-        ? {
-            page: `${cleanText(blockPage.title, row.meta?.readOutside === true)}: history_read with this messageId gives the page text.`,
-          }
-        : {}),
-    };
+    const entry = historyEntry(row, text, offset, excerpt, [], blockPage?.title);
 
     result.messages.push(entry);
     includedRows.push(row);
@@ -552,7 +563,7 @@ async function runHistoryRead(
           ? `${row.body}\n\n${blockPage.text}`
           : blockPage.text
         : row.body;
-    const text = cleanText(combinedRaw, row.meta?.readOutside === true);
+    const text = cleanText(combinedRaw, markedOutside(row.meta));
 
     const reqOffset = input.offset ?? 0;
     if (reqOffset > text.length) {
@@ -560,29 +571,14 @@ async function runHistoryRead(
     }
     const { offset, slice: excerpt } = safeSlice(text, reqOffset, reqOffset + HISTORY_READ_SLICE_CHARS);
 
-    const entry: HistoryEntry = {
-      messageId: row.id,
-      author: row.author,
-      authorName: cleanText(row.authorName, false),
-      ...(row.sentTo ? { sentTo: row.sentTo } : {}),
-      createdAt: row.createdAt.toISOString(),
-      ...(row.answeredBy ? { answeredBy: { id: row.answeredBy.id, name: cleanText(row.answeredBy.name, false) } } : {}),
-      text: excerpt,
+    const entry = historyEntry(
+      row,
+      text,
       offset,
-      nextOffset: offset + excerpt.length < text.length ? offset + excerpt.length : null,
-      totalCharacters: text.length,
-      attachments: row.attachments.map((file) => ({
-        id: file.id,
-        name: cleanText(file.name, false),
-        mimeType: cleanText(file.mimeType, false),
-        size: file.size,
-      })),
-      ...(blockPage && !input.messageId
-        ? {
-            page: `${cleanText(blockPage.title, row.meta?.readOutside === true)}: history_read with this messageId gives the page text.`,
-          }
-        : {}),
-    };
+      excerpt,
+      row.attachments,
+      input.messageId ? undefined : blockPage?.title,
+    );
 
     if (input.includeWorkSteps) {
       const steps = row.agentRunId ? stepsByRun.get(row.agentRunId) : undefined;

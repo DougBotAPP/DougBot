@@ -6,7 +6,7 @@ import { formatTime, joinNames, relativeTime } from "@dougbot/client/lib/format"
 import { textOrMedia } from "@dougbot/client/lib/media";
 import { can } from "@dougbot/client/lib/permissions";
 import { quoteExcerpt } from "@dougbot/client/lib/reply";
-import { threadTitle, timeSpan } from "@dougbot/client/lib/threads";
+import { threadFaces, threadTitle, timeSpan } from "@dougbot/client/lib/threads";
 import { appAuthor } from "@dougbot/client/lib/via";
 import { AppMark, AvatarStack, Button, Chip, cx, Icon, Menu, MenuItem, MenuSeparator } from "@dougbot/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -175,7 +175,7 @@ export function ThreadHeader({
   const channelParams = { orgId: org.id, channelId: thread.channelId };
   const where = useThreadWhere(thread);
   const archived = thread.state === "archived";
-  const people = thread.participants.flatMap((p) => (p.id && p.type !== "app" ? [{ type: p.type, id: p.id }] : []));
+  const people = threadFaces(thread.participants, 3);
   const more = t("threads.view.more");
   // A thread is a conversation, never a to-do of its own (ADR doug-0018): what has to be done is a task, and the
   // conversation becomes that task's without moving.
@@ -215,7 +215,7 @@ export function ThreadHeader({
       )}
       <span className="thread-head__who" aria-hidden="true">
         {people.length > 0 ? (
-          <AvatarStack>{people.slice(0, 3).map((p) => actors.avatar(p, "sm"))}</AvatarStack>
+          <AvatarStack>{people.map((p) => actors.avatar(p, "sm"))}</AvatarStack>
         ) : (
           <Icon name="thread" size={18} />
         )}
@@ -278,7 +278,7 @@ export function ThreadHeader({
             toast.show(t("channel.linkCopied"));
           }}
         >
-          {t("channel.copyLink")}
+          {t("common.copyLink")}
         </MenuItem>
         {thread.canManage && thread.context && !archived && (
           <MenuItem icon="edit" onSelect={() => flows.adjust(thread)}>

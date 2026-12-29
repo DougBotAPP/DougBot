@@ -1,4 +1,4 @@
-import { type ConversationSession, type DmTab, heldRunsOf, inCurrentSession } from "@dougbot/client";
+import { type ConversationSession, type DmTab, heldRunsOf, sessionFilter, sessionTitle } from "@dougbot/client";
 import { FIRST_SESSION_KEY, latestOfTab } from "@dougbot/client/lib/session-tabs";
 
 /**
@@ -8,35 +8,15 @@ import { FIRST_SESSION_KEY, latestOfTab } from "@dougbot/client/lib/session-tabs
  * phone, so the pencil still clears the screen and the list still reopens them. The agent's own context is reset only
  * by the server: the local boundary is a view. Pure, so it is unit-tested; the calls are in `sessions.ts`.
  */
-export interface ChatSession {
+export interface ChatSession
+  extends Pick<ConversationSession, "name" | "title" | "startedAt" | "current" | "startedBy" | "summary"> {
   id: string;
-  title: string | null;
-  /** The name a person gave its tab, before any other. Absent on older servers and the phone's own. */
-  name?: string | null;
-  startedAt: string;
   lastAt: string | null;
-  current: boolean;
-  /** Who started it with the pencil; null for the first session. Absent on older servers and the phone's own. */
-  startedBy?: { id: string; name: string } | null;
-  /** A closed session's compaction ("Sessões anteriores"); null for the current one. Absent on older servers. */
-  summary?: SessionSummary | null;
 }
 
-/**
- * What a closed session left (docs/adr/doug-0056-conversation-sessions.md, addendum 2026-11-21): its summary, decisions,
- * what is still open and its files; `pending` while the job writes it, `empty` when nothing was said.
- */
-export interface SessionSummary {
-  status: "pending" | "done" | "empty" | "failed";
-  title: string | null;
-  text: string | null;
-  decisions: string[];
-  openItems: string[];
-  files: string[];
-}
-
-/** The server's first session has no id (`null`); its routes take `first` for it. */
-export const FIRST_ID = "first";
+export { type SessionSummary, sessionFloor } from "@dougbot/client";
+export { sessionTitle };
+export const FIRST_ID = FIRST_SESSION_KEY;
 
 /** The server's sessions (`@dougbot/client`'s `ConversationSession`) as the phone keeps them: every one with an id. */
 export const fromServer = (sessions: readonly ConversationSession[]): ChatSession[] =>
@@ -50,13 +30,6 @@ export const fromServer = (sessions: readonly ConversationSession[]): ChatSessio
     startedBy: s.startedBy ?? null,
     summary: s.summary ?? null,
   }));
-
-/**
- * A session's name in the list: the one a person gave its tab, else its summary's title once written, else the first
- * thing a person said in it.
- */
-export const sessionTitle = (s: Pick<ChatSession, "title" | "summary" | "name">) =>
-  s.name || ((s.summary?.status === "done" ? s.summary.title : null) ?? s.title);
 
 /** The latest session of the conversation's main (`first`) branch, so returning to it continues instead of forking. */
 export function mainSessionTarget(sessions: readonly ConversationSession[]): { id: string; current: boolean } | null {
@@ -170,16 +143,10 @@ export function inSessionView<M extends { createdAt: string; agentRunId?: string
   view: Pick<SessionsView, "sessions" | "current"> | null | undefined,
 ): readonly M[] {
   if (view?.current) {
-    const current = view.current;
-    return messages.filter((m) => Boolean(m.local) || inCurrentSession(m, current));
+    const visible = sessionFilter(view.current);
+    return messages.filter((m) => Boolean(m.local) || visible(m));
   }
   return afterSession(messages, sessionStart(view?.sessions ?? []));
-}
-
-/** The earliest moment the current session reaches (its start or a stretch it carries): older pages stop there. */
-export function sessionFloor(current: Pick<ConversationSession, "startedAt" | "spans"> | null | undefined) {
-  if (!current) return null;
-  return [current.startedAt, ...current.spans.map((s) => s.from)].reduce((a, b) => (b < a ? b : a));
 }
 
 /** The runs that stayed in the session before the pencil: their working lines don't follow into the new one. */

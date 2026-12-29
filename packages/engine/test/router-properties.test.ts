@@ -128,3 +128,44 @@ test("social reactions are from the fixed set in every spelling and never swallo
     }
   }
 });
+
+test("all finite scores survive invalid duplicates before and after addressee weighting", () => {
+  for (const bad of [NaN, Infinity, -Infinity])
+    for (const reverse of [false, true])
+      for (const target of handles) {
+        const agents = team.flatMap(({ agentId }) =>
+          (reverse ? [bad, 0.9] : [0.9, bad]).map((score) => ({ agentId, score })),
+        );
+        const result = withAddressee({ agents, needsAgent: 1 }, new Map([[`id-${target}`, 0.8]]));
+        for (const entry of result.agents)
+          expect(entry.score).toBeCloseTo(entry.agentId === `id-${target}` ? 0.9 : 0.2, 10);
+        expect(selectAgents(team, result, policy)).toEqual([`id-${target}`]);
+      }
+});
+
+test("every subset and score order obeys the need gate, continuity, stable ties and broadcast caps", () => {
+  for (let mask = 0; mask < 32; mask++) {
+    const candidates = team.filter((_, i) => mask & (1 << i));
+    const allowed = new Set(candidates.map((a) => a.agentId));
+    for (const [index, continuityAgentId] of [undefined, ...team.map((a) => a.agentId)].entries()) {
+      for (const needsAgent of [0.29, 0.35, 0.5, 1])
+        for (const forEveryone of [0, 0.5]) {
+          const values = [0.29, 0.3, 0.35, 0.5, 0.5, 0.8];
+          const agents = team.map(({ agentId }, i) => ({ agentId, score: values[(index + i) % values.length] ?? 0 }));
+          const eligible = agents.filter((a) => allowed.has(a.agentId));
+          const minimum = candidates.length === 1 ? 0.35 : 0.5;
+          const gate =
+            needsAgent >= minimum ||
+            eligible.some((a) => a.score >= 0.8 || (a.agentId === continuityAgentId && a.score >= 0.3));
+          const expected = eligible
+            .filter((a) => a.score >= (a.agentId === continuityAgentId ? 0.3 : minimum))
+            .sort((a, b) => b.score - a.score)
+            .slice(0, forEveryone ? 4 : 1)
+            .map((a) => a.agentId);
+          expect(selectAgents(candidates, { agents, needsAgent, forEveryone }, policy, { continuityAgentId })).toEqual(
+            gate ? expected : [],
+          );
+        }
+    }
+  }
+});

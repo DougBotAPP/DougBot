@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { exhaust } from "@dougbot/ui/testing/property";
 import { androidActivePillFrame } from "../../src/features/shell/android-tab-bar-logic";
 import {
   floatingTabWords,
@@ -170,5 +171,48 @@ describe("floating navigation", () => {
   });
   test("room for full names when the window grows", () => {
     expect(floatingTabWords(tabs, 138, 1.3, "Mais", "Chats").labels).toEqual(PT);
+  });
+});
+
+test("9fbb3a62a8 iOS capsules stay inside both budgets whenever the 8 pt minimum fits", () => {
+  // Synthetic CJK labels have exactly one em per glyph according to the native sizing model.
+  exhaust([false, true], (search) => {
+    for (let count = 1; count <= 4; count++) {
+      for (let length = 3; length <= 12; length++) {
+        const labels = Array.from({ length: count }, (_, i) => "日".repeat(i === 0 ? length : 3));
+        const total = length + 3 * (count - 1);
+        let previous = 8;
+        for (let width = 280; width <= 700; width += 5) {
+          const room = width - 46 - (search ? 70 : 0);
+          const size = iosTabLabelSize(labels, width, search) ?? 10;
+          expect(size).toBeGreaterThanOrEqual(previous);
+          expect(size).toBeLessThanOrEqual(10);
+          previous = size;
+          if (42 * count + 8 * total <= room && 42 + 8 * length <= room / count + 8) {
+            expect(42 * count + size * total).toBeLessThanOrEqual(room + 1e-8);
+            expect(42 + size * length).toBeLessThanOrEqual(room / count + 8 + 1e-8);
+          }
+        }
+      }
+    }
+  });
+  // Four icon slots at 320 pt beside Search have only 204 pt, even the padding and icons need more.
+  const minimum = iosTabLabelSize(["A", "B", "C", "D"], 320, true) ?? 10;
+  expect(minimum).toBe(8);
+  expect(4 * (42 + 2.6 * minimum)).toBeGreaterThan(320 - 46 - 70);
+});
+
+test("8b7b700292 Android larger text fits the widest label when there is room above the font floor", () => {
+  exhaust([1.01, 1.3, 1.5, 2, 2.5], (scale) => {
+    for (let width = 320; width <= 768; width += 8) {
+      for (let length = 3; length <= 10; length++) {
+        const labels = ["A", "日".repeat(length), "B", "C"];
+        const size = drawn(labels, width, scale);
+        expect(size).toBeGreaterThanOrEqual(10 - scale / 100 - 1e-9);
+        expect(size).toBeLessThanOrEqual(12 * scale);
+        const room = width / 4 - 8;
+        if (room >= 10 * length) expect(size * length).toBeLessThanOrEqual(room + 1e-8);
+      }
+    }
   });
 });

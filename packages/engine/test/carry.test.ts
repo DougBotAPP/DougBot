@@ -23,10 +23,9 @@ import {
   skillFolderFiles,
   startOAuth,
 } from "../src";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, type Fixture, setupEach } from "./fixtures";
 
-let f: Fixture;
-afterEach(() => f?.close());
+const setup = setupEach(afterEach);
 
 const { connectorConnections, connectorSignIns, customTools, agents, skills } = schema;
 
@@ -88,7 +87,7 @@ function tokenEndpoint() {
 
 describe("bringing connections from another workspace", () => {
   test("a key gets a copy of its own, sealed for the new workspace; again is the same connection", async () => {
-    f = await setup();
+    const f = await setup();
     const second = await otherWorkspace(f, f.owner.id);
     const source = await createApiKeyConnection(connectorsOf(f), f.owner.id, f.org.id, {
       connector: "github",
@@ -122,7 +121,7 @@ describe("bringing connections from another workspace", () => {
   });
 
   test("a person's own connection comes with that same person, as their own there, never the team's", async () => {
-    f = await setup();
+    const f = await setup();
     // ADR 0099 addenda 2026-11-15 and 2026-11-20: a personal connection serves only its person; they may bring it to
     // another workspace of theirs, where it is their personal connection again.
     const member = await addMember(f.db, f.org.id, "member", "joana");
@@ -156,7 +155,7 @@ describe("bringing connections from another workspace", () => {
   });
 
   test("a person's own connection never serves anyone else: not listed, not brought, never the team's", async () => {
-    f = await setup();
+    const f = await setup();
     const member = await addMember(f.db, f.org.id, "member", "joana");
     const own = await createApiKeyConnection(connectorsOf(f), member.id, f.org.id, {
       connector: "linear",
@@ -200,7 +199,7 @@ describe("bringing connections from another workspace", () => {
   });
 
   test("a team's connection still needs who manages connectors there; a member brings only their own", async () => {
-    f = await setup();
+    const f = await setup();
     const member = await addMember(f.db, f.org.id, "member", "joana");
     const own = await createApiKeyConnection(connectorsOf(f), member.id, f.org.id, {
       connector: "linear",
@@ -224,7 +223,7 @@ describe("bringing connections from another workspace", () => {
   });
 
   test("only whoever connected it, or the owner of its workspace, brings it", async () => {
-    f = await setup();
+    const f = await setup();
     const admin = await addMember(f.db, f.org.id, "admin");
     const member = await addMember(f.db, f.org.id, "member");
     const theirs = await otherWorkspace(f, admin.id, "Admin's");
@@ -247,7 +246,7 @@ describe("bringing connections from another workspace", () => {
   });
 
   test("an OAuth sign-in is shared: one renewal writes both workspaces' tokens", async () => {
-    f = await setup();
+    const f = await setup();
     const second = await otherWorkspace(f, f.owner.id);
     const token = tokenEndpoint();
     const deps = connectorsOf(f, { http: token.http });
@@ -289,7 +288,7 @@ describe("bringing connections from another workspace", () => {
   });
 
   test("a server by address comes with how its tools were classified", async () => {
-    f = await setup();
+    const f = await setup();
     const second = await otherWorkspace(f, f.owner.id);
     const id = crypto.randomUUID();
     await f.db.insert(connectorConnections).values({
@@ -325,7 +324,7 @@ describe("bringing connections from another workspace", () => {
 
 describe("bringing an agent", () => {
   test("its profile, skills and access to its connections come; nothing else", async () => {
-    f = await setup();
+    const f = await setup();
     const second = await otherWorkspace(f, f.owner.id);
     const source = await createApiKeyConnection(connectorsOf(f), f.owner.id, f.org.id, {
       connector: "github",
@@ -400,7 +399,7 @@ describe("bringing an agent", () => {
 
 describe("AI keys (ADR 9002 addendum 2026-11-16)", () => {
   test("the owner brings a workspace's AI key: a copy sealed for the other workspace, listed by its ending, never twice", async () => {
-    f = await setup();
+    const f = await setup();
     const second = await otherWorkspace(f, f.owner.id);
     const deps: CarryDeps = { ...depsOf(f), credentials: { keyWrapper: f.keyWrapper } };
     const [source] = await carrySources(f.db, f.owner.id, second.id);
@@ -421,7 +420,7 @@ describe("AI keys (ADR 9002 addendum 2026-11-16)", () => {
   });
 
   test("someone who doesn't manage keys where it comes from neither sees nor brings them", async () => {
-    f = await setup();
+    const f = await setup();
     const bia = await addMember(f.db, f.org.id, "member", "bia");
     const theirs = await otherWorkspace(f, bia.id, "Bia's");
     const sources = await carrySources(f.db, bia.id, theirs.id);

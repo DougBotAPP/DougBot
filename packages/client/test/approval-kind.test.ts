@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { resources } from "@dougbot/i18n";
 import { LOCALE_CODES } from "@dougbot/i18n/locale";
+import { exhaust, product } from "@dougbot/ui/testing/property";
 import { QueryClient } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
 import i18next from "i18next";
@@ -168,12 +169,25 @@ describe("an approval's values", () => {
   });
 
   test("on an engine whose Intl takes useGrouping as a boolean (Hermes), a year still reads as is", () => {
+    // a78db6df56
     const Real = Intl.NumberFormat;
+    let created = 0;
     function hermes(locale?: string | string[], options?: Intl.NumberFormatOptions) {
+      created++;
       return new Real(locale, options && { ...options, useGrouping: Boolean(options.useGrouping ?? true) });
     }
     Intl.NumberFormat = hermes as unknown as typeof Intl.NumberFormat;
     try {
+      const locales = ["pt-BR", "en-US", "es-ES", "hi-IN", "ar-EG"];
+      exhaust(
+        product(locales, [1, -1], [0, 0.012345, 2026, 9999, 9999.99999, 10000, 10000.0001, 97000, 1234567.89]),
+        ([locale, sign, value]) => {
+          const amount = sign * value;
+          const expected = new Real(locale, { maximumFractionDigits: 4, useGrouping: value >= 10000 }).format(amount);
+          expect(approvalValues({ params: { amount }, connector: "x" }, { locale })).toEqual([["Amount", expected]]);
+        },
+      );
+      expect(created).toBeLessThanOrEqual(2 * locales.length);
       expect(approvalValues({ params: { year: 2026, revenue: 97000 }, connector: "x" }, { locale: "pt-BR" })).toEqual([
         ["Year", "2026"],
         ["Revenue", "97.000"],

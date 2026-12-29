@@ -2,7 +2,7 @@ import type { WikiPageSummary } from "@dougbot/client";
 import { keys, useWikiPage, useWikiReads, useWikiTrash, useWikiTree } from "@dougbot/client";
 import { relativeTime } from "@dougbot/client/lib/format";
 import { can } from "@dougbot/client/lib/permissions";
-import { isImportedPage, outlineOf, type WikiFolder, wikiSlug, wikiTree } from "@dougbot/client/lib/wiki";
+import { isImportedPage, outlineOf, type WikiFolder, wikiIndex, wikiSlug } from "@dougbot/client/lib/wiki";
 import {
   Button,
   Checkbox,
@@ -77,7 +77,7 @@ export function WikiPage({ slug, newTitle }: { slug?: string; newTitle?: string 
   const { org } = useOrg();
   const navigate = useNavigate();
   const tree = useWikiTree(org.id);
-  const pages = tree.data ?? [];
+  const pages = useMemo(() => tree.data ?? [], [tree.data]);
   const [view, setView] = useState<View>("home");
   const [writing, setWriting] = useState<{ title: string; folder: string } | null>(null);
   const [importing, setImporting] = useState<{ files?: Promise<VaultFile[]> } | null>(null);
@@ -248,7 +248,7 @@ function WikiNav({
   const choosesAudience = writes && can(org, "manage_roles");
   // "" is the wiki's root: every page and folder.
   const [audienceFolder, setAudienceFolder] = useState<string | null>(null);
-  const [deleting, setDeleting] = useState<{ folder: string; count: number } | null>(null);
+  const [deleting, setDeleting] = useState<string | null>(null);
   // Choosing pages to delete or to set their agents at once: the rows become checkboxes.
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -278,7 +278,7 @@ function WikiNav({
       {
         kind: "item",
         id: "open",
-        label: t("contextMenu.open"),
+        label: t("common.open"),
         icon: "arrowRight",
         run: () => void navigate({ to: "/org/$orgId/wiki/$slug", params: { orgId: org.id, slug: p.slug } }),
       },
@@ -294,18 +294,18 @@ function WikiNav({
   const filtering = Boolean(query || tag);
   const shown = useMemo(
     () =>
-      pages.filter(
-        (p) =>
-          (!query || `${p.title} ${p.folder} ${p.excerpt ?? ""}`.toLowerCase().includes(query)) &&
-          (!tag || p.tags.includes(tag)),
-      ),
+      !query && !tag
+        ? pages
+        : pages.filter(
+            (p) =>
+              (!query || `${p.title} ${p.folder} ${p.excerpt ?? ""}`.toLowerCase().includes(query)) &&
+              (!tag || p.tags.includes(tag)),
+          ),
     [pages, query, tag],
   );
-  const root = useMemo(() => wikiTree(shown), [shown]);
+  const root = wikiIndex(shown).root;
   const tags = useMemo(() => [...new Set(pages.flatMap((p) => p.tags))].sort(), [pages]);
-  const pinned = pages.filter((p) => p.pinned);
-  const count = (f: WikiFolder<WikiPageSummary>): number =>
-    f.pages.length + f.folders.reduce((n, sub) => n + count(sub), 0);
+  const pinned = useMemo(() => pages.filter((p) => p.pinned), [pages]);
 
   const pageRow = (p: WikiPageSummary, inTree = true) =>
     selecting ? (
@@ -351,7 +351,7 @@ function WikiNav({
             <Icon name="chevronDown" size={14} className="wiki-row__car" />
             <Icon name="drive" size={14} />
             <span className="wiki-row__t">{f.name}</span>
-            <span className="wiki-row__n ac-num">{count(f)}</span>
+            <span className="wiki-row__n ac-num">{f.count}</span>
           </button>
           {choosesAudience ? (
             <button
@@ -375,7 +375,7 @@ function WikiNav({
               className="wiki-folder-row__act wiki-folder-row__act--del"
               aria-label={t("wiki.bulk.deleteFolder", { folder: f.path })}
               title={t("wiki.bulk.deleteFolder", { folder: f.path })}
-              onClick={() => setDeleting({ folder: f.path, count: count(f) })}
+              onClick={() => setDeleting(f.path)}
             >
               <Icon name="trash" size={14} />
             </button>
@@ -398,9 +398,9 @@ function WikiNav({
       )}
       {deleting && (
         <WikiBulkDeleteDialog
-          target={{ folder: deleting.folder }}
-          count={deleting.count}
-          what={{ kind: "folder", name: deleting.folder }}
+          target={{ folder: deleting }}
+          count={wikiIndex(pages).at(deleting)?.count ?? 0}
+          what={{ kind: "folder", name: deleting }}
           onClose={() => setDeleting(null)}
         />
       )}
@@ -650,12 +650,10 @@ function WikiHome({
   const { org } = useOrg();
   const dir = useDirectory(org.id);
   const reads = useWikiReads(org.id);
-  const recent = [...pages].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 6);
+  const recent = useMemo(() => [...pages].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 6), [pages]);
   const top = (reads.data ?? []).slice(0, 5);
   const max = top[0]?.total ?? 1;
-  const tops = wikiTree(pages).folders;
-  const count = (f: WikiFolder<WikiPageSummary>): number =>
-    f.pages.length + f.folders.reduce((n, sub) => n + count(sub), 0);
+  const tops = wikiIndex(pages).root.folders;
   const name = (a: WikiPageSummary["updatedBy"]) =>
     a.type === "agent" ? (dir.agentById.get(a.id)?.name ?? "") : (dir.memberById.get(a.id)?.name ?? "");
   return (
@@ -764,7 +762,7 @@ function WikiHome({
                       </span>
                       <span>
                         <b>{f.name}</b>
-                        <small>{t("wiki.pageCount", { count: count(f) })}</small>
+                        <small>{t("wiki.pageCount", { count: f.count })}</small>
                       </span>
                     </div>
                   ))}

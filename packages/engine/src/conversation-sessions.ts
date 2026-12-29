@@ -10,21 +10,32 @@ import {
   inArray,
   isNull,
   or,
+  prepareSql,
+  rowsOf as readRows,
   type SQL,
   schema,
   sql,
 } from "@dougbot/db";
-import { caches } from "./cache";
+import {
+  FIRST_SESSION_KEY as FIRST_TAB,
+  micros,
+  reopenedSpans,
+  SPANS_KEPT,
+  tabResolver,
+} from "@dougbot/ui/session-roots";
+import { cached, caches, preparedFor } from "./cache";
 import { channelHasAgent, requireChannelAccess } from "./channels";
 import { onChatCleared } from "./context/memory-review";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishChannelEvent } from "./events";
+import { groupBy } from "./groups";
 import { readableBody } from "./message-preview";
 import { withReceipts } from "./messages";
 import { can } from "./organizations";
 import { enqueue } from "./outbox";
 import { mainTimelineSql } from "./run-scope";
 import { closedRefusal } from "./standing";
+import { userNamesOf } from "./user-names";
 
 type SessionSpan = schema.SessionSpan;
 
@@ -46,7 +57,7 @@ type SessionSpan = schema.SessionSpan;
  * (`session-compaction.ts`): its row in `session_summaries` is written here, with the boundary, in one transaction.
  */
 
-const { conversationSessions, conversationSessionNames, sessionSummaries, messages, agentRuns, users } = schema;
+const { conversationSessions, conversationSessionNames, sessionSummaries, messages, agentRuns } = schema;
 
 /** The job that compacts a closed session (`session-compaction.ts`); its dedupe key is the boundary that closed it. */
 export const SESSION_COMPACT_JOB = "session.compact";
@@ -56,15 +67,10 @@ const AT_WORK = ["queued", "running", "waiting_input", "waiting_approval"] as co
 /** A session's name: the first thing a person said in it, or the one a person gave its tab, this long at most. */
 export const SESSION_TITLE_MAX = 80;
 const TITLE_MAX = SESSION_TITLE_MAX;
-/** The tab of the conversation's first session (it has no id). */
-const FIRST_TAB = "first";
 /** How many sessions the list shows. */
 const LIST_MAX = 50;
 /** How many messages of an earlier session its view reads. */
 const VIEW_MAX = 200;
-/** How many reopened stretches a session carries (a chain of reopenings keeps the latest ones). */
-const SPANS_MAX = 8;
-
 export interface ConversationSession {
   /** `null`: the conversation's first session, before any boundary. */
   id: string | null;
@@ -121,10 +127,8 @@ export interface SessionWindow {
 type Row = typeof conversationSessions.$inferSelect & { iso: string };
 
 /** UTC with all six fractional digits, also for the JSON stretches a tab keeps on reopening. */
-const instant = (at: SQL) => sql<string>`to_char(${at} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
-// A stretch saved by an earlier release has only milliseconds.
-const micros = (iso: string) => (iso.length === 24 ? `${iso.slice(0, -1)}000Z` : iso);
-
+export const sessionInstant = (at: SQL) =>
+  sql<string>`to_char(${at} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
 /**
  * SQL: the run a message counts as for sessions (docs/adr/doug-0056-conversation-sessions.md, addendum 2026-12-18): the
  * run that posted it, the run a `say_now` line spoke for (`meta.sayNow.runId`, posted with no run of its own), or the
@@ -133,149 +137,114 @@ const micros = (iso: string) => (iso.length === 24 ? `${iso.slice(0, -1)}000Z` :
 export const sessionRunSql = sql`coalesce(${messages.agentRunId}, nullif(${messages.meta}->'sayNow'->>'runId', '')::uuid,
   nullif(${messages.meta}->>'sessionRun', '')::uuid)`;
 
-async function rowsOf(db: Executor, orgId: string, channelId: string): Promise<Row[]> {
-  const rows = await db
-    .select({ row: conversationSessions, iso: instant(sql`${conversationSessions.startedAt}`) })
-    .from(conversationSessions)
-    .where(and(eq(conversationSessions.orgId, orgId), eq(conversationSessions.channelId, channelId)))
-    .orderBy(asc(conversationSessions.startedAt), asc(conversationSessions.id));
+async function rowsOf(
+  db: Executor,
+  orgId: string,
+  channelId: string | string[],
+  selection?: "page" | { id: string | null },
+): Promise<Row[]> {
+  const page = selection === "page";
+  const only = page ? undefined : selection;
+  const c = conversationSessions;
+  // With no tab names, one visit and its immediate successor suffice for a detail read.
+  // Compare the tuple in PostgreSQL so two cuts in the same millisecond stay distinct.
+  if (only?.id != null && !UUID_RE.test(only.id)) return [];
+  const start = only?.id
+    ? sql`(${c.startedAt},${c.id}) >= (
+    select started_at,id from ${c} where org_id=${orgId} and channel_id=${channelId} and id=${only.id}
+  )`
+    : undefined;
+  const query = db
+    .select({ row: c, iso: sessionInstant(sql`${c.startedAt}`) })
+    .from(c)
+    .where(
+      and(
+        eq(c.orgId, orgId),
+        typeof channelId === "string" ? eq(c.channelId, channelId) : inArray(c.channelId, channelId),
+        start,
+      ),
+    )
+    .orderBy(...(page ? [desc(c.startedAt), desc(c.id)] : [asc(c.startedAt), asc(c.id)]));
+  const rows = await (page ? query.limit(LIST_MAX) : only ? query.limit(only.id ? 2 : 1) : query);
+  if (page) {
+    // Independent sessions cannot disappear or inherit a parent outside the page.
+    // Reopenings may do both, so resolve those against the full history.
+    if (rows.length === LIST_MAX && rows.some(({ row }) => row.continuesId || row.spans.length))
+      return rowsOf(db, orgId, channelId);
+    rows.reverse();
+  }
   return rows.map(({ row, iso }) => ({ ...row, iso }));
 }
 
 function cachedRows(db: Executor, orgId: string, channelId: string) {
-  return caches.sessions.getOrLoad(`${orgId}:${channelId}`, () => rowsOf(db, orgId, channelId)) as Promise<Row[]>;
+  return cached(db, caches.sessions, `${orgId}:${channelId}`, () => rowsOf(db, orgId, channelId));
 }
 
-const isEpochSpan = (span: SessionSpan) => new Date(span.from).getTime() === 0;
-
-function directParentOfRow(
-  row: Pick<Row, "id" | "continuesId" | "spans">,
-  byId: ReadonlyMap<string, Row>,
-): string | null {
-  if (row.continuesId) {
-    if (byId.has(row.continuesId)) return row.continuesId;
-    return row.spans.some(isEpochSpan) ? FIRST_TAB : row.continuesId;
-  }
-  return row.spans.some(isEpochSpan) ? FIRST_TAB : null;
+// List, rename and current title must all hide exactly the same empty visits.
+// The original boundaries remain authoritative for run ownership and compaction.
+async function tabLayout(db: Executor, orgId: string, channelId: string, rows: Row[], named = true) {
+  const id = channelId.toLowerCase();
+  const hidden = await hiddenVisits(db, orgId, new Map([[id, rows]]));
+  return resolveLayout(rows, hidden.get(id) ?? new Set(), named);
 }
 
-/**
- * The tab a session belongs to (docs/adr/doug-0056-conversation-sessions.md, addendum 2026-12-10): its branch's root,
- * `first` for the primary continuation of the conversation's first session. Independent forks from the same parent
- * keep distinct branch keys: the earliest continuation keeps its parent's key and sibling forks keep their own id.
- * The apps key their tabs the same way (`sessionRootKey`, packages/client/src/lib/session-tabs.ts).
- */
-function tabResolver(rows: readonly Row[]) {
-  const byId = new Map(rows.map((r) => [r.id, r]));
-  const primaryChild = new Map<string, Row>();
-  for (const r of rows) {
-    const parentKey = directParentOfRow(r, byId);
-    if (!parentKey) continue;
-    // rowsOf already orders by the exact timestamp and id.
-    if (!primaryChild.has(parentKey)) primaryChild.set(parentKey, r);
-  }
-  return (row: Pick<Row, "id" | "continuesId" | "spans">): string => {
-    const seen = new Set<string>();
-    let node = row;
-    for (;;) {
-      if (seen.has(node.id)) return node.id;
-      seen.add(node.id);
-      const parentKey = directParentOfRow(node, byId);
-      if (!parentKey) return node.id;
-      const primary = primaryChild.get(parentKey);
-      if (primary && primary.id !== node.id) return node.id;
-      if (parentKey === FIRST_TAB) return FIRST_TAB;
-      const parent = byId.get(parentKey);
-      if (!parent) return parentKey;
-      node = parent;
+async function hiddenVisits(db: Executor, orgId: string, visits: Map<string, Row[]>) {
+  const candidates: Range[] = [];
+  for (const [dm, rows] of visits) {
+    for (const [i, row] of rows.entries()) {
+      const next = rows[i + 1];
+      if (next && (row.continuesId || row.spans.length) && !lateRunsOf(row.heldRunIds, next.heldRunIds).length)
+        candidates.push({ dm, slot: i, lo: row.iso, hi: next.iso, skip: row.heldRunIds, closed: next.id });
     }
-  };
+  }
+  const hidden = new Map<string, Set<number>>();
+  if (candidates.length) {
+    const empty = readRows<{ dm: string; slot: number }>(
+      await emptyVisits(db).execute({ orgId, ranges: JSON.stringify(candidates) }),
+    );
+    for (const { dm, slot } of empty) {
+      const set = hidden.get(dm) ?? new Set<number>();
+      set.add(slot);
+      hidden.set(dm, set);
+    }
+  }
+  return hidden;
 }
 
-// Canonicalize after removing only empty, closed continuations. Original rows remain
-// authoritative for run ownership, context, summaries, spans and direct history reads.
-function visibleTabs(rows: readonly Row[], hidden: Set<string>) {
+function resolveLayout(rows: Row[], hidden: Set<number>, named = true) {
   const parents = new Map<string, string | null>();
+  const roots = new Map<string, string>();
+  if (!hidden.size && !named) return { roots, parents, hidden };
   const visible: Row[] = [];
-  for (const row of rows) {
+  for (const [i, row] of rows.entries()) {
     const parent = row.continuesId;
-    const continuesId = parent && parents.has(parent) ? parents.get(parent)! : parent;
-    if (hidden.has(row.id)) parents.set(row.id, continuesId);
-    else visible.push(continuesId === parent ? row : { ...row, continuesId });
+    const continuesId = parent && parents.has(parent) ? (parents.get(parent) ?? null) : parent;
+    if (hidden.has(i)) parents.set(row.id, continuesId);
+    else if (named) visible.push(continuesId === parent ? row : { ...row, continuesId });
   }
+  if (!named) return { roots, parents, hidden };
   const key = tabResolver(visible);
-  const roots = new Map(visible.map((row) => [row.id, key(row)] as const));
+  for (const row of visible) roots.set(row.id, key(row));
   for (const [id, parent] of parents) roots.set(id, parent ? (roots.get(parent) ?? parent) : FIRST_TAB);
-  return roots;
-}
-function collapsible(row: Row, next: Row | undefined, done: Set<string>) {
-  return (
-    !!next &&
-    (row.spans.length > 0 || !!row.continuesId) &&
-    !done.has(next.id) &&
-    lateRunsOf(row.heldRunIds, next.heldRunIds).length === 0
-  );
-}
-// For a rename or single named session, check ownership in batches. No message
-// text or per-session history fetch is needed to find the same visible roots.
-async function nameRoots(db: Executor, orgId: string, channelId: string, rows: Row[], done?: Set<string>) {
-  if (!done)
-    done = new Set(
-      (
-        await db
-          .select({ id: sessionSummaries.closedBy })
-          .from(sessionSummaries)
-          .where(
-            and(
-              eq(sessionSummaries.orgId, orgId),
-              eq(sessionSummaries.channelId, channelId),
-              eq(sessionSummaries.status, "done"),
-            ),
-          )
-      ).map((s) => s.id),
-    );
-  const empty = new Set<string>();
-  const candidates = rows.flatMap((row, i) => {
-    const next = rows[i + 1];
-    if (!next || !collapsible(row, next, done!)) return [];
-    const owns = ownedSql(row.iso, next.iso, row.heldRunIds, []);
-    const q = db
-      .select({ id: messages.id })
-      .from(messages)
-      .where(
-        and(
-          eq(messages.orgId, orgId),
-          eq(messages.channelId, channelId),
-          isNull(messages.threadId),
-          isNull(messages.deletedAt),
-          owns,
-        ),
-      );
-    return [and(eq(conversationSessions.id, row.id), sql`not exists (${q})`)!];
-  });
-  for (let i = 0; i < candidates.length; i += 48) {
-    const absent = await db
-      .select({ id: conversationSessions.id })
-      .from(conversationSessions)
-      .where(
-        and(
-          eq(conversationSessions.orgId, orgId),
-          eq(conversationSessions.channelId, channelId),
-          or(...candidates.slice(i, i + 48)),
-        ),
-      );
-    for (const item of absent) empty.add(item.id);
-  }
-  return visibleTabs(rows, empty);
+  return { roots, hidden, parents };
 }
 
 /** The names people gave the conversation's tabs, by tab. */
 async function tabNamesOf(db: Executor, orgId: string, channelId: string): Promise<Map<string, string>> {
+  return (await tabNamesByChannel(db, orgId, [channelId])).get(channelId.toLowerCase()) ?? new Map();
+}
+
+async function tabNamesByChannel(db: Executor, orgId: string, ids: string[]) {
+  const names = new Map<string, Map<string, string>>();
+  if (!ids.length) return names;
+  const t = conversationSessionNames;
   const rows = await db
-    .select({ tab: conversationSessionNames.tab, title: conversationSessionNames.title })
-    .from(conversationSessionNames)
-    .where(and(eq(conversationSessionNames.orgId, orgId), eq(conversationSessionNames.channelId, channelId)));
-  return new Map(rows.map((r) => [r.tab, r.title]));
+    .select({ channel: t.channelId, tab: t.tab, title: t.title })
+    .from(t)
+    .where(and(eq(t.orgId, orgId), inArray(t.channelId, ids)));
+  for (const [channel, titles] of groupBy(rows, (r) => r.channel))
+    names.set(channel, new Map(titles.map((r) => [r.tab, r.title])));
+  return names;
 }
 
 /** A name as typed, on one line: blank is none (the tab goes back to its first line). */
@@ -322,13 +291,22 @@ export async function runSessionClosed(
   return rows.length > 0 && (await sessionIndexOf(db, rows, run)) < rows.length - 1;
 }
 
-/** Maps each session id of a conversation to its tab root (`first` for the first session). */
-export async function sessionTabMap(db: Executor, orgId: string, channelId: string): Promise<Map<string, string>> {
-  const rows = await cachedRows(db, orgId, channelId);
+// A cache refresh or a transactional read gets a new array. Never share derived
+// roots across snapshots, and never give callers a mutable reference to the index.
+const tabMaps = new WeakMap<Row[], Map<string, string>>();
+function tabsOf(rows: Row[]) {
+  const hit = tabMaps.get(rows);
+  if (hit) return hit;
   const tabOf = tabResolver(rows);
   const map = new Map<string, string>([[FIRST_TAB, FIRST_TAB]]);
   for (const row of rows) map.set(row.id, tabOf(row));
+  tabMaps.set(rows, map);
   return map;
+}
+
+/** Maps each session id of a conversation to its tab root (`first` for the first session). */
+export async function sessionTabMap(db: Executor, orgId: string, channelId: string): Promise<Map<string, string>> {
+  return new Map(tabsOf(await cachedRows(db, orgId, channelId)));
 }
 
 /** The tab root a session belongs to (`first` when `sessionId` is null or before any boundary). */
@@ -339,7 +317,7 @@ export async function sessionTabOf(
   sessionId: string | null,
 ): Promise<string> {
   if (!sessionId || sessionId === FIRST_TAB) return FIRST_TAB;
-  const map = await sessionTabMap(db, orgId, channelId);
+  const map = tabsOf(await cachedRows(db, orgId, channelId));
   return map.get(sessionId) ?? sessionId;
 }
 
@@ -360,10 +338,36 @@ export async function sessionWindowAt(
   // Refresh locally for a history check. Only writes invalidate other workers.
   // Never publish an uncommitted boundary from a transaction into the process cache.
   if (options?.fresh) caches.sessions.apply("delete", `${orgId}:${channelId}`);
-  const rows = await (options?.fresh && "rollback" in db ? rowsOf : cachedRows)(db, orgId, channelId);
+  return windowAt(db, await cachedRows(db, orgId, channelId), { id: runId ?? null, createdAt: at });
+}
+
+/** Simultaneous reads in a transaction share just this snapshot of the boundaries.
+ * The trigger sets the time, with the run's exact instant on a millisecond tie. */
+export async function sessionWindowsFor(
+  db: Executor,
+  orgId: string,
+  items: { id: string; channelId: string; createdAt: Date; iso?: string }[],
+) {
+  const channels = [...new Set(items.map((item) => item.channelId))];
+  const rows = groupBy(await rowsOf(db, orgId, channels), (row) => row.channelId);
+  const windows = new Map<string, SessionWindow>();
+  for (const item of items) {
+    const visits = rows.get(item.channelId);
+    if (!visits) continue;
+    const window = await windowAt(db, visits, item);
+    if (window) windows.set(item.id, window);
+  }
+  return windows;
+}
+
+async function windowAt(
+  db: Executor,
+  rows: Row[],
+  run: { id: string | null; createdAt: Date; iso?: string },
+): Promise<SessionWindow | null> {
   // The last that began by `at` (rows are in start order); for a run, the one it belongs to (`sessionIndexOf`).
   if (rows.length === 0) return null;
-  const i = await sessionIndexOf(db, rows, { id: runId ?? null, createdAt: at });
+  const i = await sessionIndexOf(db, rows, run);
   if (i < 0)
     return {
       sessionId: FIRST_TAB,
@@ -377,10 +381,9 @@ export async function sessionWindowAt(
     };
   const row = rows[i] as Row;
   const next = rows[i + 1];
-  const tabOf = tabResolver(rows);
   return {
     sessionId: row.id,
-    tab: tabOf(row),
+    tab: tabsOf(rows).get(row.id) ?? row.id,
     from: row.startedAt,
     until: next?.startedAt ?? null,
     fromIso: row.iso,
@@ -416,7 +419,7 @@ async function sessionIndexOf(
     let exact = run.iso;
     if (!exact && run.id) {
       const [stored] = await db
-        .select({ iso: instant(sql`${agentRuns.createdAt}`) })
+        .select({ iso: sessionInstant(sql`${agentRuns.createdAt}`) })
         .from(agentRuns)
         .where(
           and(
@@ -569,7 +572,7 @@ async function openSession(
     // One boundary at a time per conversation: two pencils at once make two sessions in order, each closing one.
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`session:${input.channelId}`}))`);
     const atWork = await tx
-      .select({ id: agentRuns.id, iso: instant(sql`${agentRuns.createdAt}`) })
+      .select({ id: agentRuns.id, iso: sessionInstant(sql`${agentRuns.createdAt}`) })
       .from(agentRuns)
       .where(
         and(
@@ -594,7 +597,7 @@ async function openSession(
         // The time after the lock, not the transaction's start: a boundary that waited on another comes after it.
         startedAt: sql`clock_timestamp()`,
         continuesId: input.continues?.id ?? null,
-        spans: (input.continues?.spans ?? []).slice(-SPANS_MAX),
+        spans: (input.continues?.spans ?? []).slice(-SPANS_KEPT),
         // The runs at work stay in the session they started in: a reopened session's own runs (made inside what it
         // carries) are this new one's, so they are not held away from it.
         heldRunIds: atWork.filter((r) => !inSpans(r, input.continues?.spans ?? [])).map((r) => r.id),
@@ -683,7 +686,7 @@ export async function closedStretch(db: Executor, row: typeof sessionSummaries.$
     .select({
       id: conversationSessions.id,
       held: conversationSessions.heldRunIds,
-      iso: instant(sql`${conversationSessions.startedAt}`),
+      iso: sessionInstant(sql`${conversationSessions.startedAt}`),
     })
     .from(conversationSessions)
     .where(
@@ -708,88 +711,169 @@ export async function closedStretch(db: Executor, row: typeof sessionSummaries.$
   };
 }
 
-/** The first thing a person said matching `scope`, cut to `TITLE_MAX`. */
-async function firstTitleWhere(db: Executor, orgId: string, channelId: string, scope: SQL): Promise<string | null> {
-  const [first] = await db
-    .select({ body: messages.body, meta: messages.meta })
-    .from(messages)
-    .where(
-      and(
-        eq(messages.orgId, orgId),
-        eq(messages.channelId, channelId),
-        mainTimelineSql(),
-        isNull(messages.deletedAt),
-        eq(messages.authorType, "person"),
-        scope,
-      ),
-    )
-    .orderBy(asc(messages.createdAt))
-    .limit(1);
-  const text = first ? readableBody(first.body, first.meta as Record<string, unknown> | null).trim() : "";
+type Range = {
+  dm?: string;
+  slot: number;
+  lo: string;
+  hi: string;
+  skip?: readonly string[];
+  late?: readonly string[];
+  carried?: boolean;
+  closed?: string;
+};
+const rangeRows = sql`jsonb_to_recordset(${sql.placeholder("ranges")}::jsonb)
+  s(dm uuid,slot int,lo timestamptz,hi timestamptz,skip uuid[],late uuid[],carried boolean,closed uuid)`;
+
+// Keep the time bounds on the indexed columns. Only a run held across a cut can add a later message.
+export function sessionRangeTime(late = false) {
+  return late
+    ? sql`created_at>=s.hi and ${sessionRunSql}=any(s.late)`
+    : sql`created_at>=s.lo and created_at<s.hi and
+     case when cardinality(s.skip)>0 then coalesce(${sessionRunSql}<>all(s.skip),true) else true end`;
+}
+
+function inRange(late = false, channel = sql`${sql.placeholder("channelId")}`) {
+  return sql`org_id=${sql.placeholder("orgId")} and channel_id=${channel} and deleted_at is null and ${mainTimelineSql()} and ${sessionRangeTime(late)}`;
+}
+
+type Facts = {
+  slot: number;
+  total: number;
+  own: number;
+  first: string | null;
+  carried: boolean | null;
+  body: string | null;
+  meta: Record<string, unknown> | null;
+};
+function titleOf(line: Pick<Facts, "body" | "meta"> | undefined) {
+  const text = line?.body != null ? readableBody(line.body, line.meta).trim() : "";
   return text ? (text.length > TITLE_MAX ? `${text.slice(0, TITLE_MAX - 1).trimEnd()}…` : text) : null;
 }
 
-/**
- * A session's message counts and title: `ownMessages` counts only its own stretch (used to decide whether a reopening
- * added anything of its own), while `messages` counts all visible top-level messages across its own stretch and carried
- * `spans` (matching `sessionMessages`). `skipVisibleWhenEmpty` short-circuits closed empty reopenings that will be
- * collapsed out of the list.
- */
-async function sessionFacts(
-  db: Executor,
-  orgId: string,
-  channelId: string,
-  own: SQL,
-  spans: readonly SessionSpan[] = [],
-  options: { skipVisibleWhenEmpty?: boolean } = {},
-) {
-  const base = [
-    eq(messages.orgId, orgId),
-    eq(messages.channelId, channelId),
-    mainTimelineSql(),
-    isNull(messages.deletedAt),
-  ];
-  const carried = spans.map((s) => spanSql(s));
-  if (carried.length === 0 || options.skipVisibleWhenEmpty) {
-    const [ownCount] = await db
-      .select({ n: sql<number>`count(*)`.mapWith(Number), firstAt: sql<Date | null>`min(${messages.createdAt})` })
-      .from(messages)
-      .where(and(...base, own));
-    const ownMessages = ownCount?.n ?? 0;
-    const firstAt = ownCount?.firstAt ? new Date(ownCount.firstAt) : null;
-    if (carried.length === 0) {
-      const title = ownMessages > 0 ? await firstTitleWhere(db, orgId, channelId, own) : null;
-      return { title, ownMessages, messages: ownMessages, firstAt };
-    }
-    if (ownMessages === 0) return { title: null, ownMessages: 0, messages: 0, firstAt };
+// Without carried or late work the intervals already partition the page. Count
+// directly and stop at the first person instead of sorting every matching message.
+const simpleFacts = preparedFor((db) =>
+  prepareSql(
+    db,
+    "session_simple_facts",
+    sql`
+  select s.slot,c.total,c.total as own,c.first,false as carried,t.body,t.meta
+  from ${rangeRows}
+  cross join lateral (
+    select count(*)::int as total,min(created_at) as first from ${messages} where ${inRange()}
+  ) c left join lateral (
+    select body,meta from ${messages} where ${inRange()} and author_type='person'
+    order by created_at,id limit 1
+  ) t on true`,
+  ),
+);
+
+// Deduplicate by the partitioned primary key across overlapping spans. Only the two
+// candidate titles per session need message bodies, even in a very long conversation.
+const pageFacts = preparedFor((db) => {
+  const matches = (late: boolean) => sql`select id,created_at,author_type from ${messages}
+    where ${late ? sql`cardinality(s.late)>0 and` : sql``} ${inRange(late)}`;
+  return prepareSql(
+    db,
+    "session_facts",
+    sql`
+   with hits as (
+     select s.slot,coalesce(s.carried,false) as carried,m.*
+     from ${rangeRows} cross join lateral (
+       ${matches(false)} union all ${matches(true)}
+     ) m
+   ), counts as (
+     select slot,count(distinct (created_at,id))::int as total,
+       (count(*) filter(where not carried))::int as own,min(created_at) filter(where not carried) as first
+     from hits group by slot
+   ), titles as (
+     select distinct on (slot,carried) slot,carried,created_at,id from hits
+     where author_type='person' order by slot,carried,created_at,id
+   )
+   select c.*,t.carried,m.body,m.meta from counts c left join titles t using(slot)
+     left join ${messages} m on m.id=t.id and m.created_at=t.created_at and m.org_id=${sql.placeholder("orgId")} and m.channel_id=${sql.placeholder("channelId")}`,
+  );
+});
+
+const emptyVisits = preparedFor((db) =>
+  prepareSql(
+    db,
+    "empty_visits",
+    sql`
+   select s.dm,s.slot from ${rangeRows}
+   where not exists (select from ${sessionSummaries} where org_id=${sql.placeholder("orgId")} and channel_id=s.dm
+     and closed_by=s.closed and status='done')
+   and not exists (select from ${messages} where ${inRange(false, sql`s.dm`)})`,
+  ),
+);
+
+async function sessionFacts(db: Executor, orgId: string, channelId: string, ranges: Range[]) {
+  const query = ranges.some((r) => r.carried || r.late?.length) ? pageFacts : simpleFacts;
+  const rows = readRows<Facts>(await query(db).execute({ orgId, channelId, ranges: JSON.stringify(ranges) }));
+  const facts = new Map<number, Facts & { title: string | null }>();
+  for (const row of rows) {
+    const prior = facts.get(row.slot)?.title;
+    const title = row.carried && prior ? prior : (titleOf(row) ?? prior ?? null);
+    facts.set(row.slot, { ...row, title });
   }
-  const visible = or(own, ...carried) as SQL;
-  const [counts] = await db
-    .select({
-      own: sql<number>`count(*) filter (where ${own})`.mapWith(Number),
-      total: sql<number>`count(*)`.mapWith(Number),
-      firstAt: sql<Date | null>`min(${messages.createdAt}) filter (where ${own})`,
-    })
-    .from(messages)
-    .where(and(...base, visible));
-  const ownMessages = counts?.own ?? 0;
-  const total = counts?.total ?? ownMessages;
-  const firstAt = counts?.firstAt ? new Date(counts.firstAt) : null;
-  const ownTitle = ownMessages > 0 ? await firstTitleWhere(db, orgId, channelId, own) : null;
-  const title = ownTitle ?? (total > 0 ? await firstTitleWhere(db, orgId, channelId, or(...carried) as SQL) : null);
-  return { title, ownMessages, messages: total, firstAt };
+  return facts;
 }
 
-/** The first thing a person said in a session's own stretch, and how many top-level messages it owns. */
-async function stretchFacts(
-  db: Executor,
-  orgId: string,
-  channelId: string,
-  from: string | null,
-  until: string | null,
-  held: { own: readonly string[]; late: readonly string[] } = { own: [], late: [] },
-) {
-  return sessionFacts(db, orgId, channelId, ownedSql(from, until, held.own, held.late));
+function addRanges(ranges: Range[], slot: number, row?: Row, next?: Row, dm?: string) {
+  const skip = row?.heldRunIds ?? [];
+  const late = lateRunsOf(skip, next?.heldRunIds);
+  ranges.push({ dm, slot, lo: row?.iso ?? "-infinity", hi: next?.iso ?? "infinity", skip, late });
+  for (const span of row?.spans ?? [])
+    ranges.push({ dm, slot, lo: span.from, hi: span.until, skip: span.skip, late: span.late, carried: true });
+  return late;
+}
+
+// One index seek per stretch. A blank current line falls back to the earliest carried line.
+const firstLines = preparedFor((db) => {
+  const first = (late: boolean) => sql`select body,meta,created_at,id from ${messages}
+    where ${late ? sql`cardinality(s.late)>0 and` : sql``} ${inRange(late, sql`s.dm`)} and author_type='person'
+    order by created_at,id limit 1`;
+  return prepareSql(
+    db,
+    "current_session_titles",
+    sql`
+    select distinct on (s.dm,coalesce(s.carried,false)) s.dm,t.body,t.meta
+    from ${rangeRows} cross join lateral ((${first(false)}) union all (${first(true)})) t
+    order by s.dm,coalesce(s.carried,false),t.created_at,t.id`,
+  );
+});
+
+/** One title per channel, keyed by canonical UUID. Caller controls visibility as for currentSessionTitle. */
+export async function currentSessionTitles(db: Database, orgId: string, channelIds: string[]) {
+  const channels = [...new Set(channelIds.map((id) => id.toLowerCase()))];
+  const titles = new Map<string, string>();
+  if (!channels.length) return titles;
+  const visits = groupBy(await rowsOf(db, orgId, channels), (row) => row.channelId);
+  const names = await tabNamesByChannel(db, orgId, [...visits.keys()]);
+  const named = new Map([...visits].filter(([id]) => names.has(id)));
+  const hidden = await hiddenVisits(db, orgId, named);
+  const ranges: Range[] = [];
+  for (const dm of channels) {
+    const rows = visits.get(dm) ?? [];
+    const row = rows.at(-1);
+    const given = names.get(dm);
+    if (row && given) {
+      const layout = resolveLayout(rows, hidden.get(dm) ?? new Set());
+      const name = given.get(layout.roots.get(row.id) ?? row.id) ?? given.get(tabResolver(rows)(row));
+      if (name) titles.set(dm, name);
+    }
+    if (!titles.has(dm)) addRanges(ranges, 0, row, undefined, dm);
+  }
+  if (ranges.length) {
+    const lines = readRows<Pick<Facts, "body" | "meta"> & { dm: string }>(
+      await firstLines(db).execute({ orgId, ranges: JSON.stringify(ranges) }),
+    );
+    for (const line of lines) {
+      const title = titleOf(line);
+      if (title && !titles.has(line.dm)) titles.set(line.dm, title);
+    }
+  }
+  return titles;
 }
 
 /**
@@ -798,17 +882,8 @@ async function stretchFacts(
  * caller decides who reads it (`bugDeskNow` shows only this title, never the conversation).
  */
 export async function currentSessionTitle(db: Database, orgId: string, channelId: string): Promise<string | null> {
-  const rows = await rowsOf(db, orgId, channelId);
-  const row = rows.at(-1);
-  if (!row) return (await stretchFacts(db, orgId, channelId, null, null)).title;
-  const names = await tabNamesOf(db, orgId, channelId);
-  const named = names.size
-    ? (names.get((await nameRoots(db, orgId, channelId, rows)).get(row.id)!) ?? names.get(tabResolver(rows)(row)))
-    : null;
-  if (named) return named;
-  const own = await stretchFacts(db, orgId, channelId, row.iso, null, { own: row.heldRunIds, late: [] });
-  if (own.title || row.spans.length === 0) return own.title;
-  return firstTitleWhere(db, orgId, channelId, or(...row.spans.map((s) => spanSql(s))) as SQL);
+  const id = channelId.toLowerCase();
+  return (await currentSessionTitles(db, orgId, [id])).get(id) ?? null;
 }
 
 /** The conversation's sessions, the current one first, then the earlier ones newest first. */
@@ -819,103 +894,95 @@ export async function listSessions(
   channelId: string,
   options: { only?: { id: string | null } } = {},
 ): Promise<ConversationSession[]> {
-  await requireChannelAccess(db, userId, orgId, channelId);
-  const rows = await rowsOf(db, orgId, channelId);
-  if (rows.length === 0) return [];
-  // One session alone (a tab switched to, the session just opened): its facts only, not every row's. A conversation
-  // gains a row with every switch of tab, so reading them all made each switch slower than the one before.
-  const only = options.only;
-  const wanted = (id: string | null) => !only || only.id === id;
-  const starterIds = [...new Set(rows.flatMap((r) => (r.startedBy && wanted(r.id) ? [r.startedBy] : [])))];
-  const tabOf = tabResolver(rows);
-  const [summaries, starters, names] = await Promise.all([
-    db
-      .select()
-      .from(sessionSummaries)
-      .where(and(eq(sessionSummaries.orgId, orgId), eq(sessionSummaries.channelId, channelId))),
-    starterIds.length > 0
-      ? db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, starterIds))
-      : Promise.resolve([]),
-    tabNamesOf(db, orgId, channelId),
-  ]);
-  const summaryOf = new Map(summaries.map((x) => [x.closedBy, summaryView(x)]));
-  const done = new Set(summaries.filter((s) => s.status === "done").map((s) => s.closedBy));
-  const nameOf = new Map(starters.map((u) => [u.id, u.name]));
-  const out: ConversationSession[] = [];
-  // Closed reopenings where nobody wrote anything new add no distinct history: collapse them out of the full list and
-  // re-link any successor's `continuesId` through them so chains stay intact without hiding distinct non-empty branches.
-  const collapsedParent = new Map<string, string | null>();
-  const resolveContinues = (id: string | null): string | null => {
-    const seen = new Set<string>();
-    let cur = id;
-    while (cur && collapsedParent.has(cur) && !seen.has(cur)) {
-      seen.add(cur);
-      cur = collapsedParent.get(cur) ?? null;
-    }
-    return cur;
-  };
-  // The first session: everything before the first boundary, while it has anything.
-  const firstRow = rows[0];
-  if (firstRow && wanted(null)) {
-    const facts = await stretchFacts(db, orgId, channelId, null, firstRow.iso, {
-      own: [],
-      late: firstRow.heldRunIds,
-    });
-    if (facts.messages > 0)
-      out.push({
-        id: null,
-        startedAt: (facts.firstAt ?? firstRow.startedAt).toISOString(),
-        endedAt: firstRow.iso,
-        current: false,
-        title: facts.title,
-        name: names.get(FIRST_TAB) ?? null,
-        messages: facts.messages,
-        ownMessages: facts.ownMessages,
-        spans: [],
-        heldRunIds: [],
-        continuesId: null,
-        startedBy: null,
-        summary: summaryOf.get(firstRow.id) ?? null,
-      });
-  }
-  for (const [i, row] of rows.entries()) {
-    if (!wanted(row.id)) continue;
-    const next = rows[i + 1];
-    const late = lateRunsOf(row.heldRunIds, next?.heldRunIds);
-    const summary = next ? (summaryOf.get(next.id) ?? null) : null;
-    const canCollapse = !only && collapsible(row, next, done);
-    const own = ownedSql(row.iso, next?.iso ?? null, row.heldRunIds, late);
-    const facts = await sessionFacts(db, orgId, channelId, own, row.spans, { skipVisibleWhenEmpty: canCollapse });
-    const continuesId = only ? row.continuesId : resolveContinues(row.continuesId);
-    if (canCollapse && facts.ownMessages === 0) {
-      collapsedParent.set(row.id, continuesId);
-      continue;
-    }
-    out.push({
-      id: row.id,
-      startedAt: row.iso,
-      endedAt: next?.iso ?? null,
-      current: !next,
-      title: facts.title,
-      name: names.get(tabOf(row)) ?? null,
-      messages: facts.messages,
-      ownMessages: facts.ownMessages,
-      spans: row.spans,
-      heldRunIds: row.heldRunIds,
-      continuesId,
-      startedBy: row.startedBy ? { id: row.startedBy, name: nameOf.get(row.startedBy) ?? "" } : null,
-      summary,
-    });
-  }
-  if (only && !names.size) return out.reverse();
-  const roots = only
-    ? await nameRoots(db, orgId, channelId, rows, done)
-    : visibleTabs(rows, new Set(collapsedParent.keys()));
-  for (const item of out) if (item.id) item.name = names.get(roots.get(item.id)!) ?? item.name;
-  return out.reverse().slice(0, LIST_MAX);
+  return (await readSessions(db, userId, orgId, channelId, options.only)).map((item) => item.session);
 }
 
-function summaryView(row: typeof sessionSummaries.$inferSelect): SessionSummaryView {
+async function readSessions(
+  db: Database,
+  userId: string,
+  orgId: string,
+  channelId: string,
+  only?: { id: string | null },
+): Promise<{ session: ConversationSession; late: string[] }[]> {
+  await requireChannelAccess(db, userId, orgId, channelId);
+  const names = await tabNamesOf(db, orgId, channelId);
+  const rows = await rowsOf(db, orgId, channelId, names.size ? undefined : (only ?? "page"));
+  if (!rows.length) return [];
+  const layout = !only || names.size ? await tabLayout(db, orgId, channelId, rows, names.size > 0) : undefined;
+  const originalKey = names.size ? tabResolver(rows) : null;
+  // Keep the original next boundary even when that visit is hidden. Stop before fetching
+  // counts, titles, people or summary contents for anything outside the requested page.
+  const selected = [];
+  const ranges: Range[] = [];
+  for (let i = rows.length - 1; i >= -1 && selected.length < LIST_MAX; i--) {
+    const row = rows[i];
+    const id = row?.id ?? null;
+    if (only ? only.id !== id : layout?.hidden.has(i)) continue;
+    const next = rows[i + 1];
+    const late = addRanges(ranges, i, row, next);
+    const parent = row?.continuesId ?? null;
+    const continuesId = !only && parent && layout?.parents.has(parent) ? (layout.parents.get(parent) ?? null) : parent;
+    selected.push({ slot: i, row, id, next, late, continuesId });
+  }
+  if (!selected.length) return [];
+  const closed = selected.flatMap(({ next }) => (next ? [next.id] : []));
+  const [facts, summaries, nameOf] = await Promise.all([
+    sessionFacts(db, orgId, channelId, ranges),
+    closed.length
+      ? db
+          .select({
+            closedBy: sessionSummaries.closedBy,
+            status: sessionSummaries.status,
+            title: sessionSummaries.title,
+            summary: sessionSummaries.summary,
+            digest: sessionSummaries.digest,
+          })
+          .from(sessionSummaries)
+          .where(
+            and(
+              eq(sessionSummaries.orgId, orgId),
+              eq(sessionSummaries.channelId, channelId),
+              inArray(sessionSummaries.closedBy, closed),
+            ),
+          )
+      : [],
+    userNamesOf(
+      db,
+      selected.map(({ row }) => row?.startedBy),
+    ),
+  ]);
+  const summaryOf = new Map(summaries.map((x) => [x.closedBy, summaryView(x)]));
+  return selected.flatMap(({ slot, row, id, next, late, continuesId }) => {
+    const f = facts.get(slot);
+    if (!row && !f?.first) return [];
+    const key = row ? (layout?.roots.get(row.id) ?? row.id) : FIRST_TAB;
+    const name = names.get(key) ?? (row && originalKey ? names.get(originalKey(row)) : null) ?? null;
+    return [
+      {
+        late,
+        session: {
+          id,
+          startedAt: row?.iso ?? new Date(f?.first ?? 0).toISOString(),
+          endedAt: next?.iso ?? null,
+          current: !next,
+          title: f?.title ?? null,
+          name,
+          messages: f?.total ?? 0,
+          ownMessages: f?.own ?? 0,
+          spans: row?.spans ?? [],
+          heldRunIds: row?.heldRunIds ?? [],
+          continuesId,
+          startedBy: row?.startedBy ? { id: row.startedBy, name: nameOf.get(row.startedBy) ?? "" } : null,
+          summary: next ? (summaryOf.get(next.id) ?? null) : null,
+        },
+      },
+    ];
+  });
+}
+
+function summaryView(
+  row: Pick<typeof sessionSummaries.$inferSelect, "status" | "title" | "summary" | "digest">,
+): SessionSummaryView {
   return {
     status: row.status,
     title: row.title,
@@ -934,18 +1001,10 @@ export async function sessionMessages(
   channelId: string,
   sessionId: string | null,
 ) {
-  const [session] = await listSessions(db, userId, orgId, channelId, { only: { id: sessionId } });
-  if (!session) throw new NotFoundError("Session not found");
-  // The session that closed it: its held runs that aren't this one's are this one's own.
-  const next = session.endedAt
-    ? (await rowsOf(db, orgId, channelId)).find((r) => r.iso === session.endedAt)
-    : undefined;
-  const own = ownedSql(
-    session.id === null ? null : session.startedAt,
-    session.endedAt,
-    session.heldRunIds,
-    lateRunsOf(session.heldRunIds, next?.heldRunIds),
-  );
+  const [item] = await readSessions(db, userId, orgId, channelId, { id: sessionId });
+  if (!item) throw new NotFoundError("Session not found");
+  const { session, late } = item;
+  const own = ownedSql(session.id === null ? null : session.startedAt, session.endedAt, session.heldRunIds, late);
   // What a reopened session carries comes back whole.
   const carried = session.spans.map((s) => spanSql(s));
   const rows = await db
@@ -960,33 +1019,9 @@ export async function sessionMessages(
         or(own, ...carried),
       ),
     )
-    .orderBy(asc(messages.createdAt))
+    .orderBy(asc(messages.createdAt), asc(messages.id))
     .limit(VIEW_MAX);
   return withReceipts(db, orgId, rows);
-}
-
-/**
- * The stretches an earlier session holds: its own and the ones it carries, oldest first (it has an end). A session
- * nothing was said in adds no stretch of its own: going back and forth between two tabs would otherwise fill
- * `SPANS_MAX` with empty stretches and drop the conversation's first ones, and an empty new tab reopened would carry an
- * empty stretch and stop reading as new (docs/adr/doug-0056-conversation-sessions.md, addendum 2026-12-10).
- */
-function stretchesOf(session: ConversationSession, late: readonly string[]): SessionSpan[] {
-  if (session.ownMessages === 0 && late.length === 0) return [...session.spans];
-  return [
-    ...session.spans,
-    ownSpan(session.startedAt, session.endedAt ?? new Date().toISOString(), session.heldRunIds, late),
-  ];
-}
-
-/** A stretch with the runs that change what it owns, written only when there are any. */
-function ownSpan(from: string, until: string, skip: readonly string[], late: readonly string[]): SessionSpan {
-  return {
-    from,
-    until,
-    ...(skip.length > 0 ? { skip: [...skip] } : {}),
-    ...(late.length > 0 ? { late: [...late] } : {}),
-  };
 }
 
 /**
@@ -1002,15 +1037,10 @@ export async function reopenSession(
   options: { pubsub?: PubSub } = {},
 ) {
   await requireSessionStarter(db, userId, orgId, channelId);
-  const [session] = await listSessions(db, userId, orgId, channelId, { only: { id: sessionId } });
-  if (!session || session.current) throw new NotFoundError("Session not found");
-  // The session that closed it: its held runs that weren't this one's answered here after the boundary.
-  const next = (await rowsOf(db, orgId, channelId)).find((r) => r.iso === session.endedAt);
-  const late = lateRunsOf(session.heldRunIds, next?.heldRunIds);
-  const spans =
-    session.id === null
-      ? [ownSpan(new Date(0).toISOString(), session.endedAt ?? new Date().toISOString(), [], late)]
-      : stretchesOf(session, late);
+  const [item] = await readSessions(db, userId, orgId, channelId, { id: sessionId });
+  if (!item || item.session.current) throw new NotFoundError("Session not found");
+  const { session, late } = item;
+  const spans = reopenedSpans(session, late, new Date().toISOString());
   return openSession(db, { orgId, channelId, userId, continues: { id: session.id, spans }, pubsub: options.pubsub });
 }
 
@@ -1039,7 +1069,7 @@ export async function renameSession(
   // The first session is listed only once a boundary closed it.
   if (sessionId === null ? rows.length === 0 && !place.channel.dmKey?.includes("|x:tab:") : !row)
     throw new NotFoundError("Session not found");
-  const tab = row ? (await nameRoots(db, orgId, channelId, rows)).get(row.id)! : FIRST_TAB;
+  const tab = row ? ((await tabLayout(db, orgId, channelId, rows)).roots.get(row.id) ?? row.id) : FIRST_TAB;
   const where = and(
     eq(conversationSessionNames.orgId, orgId),
     eq(conversationSessionNames.channelId, channelId),
@@ -1079,7 +1109,7 @@ export async function earlierSessionOf(
   const [m] = await db
     .select({
       createdAt: messages.createdAt,
-      iso: instant(sql`${messages.createdAt}`),
+      iso: sessionInstant(sql`${messages.createdAt}`),
       runId: sql<string | null>`${sessionRunSql}`,
     })
     .from(messages)

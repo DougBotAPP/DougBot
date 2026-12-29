@@ -15,7 +15,6 @@ import {
   desc,
   type Executor,
   eq,
-  gt,
   inArray,
   isNotNull,
   isNull,
@@ -27,7 +26,7 @@ import {
 } from "@dougbot/db";
 import type { EmbeddingResult } from "@dougbot/providers";
 import { agentIdsSeen, isPlaybook } from "./audience";
-import { caches } from "./cache";
+import { cached, caches } from "./cache";
 import { ACCESS_WORD, HOW_TO_WORD } from "./context/items";
 import { personAgentDmKey } from "./dms";
 import { ValidationError } from "./errors";
@@ -45,9 +44,9 @@ import {
 import { getMessage, replyExcerpt } from "./messages";
 import { isQuietNotice, quietNoticeSql, silentAutoWorkSql } from "./notices";
 import { can, requirePermission } from "./organizations";
-import { enqueue } from "./outbox";
+import { enqueueMany } from "./outbox";
 import { isRoutineRoomKey } from "./routine-brief";
-import { builders, extraSources, registerDocumentBuilder } from "./search-sources";
+import { builders, pages, registerPagedSource, registerTable } from "./search-sources";
 import { openOrg } from "./standing";
 import { adminChannelSql, fileSeenSql, fileSharedSql, taskSeenSql } from "./task-access";
 import { visibleWikiPageIds } from "./wiki-links";
@@ -62,45 +61,78 @@ export interface SearchDeps {
   gateway: Pick<ModelGateway, "embed">;
 }
 
-registerDocumentBuilder("message", async (db, orgId, id) => {
-  const m = await getMessage(db, orgId, id);
-  // A notice only its agent reads, or one written for the agent that is never news, is nobody's to find.
-  // Backfills and jobs already in the queue must also skip server-rendered notices and private
-  // routine instructions. A canceled automation must not pay to embed its own brief.
-  if (!m || m.deletedAt || isQuietNotice(m.meta) || m.meta.localReport === true || m.meta.routineBrief) return null;
-  return { orgId, kind: "message", sourceId: m.id, channelIds: [m.channelId], body: m.body, createdAt: m.createdAt };
-});
+const messageFields = {
+  id: messages.id,
+  orgId: messages.orgId,
+  channelId: messages.channelId,
+  createdAt: messages.createdAt,
+  body: messages.body,
+  meta: messages.meta,
+  deletedAt: messages.deletedAt,
+};
+type IndexedMessage = Pick<typeof messages.$inferSelect, keyof typeof messageFields>;
 
-registerDocumentBuilder("context_item", async (db, orgId, id) => {
-  const [c] = await db
-    .select()
-    .from(contextItems)
-    .where(and(eq(contextItems.id, id), eq(contextItems.orgId, orgId)));
-  // Archived and superseded items leave the index; `expand` still reaches them by id.
-  if (c?.status !== "active" || c.supersededBy) return null;
+function messageDocument(m: IndexedMessage | null): SearchDocument | null {
+  // Backfills and pending jobs must skip agent-only notices, server reports and routine briefs alike.
+  if (!m || m.deletedAt || isQuietNotice(m.meta) || m.meta.localReport === true || m.meta.routineBrief) return null;
   return {
-    orgId,
-    kind: "context_item",
-    sourceId: c.id,
+    orgId: m.orgId,
+    kind: "message",
+    sourceId: m.id,
+    channelIds: [m.channelId],
+    body: m.body,
+    createdAt: m.createdAt,
+  };
+}
+
+registerPagedSource<IndexedMessage>(
+  "message",
+  async (db, orgId, id) => messageDocument(await getMessage(db, orgId, id)),
+  // The live (org, channel, id) index gives a stable cursor even for a whole import at the same instant.
+  (db, orgId, size, after) =>
+    db
+      .select(messageFields)
+      .from(messages)
+      .where(
+        and(
+          eq(messages.orgId, orgId),
+          isNull(messages.deletedAt),
+          after
+            ? sql`(${messages.channelId}, ${messages.id}) > (${after.channelId}::uuid, ${after.id}::uuid)`
+            : undefined,
+        ),
+      )
+      .orderBy(messages.channelId, messages.id)
+      .limit(size),
+  messageDocument,
+);
+
+registerTable(
+  "context_item",
+  contextItems,
+  (c) => ({
     channelIds: c.channelIds,
     title: `${c.kind}${c.title ? `: ${c.title}` : ""}`,
     body: c.content,
-    // Its key is English (`KEY_DESCRIPTION`): a request in another language still finds it by those words (ADR 0167).
+    // Keep the English key searchable even when the query and the memory use different languages (ADR 0167).
     keywords: c.subjectKey
       .split(" ")
       .filter((w) => w !== HOW_TO_WORD && w !== ACCESS_WORD)
       .join(" "),
-    createdAt: c.createdAt,
-  };
-});
+  }),
+  and(eq(contextItems.status, "active"), isNull(contextItems.supersededBy)),
+);
 
 /** Enqueues (re)indexing of one source, in the caller's transaction. */
-export async function enqueueIndex(tx: Executor, input: { orgId: string; kind: SearchKind; sourceId: string }) {
-  await enqueue(tx, {
-    orgId: input.orgId,
-    kind: "search.index",
-    payload: { kind: input.kind, sourceId: input.sourceId },
-  });
+export function enqueueIndex(tx: Executor, input: { orgId: string; kind: SearchKind; sourceId: string }) {
+  return enqueueIndexes(tx, input.orgId, input.kind, [input.sourceId]);
+}
+
+export function enqueueIndexes(tx: Executor, orgId: string, kind: SearchKind, ids: readonly string[]) {
+  return enqueueMany(
+    tx,
+    ids.map((sourceId) => ({ orgId, kind: "search.index", payload: { kind, sourceId } })),
+  );
 }
 
 /** Job `search.index`: builds the document (or removes it), embeds it if possible, upserts. */
@@ -124,105 +156,51 @@ async function upsertWithEmbeddings(
   deps: SearchDeps,
   orgId: string,
   docs: SearchDocument[],
-  resolvedIndex?: Awaited<ReturnType<SearchDeps["search"]["forOrg"]>>,
+  resolvedIndex?: SearchIndex,
 ) {
-  if (docs.length === 0) return;
-  const withVectors: SearchDocument[] = [];
-  let failed = false;
-  let failure: unknown;
-  for (const kind of new Set(docs.map((d) => d.kind))) {
-    const group = docs.filter((d) => d.kind === kind);
-    let embedded: EmbeddingResult | null = null;
-    try {
-      embedded = await deps.gateway.embed({
-        orgId,
-        texts: group.map((d) =>
-          cutText(`${d.title ? `${d.title}\n` : ""}${d.body}${d.keywords ? `\n${d.keywords}` : ""}`, 8000),
-        ),
-        inputType: "document",
-        kinds: [kind],
-      });
-    } catch (error) {
-      failed = true;
-      failure = error;
-    }
-    for (const [i, d] of group.entries()) {
-      withVectors.push({ ...d, embedding: embedded?.vectors[i] ?? null, embeddingModel: embedded?.model ?? null });
-    }
+  const first = docs[0];
+  if (!first) return;
+  // Every page belongs to a single registered source. Preserve vector positions within that page.
+  let embedded: EmbeddingResult | null = null;
+  try {
+    embedded = await deps.gateway.embed({
+      orgId,
+      texts: docs.map((d) =>
+        cutText(`${d.title ? `${d.title}\n` : ""}${d.body}${d.keywords ? `\n${d.keywords}` : ""}`, 8000),
+      ),
+      inputType: "document",
+      kinds: [first.kind],
+    });
+  } finally {
+    // Even when the provider fails, make the words searchable before the job retries.
+    const index = resolvedIndex ?? (await deps.search.forOrg(orgId));
+    await index.upsert(
+      docs.map((d, i) => ({ ...d, embedding: embedded?.vectors[i] ?? null, embeddingModel: embedded?.model ?? null })),
+    );
   }
-  await (resolvedIndex ?? (await deps.search.forOrg(orgId))).upsert(withVectors);
-  if (failed) throw failure;
 }
 
-/**
- * Job `search.reindex`: rebuilds an organization's index (messages, context items, then the kinds modules register),
- * in pages, embedding each page in one call. `kinds`: only those.
- */
+/** Rebuild in bounded pages, starting with conversations and memories. */
 export async function reindexOrg(
   deps: SearchDeps,
   orgId: string,
   options: { pageSize?: number; kinds?: readonly SearchKind[] } = {},
 ) {
-  const page = options.pageSize ?? 200;
-  const wanted = (kind: SearchKind) => !options.kinds?.length || options.kinds.includes(kind);
+  const size = options.pageSize ?? 200;
+  if (!Number.isSafeInteger(size) || size < 1) throw new RangeError("Invalid search page size");
   let indexed = 0;
-  let cursor = new Date(0);
-  let cursorId = "";
-  while (wanted("message")) {
-    const rows = await deps.db
-      .select({ id: messages.id, createdAt: messages.createdAt })
-      .from(messages)
-      .where(and(eq(messages.orgId, orgId), isNull(messages.deletedAt), gt(messages.createdAt, cursor)))
-      .orderBy(asc(messages.createdAt), asc(messages.id))
-      .limit(page);
-    const docs: SearchDocument[] = [];
-    for (const r of rows) {
-      if (r.id === cursorId) continue;
-      const doc = await builders.get("message")?.(deps.db, orgId, r.id);
-      if (doc) docs.push(doc);
-    }
-    await upsertWithEmbeddings(deps, orgId, docs);
-    indexed += docs.length;
-    if (rows.length < page) break;
-    const last = rows.at(-1);
-    if (!last) break;
-    cursor = new Date(last.createdAt.getTime() - 1);
-    cursorId = last.id;
-  }
-  const items = wanted("context_item")
-    ? await deps.db
-        .select({ id: contextItems.id })
-        .from(contextItems)
-        .where(and(eq(contextItems.orgId, orgId), eq(contextItems.status, "active"), isNull(contextItems.supersededBy)))
-    : [];
-  for (let i = 0; i < items.length; i += page) {
-    const docs: SearchDocument[] = [];
-    for (const it of items.slice(i, i + page)) {
-      const doc = await builders.get("context_item")?.(deps.db, orgId, it.id);
-      if (doc) docs.push(doc);
-    }
-    await upsertWithEmbeddings(deps, orgId, docs);
-    indexed += docs.length;
-  }
-  for (const [kind, builder] of builders) {
-    if (kind === "message" || kind === "context_item" || !wanted(kind)) continue;
-    const ids = (await extraSources.get(kind)?.(deps.db, orgId)) ?? [];
-    for (let i = 0; i < ids.length; i += page) {
-      const docs: SearchDocument[] = [];
-      for (const id of ids.slice(i, i + page)) {
-        const doc = await builder(deps.db, orgId, id);
-        if (doc) docs.push(doc);
-      }
-      if (docs.length > 0) {
-        await upsertWithEmbeddings(deps, orgId, docs);
-        indexed += docs.length;
-      }
+  for (const kind of new Set<SearchKind>(["message", "context_item", ...builders.keys()])) {
+    if (options.kinds?.length && !options.kinds.includes(kind)) continue;
+    const scan = pages.get(kind);
+    if (!scan) continue;
+    for await (const docs of scan(deps.db, orgId, size)) {
+      await upsertWithEmbeddings(deps, orgId, docs);
+      indexed += docs.length;
     }
   }
   return indexed;
 }
 
-/** Lists the source ids of other kinds for reindexing (registered by their modules). */
 /**
  * At boot (ADR 0167): each open workspace holding documents of `kinds` that `model` didn't embed gets one reindex of
  * those kinds, once per model and kinds (its dedupe key), and again at a later start when that one failed (the
@@ -253,18 +231,33 @@ export async function queueEmbeddingBackfill(db: Database, input: { model: strin
 
 /** Channels an agent can see: the ones it belongs to (resolved at query time, ADR 0017). */
 export async function agentVisibleChannels(db: Database, orgId: string, agentId: string): Promise<string[]> {
-  return caches.scopes.getOrLoad(`${orgId}:${agentId}:visible`, () => loadAgentChannels(db, orgId, agentId)) as Promise<
-    string[]
-  >;
+  return (await agentDirectory(db, orgId, agentId)).all.slice();
 }
 
-async function loadAgentChannels(db: Database, orgId: string, agentId: string) {
-  const rows = await db
-    .select({ id: channelMembers.channelId })
-    .from(channelMembers)
-    .innerJoin(channels, eq(channels.id, channelMembers.channelId))
-    .where(and(eq(channelMembers.orgId, orgId), eq(channelMembers.agentId, agentId), isNull(channels.archivedAt)));
-  return rows.map((r) => r.id);
+// Keep the membership in database order and classify it once per cache fill. A routine's destination
+// remains a live decision, since its creator can leave it without changing the agent's membership.
+function agentDirectory(db: Database, orgId: string, agentId: string) {
+  return cached(db, caches.scopes, `${orgId}:${agentId}:visible`, async () => {
+    const rows = await db
+      .select({
+        id: channelMembers.channelId,
+        visibility: channels.visibility,
+        kind: channels.kind,
+        dmKey: channels.dmKey,
+        isolated: channels.isolated,
+      })
+      .from(channelMembers)
+      .innerJoin(channels, eq(channels.id, channelMembers.channelId))
+      .where(and(eq(channelMembers.orgId, orgId), eq(channelMembers.agentId, agentId), isNull(channels.archivedAt)));
+    const local = new Map<string, string | null>();
+    const shared: string[] = [];
+    for (const r of rows) {
+      if (!r.isolated && r.visibility === "public" && r.kind === "channel" && !isRoutineRoomKey(r.dmKey))
+        shared.push(r.id);
+      else local.set(r.id, r.dmKey);
+    }
+    return { all: rows.map((r) => r.id), shared, local };
+  });
 }
 
 /**
@@ -273,7 +266,7 @@ async function loadAgentChannels(db: Database, orgId: string, agentId: string) {
  */
 export async function isRightHandAgent(db: Executor, orgId: string, agentId: string): Promise<boolean> {
   if (!/^[0-9a-f-]{36}$/i.test(agentId)) return false;
-  return caches.scopes.getOrLoad(`${orgId}:${agentId}:right-hand`, async () => {
+  return cached(db, caches.scopes, `${orgId}:${agentId}:right-hand`, async () => {
     const [row] = await db
       .select({ id: schema.agents.id })
       .from(schema.agents)
@@ -286,7 +279,7 @@ export async function isRightHandAgent(db: Executor, orgId: string, agentId: str
         ),
       );
     return row !== undefined;
-  }) as Promise<boolean>;
+  });
 }
 
 /** Every conversation of the workspace not archived: what the right hand reads (`isRightHandAgent`). */
@@ -336,29 +329,11 @@ export async function agentOwnChannels(
   currentChannelId: string,
   { files = false }: { files?: boolean } = {},
 ) {
-  const rows = (await caches.scopes.getOrLoad(`${orgId}:${agentId}:visible-kind`, async () =>
-    db
-      .select({
-        id: channelMembers.channelId,
-        visibility: channels.visibility,
-        kind: channels.kind,
-        dmKey: channels.dmKey,
-        isolated: channels.isolated,
-      })
-      .from(channelMembers)
-      .innerJoin(channels, eq(channels.id, channelMembers.channelId))
-      .where(and(eq(channelMembers.orgId, orgId), eq(channelMembers.agentId, agentId), isNull(channels.archivedAt))),
-  )) as { id: string; visibility: string; kind: string; dmKey: string | null; isolated: boolean }[];
-  const room = rows.find((r) => r.id === currentChannelId && isRoutineRoomKey(r.dmKey));
-  const reports = room?.dmKey && !files ? await routineReportChannel(db, orgId, agentId, room.dmKey) : null;
-  return rows
-    .filter(
-      (r) =>
-        r.id === currentChannelId ||
-        r.id === reports ||
-        (!r.isolated && r.visibility === "public" && r.kind === "channel" && !isRoutineRoomKey(r.dmKey)),
-    )
-    .map((r) => r.id);
+  const { all, shared, local } = await agentDirectory(db, orgId, agentId);
+  const key = local.get(currentChannelId);
+  if (key === undefined) return shared.slice();
+  const reports = key && !files && isRoutineRoomKey(key) ? await routineReportChannel(db, orgId, agentId, key) : null;
+  return all.filter((id) => id === currentChannelId || id === reports || !local.has(id));
 }
 
 /**

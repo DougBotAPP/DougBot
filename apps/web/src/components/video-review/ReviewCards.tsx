@@ -1,9 +1,10 @@
 import {
+  linkedReviewIds,
   type Message,
   reviewLinksIn,
   useDecideVideoReview,
+  useLinkedReviews,
   useVideoReviewOnce,
-  useVideoReviews,
   type VideoReviewSummary,
 } from "@dougbot/client";
 import { postActions, postAspect, postProfile, showsAsPost, tallPost } from "@dougbot/client/lib/instagram-post";
@@ -35,21 +36,14 @@ const ICON = { in_review: "eye", changes: "edit", approved: "check", archived: "
 
 /** The reviews a message points at, each once. */
 export function reviewIdsOf(message: Pick<Message, "body" | "meta">, orgId: string): string[] {
-  const ids = reviewLinksIn(message.body ?? "")
-    .filter((r) => r.orgId === orgId)
-    .map((r) => r.reviewId);
-  const decided = (message.meta as { videoReview?: { id?: unknown } } | null | undefined)?.videoReview?.id;
-  if (typeof decided === "string" && !ids.includes(decided)) ids.push(decided);
-  return ids;
+  return linkedReviewIds(reviewLinksIn(message.body ?? ""), orgId, message.meta);
 }
 
 export function ReviewCards({ message }: { message: Pick<Message, "body" | "meta"> }) {
   const { org } = useOrg();
   const ids = reviewIdsOf(message, org.id);
-  // One read for every card on the page: the list, shared with the dock's count.
-  const reviews = useVideoReviews(ids.length > 0 ? org.id : "");
+  const found = useLinkedReviews(org.id, ids);
   const w = useReviewWords();
-  const found = ids.flatMap((id) => reviews.data?.find((r) => r.id === id) ?? []);
   if (found.length === 0) return null;
   return (
     <div className="vr-cards">

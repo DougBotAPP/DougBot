@@ -1722,7 +1722,7 @@ export function BrowserCard({
               {t("browser.annotate.attach")}
             </Button>
             <Button type="button" size="sm" variant="ghost" onClick={stopAnnotating}>
-              {t("channel.page.cancelAnnotate")}
+              {t("common.cancel")}
             </Button>
           </div>
           {pins.length === 0 ? (

@@ -1,3 +1,4 @@
+import { orderedRows, orderAfterDrop as placed } from "@dougbot/client/lib/row-lookup";
 import {
   type CSSProperties,
   type DragEvent as ReactDragEvent,
@@ -114,13 +115,6 @@ function restRect(el: Element): DOMRect {
   }
 }
 
-/** `ids` with `id` taken out and put back at `index` (counted without it). */
-function placed(ids: readonly string[], id: string, index: number) {
-  const rest = ids.filter((x) => x !== id);
-  rest.splice(Math.max(0, Math.min(index, rest.length)), 0, id);
-  return rest;
-}
-
 /** The element that scrolls the page under the grid (the work area, else the document). */
 function scrollerOf(el: HTMLElement | null): HTMLElement | null {
   for (let p = el?.parentElement; p; p = p.parentElement) {
@@ -161,9 +155,8 @@ function createEngine<T extends GridItem>(ctx: DragContext<GridDragOptions<T>, M
   /** The order on screen: a move waiting for the data counts. */
   const current = () => {
     const m = ctx.move();
-    const ids = items().map((i) => i.id);
-    if (m?.kind !== "held") return ids;
-    return [...m.order.filter((id) => ids.includes(id)), ...ids.filter((id) => !m.order.includes(id))];
+    const rows = items();
+    return (m?.kind === "held" ? orderedRows(rows, m.order) : rows).map((i) => i.id);
   };
   const slots = () =>
     [...(ctx.root.current?.querySelectorAll<HTMLElement>("[data-slot]") ?? [])].filter((el) => !el.hidden);
@@ -352,14 +345,19 @@ function createEngine<T extends GridItem>(ctx: DragContext<GridDragOptions<T>, M
     const forward = key === "ArrowRight" || key === "ArrowDown";
     const one = Math.max(0, Math.min(others.length, index + (forward ? 1 : -1)));
     if (key === "ArrowLeft" || key === "ArrowRight") return one;
-    const own = slotOf(id);
+    const cells = new Map<string, HTMLElement>();
+    for (const slot of ctx.root.current?.querySelectorAll<HTMLElement>("[data-slot]") ?? []) {
+      const key = slot.dataset.slot;
+      if (key !== undefined && !cells.has(key)) cells.set(key, slot);
+    }
+    const own = cells.get(id);
     const r = own ? restRect(own) : null;
     // Nothing laid out (a hidden board): one card.
     if (!r?.width || !r.height) return one;
     const cx = r.left + r.width / 2;
     const row = others
       .map((x, j) => {
-        const slot = slotOf(x);
+        const slot = cells.get(x);
         return { j, r: slot ? restRect(slot) : null };
       })
       .filter((c): c is { j: number; r: DOMRect } =>
@@ -516,9 +514,9 @@ function createEngine<T extends GridItem>(ctx: DragContext<GridDragOptions<T>, M
       then?.();
       // A move waits in its order until the data has it.
       if (move?.kind === "held") {
-        const ids = items().map((i) => i.id);
-        if (ids.join(",") === move.order.filter((id) => ids.includes(id)).join(","))
-          ctx.setMove((m) => (m === move ? null : m));
+        const rows = items();
+        const expected = orderedRows(rows, move.order);
+        if (rows.every((row, i) => row === expected[i])) ctx.setMove((m) => (m === move ? null : m));
       }
     },
   };
@@ -531,11 +529,7 @@ function createEngine<T extends GridItem>(ctx: DragContext<GridDragOptions<T>, M
 export function useGridDrag<T extends GridItem>(options: GridDragOptions<T>) {
   const { enabled, items } = options;
   const { root, move, live, engine } = useDragEngine(options, createEngine<T>, enabled);
-  const byId = new Map(items.map((i) => [i.id, i]));
-  const ordered = (ids: readonly string[]) => [
-    ...ids.flatMap((id) => byId.get(id) ?? []),
-    ...items.filter((i) => !ids.includes(i.id)),
-  ];
+  const ordered = (ids: readonly string[]) => orderedRows(items, ids);
   const entries: GridEntry<T>[] = (() => {
     const m = move;
     const card = (item: T, state?: "hidden" | "landing" | "picked"): GridEntry<T> => ({ kind: "item", item, state });
@@ -545,7 +539,7 @@ export function useGridDrag<T extends GridItem>(options: GridDragOptions<T>) {
     if (m.kind === "pick")
       return ordered(placed(m.base, m.id, m.index)).map((i) => card(i, i.id === m.id ? "picked" : undefined));
     // Under the pointer: the card hidden in its place, the well with its span where it would land.
-    const dragged = byId.get(m.id);
+    const dragged = items.find((i) => i.id === m.id);
     const spot: GridEntry<T> = {
       kind: "spot",
       key: "spot",

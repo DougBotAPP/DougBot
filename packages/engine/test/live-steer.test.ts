@@ -28,7 +28,7 @@ import { takeInbox } from "../src/run-inbox";
 import { addRunStep } from "../src/runs";
 import { STEER_NOTE_START, steerNoteFor, withoutSteerNote } from "../src/steer-framing";
 import { type Fixture, setup } from "./fixtures";
-import { pairMachine } from "./machine-fixtures";
+import { macStatus, pairMachine } from "./machine-fixtures";
 
 /**
  * Live steering: a person's message reaches a computer brain's turn in
@@ -44,16 +44,7 @@ afterEach(async () => {
   await current?.close();
 });
 
-const statusOf = (machineId: string): MachineStatus => ({
-  id: machineId,
-  orgId: "org",
-  name: "MacBook",
-  online: true,
-  execAllowed: true,
-  os: "darwin",
-  protocol: STEER_PROTOCOL,
-  executors: { claude: { version: "2.1.300", loggedIn: true }, detectedAt: new Date().toISOString() },
-});
+const statusOf = (machineId: string): MachineStatus => macStatus(machineId, { protocol: STEER_PROTOCOL });
 
 async function computerAgent(fx: Fixture) {
   const deps = { db: fx.db, pubsub: fx.pubsub, publicUrl: "https://agentes.chat" };

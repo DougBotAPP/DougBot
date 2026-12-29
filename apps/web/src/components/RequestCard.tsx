@@ -211,9 +211,9 @@ const LONGEST_WAIT = 2_147_483_647;
  * Whether `expiresAt` has passed, drawn again the moment it does (one timer for that moment, no clock), so a
  * request stops waiting on time even when no event says it expired. None: no deadline.
  */
-export function useExpired(expiresAt: string | null | undefined) {
+export function useExpired(expiresAt: string | null | undefined, now = Date.now()) {
   const end = expiresAt ? Date.parse(expiresAt) : Number.NaN;
-  const passed = Date.now() >= end;
+  const passed = now >= end;
   const [, redraw] = useState(0);
   useEffect(() => {
     if (Number.isNaN(end) || passed) return;

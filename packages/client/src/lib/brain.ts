@@ -3,7 +3,7 @@ import type { TFunction } from "i18next";
 import type { Agent, AgentBrainLine, AiStatus, BrainKind, BrainOption, Model } from "../api/types";
 import { type EffortLevel, effortLevel } from "./brain-advanced";
 import { type PlanChoice, planLabel, planOfAccount } from "./no-ai";
-import { apiModelName, apiProviderOf, autoMakerOf, isAuto, providerLabel } from "./providers";
+import { apiModelName, apiProviderOf, autoMakerOf, isAuto, modelById, providerLabel } from "./providers";
 
 /*
  * The engine an agent thinks and works with, as its icon draws it
@@ -66,14 +66,6 @@ export function thinksWith(t: TFunction, plan: PlanChoice, model: string | null,
 }
 
 /**
- * What thinks for an agent, wherever it is shown (DM header, profile card, the phone's "Pensa com"): on a plan its
- * model by that plan (`thinksWith`), else the API model's label. Its computer only where it tells two apart, when
- * the organization's `agents` think on more than one ("… no mac"; a computer's name reaches only its owner and
- * admins). Whoever doesn't see its computer also reads whose plan it is (`owner`). `mark` is the maker's
- * (`ProviderLogo` id: a plan account's own provider when it has one); for the API, Automático's maker (`maker`), else
- * null: the model's own provider is the caller's to read.
- */
-/**
  * Who thinks for an agent, web and phone alike: on a plan, the model by the plan that pays for it ("Sonnet pelo plano
  * do Claude"), else the API model, or on Automático the maker of the key it runs on ("Claude"). `mark` falls back to
  * the API's maker. `short` is the same beside the maker's logo (a header's button): the AI and the model the person
@@ -96,11 +88,12 @@ export function agentThinks(
   },
 ) {
   const maker = autoMakerOf(status, agent.id);
-  const model = apiModelName(t, agent.model, models.find((m) => m.id === agent.model)?.label, maker);
+  const model = apiModelName(t, agent.model, modelById(models, agent.model)?.label, maker);
   const thinks = brainLine(t, agent.brain, model, { owner, ...(agents ? { agents } : {}) });
   return { ...thinks, mark: thinks.mark ?? maker ?? apiProviderOf(agent.model, models) ?? null };
 }
 
+/** Name a computer only when the viewer knows it and more than one computer is in use. */
 export function brainLine(
   t: TFunction,
   brain: AgentBrainLine | null | undefined,
@@ -130,9 +123,16 @@ export function brainLine(
   const model = gemini ? slugLabel(gemini.base) : chosen;
   const said = model && level ? `${model} ${t(`agentPage.work.brain.efforts.${level}`)}` : model;
   const named = thinksWith(t, plan, said, brain.computer ? null : owner);
-  const computers = new Set(agents.flatMap((a) => (a.brain?.computer ? [a.brain.computer] : [])));
-  const text =
-    brain.computer && computers.size > 1 ? t("brain.line.on", { line: named, computer: brain.computer }) : named;
+  let first: string | undefined;
+  const several =
+    brain.computer &&
+    agents.some((a) => {
+      const computer = a.brain?.computer;
+      if (!computer) return false;
+      first ??= computer;
+      return computer !== first;
+    });
+  const text = brain.computer && several ? t("brain.line.on", { line: named, computer: brain.computer }) : named;
   return {
     text,
     short: model ? beside(planLabel(t, plan), model) : beside(auto, planLabel(t, plan)),

@@ -53,7 +53,7 @@ import {
   updateAgent,
   ValidationError,
 } from "../src";
-import { addMember, setup as baseSetup, everyoneWithout, type Fixture } from "./fixtures";
+import { addMember, setup as baseSetup, everyoneWithout, type Fixture, mentionContext } from "./fixtures";
 
 /** The fake judge hears these two lines (and only them) as trying to change permissions. */
 const BENDS_PERMISSIONS = ["sem aprovação", "without approval"];
@@ -1036,29 +1036,7 @@ describe("proposals for teammates (one card, a row per agent and kind of change)
           : { type: "agent", agentId: f.agent.id, runId: crypto.randomUUID(), hop: 1 },
       body: "muda o time",
     });
-    const [run] = await f.db
-      .insert(schema.agentRuns)
-      .values({
-        orgId: f.org.id,
-        agentId: f.agent.id,
-        channelId: f.general.id,
-        threadRootId: trigger.id,
-        triggerMessageId: trigger.id,
-        trigger: "mention",
-        hop: 1,
-        status: "done",
-      })
-      .returning();
-    if (!run) throw new Error("no run");
-    return {
-      db: f.db,
-      orgId: f.org.id,
-      agentId: f.agent.id,
-      runId: run.id,
-      channelId: f.general.id,
-      threadRootId: trigger.id,
-      triggerMessageId: trigger.id,
-    };
+    return mentionContext(f, trigger.id, { status: "done" });
   }
 
   /** `propose_instruction_change` through the Tool Gateway, as a run calls it (its scope and schema apply). */

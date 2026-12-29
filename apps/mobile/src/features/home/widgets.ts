@@ -8,6 +8,7 @@ import {
   widgetChoices,
 } from "@dougbot/client/lib/home-widgets";
 
+export { moveWidget, toggleWidget, WIDGETS_PER_PAGE, widgetPages } from "@dougbot/client/lib/home-widgets";
 /**
  * The home's widgets (docs/adr/doug-0057-redesign-vidro-celular.md, rule 11): a row that swipes sideways, two to a page, each
  * person's own choice and order. Pure, so it is unit-tested. The ids, the defaults and what a workspace without the
@@ -16,8 +17,6 @@ import {
  * workspace (`STORED.homeWidgets`).
  */
 export { DEFAULT_HOME_WIDGETS, DEFAULT_HOME_WIDGETS_NO_PORTAL, HOME_WIDGETS, type HomeWidget, weekBars, widgetChoices };
-
-export const WIDGETS_PER_PAGE = 2;
 
 /** What closes a default row that lost a widget it can't show here, so no page of the row is half empty. */
 const DEFAULT_FILL: readonly HomeWidget[] = [
@@ -68,25 +67,6 @@ export function widgetsShown(
   if (!defaults) return kept;
   const fill = DEFAULT_FILL.filter((w) => available.has(w) && !list.includes(w));
   return [...kept, ...fill.slice(0, list.length - kept.length)];
-}
-
-/** The row cut into pages of two. */
-export function widgetPages<T>(list: readonly T[], per = WIDGETS_PER_PAGE): T[][] {
-  const pages: T[][] = [];
-  for (let i = 0; i < list.length; i += per) pages.push(list.slice(i, i + per));
-  return pages;
-}
-
-/** One widget put in or taken out (the "+ Widget" sheet's tap): a new one goes at the end. */
-export function toggleWidget(list: readonly HomeWidget[], id: HomeWidget): HomeWidget[] {
-  return list.includes(id) ? list.filter((w) => w !== id) : [...list, id];
-}
-
-/** One widget moved to `to` among the others (dragging while editing). */
-export function moveWidget(list: readonly HomeWidget[], id: HomeWidget, to: number): HomeWidget[] {
-  const rest = list.filter((w) => w !== id);
-  const at = Math.max(0, Math.min(rest.length, to));
-  return [...rest.slice(0, at), id, ...rest.slice(at)];
 }
 
 /**

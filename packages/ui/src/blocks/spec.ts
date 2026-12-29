@@ -6,6 +6,8 @@
  * `viewBlock` returns, and the agent's words only ever reach the screen as text.
  */
 
+import { cutWhole } from "../clip";
+import { decimal } from "../decimal-format";
 import {
   createBudget,
   type EvalOptions,
@@ -1256,9 +1258,9 @@ class Checker {
   }
 
   /** Text with `{name}` in it: each name must exist. */
-  private filled(v: unknown, at: string, max: number, required = true): string {
+  private filled(v: unknown, at: string, max: number, required = true, extra?: ReadonlySet<string>): string {
     const s = this.text(v, at, max, required);
-    for (const m of s.matchAll(FILL)) this.formulas.push({ at, expr: { t: "name", name: m[1] as string } });
+    for (const m of s.matchAll(FILL)) this.formulas.push({ at, expr: { t: "name", name: m[1] as string }, extra });
     return s;
   }
 
@@ -1897,7 +1899,7 @@ class Checker {
           };
         });
         const commitLabel = this.text(raw.commitLabel, `${at}.commitLabel`, 60, false);
-        const commitSay = this.filled(raw.commitSay, `${at}.commitSay`, L.sendChars, false);
+        const commitSay = this.filled(raw.commitSay, `${at}.commitSay`, L.sendChars, false, SCHEDULE_FIELDS);
         return {
           ...base,
           type,
@@ -2491,6 +2493,8 @@ class Checker {
 }
 
 /** `{name}` and `{name:format}` in a text. */
+const SCHEDULE_FIELDS = new Set(["count", "selected"]);
+const sayText = (text: string) => cutWhole(text, BLOCK_LIMITS.sendChars);
 const FILL = /\{([A-Za-z_]\w{0,63})(?::(\w+))?\}/g;
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -2510,8 +2514,7 @@ export function formatBlockValue(
   words: BlockWords,
 ) {
   if (v === undefined || v === null || (typeof v === "number" && !Number.isFinite(v))) return "–";
-  const num = (x: number, digits = 1) =>
-    new Intl.NumberFormat(words.locale, { maximumFractionDigits: digits }).format(x);
+  const num = (x: number, digits = 1) => decimal(x, words.locale, digits);
   const asNumber = typeof v === "number" ? v : toNumber(v);
   const numeric = typeof v === "number" || (format && format !== "number" && Number.isFinite(asNumber));
   if (numeric && format && format !== "number") {
@@ -3157,11 +3160,9 @@ export function compileBlock(spec: BlockSpec): CompiledBlock {
         defaults[p.name] = r.subtotal;
         defaults[`${p.name}_count`] = r.selectedCount;
         if (p.costName) defaults[p.costName] = r.costTotal;
-      } else if ("name" in p && p.name && !(p.name in defaults)) defaults[p.name] = null;
-      else if (p.type === "field") defaults[p.name] = p.value ?? "";
+      } else if (p.type === "field") defaults[p.name] = p.value ?? "";
       else if (p.type === "switch") defaults[p.name] = p.value === true;
-      else if (p.type === "card" && p.name && !(p.name in defaults))
-        defaults[p.name] = p.selected ? (p.value ?? null) : null;
+      else if ("name" in p && p.name && !Object.hasOwn(defaults, p.name)) defaults[p.name] = null;
       else if (p.type === "actions") {
         for (const b of p.buttons) {
           for (const n of Object.keys(b.set ?? {})) if (!(n in defaults)) defaults[n] = null;
@@ -3218,7 +3219,9 @@ export function viewBlock(compiled: CompiledBlock, state: Record<string, unknown
   };
   for (const [name, src] of Object.entries(spec.compute ?? {})) values[name] = read(src, `compute.${name}`);
   const fill = (text: string) =>
-    text.replace(FILL, (_, name: string, f?: string) => formatBlockValue(values[name], f, undefined, words));
+    text.includes("{")
+      ? text.replace(FILL, (_, name: string, f?: string) => formatBlockValue(values[name], f, undefined, words))
+      : text;
 
   const studio = copyStudioWords(words.locale);
   const edits: string[] = [];
@@ -3228,6 +3231,7 @@ export function viewBlock(compiled: CompiledBlock, state: Record<string, unknown
     return { k, v: Object.hasOwn(state, k) ? state[k] : name ? values[name] : undefined };
   };
 
+  const allButtons: BlockViewButton[] = [];
   const parts = (list: BlockPart[], at: string): BlockViewPart[] => {
     const out: BlockViewPart[] = [];
     list.forEach((p, i) => {
@@ -3413,7 +3417,7 @@ export function viewBlock(compiled: CompiledBlock, state: Record<string, unknown
             const list = Array.isArray(opts) ? opts.map(toText).filter(Boolean).slice(0, 100) : [];
             if (list.length >= 2) draw = { name: b.draw.name, options: list };
           }
-          const say = b.say ? fill(b.say).replace(/\s+/g, " ").trim().slice(0, BLOCK_LIMITS.sendChars) : "";
+          const say = b.say ? sayText(fill(b.say).replace(/\s+/g, " ").trim()) : "";
           const acted = values[ACTED_STATE];
           const done =
             !!b.act && typeof acted === "object" && acted !== null && !Array.isArray(acted) && !!acted[b.act];
@@ -3429,6 +3433,7 @@ export function viewBlock(compiled: CompiledBlock, state: Record<string, unknown
             open: b.open ?? null,
           });
         });
+        allButtons.push(...buttons);
         const chosen = p.buttons.some((b) => b.primary);
         return buttons.length ? { key, kind: "actions", align: p.align ?? "end", buttons, chosen } : null;
       }
@@ -3526,8 +3531,8 @@ export function viewBlock(compiled: CompiledBlock, state: Record<string, unknown
         });
         const groups = [...new Set(items.map((x) => x.group))];
         const chosen = items.filter((x) => x.selected);
-        const developSay = chosen.length > 0 ? studio.developSay(chosen).slice(0, BLOCK_LIMITS.sendChars) : "";
-        const scheduleSay = chosen.length > 0 ? studio.scheduleSay(chosen).slice(0, BLOCK_LIMITS.sendChars) : "";
+        const developSay = chosen.length > 0 ? sayText(studio.developSay(chosen)) : "";
+        const scheduleSay = chosen.length > 0 ? sayText(studio.scheduleSay(chosen)) : "";
         return {
           key,
           kind: "ideas",
@@ -3784,16 +3789,20 @@ export function viewBlock(compiled: CompiledBlock, state: Record<string, unknown
         }
         ordered.push(...chosenById.values());
         const feedCovers = ordered.slice(0, 3).map((x) => ({ id: x.id, day: x.day, title: x.title, format: x.format }));
-        const rawSay = p.commitSay ? fill(p.commitSay) : "";
-        const commitSay = (
-          rawSay
-            ? rawSay
-                .replace(/\{count\}/g, String(chosen.length))
-                .replace(/\{selected\}/g, chosen.map((x) => `${x.day}: ${x.title}`).join(", "))
-            : chosen.length > 0
+        // Preserve existing data bindings. Resolve local placeholders once, without reinterpreting a title as a template.
+        const commitSay = sayText(
+          p.commitSay
+            ? p.commitSay.replace(FILL, (_, name: string, f?: string) => {
+                if (!Object.hasOwn(values, name)) {
+                  if (name === "count") return String(chosen.length);
+                  if (name === "selected") return chosen.map((x) => `${x.day}: ${x.title}`).join(", ");
+                }
+                return formatBlockValue(values[name], f, undefined, words);
+              })
+            : chosen.length
               ? studio.scheduleCommitSay(chosen)
-              : ""
-        ).slice(0, BLOCK_LIMITS.sendChars);
+              : "",
+        );
         return {
           key,
           kind: "schedule_grid",
@@ -3847,14 +3856,8 @@ export function viewBlock(compiled: CompiledBlock, state: Record<string, unknown
           title: activeVariant.title ? fill(activeVariant.title) : undefined,
           sub: activeVariant.sub ? fill(activeVariant.sub) : undefined,
         };
-        const approveSay = (p.approveSay ? fill(p.approveSay) : studio.artApproveSay(variantFilled.label)).slice(
-          0,
-          BLOCK_LIMITS.sendChars,
-        );
-        const reviseSay = (p.reviseSay ? fill(p.reviseSay) : studio.artReviseSay(variantFilled.label, pins)).slice(
-          0,
-          BLOCK_LIMITS.sendChars,
-        );
+        const approveSay = sayText(p.approveSay ? fill(p.approveSay) : studio.artApproveSay(variantFilled.label));
+        const reviseSay = sayText(p.reviseSay ? fill(p.reviseSay) : studio.artReviseSay(variantFilled.label, pins));
         return {
           key,
           kind: "art_review",
@@ -3932,7 +3935,7 @@ export function viewBlock(compiled: CompiledBlock, state: Record<string, unknown
               : baseSubject;
         const text =
           typeof draftObj?.text === "string"
-            ? draftObj.text.slice(0, 2000)
+            ? cutWhole(draftObj.text, 2000)
             : activeTone !== null && p.tones?.[activeTone]
               ? fill(p.tones[activeTone].text)
               : baseText;
@@ -3940,9 +3943,9 @@ export function viewBlock(compiled: CompiledBlock, state: Record<string, unknown
         if (edited) {
           edits.push(`${studio.channelLabels[p.channel]}: "${text.replace(/\s+/g, " ").trim().slice(0, 90)}"`);
         }
-        const approveSay = (
-          p.approveSay ? `${fill(p.approveSay)}: ${text}` : studio.channelDraftSay(p.channel, subject, text)
-        ).slice(0, BLOCK_LIMITS.sendChars);
+        const approveSay = sayText(
+          p.approveSay ? `${fill(p.approveSay)}: ${text}` : studio.channelDraftSay(p.channel, subject, text),
+        );
         return {
           key,
           kind: "channel_draft",
@@ -4018,13 +4021,13 @@ export function viewBlock(compiled: CompiledBlock, state: Record<string, unknown
           ...new Set(items.map((x) => x.due).filter(Boolean)),
           ...(pt ? ["Hoje", "Amanhã", "Sex"] : ["Today", "Tomorrow", "Fri"]),
         ];
-        const commitSay = (
+        const commitSay = sayText(
           p.commitSay
             ? `${fill(p.commitSay)}: ${chosen.map((x) => `${x.text} (${x.owner}, ${x.due})`).join(" | ")}`
             : chosen.length > 0
               ? studio.meetingCommitSay(chosen)
-              : ""
-        ).slice(0, BLOCK_LIMITS.sendChars);
+              : "",
+        );
         return {
           key,
           kind: "meeting_actions",
@@ -4046,7 +4049,7 @@ export function viewBlock(compiled: CompiledBlock, state: Record<string, unknown
         const r = resolveScopeBuilder(p, state);
         const curr = p.currency ?? "brl";
         const fmtMoney = (n: number) => {
-          const val = new Intl.NumberFormat(words.locale, { maximumFractionDigits: 0 }).format(n);
+          const val = decimal(n, words.locale, 0);
           return curr === "usd" ? `US$ ${val}` : curr === "eur" ? `€ ${val}` : `R$ ${val}`;
         };
         return {
@@ -4101,10 +4104,7 @@ export function viewBlock(compiled: CompiledBlock, state: Record<string, unknown
           right,
           chooseLabel: p.chooseLabel || (pickedSide ? studio.chooseOption(pickedSide.badge) : ""),
           chooseSay: pickedSide
-            ? (p.chooseSay ? fill(p.chooseSay) : studio.compareChooseSay(pickedSide.badge, pickedSide.title)).slice(
-                0,
-                BLOCK_LIMITS.sendChars,
-              )
+            ? sayText(p.chooseSay ? fill(p.chooseSay) : studio.compareChooseSay(pickedSide.badge, pickedSide.title))
             : "",
           words: { optionA: studio.optionALabel, optionB: studio.optionBLabel },
         };
@@ -4149,12 +4149,9 @@ export function viewBlock(compiled: CompiledBlock, state: Record<string, unknown
           pct,
           allReady,
           readyLabel: p.readyLabel || studio.approveLaunch,
-          readySay: (p.readySay ? fill(p.readySay) : studio.checklistReadySay).slice(0, BLOCK_LIMITS.sendChars),
+          readySay: sayText(p.readySay ? fill(p.readySay) : studio.checklistReadySay),
           nudgeLabel: p.nudgeLabel || studio.nudgePending(openItems.length),
-          nudgeSay: (p.nudgeSay ? fill(p.nudgeSay) : studio.checklistNudgeSay(openItems)).slice(
-            0,
-            BLOCK_LIMITS.sendChars,
-          ),
+          nudgeSay: sayText(p.nudgeSay ? fill(p.nudgeSay) : studio.checklistNudgeSay(openItems)),
           words: {
             readyBadge: studio.readyBadge(doneCount, items.length),
             statusDone: studio.statusDone,
@@ -4189,10 +4186,7 @@ export function viewBlock(compiled: CompiledBlock, state: Record<string, unknown
           items,
           savedCount: chosen.length,
           useLabel: p.useLabel || studio.applyRefs(chosen.length),
-          useSay:
-            chosen.length > 0
-              ? (p.useSay ? fill(p.useSay) : studio.referencesUseSay(chosen)).slice(0, BLOCK_LIMITS.sendChars)
-              : "",
+          useSay: chosen.length > 0 ? sayText(p.useSay ? fill(p.useSay) : studio.referencesUseSay(chosen)) : "",
           words: {
             saveRef: studio.saveRef,
             savedRef: studio.savedRef,
@@ -4270,26 +4264,18 @@ export function viewBlock(compiled: CompiledBlock, state: Record<string, unknown
     if (changed || next) scenarios = { next, resetLabel: studio.reset, reset: changed ? reset : null };
   }
   // The only button showing is the block's main action, as in the kit.
-  const allButtons: BlockViewButton[] = [];
-  const gather = (list: BlockViewPart[]) => {
-    for (const p of list) {
-      if (p.kind === "actions") allButtons.push(...p.buttons);
-      if ("parts" in p) gather(p.parts);
-    }
-  };
-  gather(shown);
   if (allButtons.length === 1) (allButtons[0] as BlockViewButton).lead = true;
   const editSuffix = edits.length > 0 ? ` (${studio.editsSummaryPrefix}: ${edits.join(" | ")})` : "";
   if (editSuffix) {
     for (const b of allButtons) {
-      if (b.say) b.say = `${b.say}${editSuffix}`.slice(0, BLOCK_LIMITS.sendChars);
+      if (b.say) b.say = sayText(`${b.say}${editSuffix}`);
     }
   }
 
   let send: BlockView["send"] = null;
   if (spec.send) {
     const baseSend = fill(spec.send.text).replace(/\s+/g, " ").trim();
-    const text = (baseSend && editSuffix ? `${baseSend}${editSuffix}` : baseSend).slice(0, BLOCK_LIMITS.sendChars);
+    const text = sayText(baseSend && editSuffix ? `${baseSend}${editSuffix}` : baseSend);
     const ready = (spec.send.needs ?? []).every((n) => truthy(values[n])) && text !== "";
     send = { label: spec.send.label, text, ready, hint: ready ? "" : (spec.send.hint ?? "") };
   }
@@ -4320,16 +4306,12 @@ export function inputValue(part: BlockViewPart, raw: unknown): Value | undefined
         const s = typeof raw === "string" ? raw.trim() : String(raw ?? "");
         return s === "" ? "" : toNumber(s);
       }
-      return typeof raw === "string" ? raw.slice(0, BLOCK_LIMITS.text) : undefined;
+      return typeof raw === "string" ? cutWhole(raw, BLOCK_LIMITS.text) : undefined;
     case "switch":
       return raw === true;
     case "hooks":
       return typeof raw === "string" && part.items.some((x) => x.text === raw) ? raw : undefined;
-    case "ideas": {
-      if (!Array.isArray(raw)) return undefined;
-      const valid = new Set(part.items.map((x) => x.id));
-      return [...new Set(raw.filter((x): x is string => typeof x === "string" && valid.has(x)))];
-    }
+    case "ideas":
     case "scope_builder":
     case "references": {
       if (!Array.isArray(raw)) return undefined;

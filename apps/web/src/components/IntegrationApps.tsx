@@ -301,7 +301,7 @@ function AppDialog({
             {t("common.cancel")}
           </Button>
           <Button type="submit" variant="primary" loading={pending} disabled={!clean || pending}>
-            {app ? t("integrations.save") : t("integrations.create")}
+            {app ? t("common.save") : t("integrations.create")}
           </Button>
         </DialogFooter>
       </form>

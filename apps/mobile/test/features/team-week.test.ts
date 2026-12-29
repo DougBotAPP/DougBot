@@ -1,7 +1,13 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { teamWeekWhen } from "@dougbot/client/lib/right-hand-prefs";
-import { teamWeekCardOf, teamWeekRowText, waitingNowOf } from "@dougbot/client/lib/team-week";
+import {
+  teamWeekCardOf,
+  teamWeekRowPlace,
+  teamWeekRowState,
+  teamWeekRowText,
+  waitingNowOf,
+} from "@dougbot/client/lib/team-week";
 import { resources } from "@dougbot/i18n";
 import i18next, { type TFunction } from "i18next";
 
@@ -118,12 +124,12 @@ test("the phone reads the same card and says its rows in the person's language",
 
 test("the day's card: what waits opens Atividade, what is stuck its conversation or task, and neither is applied", () => {
   const card = src("right-hand/TeamWeekCard.tsx");
-  expect(card).toContain("const place = teamWeekRowPlace(row);");
+  expect(card).toContain("useTeamWeek({");
   expect(card).toContain('? "/activity"');
   expect(card).toContain("? `/issues/");
   expect(card).toContain(": chatHref(place.channelId)) as never,");
   // Still open only while the inbox says so, and the head counts suggestions alone.
-  expect(card).toContain("waiting: waiting.data?.items.map((i) => i.id),");
+
   expect(card).toContain('t("teamWeek.suggestions", { count: suggested.length })');
   expect(card).toContain('t(card.period === "day" ? "teamWeek.needsYou" : "teamWeek.improve")');
   const meta = {
@@ -144,6 +150,14 @@ test("the day's card: what waits opens Atividade, what is stuck its conversation
   };
   const parsed = teamWeekCardOf(meta);
   expect(parsed?.rows.map((r) => r.kind)).toEqual(["waiting", "stuck"]);
+  if (!parsed?.rows[0] || !parsed.rows[1]) throw new Error("Missing rows");
+  expect(parsed.rows.map(teamWeekRowPlace)).toEqual([{ to: "waiting" }, { to: "dm", agentId: "a", channelId: "c" }]);
+  const live = { proposals: [], approvals: [] };
+  for (const waiting of [undefined, [], [{ id: "n" }], [{ id: "other" }]]) {
+    expect(teamWeekRowState(parsed, parsed.rows[0], { ...live, waiting })).toBe(
+      !waiting || waiting[0]?.id === "n" ? "open" : "done",
+    );
+  }
   const names = {
     agent: () => "Ada",
     handle: () => null,
@@ -161,11 +175,8 @@ test("the day's card: what waits opens Atividade, what is stuck its conversation
 
 test("suggestions: a row with a proposal applies it, and the ones that can be put away alone have Dispensar", () => {
   const card = src("right-hand/TeamWeekCard.tsx");
-  expect(card).toContain(
-    'else if ("proposalId" in row) await decide.mutateAsync({ id: row.proposalId, decision: "accept" });',
-  );
-  expect(card).toContain("skipsAlone(row)");
-  expect(card).toContain("act: { rowId: row.id, skip: true }");
+  expect(card).toContain("onPress={onApply}");
+  expect(card).toContain("onPress={onSkip}");
   expect(card).toContain('label={t("teamWeek.skip")}');
   expect(card).toContain('t(state === "gone" ? "teamWeek.gone" : "teamWeek.skipped")');
   // Nothing takes a second tap while one is on its way.

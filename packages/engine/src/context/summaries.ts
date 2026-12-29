@@ -1,18 +1,21 @@
 import type { ErrorReporter, PubSub, SearchIndexResolver } from "@dougbot/adapters";
-import { and, type Database, desc, eq, gte, inArray, isNull, lt, schema, sql } from "@dougbot/db";
+import { and, type Database, desc, eq, gte, isNull, lt, schema, sql } from "@dougbot/db";
 import { cutText, cutTextEnd } from "../format";
 import type { ModelGateway } from "../gateway";
 import { createLlmJudge, type Judge } from "../judge";
-import { ownTyped } from "../message-origin";
+import { markedOutside, ownTyped } from "../message-origin";
 import type { Message } from "../messages";
 import { enqueue } from "../outbox";
 import { cheapModelForOrg } from "../router";
 import { createLlmScheduleReader, type ScheduleReader } from "../schedule-reader";
 import { neutralizeUntrusted } from "../untrusted";
+import { messageAuthors } from "../user-names";
 import { isPersonalWorkspace } from "../workspace-mode";
 import { type ContextItem, insertContextItem, type MemoryJudging, supersede } from "./items";
 
-const { messages, users, agents, contextItems, organizationSettings } = schema;
+const { messages, contextItems, organizationSettings } = schema;
+
+export const SUMMARY_SOURCES_KEPT = 200;
 
 export interface ContextDeps {
   db: Database;
@@ -89,7 +92,7 @@ export async function summaryModelReady(
  * stays low trust.
  */
 export const isTrustedMessage = (m: Pick<Message, "authorType" | "origin"> & { meta?: Message["meta"] | null }) =>
-  m.authorType === "person" ? ownTyped(m) : m.authorType === "agent" && m.meta?.readOutside !== true;
+  m.authorType === "person" ? ownTyped(m) : m.authorType === "agent" && !markedOutside(m.meta);
 
 export interface ThreadView {
   root: Message;
@@ -106,45 +109,69 @@ export async function loadThread(
   threadRootId: string,
   limit = 400,
 ): Promise<ThreadView | null> {
+  const rows = await threadMessages(db, orgId, threadRootId, limit);
+  if (!rows) return null;
+  const root = rows[0];
+  if (!root) return null;
+  const { people, labels, bots } = await messageAuthors(db, orgId, rows);
+  return {
+    root,
+    messages: rows,
+    names: new Map([...labels, ...people]),
+    agentHandles: new Map(bots.map((a) => [a.id, a.handle])),
+  };
+}
+
+// Timestamps returned as Date lose sub-millisecond precision. The last source disambiguates ties.
+function covers(item: ContextItem | null, last: Pick<Message, "createdAt" | "id">) {
+  return (
+    item?.coversUntil &&
+    (item.coversUntil > last.createdAt ||
+      (item.coversUntil.getTime() === last.createdAt.getTime() && item.sourceIds.at(-1) === last.id))
+  );
+}
+
+/** Empty if the root is gone. Null means the current summary still covers the latest reply. */
+async function threadMessages(
+  db: Database,
+  orgId: string,
+  threadRootId: string,
+  limit: number,
+  current?: ContextItem | null,
+) {
   const [root] = await db
     .select()
     .from(messages)
     .where(and(eq(messages.orgId, orgId), eq(messages.id, threadRootId), isNull(messages.deletedAt)));
-  if (!root) return null;
+  if (!root) return [];
+  const repliesOf = and(eq(messages.orgId, orgId), eq(messages.threadId, threadRootId), isNull(messages.deletedAt));
+  const newest = [desc(messages.createdAt), desc(messages.id)];
+  if (current?.coversUntil) {
+    const [last] = await db
+      .select({ id: messages.id, createdAt: messages.createdAt })
+      .from(messages)
+      .where(repliesOf)
+      .orderBy(...newest)
+      .limit(1);
+    if (covers(current, last ?? root)) return null;
+  }
   const replies = await db
     .select()
     .from(messages)
-    .where(and(eq(messages.orgId, orgId), eq(messages.threadId, threadRootId), isNull(messages.deletedAt)))
+    .where(repliesOf)
     // The newest replies: past `limit` a long thread (a routine posting for days) must still end at its last message,
     // or its summary would stay frozen on the oldest ones.
-    .orderBy(desc(messages.createdAt), desc(messages.id))
+    .orderBy(...newest)
     .limit(limit);
-  replies.reverse();
-  const all = [root, ...replies];
-  const userIds = [...new Set(all.flatMap((m) => (m.authorUserId ? [m.authorUserId] : [])))];
-  const agentIds = [...new Set(all.flatMap((m) => (m.authorAgentId ? [m.authorAgentId] : [])))];
-  const names = new Map<string, string>();
-  const agentHandles = new Map<string, string>();
-  if (userIds.length > 0)
-    for (const u of await db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, userIds)))
-      names.set(u.id, u.name);
-  if (agentIds.length > 0)
-    for (const a of await db
-      .select({ id: agents.id, handle: agents.handle })
-      .from(agents)
-      .where(inArray(agents.id, agentIds))) {
-      names.set(a.id, `@${a.handle}`);
-      agentHandles.set(a.id, a.handle);
-    }
-  return { root, messages: all, names, agentHandles };
+  return [root, ...replies.reverse()];
 }
 
-export const authorOf = (t: Pick<ThreadView, "names">, m: Message) =>
-  m.authorUserId
-    ? (t.names.get(m.authorUserId) ?? "someone")
-    : m.authorAgentId
-      ? (t.names.get(m.authorAgentId) ?? "an agent")
-      : "system";
+export const authorOf = (t: Pick<ThreadView, "names"> & Partial<Pick<ThreadView, "agentHandles">>, m: Message) => {
+  if (m.authorUserId) return t.names.get(m.authorUserId) ?? "someone";
+  if (!m.authorAgentId) return "system";
+  const handle = t.agentHandles?.get(m.authorAgentId);
+  return handle === undefined ? (t.names.get(m.authorAgentId) ?? "an agent") : `@${handle}`;
+};
 
 const SUMMARY_SYSTEM = [
   "You write short summaries of team-chat conversations for a teammate who wasn't there.",
@@ -248,6 +275,8 @@ export function refreshThreadSummary(deps: ContextDeps, orgId: string, threadRoo
     .finally(() => rewriting.delete(threadRootId));
 }
 
+const SUMMARY_BODY_MAX = 60_000;
+
 async function summarizeMessagesWithFocus(
   deps: ContextDeps,
   orgId: string,
@@ -255,7 +284,7 @@ async function summarizeMessagesWithFocus(
   instructions?: string | null,
 ): Promise<string> {
   const baseSystem = await summarySystem(deps.db, orgId);
-  const focus = instructions?.trim().slice(0, 500);
+  const focus = cutText(instructions?.trim() ?? "", 500);
   const system = focus
     ? `${baseSystem}\nAdditional focus from the requester (still plain text, <= 200 words): ${focus}`
     : baseSystem;
@@ -264,7 +293,7 @@ async function summarizeMessagesWithFocus(
     kind: "summary",
     model: await resolveSummaryModel(deps, orgId),
     system,
-    messages: [{ role: "user", content: `<thread>\n${cutTextEnd(formattedBody, 60_000)}\n</thread>` }],
+    messages: [{ role: "user", content: `<thread>\n${cutTextEnd(formattedBody, SUMMARY_BODY_MAX)}\n</thread>` }],
     maxTokens: 4096,
     effort: "low",
   });
@@ -283,78 +312,74 @@ export async function ensureThreadSummary(
   threadRootId: string,
   options: { minMessages?: number; force?: boolean; text?: string; instructions?: string | null } = {},
 ): Promise<ContextItem | null> {
-  const thread = await loadThread(deps.db, orgId, threadRootId);
-  if (!thread) return null;
-  const last = thread.messages.at(-1);
-  if (!last) return null;
   const current = await currentThreadSummary(deps.db, orgId, threadRootId);
-  const focus = options.instructions?.trim();
-  if (!focus && current?.coversUntil && current.coversUntil >= last.createdAt) return current;
-  if (!options.force && !options.text && !focus && thread.messages.length < (options.minMessages ?? 20)) return current;
-
-  let content = options.text;
-  if (!content) {
-    const body = thread.messages
-      .map(
-        (m) =>
-          `${isTrustedMessage(m) ? "" : "[untrusted] "}[id:${m.id}] [${authorOf(thread, m)}]: ${neutralizeUntrusted(cutText(m.body, 2000))}`,
-      )
-      .join("\n");
-    content = await summarizeMessagesWithFocus(deps, orgId, body, focus);
-  }
-  if (!content) return current;
-  const item = {
-    orgId,
-    kind: "thread_summary" as const,
-    scopeType: "thread" as const,
-    scopeId: threadRootId,
-    subject: `thread ${threadRootId}`,
-    title: thread.root.body.slice(0, 80),
-    content,
-    sourceIds: thread.messages.map((m) => m.id).slice(-200),
-    channelIds: [thread.root.channelId],
-    trust: thread.messages.every(isTrustedMessage) ? ("high" as const) : ("low" as const),
-    coversUntil: last.createdAt,
-  };
-  return deps.db.transaction((tx) => (current ? supersede(tx, current, item) : insertContextItem(tx, item)));
+  const rows = await threadMessages(deps.db, orgId, threadRootId, 400, options.instructions?.trim() ? null : current);
+  return rows ? conversationSummary(deps, orgId, "thread", threadRootId, rows, options, current) : current;
 }
 
-/**
- * Generates or updates a manual compaction summary for a top-level channel/DM session window
- * without deleting or hiding visible messages. Supersedes the prior channel `thread_summary` if present.
- */
+/** Manual channel compaction keeps the visible messages. Existing callers can supply display names. */
 export async function ensureChannelSummary(
   deps: ContextDeps,
   orgId: string,
   channelId: string,
   rows: readonly Message[],
-  names: Map<string, string>,
+  names?: Map<string, string>,
   options: { instructions?: string | null } = {},
 ): Promise<ContextItem | null> {
-  const last = rows.at(-1);
-  if (!last || rows.length === 0) return null;
-  const current = await currentChannelSummary(deps.db, orgId, channelId);
+  return conversationSummary(
+    deps,
+    orgId,
+    "channel",
+    channelId,
+    rows,
+    { instructions: options.instructions, force: true },
+    await currentChannelSummary(deps.db, orgId, channelId),
+    names,
+  );
+}
+
+async function conversationSummary(
+  deps: ContextDeps,
+  orgId: string,
+  scopeType: "channel" | "thread",
+  scopeId: string,
+  rows: readonly Message[],
+  options: { minMessages?: number; force?: boolean; text?: string; instructions?: string | null },
+  current: ContextItem | null,
+  names?: Map<string, string>,
+): Promise<ContextItem | null> {
+  const first = rows[0],
+    last = rows.at(-1);
+  if (!first || !last) return null;
   const focus = options.instructions?.trim();
-  if (!focus && current?.coversUntil && current.coversUntil >= last.createdAt) return current;
-  const body = rows
-    .map(
-      (m) =>
-        `${isTrustedMessage(m) ? "" : "[untrusted] "}[id:${m.id}] [${authorOf({ names }, m)}]: ${neutralizeUntrusted(cutText(m.body, 2000))}`,
-    )
-    .join("\n");
-  const content = await summarizeMessagesWithFocus(deps, orgId, body, focus);
+  if (!focus && covers(current, last)) return current;
+  if (!options.force && !options.text && !focus && rows.length < (options.minMessages ?? 20)) return current;
+  let content = options.text;
+  if (!content) {
+    const author = names ? (m: Message) => authorOf({ names }, m) : (await messageAuthors(deps.db, orgId, rows)).author;
+    // The model reads only the suffix. Stop formatting once it is full, counting the separators too.
+    const lines: string[] = [];
+    let size = 0;
+    for (let i = rows.length - 1; i >= 0 && size < SUMMARY_BODY_MAX; i--) {
+      const m = rows[i];
+      if (!m) continue;
+      const line = `${isTrustedMessage(m) ? "" : "[untrusted] "}[id:${m.id}] [${author(m)}]: ${neutralizeUntrusted(cutText(m.body, 2000))}`;
+      size += line.length + (lines.length ? 1 : 0);
+      lines.push(line);
+    }
+    content = await summarizeMessagesWithFocus(deps, orgId, lines.reverse().join("\n"), focus);
+  }
   if (!content) return current;
-  const first = rows[0];
   const item = {
     orgId,
     kind: "thread_summary" as const,
-    scopeType: "channel" as const,
-    scopeId: channelId,
-    subject: `channel ${channelId}`,
-    title: (first?.body ?? "").slice(0, 80),
+    scopeType,
+    scopeId,
+    subject: `${scopeType} ${scopeId}`,
+    title: cutText(first.body, 80),
     content,
-    sourceIds: rows.map((m) => m.id).slice(-200),
-    channelIds: [channelId],
+    sourceIds: rows.slice(-SUMMARY_SOURCES_KEPT).map((m) => m.id),
+    channelIds: [scopeType === "channel" ? scopeId : first.channelId],
     trust: rows.every(isTrustedMessage) ? ("high" as const) : ("low" as const),
     coversUntil: last.createdAt,
   };
@@ -442,7 +467,7 @@ export async function ensurePeriodSummary(
     subject: `period ${channelId}`,
     title: `${period.from.toISOString().slice(0, 10)} → ${period.to.toISOString().slice(0, 10)}`,
     content: result.text.trim(),
-    sourceIds: rows.map((m) => m.id).slice(-200),
+    sourceIds: rows.map((m) => m.id).slice(-SUMMARY_SOURCES_KEPT),
     channelIds: [channelId],
     trust: rows.every(isTrustedMessage) ? ("high" as const) : ("low" as const),
     coversUntil: last.createdAt,

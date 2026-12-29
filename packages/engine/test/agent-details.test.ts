@@ -13,16 +13,15 @@ import {
   setMemberRoles,
   sha256,
 } from "../src";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, type Fixture, setupEach } from "./fixtures";
 
-let f: Fixture;
-afterEach(() => f?.close());
+const setup = setupEach(afterEach);
 
 const answers = (f: Fixture, mode: "owner" | "everyone") =>
   f.db.update(schema.agents).set({ audienceMode: mode }).where(eq(schema.agents.id, f.agent.id));
 
 test("an agent's memory and proposed instructions only for who sees how it works; the workspace's context only for admins", async () => {
-  f = await setup();
+  const f = await setup();
   const bia = await addMember(f.db, f.org.id, "member", "Bia");
   await addChannelMember(f.db, f.owner.id, f.org.id, f.general.id, { userId: bia.id });
   await answers(f, "owner");
@@ -69,7 +68,7 @@ test("an agent's memory and proposed instructions only for who sees how it works
 });
 
 test("an agent's memory stays hidden from its list and from search; a person's preferences stay theirs", async () => {
-  f = await setup();
+  const f = await setup();
   const bia = await addMember(f.db, f.org.id, "member", "Bia");
   await addChannelMember(f.db, f.owner.id, f.org.id, f.general.id, { userId: bia.id });
   await answers(f, "owner");
@@ -108,7 +107,7 @@ test("an agent's memory stays hidden from its list and from search; a person's p
 });
 
 test("reviewing memory without configuring the workspace neither lists nor decides its context's proposals", async () => {
-  f = await setup();
+  const f = await setup();
   const bia = await addMember(f.db, f.org.id, "member", "Bia");
   const reviewers = await createRole(f.db, f.owner.id, f.org.id, { name: "Revisores", permissions: ["review_memory"] });
   await setMemberRoles(f.db, f.owner.id, f.org.id, bia.id, [reviewers.id]);
@@ -132,7 +131,7 @@ test("reviewing memory without configuring the workspace neither lists nor decid
 });
 
 test("an agent's playbook stays out of a plain member's list and search, even one it answers", async () => {
-  f = await setup();
+  const f = await setup();
   const bia = await addMember(f.db, f.org.id, "member", "Bia");
   await addChannelMember(f.db, f.owner.id, f.org.id, f.general.id, { userId: bia.id });
   await answers(f, "everyone");

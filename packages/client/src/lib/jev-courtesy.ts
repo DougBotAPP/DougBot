@@ -1,3 +1,4 @@
+import { ymd } from "@dougbot/ui/calendar-days";
 import type { JevCourtesyAsk, JevKey } from "../api/types";
 
 /**
@@ -53,5 +54,4 @@ export function courtesyReminder(
 }
 
 /** The local day a reminder was hidden on: it shows again the next day. */
-export const reminderDay = (now = new Date()) =>
-  `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+export const reminderDay = (now = new Date()) => ymd(now);

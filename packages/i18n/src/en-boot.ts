@@ -7,6 +7,14 @@ export const enBoot = {
     tabTitle: "DougBot · Your team and your agents, in the same conversation",
   },
   common: {
+    open: "Open",
+    undo: "Undo",
+    edit: "Edit",
+    send: "Send",
+    connect: "Connect",
+    copyLink: "Copy link",
+    download: "Download",
+    selectAll: "Select all",
     close: "Close",
     joinSentences: "{{a}} {{b}}",
     cantUndo: "This can't be undone.",
@@ -701,7 +709,6 @@ export const enBoot = {
     you: "you",
     agentState: { idle: "available", thinking: "thinking", writing: "writing" },
     more: "More message actions",
-    copyLink: "Copy link",
     linkCopied: "Link copied.",
     reply: "Reply",
     quoteOf: "Reply to {{name}}: {{excerpt}}. See the message",
@@ -721,7 +728,6 @@ export const enBoot = {
       annotatingTitle: "Visual annotation mode",
       annotating: "Annotating page ({{count}}/{{max}})",
       finishAnnotate: "Done",
-      cancelAnnotate: "Cancel",
       clickToPin: "Click elements on the page to pin them (Esc to exit).",
       annotationsList: "Annotated elements",
       annotationsCount_one: "{{count}} annotation",
@@ -935,11 +941,7 @@ export const enBoot = {
       channels: "A group",
     },
     ask: {
-      title: "Ask an agent",
-      placeholder: "Ask {{name}} something",
       label: "Message to {{name}}",
-      agent: "Agent",
-      send: "Send",
     },
     waiting: { title: "Waiting on you" },
     /** An approved post nobody scheduled yet (ADR 9001, addendum 2026-11-17): a person schedules it from here. */
@@ -984,12 +986,6 @@ export const enBoot = {
       nextWeek: "Next week",
       noneDay: "Nothing due that day.",
       noneWeek: "Nothing due that week.",
-      /** Tasks under way (in progress or in review), whatever their date. */
-      now: "Now",
-      late: "Late",
-      /** `day`: the weekday and the day of the month ("Monday 16"). */
-      today: "Today · {{day}}",
-      tomorrow: "Tomorrow · {{day}}",
       wasDue: "Was due {{when}}",
       /** A task under way: when it is due ("today", "tomorrow", "Friday 20"). */
       due: "Due {{when}}",
@@ -1076,7 +1072,6 @@ export const enBoot = {
     aiUsageCreditsOf: "{{name}}: {{credits}} credits",
     apps: "Apps",
     help: "Help",
-    edit: "Edit",
     clear: "Clear",
     memoryNew: "New note",
     memorySearch: "Search notes",

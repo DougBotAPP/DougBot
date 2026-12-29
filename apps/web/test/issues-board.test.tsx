@@ -6,6 +6,7 @@ setupDom();
 import type { Issue, IssuesView } from "@dougbot/client";
 import { ISSUES_VIEW_DEFAULT } from "@dougbot/client/lib/issues-view";
 import { box, place } from "@dougbot/ui/testing";
+import { exhaust, product } from "@dougbot/ui/testing/property";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { ADA_ID, ATLAS_ID, createFakeApi, ORG_ID, seedState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
@@ -215,6 +216,28 @@ describe("Tarefas: a card", () => {
     expect(cardOf(129).querySelector(".ac-approval__sky")).toBeNull();
     expect(cardOf(128).querySelector(".issue-card__state")?.textContent).toBe("Pede autorização");
     expect(cardOf(128).querySelector(".ac-approval__sky")).toBeTruthy();
+  });
+
+  test("9c2488dcb7: hiding the assignee preserves exactly one state across cards and rows", async () => {
+    const cases = [
+      [129, "waiting_input", "Pergunta algo"],
+      [128, "waiting_approval", "Pede autorização"],
+      [132, "stalled", "Parado há 2 dias"],
+      [131, "running", "Trabalhando"],
+    ] as const;
+    for (const [layout, assignee] of product(["board", "list"] as const, [false, true])) {
+      const state = seedState({ issuesView: view({ layout, fields: { ...ISSUES_VIEW_DEFAULT.fields, assignee } }) });
+      await go(
+        state,
+        withTasks(Object.fromEntries(cases.map(([id, kind]) => [id, { work: work(kind), assignees: [ADA] }])), state),
+      );
+      exhaust(cases, ([id, , words]) => {
+        const card = cardOf(id);
+        expect([...card.querySelectorAll(".issue-card__state")].map((s) => s.textContent)).toEqual([words]);
+        expect(!!card.querySelector(".issue-card__who .ac-who")).toBe(assignee);
+      });
+      cleanup();
+    }
   });
 
   test("each fact goes with its toggle in Exibição; the number and the conversation always show", async () => {
@@ -529,6 +552,52 @@ describe("Tarefas: moving a card", () => {
       "Organizar o roadmap do trimestre",
     ]);
     expect(toast()).toContain("Movida para Feito");
+  });
+
+  test.each([false, true])("an exhausted gap restores the source on refusal or undo (refused: %s)", async (refused) => {
+    const state = seedState();
+    const api = createFakeApi(state);
+    for (const n of [127, 126]) {
+      const row = await api.issues.get(ORG_ID, n);
+      await api.issues.update(ORG_ID, row.id, { boardRank: -1.7e12 + (127 - n) * 2 ** -12 });
+    }
+    const { boardRank, columnId } = await api.issues.get(ORG_ID, 131);
+    const { services } = await go(state, api);
+    const snapshot = () =>
+      services.queryClient
+        .getQueriesData<Issue[]>({ predicate: (q) => q.queryKey[3] === "list" && Array.isArray(q.state.data) })
+        .flatMap(([, rows]) =>
+          (rows ?? [])
+            .filter((i) => [126, 127, 131].includes(i.number))
+            .map((i) => [i.number, i.columnId, i.boardRank]),
+        );
+    const old = snapshot();
+    let rejectDrop: (reason: Error) => void = () => {};
+    if (refused)
+      api.issues.update = () =>
+        new Promise((_, reject) => {
+          rejectDrop = reject;
+        });
+    layBoard();
+    await drag(cardOf(131), 860, 300);
+    await drop(860, 300);
+    if (refused) {
+      expect(old.length).toBeGreaterThanOrEqual(3);
+      expect(snapshot()).not.toEqual(old);
+      expect(cardTitles(column("Feito"))[1]).toContain("Confirmação");
+      await act(async () => rejectDrop(new Error("Column changed")));
+      await settle(10);
+      expect(snapshot()).toEqual(old);
+      expect(cardTitles(column("A fazer"))).toContain("Confirmação do agendamento por WhatsApp");
+      return;
+    }
+    const ranks = await Promise.all([127, 131, 126].map(async (n) => (await api.issues.get(ORG_ID, n)).boardRank));
+    expect(ranks).toEqual([...ranks].sort((a, b) => a - b));
+    expect(new Set(ranks).size).toBe(3);
+    expect(cardTitles(column("Feito"))[1]).toContain("Confirmação");
+    await click(screen().getByRole("button", { name: "Desfazer" }));
+    await settle(10);
+    expect(await api.issues.get(ORG_ID, 131)).toMatchObject({ boardRank, columnId });
   });
 
   test("the keyboard: Space picks the card up, the arrows move it, Enter drops it; Esc puts it back", async () => {

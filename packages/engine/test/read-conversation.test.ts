@@ -5,6 +5,7 @@ import {
   addChannelMember,
   markChannelRead,
   NotFoundError,
+  notificationView,
   readConversationNotifications,
   resolveNotifications,
   unaskedGroup,
@@ -108,20 +109,23 @@ function rowsFor(channelId: string, at: Date) {
 
 async function seed(userId: string, channelId: string, at: Date) {
   const created = new Date(at.getTime() - 120_000);
-  for (const r of rowsFor(channelId, at))
-    await f.db.insert(schema.notifications).values({
+  await f.db.insert(schema.notifications).values(
+    rowsFor(channelId, at).map((r) => ({
       orgId: f.org.id,
       userId,
       kind: r.kind,
       groupKey: r.groupKey,
       source: r.source,
       latest: { text: r.key },
+      snoozedUntil: r.key === "reaction" ? new Date(+at + 90_000) : null,
+      actors: [{ type: "user" as const, id: f.owner.id }],
       readAt: "readAt" in r ? r.readAt : null,
       doneAt: "doneAt" in r ? r.doneAt : null,
       waiting: "waiting" in r ? r.waiting : false,
       createdAt: created,
       updatedAt: "updatedAt" in r ? r.updatedAt : created,
-    });
+    })),
+  );
 }
 
 const hear = (userId: string) => {
@@ -182,52 +186,48 @@ describe("reading a whole conversation in one statement", () => {
 
   test("sends the same events in the same order, the badge once at the end", async () => {
     const { bia, caio, at } = await twins();
-    const keyOf = new Map<string, string>();
-    for (const [, r] of [...(await inboxOf(bia.id)), ...(await inboxOf(caio.id))])
-      keyOf.set(r.id, String((r.latest as { text?: string }).text));
     const [oldEvents, newEvents] = [hear(bia.id), hear(caio.id)];
     await threeSteps(bia.id, f.general.id, at);
     await markChannelRead(f.db, caio.id, f.org.id, f.general.id, at, f.pubsub);
 
-    const fates = new Map(rowsFor(f.general.id, at).map((r) => [r.key, r.fate]));
-    const answers = (k: string) => k.startsWith("answer");
-    /** Each event as its step: the agent's answers done, the right hand's rows done, rows read, the badge. */
-    type Step = { step: string; key?: string; view?: unknown; alert?: unknown; unread?: unknown; waiting?: unknown };
-    type Seen = { type: string; id?: string; notification?: { id: string }; alert?: unknown } & Record<string, unknown>;
-    const steps = (events: RealtimeEvent[]): Step[] =>
-      events.flatMap((event): Step[] => {
-        const e = event as unknown as Seen;
-        if (e.type === "notification.removed") {
-          const k = keyOf.get(String(e.id)) ?? "?";
-          return [{ step: answers(k) ? "answers" : "unasked", key: k }];
-        }
-        if (e.type === "notification.upserted" && e.notification) {
-          const { id, ...view } = e.notification;
-          return [{ step: "read", key: keyOf.get(id) ?? "?", view, alert: e.alert }];
-        }
-        if (e.type === "notification.counts") return [{ step: "counts", unread: e.unread, waiting: e.waiting }];
-        return [];
-      });
-    const [old, now] = [steps(oldEvents), steps(newEvents)];
-    const order = ["answers", "unasked", "read"];
-    const notCounts = (s: { step: string }) => s.step !== "counts";
-    // The same events, step by step, in the steps' order.
-    const byStep = (list: typeof old) =>
-      order.map((step) =>
-        list
-          .filter((s) => s.step === step)
-          .map((s) => JSON.stringify(s))
-          .sort(),
-      );
-    expect(byStep(now)).toEqual(byStep(old));
-    const stepsSeen = now.filter(notCounts).map((s) => order.indexOf(s.step));
-    expect(stepsSeen).toEqual([...stepsSeen].sort((a, b) => a - b));
-    expect(new Set(now.filter(notCounts).map((s) => fates.get(String(s.key))))).toEqual(new Set(["done", "read"]));
-    // The three steps each told the badge; now it is told once, last, with what the last of them said.
-    const badge = (list: Step[]) => list.filter((s) => s.step === "counts");
-    expect(badge(old)).toHaveLength(3);
-    expect(badge(now)).toEqual(badge(old).slice(-1));
-    expect(now.at(-1)?.step).toBe("counts");
+    // Check both paths against stored cards, including their timestamps, actors and nullable fields.
+    const expected = rowsFor(f.general.id, at);
+    for (const [user, events] of [
+      [bia, oldEvents],
+      [caio, newEvents],
+    ] as const) {
+      const rows = await inboxOf(user.id);
+      const byId = new Map<string, { phase: number; event: RealtimeEvent }>();
+      for (const { key, fate } of expected) {
+        const row = rows.get(key);
+        if (!row) throw Error(`missing ${key}`);
+        if (fate === "kept") continue;
+        const phase = fate === "read" ? 2 : key.startsWith("answer") ? 0 : 1;
+        byId.set(row.id, {
+          phase,
+          event:
+            fate === "read"
+              ? { type: "notification.upserted", notification: notificationView(row), alert: false }
+              : { type: "notification.removed", id: row.id },
+        });
+      }
+      const order: number[] = [];
+      for (const event of events) {
+        if (event.type === "notification.counts" || event.type === "channel.read") continue;
+        const id = String(event.id ?? (event.notification as { id: string }).id);
+        const item = byId.get(id);
+        if (!item) throw Error(`unexpected notification ${id}`);
+        byId.delete(id);
+        expect(event).toEqual(item.event);
+        order.push(item.phase);
+      }
+      expect(order).toEqual([...order].sort());
+      expect(byId.size).toBe(0);
+    }
+    const counts = (events: RealtimeEvent[]) => events.filter((e) => e.type === "notification.counts");
+    expect(counts(oldEvents)).toHaveLength(3);
+    expect(counts(newEvents)).toEqual(counts(oldEvents).slice(-1));
+    expect(newEvents.at(-1)?.type).toBe("notification.counts");
     expect(newEvents.filter((event) => event.type === "channel.read")).toEqual([
       {
         type: "channel.read",

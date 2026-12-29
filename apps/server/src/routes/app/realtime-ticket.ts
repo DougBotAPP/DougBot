@@ -1,8 +1,8 @@
 import { getMembership, readRefusal } from "@dougbot/engine";
-import { createRoute, z } from "@hono/zod-openapi";
+import { createRoute } from "@hono/zod-openapi";
 import { apiError } from "../../http/errors";
 import { issueSocketTicket, SOCKET_TICKET_MS } from "../../realtime/socket-ticket";
-import { type AppDeps, body, createAppRouter, errors, json, requireSession, security } from "./context";
+import { type AppDeps, createAppRouter, objectBody, requireSession, returns, scalar, security } from "./context";
 
 /**
  * A one-use ticket for the realtime socket, for the app in the browser extension's side panel, where Chrome sends no
@@ -20,11 +20,8 @@ export function realtimeTicketRoutes(deps: AppDeps) {
       security,
       summary: "A one-use ticket to open the realtime socket without a cookie (the browser extension's panel)",
       description: `Open \`/api/ws?orgId=&ticket=\` with it within ${SOCKET_TICKET_MS / 1000} seconds; it works once, for this session and workspace, and the socket then follows this session (closed when it is revoked). 403 \`org.not_member\` for a workspace you don't belong to.`,
-      request: { body: body(z.object({ orgId: z.uuid() })) },
-      responses: {
-        200: json(z.object({ ticket: z.string(), expiresInMs: z.number().int() })),
-        ...errors,
-      },
+      request: { body: objectBody({ orgId: scalar.uuid }) },
+      responses: returns.object({ ticket: scalar.text, expiresInMs: scalar.integer }),
     }),
     async (c) => {
       const { orgId } = c.req.valid("json");

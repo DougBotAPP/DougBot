@@ -32,23 +32,17 @@ import {
   ValidationError,
   type WorkActor,
 } from "../src";
-import { addMember, everyoneWithout, type Fixture, setup } from "./fixtures";
+import { addMember, everyoneWithout, setupEach } from "./fixtures";
 import { runContext } from "./mail-fixtures";
 
-let f: Fixture;
-afterEach(async () => {
-  // Some tests don't set up a database: close each one once.
-  const current = f;
-  f = undefined as unknown as Fixture;
-  await current?.close();
-});
+const setup = setupEach(afterEach);
 
 const person = (userId: string) => ({ type: "person" as const, userId });
 const ISSUES = ["issues:read", "issues:write"].map((scope) => ({ connectionId: null, scope }));
 
 describe("issues", () => {
   test("numbers per org, criteria, activity for every change, comments, search", async () => {
-    f = await setup();
+    const f = await setup();
     const deps = { db: f.db, pubsub: f.pubsub };
     const ana = person(f.owner.id);
     const first = await createIssue(deps, ana, f.org.id, {
@@ -104,7 +98,7 @@ describe("issues", () => {
   });
 
   test("title, description and criteria edited in place: a kept criterion keeps its check", async () => {
-    f = await setup();
+    const f = await setup();
     const deps = { db: f.db, pubsub: f.pubsub };
     const ana = person(f.owner.id);
     const issue = await createIssue(deps, ana, f.org.id, {
@@ -149,7 +143,7 @@ describe("issues", () => {
   });
 
   test('"Transformar em issue" keeps the visibility of a private channel', async () => {
-    f = await setup();
+    const f = await setup();
     const deps = { db: f.db, pubsub: f.pubsub };
     const bia = await addMember(f.db, f.org.id, "member", "bia");
     const secret = await createChannel(f.db, f.owner.id, f.org.id, { name: "secret", visibility: "private" });
@@ -171,7 +165,7 @@ describe("issues", () => {
   test("asking an agent to implement: work in the task's conversation, instructions only in the run's context", async () => {
     let step = 0;
     let system = "";
-    f = await setup({
+    const f = await setup({
       issueTools: true,
       reply: (req: ModelRequest) => {
         step++;
@@ -232,7 +226,7 @@ describe("issues", () => {
   test("asking to implement an issue from a channel message: one line there, a private issue still works", async () => {
     let system = "";
     let step = 0;
-    f = await setup({
+    const f = await setup({
       issueTools: true,
       reply: (req: ModelRequest) => {
         step++;
@@ -273,7 +267,7 @@ describe("issues", () => {
   });
 
   test("asking to implement a manual issue posts nothing in channels; an agent the person can't talk to refuses", async () => {
-    f = await setup();
+    const f = await setup();
     const deps = { db: f.db, pubsub: f.pubsub };
     const issue = await createIssue(deps, person(f.owner.id), f.org.id, { title: "Sem origem" });
     const asked = await askAgentToImplement(deps, f.owner.id, f.org.id, issue.id, f.agent.id);
@@ -288,7 +282,7 @@ describe("issues", () => {
 
   test("the issue follows the agent's work: in progress when it starts, working while the run lives, stalled after, review with a PR", async () => {
     let step = 0;
-    f = await setup({
+    const f = await setup({
       issueTools: true,
       reply: (req: ModelRequest) => {
         step++;
@@ -359,7 +353,7 @@ describe("issues", () => {
   });
 
   test("the agent's steps: a permission check says its command and whether it was refused or waits", async () => {
-    f = await setup({ issueTools: true });
+    const f = await setup({ issueTools: true });
     await grantScopes(f.db, f.org.id, f.agent.id, ISSUES);
     const deps = { db: f.db, pubsub: f.pubsub };
     const issue = await createIssue(deps, person(f.owner.id), f.org.id, { title: "Testes lentos" });
@@ -412,7 +406,7 @@ describe("issues", () => {
   });
 
   test("a long run: the list reads only its tail and still shows its last calls, a permission's answer included", async () => {
-    f = await setup({ issueTools: true });
+    const f = await setup({ issueTools: true });
     await grantScopes(f.db, f.org.id, f.agent.id, ISSUES);
     const deps = { db: f.db, pubsub: f.pubsub };
     const issue = await createIssue(deps, person(f.owner.id), f.org.id, { title: "Migração grande" });
@@ -456,7 +450,7 @@ describe("issues", () => {
   });
 
   test("every run of the assignee in the task's conversation works on it: a reply there, a computer task's end; a run elsewhere doesn't", async () => {
-    f = await setup();
+    const f = await setup();
     const deps = { db: f.db, pubsub: f.pubsub };
     const issue = await createIssue(deps, person(f.owner.id), f.org.id, { title: "Frete lento" });
     const at = (await askAgentToImplement(deps, f.owner.id, f.org.id, issue.id, f.agent.id)).conversation;
@@ -499,7 +493,7 @@ describe("issues", () => {
   });
 
   test("an issue handed to another agent: a run of the first one in its conversation doesn't hide the new one's work", async () => {
-    f = await setup();
+    const f = await setup();
     const deps = { db: f.db, pubsub: f.pubsub };
     const issue = await createIssue(deps, person(f.owner.id), f.org.id, { title: "Frete lento" });
     const at = (await askAgentToImplement(deps, f.owner.id, f.org.id, issue.id, f.agent.id)).conversation;
@@ -524,7 +518,7 @@ describe("issues", () => {
   });
 
   test("a run's context lists the agent's open tasks in its queue's order, not by activity; not closed, others' or hidden ones; none for a routine", async () => {
-    f = await setup({ issueTools: true });
+    const f = await setup({ issueTools: true });
     const deps = { db: f.db, pubsub: f.pubsub };
     let asked = "";
     const ask = async (body: string) => {
@@ -581,7 +575,7 @@ describe("issues", () => {
   });
 
   test("a comment can carry the author's Drive files; they link to the issue; someone else's can't be attached", async () => {
-    f = await setup();
+    const f = await setup();
     const deps = { db: f.db, pubsub: f.pubsub };
     const issue = await createIssue(deps, person(f.owner.id), f.org.id, { title: "Tela quebra no Safari" });
     const file = async (by: string, title: string) => {
@@ -615,7 +609,7 @@ describe("issues", () => {
   });
 
   test("a new issue can carry the author's Drive files: linked, on the created event and in the agent's brief", async () => {
-    f = await setup();
+    const f = await setup();
     const deps = { db: f.db, pubsub: f.pubsub };
     const file = async (by: string, title: string) => {
       const [row] = await f.db
@@ -660,7 +654,7 @@ describe("issues", () => {
   });
 
   test("update_issue and create_issue set the assignees: me, a handle, an empty list; an unknown name fails", async () => {
-    f = await setup();
+    const f = await setup();
     const deps = { db: f.db, pubsub: f.pubsub };
     const ctx = {
       db: f.db,
@@ -703,7 +697,7 @@ describe("issues", () => {
   });
 
   test("assigning a task to another agent says it doesn't start it, and how to hand it the job", async () => {
-    f = await setup();
+    const f = await setup();
     await createAgent(f.db, f.owner.id, f.org.id, { name: "Bia", handle: "bia" }, { model: "claude-sonnet-5-5" });
     const ctx = {
       db: f.db,
@@ -734,7 +728,7 @@ describe("issues", () => {
   });
 
   test("list_issues shows each due date, so a late-tasks routine reads them from the list", async () => {
-    f = await setup();
+    const f = await setup();
     const deps = { db: f.db, pubsub: f.pubsub };
     const ctx = {
       db: f.db,
@@ -754,7 +748,7 @@ describe("issues", () => {
   });
 
   test("update_issue links only an https pull request; any other address is refused", async () => {
-    f = await setup();
+    const f = await setup();
     const deps = { db: f.db, pubsub: f.pubsub };
     const ctx = {
       db: f.db,
@@ -789,7 +783,7 @@ describe("issues", () => {
   });
 
   test("a GitHub link: an agent sets and removes it, and only a GitHub issue or PR address goes in", async () => {
-    f = await setup({ issueTools: true, reply: () => ({ chunks: ["ok"] }) });
+    const f = await setup({ issueTools: true, reply: () => ({ chunks: ["ok"] }) });
     const deps = { db: f.db, pubsub: f.pubsub };
     const ctx = {
       db: f.db,
@@ -839,7 +833,7 @@ describe("issues", () => {
   });
 
   test("a new agent creates tasks with no card, updates what it can see of others' and never what it can't", async () => {
-    f = await setup({ issueTools: true, reply: () => ({ chunks: ["ok"] }) });
+    const f = await setup({ issueTools: true, reply: () => ({ chunks: ["ok"] }) });
     const { id: agentId } = await createAgent(
       f.db,
       f.owner.id,
@@ -888,7 +882,7 @@ describe("issues", () => {
   });
 
   test("closing someone's task while unassigning it reads as a change on the receipt, never as an assignment", async () => {
-    f = await setup({ issueTools: true, reply: () => ({ chunks: ["ok"] }) });
+    const f = await setup({ issueTools: true, reply: () => ({ chunks: ["ok"] }) });
     await grantScopes(f.db, f.org.id, f.agent.id, ISSUES);
     const theirs = await createIssue({ db: f.db, pubsub: f.pubsub }, person(f.owner.id), f.org.id, {
       title: "Da Ana",
@@ -905,7 +899,7 @@ describe("issues", () => {
   });
 
   test("an agent without issues:write can't create issues; one in another channel can't see private ones", async () => {
-    f = await setup({
+    const f = await setup({
       issueTools: true,
       reply: (req: ModelRequest) =>
         JSON.stringify(req.messages.at(-1)?.content).includes("tool_result")

@@ -1,17 +1,8 @@
 import { sql } from "drizzle-orm";
-import {
-  foreignKey,
-  index,
-  pgTable,
-  primaryKey,
-  text,
-  timestamp,
-  unique,
-  uniqueIndex,
-  uuid,
-} from "drizzle-orm/pg-core";
+import { foreignKey, index, pgTable, primaryKey, text, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { agents } from "./agents";
 import { users } from "./auth";
+import { cascadeUuid, timestampNow, timestamptz, uuidV7PrimaryKey } from "./columns";
 import { machines } from "./machines";
 import { agentRuns } from "./runtime";
 import { organizations } from "./tenancy";
@@ -25,12 +16,8 @@ import { organizations } from "./tenancy";
 export const browserHandoffs = pgTable(
   "browser_handoffs",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    orgId: cascadeUuid(() => organizations.id),
     agentId: uuid().notNull(),
     /** The run waiting on it (`ask`); null for a take over outside a run. */
     runId: uuid().references(() => agentRuns.id, { onDelete: "set null" }),
@@ -64,14 +51,14 @@ export const browserHandoffs = pgTable(
      * `active`: there is no deadline; this is how long control survives the
      * controller's live view going away (pushed while they watch).
      */
-    expiresAt: timestamp({ withTimezone: true }).notNull(),
+    expiresAt: timestamptz().notNull(),
     /**
      * When the agent read its page after a person had control (ended). Until
      * then its other browser tools refuse: the page changed under it.
      */
-    pageReadAt: timestamp({ withTimezone: true }),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    resolvedAt: timestamp({ withTimezone: true }),
+    pageReadAt: timestamptz(),
+    createdAt: timestampNow(),
+    resolvedAt: timestamptz(),
   },
   (t) => [
     foreignKey({ columns: [t.orgId, t.agentId], foreignColumns: [agents.orgId, agents.id] }).onDelete("cascade"),
@@ -94,28 +81,24 @@ export const browserHandoffs = pgTable(
 export const browserProfiles = pgTable(
   "browser_profiles",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    orgId: cascadeUuid(() => organizations.id),
     /** The computer it lives on; set once (moving it is creating it again there). */
     machineId: uuid().notNull(),
     name: text().notNull(),
     createdBy: text().references(() => users.id, { onDelete: "set null" }),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    deletedAt: timestamp({ withTimezone: true }),
+    createdAt: timestampNow(),
+    deletedAt: timestamptz(),
     /** The run holding the turn, with its agent; null while free or while a person holds it. */
     heldByRunId: uuid(),
     heldByAgentId: uuid(),
     /** The person in control (Fazer login); agents wait while they hold it. */
     heldByUserId: text(),
     /** The turn ends then unless renewed (2 minutes after an agent's last command). */
-    heldUntil: timestamp({ withTimezone: true }),
-    heldSince: timestamp({ withTimezone: true }),
+    heldUntil: timestamptz(),
+    heldSince: timestamptz(),
     /** When an agent last drove it ("Fechado · usado há 2 dias"). */
-    lastUsedAt: timestamp({ withTimezone: true }),
+    lastUsedAt: timestamptz(),
   },
   (t) => [
     unique().on(t.orgId, t.id),
@@ -130,13 +113,11 @@ export const browserProfiles = pgTable(
 export const browserProfileGrants = pgTable(
   "browser_profile_grants",
   {
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
     profileId: uuid().notNull(),
     agentId: uuid().notNull(),
     grantedBy: text().references(() => users.id, { onDelete: "set null" }),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
   },
   (t) => [
     primaryKey({ columns: [t.profileId, t.agentId] }),

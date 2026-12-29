@@ -1,3 +1,4 @@
+import { userNamesOf } from "../user-names";
 /**
  * The AI inventory (docs/adr/doug-0152-auditable-ai-governance.md, part 2): one card per agent, derived from the
  * tables that run it and never typed: its model and provider, who thinks for it, whose key pays, the connections and
@@ -6,15 +7,16 @@
  */
 
 import { createHash } from "node:crypto";
-import { and, asc, type Database, desc, type Executor, eq, inArray, isNull, schema } from "@dougbot/db";
-import { isAutoModel, modelInfo } from "@dougbot/providers";
+import { and, type Database, desc, type Executor, eq, inArray, isNull, schema } from "@dougbot/db";
+import { modelInfo } from "@dougbot/providers";
 import { auditRowsShown } from "../agent-audit";
 import { ACCESS_COLUMNS, listsAgentTo } from "../audience";
-import { providerKeyOf } from "../credentials";
+import { credentialForModel, credentialLabels } from "../credentials";
 import { NotFoundError } from "../errors";
+import { addToGroup, groupBy } from "../groups";
 import type { Membership } from "../organizations";
 import { isRightHand, personalBrain, personalModel, servingPlanFor } from "../right-hand";
-import { orgModelProvider } from "../router";
+import { orgModelKey } from "../router";
 import { type ApprovalsLevel, DEFAULT_APPROVALS_LEVEL } from "../tools/run-policy";
 import { requireGovernanceReader } from "./access";
 import {
@@ -37,8 +39,6 @@ const {
   machineAccounts,
   mailAccounts,
   organizationSettings,
-  providerCredentials,
-  users,
 } = schema;
 
 export type AiBrain = "api" | "computer" | "plan";
@@ -174,14 +174,12 @@ export async function loadAgentReach(
     for (const d of databases) known.set(d.id, { kind: { type: "database" }, label: d.label, revoked: false });
   }
   const out = new Map<string, { connections: AiConnectionGrant[]; builtinScopes: string[]; reach: AiReach }>();
-  const byAgent = new Map<string, typeof grants>();
-  for (const g of grants) byAgent.set(g.agentId, [...(byAgent.get(g.agentId) ?? []), g]);
+  const byAgent = groupBy(grants, (g) => g.agentId);
   for (const agentId of agentIds ?? byAgent.keys()) {
     const rows = byAgent.get(agentId) ?? [];
     const builtinScopes = [...new Set(rows.filter((r) => !r.connectionId).map((r) => r.scope))].sort();
     const byConnection = new Map<string, string[]>();
-    for (const r of rows)
-      if (r.connectionId) byConnection.set(r.connectionId, [...(byConnection.get(r.connectionId) ?? []), r.scope]);
+    for (const r of rows) if (r.connectionId) addToGroup(byConnection, r.connectionId, r.scope);
     const connections: AiConnectionGrant[] = [...byConnection.entries()].map(([connectionId, scopes]) => {
       const c = known.get(connectionId);
       const kind: ConnectionKind = c?.kind ?? { type: "connector", connector: "" };
@@ -342,68 +340,48 @@ async function summaries(
   const accountIds = [
     ...new Set(rows.flatMap((r) => rightHandPlans.get(r.id)?.brainAccountId ?? r.brainAccountId ?? [])),
   ];
-  const ownerIds = [...new Set(rows.flatMap((r) => r.ownerUserId ?? []))];
-  const [settings, credentials, orgCredentials, accounts, owners, reach, assessed, decided, orgAutoProvider] =
-    await Promise.all([
-      db
-        .select({
-          level: organizationSettings.approvalsLevel,
-          defaultCredentialId: organizationSettings.defaultCredentialId,
-          defaultCredentialIds: organizationSettings.defaultCredentialIds,
-        })
-        .from(organizationSettings)
-        .where(eq(organizationSettings.orgId, orgId)),
-      credentialIds.length
-        ? db
-            .select({
-              id: providerCredentials.id,
-              provider: providerCredentials.provider,
-              label: providerCredentials.label,
-            })
-            .from(providerCredentials)
-            .where(inArray(providerCredentials.id, credentialIds))
-        : [],
-      rightHandNeedsWorkspaceKey
-        ? db
-            .select({
-              id: providerCredentials.id,
-              provider: providerCredentials.provider,
-              label: providerCredentials.label,
-              revokedAt: providerCredentials.revokedAt,
-            })
-            .from(providerCredentials)
-            .where(eq(providerCredentials.orgId, orgId))
-            .orderBy(asc(providerCredentials.createdAt))
-        : [],
-      accountIds.length
-        ? db
-            .select({
-              id: machineAccounts.id,
-              label: machineAccounts.label,
-              provider: machineAccounts.provider,
-            })
-            .from(machineAccounts)
-            .where(and(eq(machineAccounts.orgId, orgId), inArray(machineAccounts.id, accountIds)))
-        : [],
-      ownerIds.length
-        ? db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, ownerIds))
-        : [],
-      loadAgentReach(db, orgId, ids),
-      latestAssessments(db, orgId, ids),
-      db
-        .select({ agentId: accessReviewItems.agentId, decidedAt: accessReviewItems.decidedAt })
-        .from(accessReviewItems)
-        .where(and(eq(accessReviewItems.orgId, orgId), inArray(accessReviewItems.agentId, ids))),
-      rightHandNeedsWorkspaceKey ? orgModelProvider(db, orgId) : Promise.resolve<string | null>(null),
-    ]);
+  const [settings, credentials, accounts, ownerName, reach, assessed, decided, automatic] = await Promise.all([
+    db
+      .select({
+        level: organizationSettings.approvalsLevel,
+        defaultCredentialId: organizationSettings.defaultCredentialId,
+        defaultCredentialIds: organizationSettings.defaultCredentialIds,
+      })
+      .from(organizationSettings)
+      .where(eq(organizationSettings.orgId, orgId)),
+    rightHandNeedsWorkspaceKey || credentialIds.length
+      ? credentialLabels(db, orgId, rightHandNeedsWorkspaceKey ? undefined : credentialIds)
+      : [],
+    accountIds.length
+      ? db
+          .select({
+            id: machineAccounts.id,
+            label: machineAccounts.label,
+            provider: machineAccounts.provider,
+          })
+          .from(machineAccounts)
+          .where(and(eq(machineAccounts.orgId, orgId), inArray(machineAccounts.id, accountIds)))
+      : [],
+    userNamesOf(
+      db,
+      rows.map((r) => r.ownerUserId),
+    ),
+    loadAgentReach(db, orgId, ids),
+    latestAssessments(db, orgId, ids),
+    db
+      .select({ agentId: accessReviewItems.agentId, decidedAt: accessReviewItems.decidedAt })
+      .from(accessReviewItems)
+      .where(and(eq(accessReviewItems.orgId, orgId), inArray(accessReviewItems.agentId, ids))),
+    rightHandNeedsWorkspaceKey ? orgModelKey(db, orgId) : null,
+  ]);
   const workspaceLevel = settings[0]?.level ?? DEFAULT_APPROVALS_LEVEL;
   const keyDefaults = {
     legacy: settings[0]?.defaultCredentialId ?? null,
     perProvider: (settings[0]?.defaultCredentialIds ?? {}) as Partial<Record<string, string>>,
   };
+  const select = credentialForModel(credentials, keyDefaults, automatic);
   const credential = new Map(credentials.map((c) => [c.id, c]));
   const accountById = new Map(accounts.map((a) => [a.id, a]));
-  const ownerName = new Map(owners.map((o) => [o.id, o.name]));
   const lastDecision = new Map<string, Date>();
   for (const d of decided) {
     if (!d.decidedAt) continue;
@@ -417,15 +395,8 @@ async function summaries(
     const effBrainModel = rhPlan ? rhPlan.brainModel : a.brainModel;
     const api = effBrainKind === "model";
     const brain: AiBrain = api ? "api" : effAccountId ? "plan" : "computer";
-    const pinnedKey = a.credentialId ? credential.get(a.credentialId) : undefined;
-    const inferredOrgKey =
-      api && !pinnedKey && isRightHand(a)
-        ? (() => {
-            const targetProvider = isAutoModel(a.model) ? orgAutoProvider : (modelInfo(a.model)?.provider ?? null);
-            return targetProvider ? providerKeyOf(orgCredentials, keyDefaults, targetProvider) : undefined;
-          })()
-        : undefined;
-    const key = pinnedKey ?? inferredOrgKey;
+    const keyId = api && isRightHand(a) ? select(a) : a.credentialId;
+    const key = keyId ? credential.get(keyId) : undefined;
     const planAccount = !api && effAccountId ? accountById.get(effAccountId) : undefined;
     const credentialSource: AiCredentialSource = api
       ? key

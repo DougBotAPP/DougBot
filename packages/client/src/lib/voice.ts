@@ -1,5 +1,7 @@
+import { voiceOf as playback, voiceText } from "@dougbot/ui/message-voice";
 import type { TFunction } from "i18next";
-import type { MessageVoice } from "../api/types";
+import type { ApiClient } from "../api/client";
+import type { Message, MessageVoice } from "../api/types";
 
 /**
  * Voice messages (ADR 0100), the half the web and the phone app share. To people a voice message is its audio, with
@@ -8,6 +10,54 @@ import type { MessageVoice } from "../api/types";
  */
 
 type Meta = Record<string, unknown> | null | undefined;
+
+/** The upload's form fields besides the recording; an older server ignores `text` and `attachments`. */
+export function voiceFields(item: Omit<Parameters<ApiClient["voice"]["send"]>[2], "blob">): [string, string][] {
+  const fields: [string, string][] = [
+    ["durationMs", String(item.durationMs)],
+    ["peaks", JSON.stringify(item.peaks)],
+    ["clientId", item.clientId],
+  ];
+  if (item.threadId) fields.push(["threadId", item.threadId]);
+  if (item.replyTo) fields.push(["replyTo", item.replyTo]);
+  if (item.language) fields.push(["language", item.language]);
+  if (item.text?.trim()) fields.push(["text", item.text]);
+  if (item.attachments?.length) fields.push(["attachments", JSON.stringify(item.attachments)]);
+  if (item.review) fields.push(["review", JSON.stringify(item.review)]);
+  return fields;
+}
+
+/** The shared pending row. The phone can play its queued copy by clip id. */
+export function pendingVoice(
+  item: {
+    clientId: string;
+    channelId: string;
+    threadId: string | null;
+    authorId: string;
+    durationMs: number;
+    peaks: number[];
+    text?: string;
+    createdAt: string;
+  },
+  meta: Message["meta"],
+  clipId = "",
+  local: Message["local"] = "pending",
+): Message {
+  const { clientId, channelId, threadId, authorId, durationMs, peaks, text, createdAt } = item;
+  return {
+    id: `local-${clientId}`,
+    clientId,
+    channelId,
+    threadId,
+    author: { type: "person", id: authorId },
+    body: text ?? "",
+    mentionedAgentIds: [],
+    agentRunId: null,
+    meta: { ...meta, voice: { clipId, durationMs, peaks, ...(text ? { text } : {}) } },
+    local,
+    createdAt,
+  };
+}
 
 /** The longest recording, as the server takes it. */
 export const VOICE_MAX_MS = 5 * 60_000;
@@ -25,20 +75,12 @@ export function voiceSpeedOf(kept: string | null): number {
 
 /** A message's voice recording, read the way the server writes it; null for any other message. */
 export function voiceOf(meta: Meta): MessageVoice | null {
-  const v = meta?.voice;
-  if (typeof v !== "object" || v === null) return null;
-  const o = v as Record<string, unknown>;
-  if (typeof o.clipId !== "string" || typeof o.durationMs !== "number") return null;
-  return {
-    clipId: o.clipId,
-    durationMs: o.durationMs,
-    peaks: Array.isArray(o.peaks) ? o.peaks.filter((p): p is number => typeof p === "number") : [],
-    ...(typeof o.expiresAt === "string" ? { expiresAt: o.expiresAt } : {}),
-    // `unheard`: the server's `noWords` for a take with typed text (see the engine's `MessageVoice`).
-    ...(o.noWords === true || o.unheard === true ? { noWords: true } : {}),
-    ...(typeof o.text === "string" && o.text ? { text: o.text } : {}),
-    ...(Array.isArray(o.fixes) ? { fixes: voiceFixesIn(o.fixes) } : {}),
-  };
+  const voice = playback(meta);
+  if (!voice) return null;
+  voice.peaks = voice.peaks.filter((p) => typeof p === "number");
+  const fixes = (meta?.voice as MessageVoice | undefined)?.fixes;
+  if (Array.isArray(fixes)) voice.fixes = voiceFixesIn(fixes);
+  return voice;
 }
 
 /** `meta.voice.fixes` as the server writes them; anything else left out. */
@@ -64,7 +106,7 @@ export function voiceFixLine(voice: Pick<MessageVoice, "fixes"> | null | undefin
  * from before typed text could go with a take) is all words.
  */
 export function voiceParts(message: { body: string; meta?: Meta }): { typed: string; words: string | null } {
-  const voice = voiceOf(message.meta);
+  const voice = playback(message.meta);
   const typed = voice?.text ?? "";
   if (voice?.noWords) return { typed, words: null };
   const body = message.body;
@@ -80,8 +122,7 @@ export function voiceParts(message: { body: string; meta?: Meta }): { typed: str
 
 /** A message's text where a list or a quote shows it: of a voice message only what was typed beside it, never its words. */
 export function listedText(body: string, meta: Meta) {
-  const voice = voiceOf(meta);
-  return voice ? (voice.text ?? "") : body;
+  return voiceText(meta) ?? body;
 }
 
 /** Whether its date passed. The server may also answer 410 before that (`voiceAudioGone`). */

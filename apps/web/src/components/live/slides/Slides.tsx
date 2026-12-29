@@ -861,7 +861,7 @@ export function Slides(props: LiveEditorProps) {
     ) => entries.push({ kind: "item", id: key, label, run, ...extra });
     if (el) {
       if (!readOnly) item("cut", t("live.slides.menu.cut"), () => copyChosen() && deleteChosen(), { icon: "copy" });
-      item("copy", t("live.slides.menu.copy"), () => copyChosen(), { icon: "copy" });
+      item("copy", t("common.copy"), () => copyChosen(), { icon: "copy" });
       if (!readOnly) {
         item("paste", t("live.slides.menu.paste"), () => void pasteFromMenu(), { icon: "document" });
         item("duplicate", t("live.slides.menu.duplicate"), duplicateChosen, { icon: "copy" });
@@ -906,7 +906,7 @@ export function Slides(props: LiveEditorProps) {
       }
     } else if (!readOnly) {
       item("paste", t("live.slides.menu.paste"), () => void pasteFromMenu(), { icon: "document" });
-      item("selectAll", t("live.slides.menu.selectAll"), () => setSelected(slide?.elements.map((x) => x.id) ?? []));
+      item("selectAll", t("common.selectAll"), () => setSelected(slide?.elements.map((x) => x.id) ?? []));
       entries.push({ kind: "separator" });
       item("newSlide", t("live.slides.rail.newAfter"), () => addSlideAfter(currentId), { icon: "plus" });
     }

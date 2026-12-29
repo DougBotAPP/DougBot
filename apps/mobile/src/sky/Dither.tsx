@@ -1,4 +1,3 @@
-import { Skia, type SkRuntimeEffect } from "@shopify/react-native-skia";
 import { useEffect } from "react";
 import { type StyleProp, View, type ViewStyle } from "react-native";
 import Animated, {
@@ -12,27 +11,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { useLivePaused } from "@/agent/live";
 import { useReducedMotion, useTheme } from "@/ui/theme";
-import { type DitherKind, shaderSource } from "./shaders";
-
-const effects = new Map<DitherKind, SkRuntimeEffect | null>();
-
-/**
- * The compiled shader for a drawing (compiled once; null if the device refuses it). Kept for the launch splash,
- * which still reads it; nothing in the DougBot identity draws in dither any more.
- */
-export function effectOf(kind: DitherKind): SkRuntimeEffect | null {
-  if (!effects.has(kind)) {
-    let effect: SkRuntimeEffect | null = null;
-    try {
-      effect = Skia.RuntimeEffect.Make(shaderSource(kind));
-    } catch {
-      effect = null;
-    }
-    if (!effect) console.warn(`dither shader "${kind}" did not compile`);
-    effects.set(kind, effect);
-  }
-  return effects.get(kind) ?? null;
-}
+import type { DitherKind } from "./shaders";
 
 export interface DitherProps {
   kind: DitherKind;

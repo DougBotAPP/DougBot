@@ -1,6 +1,13 @@
 import type { PlanCard, PortalJob, PortalLabel, PortalList, PortalListKind, PortalPlan } from "@dougbot/client";
 import { keys, useMovePortalCard, usePortalJob, usePortalLists, useSavePortalCard } from "@dougbot/client";
-import { portalClientName, portalDayOf, portalOrderAt, portalPlaceAt, portalWhen } from "@dougbot/client/lib/portal";
+import {
+  findGroupedCard,
+  portalClientName,
+  portalDayOf,
+  portalOrderAt,
+  portalPlaceAt,
+  portalWhen,
+} from "@dougbot/client/lib/portal";
 import { outsideWeek, type WeekMove, weekMoveFor } from "@dougbot/client/lib/portal-week";
 import { useQueryClient } from "@tanstack/react-query";
 import { LinearGradient } from "expo-linear-gradient";
@@ -74,10 +81,9 @@ import {
   orderNudged,
   type PlanGroup,
   planGroups,
-  readinessOf,
-  readyToSend,
   scheduleDays,
   searchGroups,
+  sendAction,
   shortDay,
   spanWords,
   stageDot,
@@ -220,7 +226,7 @@ export function PlanBoard({
       if (col?.kind !== "list") return false;
       const others = col.group.cards.filter((x) => x.id !== id);
       // Carried to another week, it goes out on that week's same weekday: the day the lifted card said (`HeldCard`).
-      const card = toL !== fromL ? all.flatMap((g) => g.cards).find((x) => x.id === id) : undefined;
+      const card = toL !== fromL ? findGroupedCard(all, id) : undefined;
       // Only the list's own week decides (`weekMoveFor`): a card with the client keeps its date and the toast says so.
       const outcome = card ? weekMoveFor(card, col.group.week) : null;
       const date = outcome?.kind === "moved" ? outcome.date : null;
@@ -236,7 +242,7 @@ export function PlanBoard({
       return true;
     },
     onCardHold: (id) => {
-      const card = all.flatMap((g) => g.cards).find((x) => x.id === id);
+      const card = findGroupedCard(all, id);
       if (card) move(card);
     },
     onListDrop: ({ id, slot, trash }) => {
@@ -356,7 +362,7 @@ export function PlanBoard({
   // The lists' box less the room over and under them: a list as tall as the box ran past its foot.
   const listHeight = Math.max(0, box.height - LISTS_TOP - LISTS_BOTTOM);
   const heldList = held?.kind === "list" ? all.find((g) => g.id === held.id) : undefined;
-  const heldCard = held?.kind === "card" ? all.flatMap((g) => g.cards).find((x) => x.id === held.id) : undefined;
+  const heldCard = held?.kind === "card" ? findGroupedCard(all, held.id) : undefined;
 
   const moveRef = useRef(move);
   moveRef.current = move;
@@ -1097,10 +1103,10 @@ export const BoardCard = memo(function BoardCard({
   const toast = useToast();
   const orgId = useOrgId();
   const { changes } = usePortalRights();
-  const ready = changes && readyToSend(card);
+  const ready = changes && sendAction(card);
   const inApproval = inPortalApproval(card);
   // Everything the post needs is on the card (doug-0162): the green "Subir para aprovação cliente".
-  const forClient = ready && readinessOf(card).ready;
+  const forClient = ready === "client";
   const [jobId, setJobId] = useState<string | null>(null);
   const job = usePortalJob(orgId, jobId).data;
   const send = useSendCard(card, (started) => {

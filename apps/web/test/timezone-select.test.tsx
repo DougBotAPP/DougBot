@@ -27,7 +27,7 @@ const labels = {
   },
 };
 
-function Harness() {
+function Harness({ language = "pt-BR" }: { language?: string }) {
   const [zone, setZone] = useState("America/Sao_Paulo");
   return (
     <TimezoneSelect
@@ -35,7 +35,7 @@ function Harness() {
       value={zone}
       onChange={setZone}
       labels={labels}
-      nameOf={(z) => zoneDisplayName(z, "pt-BR")}
+      nameOf={(z) => zoneDisplayName(z, language)}
       suggested={["America/Sao_Paulo", "UTC"]}
     />
   );
@@ -59,4 +59,16 @@ describe("TimezoneSelect", () => {
     await act(async () => fireEvent.keyDown(search, { key: "Enter" }));
     expect(box.textContent).toContain("Lisboa");
   });
+});
+
+test("an open list changes language together with its trigger and search index", async () => {
+  const { rerender } = render(<Harness />);
+  const box = within(document.body).getByRole("combobox", { name: "Fuso horário" });
+  await act(async () => fireEvent.click(box));
+  const search = within(document.body).getByRole("combobox", { name: labels.search });
+  await act(async () => fireEvent.change(search, { target: { value: "Brasília time" } }));
+  expect(within(document.body).queryAllByRole("option")).toHaveLength(0);
+  rerender(<Harness language="en" />);
+  expect(box.textContent).toContain("Brasília time");
+  expect(within(document.body).getByRole("option").textContent).toContain("Brasília time");
 });

@@ -17,6 +17,7 @@ import {
   STREAM_LIMITS,
 } from "@dougbot/adapters";
 import { and, type Database, type Executor, eq, gt, inArray, isNull, lt, rowsOf, schema, sql } from "@dougbot/db";
+import { type DeviceAudience, narrowsAudience } from "@dougbot/tokens/device-audience";
 import type * as AppApi from "@dougbot/ui/app-api";
 import { AUDIENCE_MODES, type AudienceMode } from "./audience";
 import { recordAudit } from "./audit";
@@ -56,12 +57,7 @@ const { organizationMembers, orgRoles } = schema;
 
 export type MachinePhoneRow = typeof schema.machinePhones.$inferSelect;
 
-/** Who may point their agents at a device: the same shape and words as an agent's audience. */
-export interface DeviceAudience {
-  mode: AudienceMode;
-  userIds: string[];
-  roleIds: string[];
-}
+export { type DeviceAudience, narrowsAudience };
 
 /** What the apps show for a device, worded by them from these codes. */
 export type DeviceStatus =
@@ -170,14 +166,6 @@ export function audienceAllows(
   if (audience.mode === "everyone") return true;
   if (audience.mode === "owner") return ownerUserId === null && belongsToWorkspace;
   return audience.userIds.includes(person.userId) || audience.roleIds.some((id) => person.roleIds.includes(id));
-}
-
-/** A rule only narrows from `from` to `to` (admins may narrow someone's personal device, never widen it). */
-export function narrowsAudience(from: DeviceAudience, to: DeviceAudience): boolean {
-  if (to.mode === "owner" || from.mode === "everyone") return true;
-  if (to.mode === "everyone") return false;
-  if (from.mode === "owner") return false;
-  return to.userIds.every((id) => from.userIds.includes(id)) && to.roleIds.every((id) => from.roleIds.includes(id));
 }
 
 /** The device rows `mayUseDevice` reads. */

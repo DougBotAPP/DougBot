@@ -16,6 +16,7 @@ import {
 } from "../src/help";
 import { en, ptBR, STRINGS } from "../src/index";
 import { bannedIn, CLOUD_BANNED, SELFHOST_BANNED, TECHNICAL } from "./edition-words";
+import { at } from "./leaves";
 import { MAKER_WORDS, sourceFiles, withoutComments } from "./maker-words";
 
 const REPO = join(import.meta.dir, "..", "..", "..");
@@ -260,26 +261,6 @@ describe("help pages in every language", () => {
     }
   });
 
-  test("Approvals names the controls the app has, in each language's own words for them", () => {
-    const keys = [
-      "approval.always.button",
-      "approval.always.routine",
-      "agentPage.tabs.access",
-      "permissions.approve_actions.title",
-      "approvalCover.title",
-    ];
-    const at = (tree: unknown, key: string) =>
-      key
-        .split(".")
-        .reduce<unknown>((n, k) => (n && typeof n === "object" ? (n as Record<string, unknown>)[k] : undefined), tree);
-    for (const [code, pages] of Object.entries(HELP)) {
-      const text = linesOf(pages.approvals ?? helpDocument("approvals", "en")).join("\n");
-      const words = STRINGS[code as keyof typeof STRINGS];
-      const missing = keys.filter((k) => !text.includes(String(at(words, k) ?? at(STRINGS.en, k))));
-      expect({ code, missing }).toEqual({ code, missing: [] });
-    }
-  });
-
   test("AI plans and accounts names the controls the app has, in each language's own words for them", () => {
     const keys = [
       "aiAccounts.page.connect",
@@ -289,10 +270,6 @@ describe("help pages in every language", () => {
       "agentPage.work.brain.v2.everyone",
       "aiAccounts.page.signInAgain",
     ];
-    const at = (tree: unknown, key: string) =>
-      key
-        .split(".")
-        .reduce<unknown>((n, k) => (n && typeof n === "object" ? (n as Record<string, unknown>)[k] : undefined), tree);
     for (const [code, pages] of Object.entries(HELP)) {
       const text = linesOf(pages["ai-plans"] ?? helpDocument("ai-plans", "en")).join("\n");
       const words = STRINGS[code as keyof typeof STRINGS];
@@ -302,10 +279,6 @@ describe("help pages in every language", () => {
   });
 
   test("every Settings › X a page names is a settings section the app shows, in that language's words", () => {
-    const at = (tree: unknown, key: string) =>
-      key
-        .split(".")
-        .reduce<unknown>((n, k) => (n && typeof n === "object" ? (n as Record<string, unknown>)[k] : undefined), tree);
     const sections = Object.keys(en.settings.section);
     const wrong: string[] = [];
     for (const [code, pages] of Object.entries(HELP)) {

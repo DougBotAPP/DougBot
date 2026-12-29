@@ -1,12 +1,11 @@
 import type { LocalApp } from "@dougbot/client";
-import { useUpdateLocalApp } from "@dougbot/client";
-import { Button, Card, Chip, Input, Menu, MenuItem, MenuSeparator } from "@dougbot/ui";
+import { Button, Card, Chip, Menu, MenuItem, MenuSeparator } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { desktopHasLocalApps, type LocalAppInstalledEntry } from "@/lib/desktop";
-import { useToast } from "@/lib/toast";
 import { LocalAppMark } from "./LocalAppMark";
-import { useLocalAppError, useLocalAppsWords } from "./words";
+import { CardRename } from "./LocalAppRename";
+import { useLocalAppsWords } from "./words";
 
 /**
  * Card representing a saved or sample starter Mini-App inside the workspace catalog.
@@ -32,36 +31,12 @@ export function LocalAppCard({
   onDesktopAction?: (action: "install" | "uninstall" | "addDesktop" | "removeDesktop", app: LocalApp) => void;
 }) {
   const w = useLocalAppsWords();
-  const toast = useToast();
-  const say = useLocalAppError();
-  const update = useUpdateLocalApp(orgId);
   const [renaming, setRenaming] = useState(false);
-  const [draft, setDraft] = useState(app.name);
 
   const connectorUses = app.uses.filter((u) => u !== "state");
   const hasDesktop = desktopHasLocalApps();
   const hasShortcut = Boolean(installedEntry?.desktopPath);
   const isInstalled = Boolean(installedEntry?.launcherPath || installedEntry?.installedAt);
-
-  const startRename = () => {
-    setDraft(app.name);
-    setRenaming(true);
-  };
-
-  const commitRename = async () => {
-    const trimmed = draft.trim();
-    if (!trimmed || trimmed === app.name) {
-      setDraft(app.name);
-      setRenaming(false);
-      return;
-    }
-    try {
-      await update.mutateAsync({ appId: app.id, input: { name: trimmed } });
-      setRenaming(false);
-    } catch (error) {
-      toast.show(say(error), "error");
-    }
-  };
 
   const subtitle = app.sample
     ? w.meta.sample
@@ -75,36 +50,7 @@ export function LocalAppCard({
         <LocalAppMark appId={app.id} name={app.name} starter={app.sample} size={36} />
         <div className="la-card__titles">
           {renaming ? (
-            <form
-              className="la-rename"
-              onSubmit={(e) => {
-                e.preventDefault();
-                void commitRename();
-              }}
-            >
-              <Input
-                value={draft}
-                onChange={(e) => setDraft(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Escape") {
-                    setDraft(app.name);
-                    setRenaming(false);
-                  }
-                }}
-                aria-label={w.rename}
-                disabled={update.isPending}
-                autoFocus
-              />
-              <Button
-                type="submit"
-                size="sm"
-                variant="default"
-                iconOnly
-                icon="check"
-                loading={update.isPending}
-                aria-label={w.saveName}
-              />
-            </form>
+            <CardRename key={app.id} app={app} orgId={orgId} close={() => setRenaming(false)} />
           ) : (
             <Link to="/org/$orgId/apps/$appId" params={{ orgId, appId: app.id }} className="la-card__name">
               {app.name}
@@ -128,7 +74,7 @@ export function LocalAppCard({
           }
         >
           {app.canChange && (
-            <MenuItem icon="edit" onSelect={startRename}>
+            <MenuItem icon="edit" onSelect={() => setRenaming(true)}>
               {w.rename}
             </MenuItem>
           )}

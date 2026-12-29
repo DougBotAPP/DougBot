@@ -1,5 +1,6 @@
 import type { MissingConnector } from "../connectors/listing";
 import { cutText } from "../format";
+import { addToGroup } from "../groups";
 import { oneLine } from "../mail/text";
 import { PASS_TOOL } from "../reply-policy";
 import type { JsonSchema } from "./json-schema";
@@ -1498,7 +1499,7 @@ function notAllowedParts(notAllowed: BlockedTool[], ask: string | null): string[
   for (const { tool, permissions } of notAllowed) {
     if (!permissions?.length) continue;
     const head = `- ${permissions.map((p) => `permission "${p.id}" (${p.label})`).join(" and ")}, for:`;
-    byPermission.set(head, [...(byPermission.get(head) ?? []), `  ${named(tool)}`]);
+    addToGroup(byPermission, head, `  ${named(tool)}`);
   }
   if (byPermission.size > 0) {
     const how = ask

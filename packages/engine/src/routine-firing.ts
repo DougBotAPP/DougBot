@@ -30,14 +30,11 @@ const ACTIVE_RUN: AgentRunRow["status"][] = ["queued", "running", "waiting_appro
  */
 export const ROUTINE_STALL_MS = 20 * 60_000;
 
-/** A working run's last sign of work: its row's change, or its newest step (a tool call, a turn's save). */
-const lastWork = sql`greatest(${agentRuns.updatedAt}, coalesce((select max(${agentRunSteps.createdAt}) from ${agentRunSteps} where ${agentRunSteps.runId} = ${agentRuns.id}), ${agentRuns.updatedAt}))`;
-
-/** Whether nothing moved in a run since `now` minus `ROUTINE_STALL_MS` (a timestamp, read as the driver gives it). */
-const goneQuiet = (work: unknown, now: Date) => {
-  const at = work instanceof Date ? work : typeof work === "string" ? new Date(work) : null;
-  return at !== null && !Number.isNaN(at.getTime()) && now.getTime() - at.getTime() >= ROUTINE_STALL_MS;
-};
+/** Both the sweep and a new slot release a run exactly at the silence threshold. */
+const goneQuiet = (
+  now: Date,
+) => sql<boolean>`greatest(${agentRuns.updatedAt},(select max(${agentRunSteps.createdAt}) from ${agentRunSteps} where ${agentRunSteps.runId} = ${agentRuns.id}))
+  <= ${new Date(now.getTime() - ROUTINE_STALL_MS).toISOString()}::timestamptz`;
 
 const waitingToStart = (event: unknown) => {
   const e = event as Record<string, unknown> | null;
@@ -163,37 +160,25 @@ async function outageKey(deps: FiringDeps, routineId: string) {
   return ran?.id ?? "none";
 }
 
-/** A background run started waiting for its agent's plan to reset: the routine's people hear it once per outage. */
-export async function routineRunWaitingForPlan(deps: FiringDeps, run: Pick<AgentRun, "id" | "orgId" | "background">) {
+/** Plan and machine waits are reported once per outage, only for a background routine. */
+type WaitingRun = Pick<AgentRun, "id" | "orgId" | "background">;
+async function reportWait(deps: FiringDeps, run: WaitingRun, machineId?: string) {
   if (!run.background) return;
   const [rr] = await deps.db
     .select({ routineId: routineRuns.routineId })
     .from(routineRuns)
     .where(and(eq(routineRuns.orgId, run.orgId), eq(routineRuns.agentRunId, run.id)));
   if (!rr) return;
+  if (machineId !== undefined) return stalled(deps, rr.routineId, run.orgId, machineId);
   await notifyRoutineWaitingPlan(deps, {
     orgId: run.orgId,
     routineId: rr.routineId,
     outageKey: await outageKey(deps, rr.routineId),
   }).catch(() => {});
 }
-
-/**
- * A background run started waiting for its computer (§6.4; the engine calls this when it parks a
- * background run on `waiting_input` for a machine): the routine's people hear it once per outage.
- */
-export async function routineRunWaitingForComputer(
-  deps: FiringDeps,
-  run: Pick<AgentRun, "id" | "orgId" | "background">,
-  machineId: string,
-) {
-  if (!run.background) return;
-  const [rr] = await deps.db
-    .select({ routineId: routineRuns.routineId })
-    .from(routineRuns)
-    .where(and(eq(routineRuns.orgId, run.orgId), eq(routineRuns.agentRunId, run.id)));
-  if (rr) await stalled(deps, rr.routineId, run.orgId, machineId);
-}
+export const routineRunWaitingForPlan = (deps: FiringDeps, run: WaitingRun) => reportWait(deps, run);
+export const routineRunWaitingForComputer = (deps: FiringDeps, run: WaitingRun, machineId: string) =>
+  reportWait(deps, run, machineId);
 
 /**
  * One run at a time per routine (§6.3, §6.4), checked when a slot starts. Earlier runs still open:
@@ -215,7 +200,7 @@ export async function makeWayForRun(
 ): Promise<string | null> {
   const { db } = deps;
   const earlier = await db
-    .select({ rr: routineRuns, ar: agentRuns, alive: routineJobAlive(routineRuns.id), work: lastWork })
+    .select({ rr: routineRuns, ar: agentRuns, alive: routineJobAlive(routineRuns.id), quiet: goneQuiet(now) })
     .from(routineRuns)
     .leftJoin(agentRuns, eq(agentRuns.id, routineRuns.agentRunId))
     .where(
@@ -234,7 +219,7 @@ export async function makeWayForRun(
     await deferEventRun(deps, run);
     return "gathered";
   };
-  for (const { rr, ar, alive, work } of earlier) {
+  for (const { rr, ar, alive, quiet } of earlier) {
     if (rr.status === "queued") {
       // Waiting to start has no job on purpose; a queued run whose job died is the reaper's.
       if (!waitingToStart(rr.event) && alive) return blocked("previous_running");
@@ -247,7 +232,7 @@ export async function makeWayForRun(
     // Its agent run ended and the ledger lags behind: the reaper closes it; it holds nothing.
     if (!ar || !ACTIVE_RUN.includes(ar.status)) continue;
     // Working, but nothing has moved in it for `ROUTINE_STALL_MS`: it is let go and this slot runs.
-    if (ar.status === "running" && goneQuiet(work, now)) {
+    if (ar.status === "running" && quiet) {
       await endWithRun(deps, rr, ar, { status: "canceled", code: "stalled" });
       await reportStalledRoutineIncident(deps, routine, rr, ar);
       continue;
@@ -299,7 +284,6 @@ export async function makeWayForRun(
  * Returns how many it released.
  */
 export async function releaseStalledRoutineRuns(deps: FiringDeps, now = new Date()): Promise<number> {
-  const before = new Date(now.getTime() - ROUTINE_STALL_MS);
   const rows = await deps.db
     .select({ rr: routineRuns, ar: agentRuns, routine: routines })
     .from(routineRuns)
@@ -310,7 +294,7 @@ export async function releaseStalledRoutineRuns(deps: FiringDeps, now = new Date
         inArray(routineRuns.status, ["started", "reported"]),
         isNull(routineRuns.finishedAt),
         eq(agentRuns.status, "running"),
-        sql`${lastWork} < ${before.toISOString()}::timestamptz`,
+        goneQuiet(now),
       ),
     )
     .limit(100);
@@ -320,6 +304,8 @@ export async function releaseStalledRoutineRuns(deps: FiringDeps, now = new Date
   }
   return rows.length;
 }
+
+export const tooLate = (slot: Date, now: Date) => now.getTime() - slot.getTime() > ROUTINE_CATCH_UP_MS;
 
 /**
  * The computer of a waiting routine run is back (§6.4): a run whose slot is more than 12 hours old
@@ -348,7 +334,7 @@ export async function missStaleRoutineRun(
     );
   if (!row?.ar.background) return false;
   const due = row.rr.trigger === "event" ? row.ar.createdAt : row.rr.at;
-  if (due.getTime() > now.getTime() - ROUTINE_CATCH_UP_MS) return false;
+  if (!tooLate(due, now)) return false;
   await endWithRun(deps, row.rr, row.ar, { status: "missed", code });
   return true;
 }

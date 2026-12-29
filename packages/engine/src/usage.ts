@@ -54,12 +54,12 @@ export const nonWebUsage = () => sql`${usageRecords.provider} <> ${WEB_USAGE_PRO
 export const agentModelUsage = () => sql`(${usageRecords.kind} = 'agent' and ${nonWebUsage()})`;
 
 /**
- * This month's spend and effective budget of every active agent, in
+ * This month's spend and effective budget of one or all active agents, in
  * nano-USD, keyed by agent id. The workspace's 100% is the sum of the budgets.
  * Only the agent's own calls count: the router's and Jev's, recorded with its
  * id, are not billed to its budget.
  */
-export async function agentBudgetsThisMonth(db: Database, orgId: string, now = new Date()) {
+export async function agentBudgetsThisMonth(db: Database, orgId: string, now = new Date(), agentId?: string) {
   const fallback = await orgDefaultAgentBudget(db, orgId);
   const rows = await db
     .select({
@@ -77,7 +77,13 @@ export async function agentBudgetsThisMonth(db: Database, orgId: string, now = n
         gte(usageRecords.createdAt, monthStartUtc(now)),
       ),
     )
-    .where(and(eq(agents.orgId, orgId), isNull(agents.archivedAt)))
+    .where(
+      and(
+        eq(agents.orgId, orgId),
+        isNull(agents.archivedAt),
+        agentId === undefined ? undefined : eq(agents.id, agentId),
+      ),
+    )
     .groupBy(agents.id, agents.monthlyBudgetNanoUsd);
   return new Map(
     rows.map((r) => [

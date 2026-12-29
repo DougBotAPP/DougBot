@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { array, forAll, pick, tuple } from "@dougbot/ui/testing/property";
 import {
   chipFitsDm,
   DM_SEARCH_OPS,
@@ -16,6 +17,7 @@ import {
   searchSortFor,
   searchTerms,
   suggestActors,
+  suggestPlaces,
   typingOperator,
 } from "../src/lib/search-filters";
 
@@ -123,10 +125,15 @@ describe("search filters", () => {
     expect(suggestActors("@d", dir.actors).map((a) => a.id)).toEqual(["a1"]);
   });
 
-  test("unpicked, the sort is by relevance with words and newest first without", () => {
-    expect(searchSortFor(null, "invoice")).toBe("relevance");
-    expect(searchSortFor(null, "  ")).toBe("newest");
-    expect(searchSortFor("oldest", "invoice")).toBe("oldest");
+  test("6f49c7986f: only words outside the filters select relevance and an explicit choice wins", () => {
+    forAll(
+      tuple(pick(["", " ", "\t", "　"]), pick(["", "invoice", "通知", "📝"]), pick(["", "de:lia", "has:card"])),
+      ([space, word, filter]) => {
+        const { text } = parseSearch(`${filter} ${space}${word}${space}`, dir, pt);
+        expect(searchSortFor(null, text)).toBe(word ? "relevance" : "newest");
+        for (const sort of ["oldest", "newest", "relevance"] as const) expect(searchSortFor(sort, text)).toBe(sort);
+      },
+    );
   });
 
   test("recent searches and channel groups", () => {
@@ -197,4 +204,93 @@ describe("a search held to one DM", () => {
     expect(chipFitsDm({ op: "in", place: { id: "c1", name: "geral" } }, "c2")).toBe(false);
     expect(chipFitsDm({ op: "mentions", actor: lia }, "c2")).toBe(false);
   });
+});
+
+test("4d3a744100 a3f0e5b239: either separator resolves quoted names without rewriting punctuation inside values", () => {
+  forAll(
+    tuple(
+      pick(["from", "de", "mentions", "menciona", "in", "em"]),
+      pick([":", "："]),
+      pick(["Ana", "李", "Áda", "📜"]),
+      pick(["：", ":", "-", "/"]),
+    ),
+    ([op, separator, first, punctuation]) => {
+      const value = `${first}${punctuation} Team`;
+      const actor = { type: "person" as const, id: "p", name: value };
+      const place = { id: "c", name: value };
+      const directory = { places: [place], actors: [actor] };
+      const parsed = parseSearch(`note ${op}${separator}"${value}"`, directory, pt);
+      expect(parsed.text).toBe("note");
+      const canonical = ["de", "from"].includes(op) ? "from" : ["em", "in"].includes(op) ? "in" : "mentions";
+      expect(parsed.chips).toEqual([canonical === "in" ? { op: canonical, place } : { op: canonical, actor }]);
+      expect(parseSearch(formatSearch(parsed.chips, parsed.text), directory)).toEqual(parsed);
+      expect(typingOperator(`note ${op}${separator}${first}${punctuation}`, pt)).toEqual({
+        start: 5,
+        op: canonical,
+        value: first + punctuation,
+      });
+    },
+  );
+});
+
+test("the picker stops as soon as the last visible match is known", () => {
+  let reads = 0;
+  const rows = Array.from({ length: 1000 }, (_, i) => ({
+    type: "person" as const,
+    id: String(i),
+    get name() {
+      reads++;
+      return i % 2 ? "Rosa Lisboa" : "Luís";
+    },
+  }));
+  for (const suggest of [suggestActors, suggestPlaces]) {
+    reads = 0;
+    expect(suggest("li", rows).map((r) => r.id)).toEqual(["1", "3", "5", "7", "9", "11", "13", "15"]);
+    expect(reads).toBeLessThanOrEqual(16);
+    reads = 0;
+    expect(suggest("", rows)).toHaveLength(8);
+    expect(reads).toBe(0);
+  }
+});
+
+test("suggestions preserve word boundaries, Unicode folding, directory order and slice limits", () => {
+  const values = pick([
+    "",
+    "a",
+    "São Paulo",
+    "São-Paulo",
+    "İSTANBUL",
+    "Luís",
+    "ΗΟΣ",
+    "東京",
+    "العَرَبِيَّة",
+    "Zoë Smith",
+    "a\tb",
+    "👋🏽",
+    "🧩-a",
+  ]);
+  const fold = (s: string) =>
+    s
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "");
+  forAll(
+    tuple(
+      array(tuple(values, values)),
+      pick(["li", "SÃO", "pa", "a", "@a", "#pa", "@", "@İ", "東京", "👋", "", "zo"]),
+      pick([0, 1, 2.7, 8, Infinity, -2, NaN]),
+    ),
+    ([data, q, max]) => {
+      const rows = data.map(([name, handle], i) => ({ id: String(i), type: "person" as const, name, handle }));
+      const a = fold(q.replace(/^@/, ""));
+      const p = fold(q.replace(/^[#@]/, ""));
+      const actors = rows
+        .filter((r) => [r.handle, ...r.name.split(/\s+/)].some((w) => fold(w).startsWith(a)))
+        .slice(0, max);
+      const places = rows.filter((r) => r.name.split(/[\s-]+/).some((w) => fold(w).startsWith(p))).slice(0, max);
+      expect(suggestActors(q, rows, max)).toEqual(actors);
+      expect(suggestPlaces(q, rows, max)).toEqual(places);
+    },
+    { runs: 500 },
+  );
 });

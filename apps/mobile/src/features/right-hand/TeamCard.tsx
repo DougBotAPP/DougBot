@@ -20,24 +20,21 @@ import { can } from "@dougbot/client/lib/permissions";
 import { isRightHand, RIGHT_HAND_DEFAULT } from "@dougbot/client/lib/right-hand";
 import {
   answerAfter,
-  answerPicks,
-  answerText,
   firstTasks,
   pickerFaces,
   pickerTeams,
   renamedHandles,
   replyChipsOf,
   teamColumns,
-  teamCounts,
+  teamCountsText,
   teamFailureText,
   teamInDms,
   teamRoutines,
   teamStatus,
-  teamUndoable,
 } from "@dougbot/client/lib/team-plan";
+import { type AnswerChipProps, useAnswerChips, useTeamUndoable } from "@dougbot/client/lib/use-team-plan";
 import { isPersonal, modeKey } from "@dougbot/client/lib/workspace-mode";
 import { WAVE_SECONDS } from "@dougbot/ui/agent/stickers";
-import type { TFunction } from "i18next";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
@@ -101,24 +98,10 @@ export function ChoiceChip({
   );
 }
 
-export function AnswerChips({
-  choices,
-  multiple,
-  answer,
-  onSend,
-  step,
-}: {
-  choices: readonly string[];
-  multiple: boolean;
-  answer: string | null;
-  onSend: (text: string) => void;
-  step?: { step: number; of: number };
-}) {
+export function AnswerChips(props: AnswerChipProps) {
   const { t } = useTranslation();
-  const [picked, setPicked] = useState<Set<string>>(new Set());
-  const answered = answer !== null;
-  const shown = answered ? new Set(answerPicks(choices, answer)) : picked;
-  const listed = answered ? choices.filter((choice) => shown.has(choice)) : choices;
+  const { multiple, step } = props;
+  const { listed, answered, shown, tap, send } = useAnswerChips(props);
   if (listed.length === 0 && !(step && step.of > 1)) return null;
   return (
     <View style={styles.chips}>
@@ -129,26 +112,13 @@ export function AnswerChips({
             label={choice}
             on={shown.has(choice)}
             disabled={answered}
-            onPress={() => {
-              if (!multiple) return onSend(choice);
-              setPicked((p) => {
-                const next = new Set(p);
-                if (next.has(choice)) next.delete(choice);
-                else next.add(choice);
-                return next;
-              });
-            }}
+            onPress={() => tap(choice)}
           />
         ))}
       </View>
       <View style={styles.chipFoot}>
-        {multiple && !answered && picked.size > 0 ? (
-          <Button
-            variant="primary"
-            size="sm"
-            label={t("teamPlan.send", { count: picked.size })}
-            onPress={() => onSend(answerText(choices, picked))}
-          />
+        {multiple && !answered && shown.size > 0 ? (
+          <Button variant="primary" size="sm" label={t("teamPlan.send", { count: shown.size })} onPress={send} />
         ) : null}
         {step && step.of > 1 ? (
           <Text variant="caption" tone="muted">
@@ -300,18 +270,6 @@ export function TeamRows({
   );
 }
 
-/** "3 agents · 2 new channels · 3 routines"; a personal workspace counts no channels (ADR 0159). */
-const countsText = (t: TFunction, plan: TeamPlan, personal: boolean) => {
-  const n = teamCounts(plan);
-  return [
-    t("teamPlan.card.agents", { count: n.agents }),
-    n.newChannels > 0 && !personal ? t("teamPlan.card.newChannels", { count: n.newChannels }) : "",
-    n.routines > 0 ? t("teamPlan.card.routineCount", { count: n.routines }) : "",
-  ]
-    .filter(Boolean)
-    .join(" · ");
-};
-
 /** The right hand's team card in place of its text (`meta.actionCard.kind = team_proposal`). */
 export function TeamCard({ message: m }: { message: Message }) {
   const card = teamProposalOf(m.meta);
@@ -328,6 +286,7 @@ function TeamCardView({ message: m, card }: { message: Message; card: TeamPropos
   const failed = useFailed();
   const held = usePlanHold(orgId, org) !== null;
   const team = useTeamCard(orgId, { channelId: m.channelId, messageId: m.id });
+  const undoable = useTeamUndoable(orgId, org, meId ?? "", card, dir.agents);
   // Made here and now, on a hold: when the new agents' wave started.
   const [waveFrom, setWaveFrom] = useState<number>();
   const [adjusting, setAdjusting] = useState<TeamAgentDraft | null>(null);
@@ -353,7 +312,7 @@ function TeamCardView({ message: m, card }: { message: Message; card: TeamPropos
             ? t(modeKey(org, "teamPlan.card.created"), { name: by })
             : t(modeKey(org, "teamPlan.card.createdYou")),
           time: decidedAt,
-          actions: teamUndoable(card, { userId: meId ?? "", admin: can(org, "manage_agents") }) ? (
+          actions: undoable ? (
             <Button
               variant="ghost"
               size="card"
@@ -420,7 +379,7 @@ function TeamCardView({ message: m, card }: { message: Message; card: TeamPropos
         foot={
           <AskFoot>
             <Text variant="caption" tone="muted">
-              {countsText(t, plan, personal)}
+              {teamCountsText(t, plan, personal)}
             </Text>
             {decides ? (
               <Button
@@ -825,7 +784,7 @@ export function TeamTemplatesSheet({
               </Text>
             )}
             <Text variant="caption" tone="muted">
-              {countsText(t, chosen.team, personal)}
+              {teamCountsText(t, chosen.team, personal)}
             </Text>
             <Button
               variant="primary"

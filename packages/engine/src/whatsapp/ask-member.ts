@@ -7,7 +7,7 @@ import { openPersonAgentDm } from "../dms";
 import { ConflictError, NotFoundError } from "../errors";
 import { publishMessageCreated } from "../events";
 import { insertMessage, messageView } from "../messages";
-import { listMembers } from "../organizations";
+import { memberNames } from "../organizations";
 import { enqueue } from "../outbox";
 import { rightHandId } from "../right-hand";
 import type { WhatsAppAccountRow, WhatsAppDeps } from "./accounts";
@@ -110,7 +110,7 @@ export async function askWhoThisIs(
     )
     .limit(1);
   if (already) return none;
-  const people = (await listMembers(db, chat.orgId)).filter((m) => account.people.includes(m.userId));
+  const people = await memberNames(db, chat.orgId, { ids: account.people });
   const userId = memberNamedLike(people, chat.name);
   if (!userId) return none;
   // Someone with a WhatsApp of theirs on this number already: a namesake, most likely.

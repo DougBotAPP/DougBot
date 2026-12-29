@@ -5,15 +5,11 @@ import { createJobHandlers, drainOutbox, essentialMemory } from "../src";
 import { currentMemoryLines, heldIn, type MemoryLine, memoryNews } from "../src/cli-session/held-memory";
 import { resendContext } from "../src/cli-session/turn-context";
 import { cliAgent, post, scriptedCli, statusOf } from "./cli-session-fixtures";
-import { type Fixture, setup } from "./fixtures";
+import { setupEach } from "./fixtures";
 
 /** A session is told the new lines of its memory (docs/adr/doug-0068-agent-as-cli-session.md, addendum 2026-12-24). */
 
-let f: Fixture | undefined;
-afterEach(async () => {
-  await f?.close();
-  f = undefined;
-});
+const setup = setupEach(afterEach);
 
 const line = (id: string, words: string): MemoryLine => ({ id, line: `- ${words}` });
 const now = (...lines: MemoryLine[]) => new Map(lines.map((l) => [l.id, l.line]));
@@ -21,7 +17,7 @@ const price = line("a", "Price: 10");
 const hours = line("b", "Hours: 9 to 5");
 
 test("reuse only this turn's essential lines and apply their audience to changes outside the block", async () => {
-  f = await setup();
+  const f = await setup();
   const { db, agent, general, org, owner } = f;
   const reader = { orgId: org.id, agentId: agent.id, channelId: general.id };
   const base = { orgId: org.id, agentId: agent.id, scopeType: "agent", scopeId: agent.id, kind: "fact" } as const;
@@ -86,7 +82,7 @@ test("a changed item is said in its new words, wherever it is kept now; one no l
 });
 
 test("in a conversation: one new memory goes alone, what the agent saved here itself is not told back", async () => {
-  f = await setup();
+  const f = await setup();
   const { db, org, agent, general } = f;
   await cliAgent(f);
   const { brain, seen } = scriptedCli(() => [{ type: "done", text: "ok" }]);
@@ -173,7 +169,7 @@ test("in a conversation: one new memory goes alone, what the agent saved here it
 });
 
 test("the channel and the thread that went on with its session share what the session was told", async () => {
-  f = await setup();
+  const f = await setup();
   await cliAgent(f);
   const { brain, seen } = scriptedCli(() => [{ type: "done", text: "ok" }]);
   const handlers = createJobHandlers({

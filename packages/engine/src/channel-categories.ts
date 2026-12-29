@@ -1,9 +1,10 @@
 import type { PubSub } from "@dougbot/adapters";
-import { and, asc, type Database, type Executor, eq, inArray, isNull, schema, sql } from "@dougbot/db";
+import { and, asc, type Database, type Executor, eq, isNull, rowsOf, schema, sql } from "@dougbot/db";
 import { managesChannel } from "./channels";
 import { ConflictError, ForbiddenError, isUniqueViolation, NotFoundError, ValidationError } from "./errors";
 import { publishOrgEvent } from "./events";
 import { requireActiveMembership, requirePermission } from "./organizations";
+import { arrange, orderedIds, writePositions } from "./positions";
 
 const { channelCategories, channels } = schema;
 
@@ -38,7 +39,7 @@ async function requireFreeName(db: Executor, orgId: string, name: string, except
   if (row && row.id !== except) throw new ConflictError(`The category ${name} already exists`);
 }
 
-async function requireCategory(db: Executor, orgId: string, categoryId: string) {
+export async function requireCategoryInOrg(db: Executor, orgId: string, categoryId: string) {
   const [row] = await db
     .select()
     .from(channelCategories)
@@ -57,34 +58,40 @@ export async function listChannelCategories(db: Database, actorId: string, orgId
     .orderBy(asc(channelCategories.position), asc(channelCategories.name));
 }
 
-/**
- * The channels of one category (null: those with none), in sidebar order. Only named channels that aren't
- * archived: DMs never sit in the sidebar's categories.
- */
+/** Only active, named channels have a position in the sidebar. */
+const inSection = (orgId: string, categoryId: string | null) =>
+  and(
+    eq(channels.orgId, orgId),
+    eq(channels.kind, "channel"),
+    isNull(channels.archivedAt),
+    categoryId ? eq(channels.categoryId, categoryId) : isNull(channels.categoryId),
+  );
+
 async function channelsIn(db: Executor, orgId: string, categoryId: string | null) {
   const rows = await db
     .select({ id: channels.id })
     .from(channels)
-    .where(
-      and(
-        eq(channels.orgId, orgId),
-        eq(channels.kind, "channel"),
-        isNull(channels.archivedAt),
-        categoryId ? eq(channels.categoryId, categoryId) : isNull(channels.categoryId),
-      ),
-    )
+    .where(inSection(orgId, categoryId))
     .orderBy(asc(channels.position), asc(channels.name));
   return rows.map((r) => r.id);
 }
 
 /** Writes `ids` into `categoryId` at positions 0..n (moving any of them there from elsewhere). */
 async function writeOrder(db: Executor, orgId: string, categoryId: string | null, ids: string[]) {
-  for (const [position, id] of ids.entries()) {
-    await db
-      .update(channels)
-      .set({ categoryId, position })
-      .where(and(eq(channels.orgId, orgId), eq(channels.id, id)));
-  }
+  if (!ids.length) return 0;
+  const result =
+    await db.execute(sql`with moved as (update ${channels} c set category_id = ${categoryId}::uuid, position = q.place - 1
+    from ${orderedIds(ids)} where c.org_id = ${orgId}::uuid and c.id = q.id and c.kind = 'channel' and c.archived_at is null
+      and (c.category_id is distinct from ${categoryId}::uuid or c.position <> q.place - 1) returning 1)
+    select count(*)::int as n from moved`);
+  return rowsOf<{ n: number }>(result)[0]?.n ?? 0;
+}
+
+function moved(ids: string[], id: string, before: string | null | undefined) {
+  const others = ids.filter((x) => x !== id);
+  const at = before ? others.indexOf(before) : -1;
+  others.splice(at < 0 ? others.length : at, 0, id);
+  return others;
 }
 
 /**
@@ -96,21 +103,9 @@ export async function endOfCategory(db: Executor, orgId: string, categoryId: str
   const [row] = await db
     .select({ n: sql<number | null>`max(${channels.position})::int` })
     .from(channels)
-    .where(
-      and(
-        eq(channels.orgId, orgId),
-        eq(channels.kind, "channel"),
-        isNull(channels.archivedAt),
-        categoryId ? eq(channels.categoryId, categoryId) : isNull(channels.categoryId),
-      ),
-    );
+    .where(inSection(orgId, categoryId));
   const max = Number(row?.n ?? 0);
   return max > 0 ? max + 1 : 0;
-}
-
-/** A category a channel may be put in: it belongs to the org. */
-export async function requireCategoryInOrg(db: Executor, orgId: string, categoryId: string) {
-  return requireCategory(db, orgId, categoryId);
 }
 
 /**
@@ -126,9 +121,9 @@ export async function createChannelCategory(
 ): Promise<ChannelCategory> {
   await requirePermission(db, actorId, orgId, "manage_channels");
   const name = cleanName(input.name);
-  await requireFreeName(db, orgId, name);
   try {
-    const category = await db.transaction(async (tx) => {
+    const category = await arrange(db, orgId, "channel-categories", async (tx) => {
+      await requireFreeName(tx, orgId, name);
       const [last] = await tx
         .select({ n: sql<number>`coalesce(max(${channelCategories.position}) + 1, 0)::int` })
         .from(channelCategories)
@@ -138,22 +133,9 @@ export async function createChannelCategory(
         .values({ orgId, name, position: Number(last?.n ?? 0), createdByUserId: actorId })
         .returning();
       if (!row) throw new Error("category insert returned nothing");
-      const wanted = [...new Set(input.channelIds ?? [])];
-      if (wanted.length) {
-        const found = await tx
-          .select({ id: channels.id })
-          .from(channels)
-          .where(
-            and(
-              eq(channels.orgId, orgId),
-              eq(channels.kind, "channel"),
-              isNull(channels.archivedAt),
-              inArray(channels.id, wanted),
-            ),
-          );
-        if (found.length !== wanted.length) throw new NotFoundError("Channel not found");
-        await writeOrder(tx, orgId, row.id, wanted);
-      }
+      const wanted = [...new Set(input.channelIds?.map((id) => id.toLowerCase()))];
+      // Every valid channel changes category on creation. A partial batch rolls back the insert and all moves.
+      if ((await writeOrder(tx, orgId, row.id, wanted)) !== wanted.length) throw new NotFoundError("Channel not found");
       return row;
     });
     await layoutChanged(orgId, options);
@@ -174,9 +156,9 @@ export async function renameChannelCategory(
   options: Options = {},
 ): Promise<ChannelCategory> {
   await requirePermission(db, actorId, orgId, "manage_channels");
-  await requireCategory(db, orgId, categoryId);
+  await requireCategoryInOrg(db, orgId, categoryId);
   const name = cleanName(input.name);
-  await requireFreeName(db, orgId, name, categoryId);
+  await requireFreeName(db, orgId, name, categoryId.toLowerCase());
   try {
     const [row] = await db
       .update(channelCategories)
@@ -201,8 +183,8 @@ export async function deleteChannelCategory(
   options: Options = {},
 ) {
   await requirePermission(db, actorId, orgId, "manage_channels");
-  await requireCategory(db, orgId, categoryId);
-  await db.transaction(async (tx) => {
+  await arrange(db, orgId, "channel-categories", async (tx) => {
+    await requireCategoryInOrg(tx, orgId, categoryId);
     const moving = await channelsIn(tx, orgId, categoryId);
     const loose = await channelsIn(tx, orgId, null);
     await writeOrder(tx, orgId, null, [...loose, ...moving]);
@@ -223,28 +205,21 @@ export async function placeChannelCategory(
   options: Options = {},
 ) {
   await requirePermission(db, actorId, orgId, "manage_channels");
-  await requireCategory(db, orgId, categoryId);
-  if (input.beforeCategoryId === categoryId) return;
-  if (input.beforeCategoryId) await requireCategory(db, orgId, input.beforeCategoryId);
-  await db.transaction(async (tx) => {
-    const ordered = (
-      await tx
-        .select({ id: channelCategories.id })
-        .from(channelCategories)
-        .where(eq(channelCategories.orgId, orgId))
-        .orderBy(asc(channelCategories.position), asc(channelCategories.name))
-    )
-      .map((r) => r.id)
-      .filter((id) => id !== categoryId);
-    const at = input.beforeCategoryId ? ordered.indexOf(input.beforeCategoryId) : -1;
-    ordered.splice(at >= 0 ? at : ordered.length, 0, categoryId);
-    for (const [position, id] of ordered.entries()) {
-      await tx
-        .update(channelCategories)
-        .set({ position })
-        .where(and(eq(channelCategories.orgId, orgId), eq(channelCategories.id, id)));
-    }
+  const before = input.beforeCategoryId?.toLowerCase();
+  const changed = await arrange(db, orgId, "channel-categories", async (tx) => {
+    const ordered = await tx
+      .select({ id: channelCategories.id })
+      .from(channelCategories)
+      .where(eq(channelCategories.orgId, orgId))
+      .orderBy(asc(channelCategories.position), asc(channelCategories.name));
+    const ids = ordered.map((r) => r.id);
+    const id = categoryId.toLowerCase();
+    if (!ids.includes(id) || (before && !ids.includes(before))) throw new NotFoundError("Category not found");
+    if (id === before) return false;
+    await writePositions(tx, channelCategories, orgId, moved(ids, id, before));
+    return true;
   });
+  if (!changed) return;
   await layoutChanged(orgId, options);
 }
 
@@ -276,13 +251,14 @@ export async function placeChannel(
   if (!(await managesChannel(db, membership, actorId, channel))) {
     throw new ForbiddenError("Only the channel's creator or an admin can move it");
   }
-  if (input.categoryId) await requireCategory(db, orgId, input.categoryId);
-  if (input.beforeChannelId === channelId) return;
-  await db.transaction(async (tx) => {
-    const ids = (await channelsIn(tx, orgId, input.categoryId)).filter((id) => id !== channelId);
-    const at = input.beforeChannelId ? ids.indexOf(input.beforeChannelId) : -1;
-    ids.splice(at >= 0 ? at : ids.length, 0, channelId);
-    await writeOrder(tx, orgId, input.categoryId, ids);
+  const before = input.beforeChannelId?.toLowerCase();
+  const changed = await arrange(db, orgId, "channel-categories", async (tx) => {
+    if (input.categoryId) await requireCategoryInOrg(tx, orgId, input.categoryId);
+    if (before === channel.id) return false;
+    const ids = await channelsIn(tx, orgId, input.categoryId);
+    await writeOrder(tx, orgId, input.categoryId, moved(ids, channel.id, before));
+    return true;
   });
+  if (!changed) return;
   await layoutChanged(orgId, options);
 }

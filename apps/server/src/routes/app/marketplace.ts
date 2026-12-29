@@ -40,14 +40,14 @@ import { marketplaceFeedSourceOf } from "../../marketplace-feed";
 import {
   type AppDeps,
   body,
-  createAppRouter,
-  errors,
-  json,
-  noContent,
+  described,
   OrgParams,
+  objectBody,
+  organizationRoutes,
   requireSession,
+  returns,
+  scalar,
   security,
-  sessionRoutes,
 } from "./context";
 import { MarketplaceOrigin } from "./schemas";
 
@@ -61,46 +61,46 @@ const MarketplaceCategory = z.enum(MARKETPLACE_CATEGORIES).openapi("MarketplaceC
 
 const MarketplaceAppearance = z
   .object({
-    color: z.string(),
-    eyes: z.string(),
-    accessory: z.string(),
-    shape: z.string().optional(),
+    color: scalar.text,
+    eyes: scalar.text,
+    accessory: scalar.text,
+    shape: scalar.optionalText,
   })
   .openapi("MarketplaceAppearance");
 
 const MarketplaceKnowledgeItem = z
   .object({
     kind: z.enum(["rule", "lesson", "fact", "preference", "note"]),
-    title: z.string(),
-    content: z.string(),
-    pinned: z.boolean().optional(),
+    title: scalar.text,
+    content: scalar.text,
+    pinned: scalar.optionalBoolean,
   })
   .openapi("MarketplaceKnowledgeItem");
 
 const MarketplaceBundledSkill = z
   .object({
-    slug: z.string(),
-    name: z.string(),
-    description: z.string(),
-    body: z.string(),
-    metadata: z.record(z.string(), z.unknown()).optional(),
+    slug: scalar.text,
+    name: scalar.text,
+    description: scalar.text,
+    body: scalar.text,
+    metadata: z.record(scalar.text, z.unknown()).optional(),
   })
   .openapi("MarketplaceBundledSkill");
 
 const MarketplaceBotReference = z
   .object({
-    id: z.string(),
-    name: z.string(),
-    handle: z.string(),
+    id: scalar.text,
+    name: scalar.text,
+    handle: scalar.text,
   })
   .openapi("MarketplaceBotReference");
 
 const MarketplaceFeedSubmission = z
   .object({
     state: z.enum(["pending", "approved", "rejected", "superseded"]),
-    version: z.number().int().openapi({ description: "The listing's version that was sent." }),
-    note: z.string().nullable().openapi({ description: "What the reviewer said, when they did." }),
-    sentAt: z.string(),
+    version: described.integer("The listing's version that was sent."),
+    note: described.nullableText("What the reviewer said, when they did."),
+    sentAt: scalar.text,
   })
   .openapi("MarketplaceFeedSubmission", {
     description:
@@ -109,119 +109,118 @@ const MarketplaceFeedSubmission = z
 
 const MarketplaceBotView = z
   .object({
-    id: z.string(),
-    slug: z.string(),
-    name: z.string(),
-    handle: z.string(),
-    role: z.string(),
-    summary: z.string(),
-    description: z.string(),
-    category: z.string(),
-    tags: z.array(z.string()),
+    id: scalar.text,
+    slug: scalar.text,
+    name: scalar.text,
+    handle: scalar.text,
+    role: scalar.text,
+    summary: scalar.text,
+    description: scalar.text,
+    category: scalar.text,
+    tags: z.array(scalar.text),
     appearance: MarketplaceAppearance.nullable(),
-    instructions: z.string(),
+    instructions: scalar.text,
     knowledge: z.array(MarketplaceKnowledgeItem),
     skills: z.array(MarketplaceBundledSkill),
-    authorName: z.string(),
+    authorName: scalar.text,
     source: z.enum(["builtin", "listing", "feed"]),
     visibility: z.enum(["curated", "org", "public"]),
-    version: z.number().int(),
-    installed: z.boolean(),
-    installedAgentId: z.uuid().nullable(),
-    installedVersion: z.number().int().nullable(),
-    updateAvailable: z.boolean(),
-    canPublishVersion: z.boolean(),
+    version: scalar.integer,
+    installed: scalar.boolean,
+    installedAgentId: scalar.nullableUuid,
+    installedVersion: scalar.nullableInteger,
+    updateAvailable: scalar.boolean,
+    canPublishVersion: scalar.boolean,
     sourceAgentId: z.uuid().nullable().optional(),
     feed: MarketplaceFeedSubmission.nullable().optional(),
     shareId: z.string().nullable().optional(),
-    installCount: z.number(),
-    canDelete: z.boolean(),
-    createdAt: z.string().nullable(),
+    installCount: scalar.number,
+    canDelete: scalar.boolean,
+    createdAt: scalar.nullableText,
   })
   .openapi("MarketplaceBotView");
 
 const MarketplaceSkillView = z
   .object({
-    id: z.string(),
-    slug: z.string(),
-    name: z.string(),
-    summary: z.string(),
-    description: z.string(),
-    body: z.string(),
-    category: z.string(),
-    tags: z.array(z.string()),
-    authorName: z.string(),
+    id: scalar.text,
+    slug: scalar.text,
+    name: scalar.text,
+    summary: scalar.text,
+    description: scalar.text,
+    body: scalar.text,
+    category: scalar.text,
+    tags: z.array(scalar.text),
+    authorName: scalar.text,
     source: z.enum(["builtin", "listing", "feed"]),
     visibility: z.enum(["curated", "org", "public"]),
-    version: z.number().int(),
-    installed: z.boolean(),
-    installedSkillId: z.uuid().nullable(),
-    installedVersion: z.number().int().nullable(),
-    updateAvailable: z.boolean(),
-    canPublishVersion: z.boolean(),
+    version: scalar.integer,
+    installed: scalar.boolean,
+    installedSkillId: scalar.nullableUuid,
+    installedVersion: scalar.nullableInteger,
+    updateAvailable: scalar.boolean,
+    canPublishVersion: scalar.boolean,
     sourceSkillId: z.uuid().nullable().optional(),
     feed: MarketplaceFeedSubmission.nullable().optional(),
     shareId: z.string().nullable().optional(),
-    assignedAgentIds: z.array(z.uuid()),
-    installCount: z.number(),
+    assignedAgentIds: z.array(scalar.uuid),
+    installCount: scalar.number,
     usedByBots: z.array(MarketplaceBotReference),
-    canDelete: z.boolean(),
-    createdAt: z.string().nullable(),
+    canDelete: scalar.boolean,
+    createdAt: scalar.nullableText,
   })
   .openapi("MarketplaceSkillView");
 
 const MarketplaceEditableAgent = z
   .object({
-    id: z.uuid(),
-    name: z.string(),
-    handle: z.string(),
-    role: z.string(),
+    id: scalar.uuid,
+    name: scalar.text,
+    handle: scalar.text,
+    role: scalar.text,
     appearance: MarketplaceAppearance.nullable(),
-    photo: z.string().nullable(),
-    isRightHand: z.boolean(),
-    enabledSkillIds: z.array(z.uuid()),
-    enabledSkillSlugs: z.array(z.string()),
+    photo: scalar.nullableText,
+    isRightHand: scalar.boolean,
+    enabledSkillIds: z.array(scalar.uuid),
+    enabledSkillSlugs: z.array(scalar.text),
   })
   .openapi("MarketplaceEditableAgent");
 
 const MarketplacePermissions = z
   .object({
-    canSendToFeed: z
-      .boolean()
-      .optional()
-      .openapi({ description: "Whether this server reads the Marketplace feed, so a listing can go to every server." }),
-    canImportBots: z.boolean(),
-    canInstallTeamSkills: z.boolean(),
-    canPublish: z.boolean(),
+    canSendToFeed: described.optionalBoolean(
+      "Whether this server reads the Marketplace feed, so a listing can go to every server.",
+    ),
+    canImportBots: scalar.boolean,
+    canInstallTeamSkills: scalar.boolean,
+    canPublish: scalar.boolean,
   })
   .openapi("MarketplacePermissions");
 
 const MarketplaceOperationView = z
   .object({
     guide: z
-      .object({ indicators: z.array(z.string()), examples: z.array(z.string()), checklist: z.array(z.string()) })
+      .object({ indicators: z.array(scalar.text), examples: z.array(scalar.text), checklist: z.array(scalar.text) })
       .optional(),
-    installedLeadId: z.uuid().optional(),
-    id: z.string(),
-    slug: z.string(),
-    name: z.string(),
-    summary: z.string(),
-    description: z.string(),
-    category: z.string(),
-    tags: z.array(z.string()),
-    authorName: z.string(),
-    connectors: z.array(z.string()),
+    installedLeadId: scalar.optionalUuid,
+    id: scalar.text,
+    slug: scalar.text,
+    name: scalar.text,
+    summary: scalar.text,
+    description: scalar.text,
+    category: scalar.text,
+    tags: z.array(scalar.text),
+    authorName: scalar.text,
+    connectors: z.array(scalar.text),
     members: z.array(
       z.object({
-        key: z.string(),
-        title: z.string(),
-        lead: z.boolean(),
-        role: z.string(),
-        summary: z.string(),
+        key: scalar.text,
+        title: scalar.text,
+        lead: scalar.boolean,
+        role: scalar.text,
+        summary: scalar.text,
         appearance: MarketplaceAppearance.nullable(),
-        skills: z.array(z.object({ slug: z.string(), name: z.string() })),
+        skills: z.array(z.object({ slug: scalar.text, name: scalar.text })),
         routines: z.array(
-          z.object({ name: z.string(), cron: z.string(), rule: z.record(z.string(), z.unknown()).nullable() }),
+          z.object({ name: scalar.text, cron: scalar.text, rule: z.record(scalar.text, z.unknown()).nullable() }),
         ),
       }),
     ),
@@ -230,14 +229,14 @@ const MarketplaceOperationView = z
 
 const InstallMarketplaceOperationResponse = z
   .object({
-    project: z.string(),
+    project: scalar.text,
     agents: z.array(
-      z.object({ id: z.uuid(), name: z.string(), handle: z.string(), key: z.string(), lead: z.boolean() }),
+      z.object({ id: scalar.uuid, name: scalar.text, handle: scalar.text, key: scalar.text, lead: scalar.boolean }),
     ),
-    routineIds: z.array(z.uuid()),
-    pausedRoutines: z.number().int(),
-    folderId: z.string().nullable(),
-    connectors: z.array(z.string()),
+    routineIds: z.array(scalar.uuid),
+    pausedRoutines: scalar.integer,
+    folderId: scalar.nullableText,
+    connectors: z.array(scalar.text),
   })
   .openapi("InstallMarketplaceOperationResponse");
 
@@ -254,30 +253,30 @@ const MarketplaceCatalog = z
 
 const MarketplaceImportedAgent = z
   .object({
-    id: z.uuid(),
-    name: z.string(),
-    handle: z.string(),
-    role: z.string(),
-    instructions: z.string(),
-    model: z.string(),
-    ownerUserId: z.string().nullable(),
+    id: scalar.uuid,
+    name: scalar.text,
+    handle: scalar.text,
+    role: scalar.text,
+    instructions: scalar.text,
+    model: scalar.text,
+    ownerUserId: scalar.nullableText,
     appearance: MarketplaceAppearance.nullable(),
-    photo: z.string().nullable(),
-    createdAt: z.string(),
+    photo: scalar.nullableText,
+    createdAt: scalar.text,
   })
   .openapi("MarketplaceImportedAgent");
 
 const MarketplaceImportedSkill = z
   .object({
-    id: z.uuid(),
-    name: z.string(),
-    description: z.string(),
-    body: z.string(),
-    version: z.number(),
-    ownerUserId: z.string().nullable(),
-    defaultForNewAgents: z.boolean(),
-    createdAt: z.string(),
-    updatedAt: z.string(),
+    id: scalar.uuid,
+    name: scalar.text,
+    description: scalar.text,
+    body: scalar.text,
+    version: scalar.number,
+    ownerUserId: scalar.nullableText,
+    defaultForNewAgents: scalar.boolean,
+    createdAt: scalar.text,
+    updatedAt: scalar.text,
   })
   .openapi("MarketplaceImportedSkill");
 
@@ -285,38 +284,38 @@ const ImportMarketplaceBotResponse = z
   .object({
     agent: MarketplaceImportedAgent,
     skills: z.array(MarketplaceImportedSkill),
-    knowledgeCount: z.number(),
-    renamedHandle: z.boolean(),
-    installId: z.uuid(),
+    knowledgeCount: scalar.number,
+    renamedHandle: scalar.boolean,
+    installId: scalar.uuid,
   })
   .openapi("ImportMarketplaceBotResponse");
 
 const ImportMarketplaceSkillResponse = z
   .object({
     skill: MarketplaceImportedSkill,
-    assignedAgentIds: z.array(z.uuid()),
-    alreadyAssignedAgentIds: z.array(z.uuid()),
-    created: z.boolean(),
-    installId: z.uuid(),
+    assignedAgentIds: z.array(scalar.uuid),
+    alreadyAssignedAgentIds: z.array(scalar.uuid),
+    created: scalar.boolean,
+    installId: scalar.uuid,
   })
   .openapi("ImportMarketplaceSkillResponse");
 
 const MarketplaceListingSummary = z
   .object({
-    id: z.uuid(),
-    itemId: z.string(),
+    id: scalar.uuid,
+    itemId: scalar.text,
     kind: z.enum(["bot", "skill"]),
-    slug: z.string(),
-    name: z.string(),
-    summary: z.string(),
-    description: z.string(),
-    category: z.string(),
-    tags: z.array(z.string()),
+    slug: scalar.text,
+    name: scalar.text,
+    summary: scalar.text,
+    description: scalar.text,
+    category: scalar.text,
+    tags: z.array(scalar.text),
     visibility: z.enum(["org", "public"]),
-    authorName: z.string(),
-    version: z.number().int(),
-    installCount: z.number(),
-    createdAt: z.string(),
+    authorName: scalar.text,
+    version: scalar.integer,
+    installCount: scalar.number,
+    createdAt: scalar.text,
   })
   .openapi("MarketplaceListingSummary");
 
@@ -325,24 +324,24 @@ const MarketplaceSkillPartEnum = z.enum(["name", "description", "instructions"])
 
 const MarketplaceAgentSyncResult = z
   .object({
-    agentId: z.uuid(),
-    updated: z.boolean(),
-    fromVersion: z.number().int(),
-    toVersion: z.number().int(),
+    agentId: scalar.uuid,
+    updated: scalar.boolean,
+    fromVersion: scalar.integer,
+    toVersion: scalar.integer,
     updatedParts: z.array(MarketplaceBotPartEnum),
     keptCustomParts: z.array(MarketplaceBotPartEnum),
-    addedSkills: z.array(z.string()),
-    preservedDisabledSkills: z.array(z.string()),
+    addedSkills: z.array(scalar.text),
+    preservedDisabledSkills: z.array(scalar.text),
     origin: MarketplaceOrigin,
   })
   .openapi("MarketplaceAgentSyncResult");
 
 const MarketplaceSkillSyncResult = z
   .object({
-    skillId: z.uuid(),
-    updated: z.boolean(),
-    fromVersion: z.number().int(),
-    toVersion: z.number().int(),
+    skillId: scalar.uuid,
+    updated: scalar.boolean,
+    fromVersion: scalar.integer,
+    toVersion: scalar.integer,
     updatedParts: z.array(MarketplaceSkillPartEnum),
     keptCustomParts: z.array(MarketplaceSkillPartEnum),
     origin: MarketplaceOrigin,
@@ -358,53 +357,53 @@ const MarketplaceOrgSyncResult = z
 
 const MarketplaceBotPublishPreview = z
   .object({
-    agentId: z.uuid(),
-    name: z.string(),
-    handle: z.string(),
-    role: z.string(),
-    instructions: z.string(),
+    agentId: scalar.uuid,
+    name: scalar.text,
+    handle: scalar.text,
+    role: scalar.text,
+    instructions: scalar.text,
     knowledge: z.array(MarketplaceKnowledgeItem),
     skills: z.array(MarketplaceBundledSkill),
-    skippedPrivateMemories: z.number(),
-    skippedSecretItems: z.number(),
-    skippedSkills: z.number(),
+    skippedPrivateMemories: scalar.number,
+    skippedSecretItems: scalar.number,
+    skippedSkills: scalar.number,
   })
   .openapi("MarketplaceBotPublishPreview");
 
 const MarketplaceShare = z
   .object({
-    listingId: z.uuid(),
+    listingId: scalar.uuid,
     kind: z.enum(["bot", "skill"]),
-    shareId: z.string(),
-    url: z.string(),
+    shareId: scalar.text,
+    url: scalar.text,
   })
   .openapi("MarketplaceShare");
 
 const SharedMarketplaceItem = z
   .object({
-    shareId: z.string(),
+    shareId: scalar.text,
     kind: z.enum(["bot", "skill"]),
-    name: z.string(),
-    summary: z.string(),
-    description: z.string(),
-    category: z.string(),
-    tags: z.array(z.string()),
-    authorName: z.string(),
-    version: z.number().int(),
-    installCount: z.number(),
-    updatedAt: z.string(),
+    name: scalar.text,
+    summary: scalar.text,
+    description: scalar.text,
+    category: scalar.text,
+    tags: z.array(scalar.text),
+    authorName: scalar.text,
+    version: scalar.integer,
+    installCount: scalar.number,
+    updatedAt: scalar.text,
     bot: z
       .object({
-        handle: z.string(),
-        role: z.string(),
-        instructions: z.string(),
+        handle: scalar.text,
+        role: scalar.text,
+        instructions: scalar.text,
         appearance: MarketplaceAppearance.nullable(),
-        skills: z.array(z.object({ slug: z.string(), name: z.string(), description: z.string() })),
-        knowledgeCount: z.number().int(),
+        skills: z.array(z.object({ slug: scalar.text, name: scalar.text, description: scalar.text })),
+        knowledgeCount: scalar.integer,
       })
       .nullable(),
-    skill: z.object({ slug: z.string(), description: z.string(), body: z.string() }).nullable(),
-    preview: z.boolean(),
+    skill: z.object({ slug: scalar.text, description: scalar.text, body: scalar.text }).nullable(),
+    preview: scalar.boolean,
   })
   .openapi("SharedMarketplaceItem");
 
@@ -412,7 +411,7 @@ const ShareParams = z.object({ shareId: z.string().regex(SHARE_ID_PATTERN) });
 
 const PublicMarketplaceItem = SharedMarketplaceItem.omit({ shareId: true })
   .extend({
-    id: z.string(),
+    id: scalar.text,
     shareId: z
       .string()
       .nullable()
@@ -422,15 +421,15 @@ const PublicMarketplaceItem = SharedMarketplaceItem.omit({ shareId: true })
 
 const PublicMarketplaceCard = z
   .object({
-    id: z.string(),
+    id: scalar.text,
     kind: z.enum(["bot", "skill"]),
-    name: z.string(),
-    summary: z.string(),
-    category: z.string(),
-    tags: z.array(z.string()),
-    authorName: z.string(),
-    installCount: z.number(),
-    bot: z.object({ handle: z.string(), role: z.string(), appearance: MarketplaceAppearance.nullable() }).nullable(),
+    name: scalar.text,
+    summary: scalar.text,
+    category: scalar.text,
+    tags: z.array(scalar.text),
+    authorName: scalar.text,
+    installCount: scalar.number,
+    bot: z.object({ handle: scalar.text, role: scalar.text, appearance: MarketplaceAppearance.nullable() }).nullable(),
   })
   .openapi("PublicMarketplaceCard");
 
@@ -447,19 +446,19 @@ const ItemParams = OrgParams.extend({
 });
 
 const ListingParams = OrgParams.extend({
-  listingId: z.uuid(),
+  listingId: scalar.uuid,
 });
 
 const AgentParams = OrgParams.extend({
-  agentId: z.uuid(),
+  agentId: scalar.uuid,
 });
 
 const SkillParams = OrgParams.extend({
-  skillId: z.uuid(),
+  skillId: scalar.uuid,
 });
 
 const AutoUpdateBody = z.object({
-  autoUpdate: z.boolean(),
+  autoUpdate: scalar.boolean,
 });
 
 const toImportedSkill = (s: {
@@ -486,9 +485,7 @@ const toImportedSkill = (s: {
 
 export function marketplaceRoutes(deps: AppDeps) {
   const { db } = deps;
-  const app = createAppRouter(deps);
-  const endpoints = sessionRoutes(app, tags);
-  app.use("/organizations/*", requireSession(deps.auth));
+  const { app, workspace } = organizationRoutes(deps, tags);
 
   const feedSource = marketplaceFeedSourceOf(deps.config, deps.extras?.marketplaceFeedFetch);
 
@@ -502,25 +499,21 @@ export function marketplaceRoutes(deps: AppDeps) {
     };
   };
 
-  endpoints.get(
-    "/organizations/{orgId}/marketplace",
+  workspace.get(
+    "/marketplace",
     {
       summary: "List marketplace bots, skills, editable agents, and permissions",
-      request: {
-        params: OrgParams,
-        query: z.object({
-          kind: z.enum(["all", "bot", "skill"]).optional(),
-          category: z.string().max(40).optional(),
-          q: z.string().max(200).optional(),
-          locale: z.string().max(20).optional(),
-        }),
-      },
-      responses: { 200: json(MarketplaceCatalog), ...errors },
+      query: z.object({
+        kind: z.enum(["all", "bot", "skill"]).optional(),
+        category: z.string().max(40).optional(),
+        q: z.string().max(200).optional(),
+        locale: z.string().max(20).optional(),
+      }),
+      responses: returns.ok(MarketplaceCatalog),
     },
-    async (c) => {
-      const { orgId } = c.req.valid("param");
+    async (c, { orgId }, userId) => {
       const query = c.req.valid("query");
-      const catalog = await listMarketplaceCatalog(db, c.get("user").id, orgId, {
+      const catalog = await listMarketplaceCatalog(db, userId, orgId, {
         ...query,
         feed: feedSource !== null,
       });
@@ -528,29 +521,24 @@ export function marketplaceRoutes(deps: AppDeps) {
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/marketplace/bots/{itemId}/import",
+  workspace.post(
+    "/marketplace/bots/{itemId}/import",
     {
       summary: "Import a marketplace bot into the workspace with its knowledge and bundled skills",
-      request: {
-        params: ItemParams,
-        body: body(
-          z.object({
-            name: z.string().trim().min(1).max(120).optional(),
-            handle: z.string().trim().min(1).max(40).optional(),
-            includeSkills: z.boolean().optional(),
-            includeKnowledge: z.boolean().optional(),
-            autoUpdate: z.boolean().optional(),
-            locale: z.string().max(20).optional(),
-          }),
-        ),
-      },
-      responses: { 201: json(ImportMarketplaceBotResponse, "Imported"), ...errors },
+      params: ItemParams,
+      body: objectBody({
+        name: z.string().trim().min(1).max(120).optional(),
+        handle: z.string().trim().min(1).max(40).optional(),
+        includeSkills: scalar.optionalBoolean,
+        includeKnowledge: scalar.optionalBoolean,
+        autoUpdate: scalar.optionalBoolean,
+        locale: z.string().max(20).optional(),
+      }),
+      responses: returns.created(ImportMarketplaceBotResponse, "Imported"),
     },
-    async (c) => {
-      const { orgId, itemId } = c.req.valid("param");
+    async (c, { orgId, itemId }, userId) => {
       const input = c.req.valid("json");
-      const result = await importMarketplaceBot(marketplaceDeps(), c.get("user").id, orgId, itemId, input);
+      const result = await importMarketplaceBot(marketplaceDeps(), userId, orgId, itemId, input);
       return c.json(
         {
           agent: {
@@ -581,28 +569,23 @@ export function marketplaceRoutes(deps: AppDeps) {
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/marketplace/operations/{itemId}/install",
+  workspace.post(
+    "/marketplace/operations/{itemId}/install",
     {
       summary: "Install a marketplace operation: its whole team for one project, with routines and a sidebar category",
-      request: {
-        params: ItemParams,
-        body: body(
-          z.object({
-            project: z.string().trim().min(1).max(OPERATION_PROJECT_MAX),
-            startNow: z.boolean().optional(),
-            locale: z.string().max(20).optional(),
-          }),
-        ),
-      },
-      responses: { 201: json(InstallMarketplaceOperationResponse, "Installed"), ...errors },
+      params: ItemParams,
+      body: objectBody({
+        project: z.string().trim().min(1).max(OPERATION_PROJECT_MAX),
+        startNow: scalar.optionalBoolean,
+        locale: z.string().max(20).optional(),
+      }),
+      responses: returns.created(InstallMarketplaceOperationResponse, "Installed"),
     },
-    async (c) => {
-      const { orgId, itemId } = c.req.valid("param");
+    async (c, { orgId, itemId }, userId) => {
       const input = c.req.valid("json");
       const result = await installMarketplaceOperation(
         { ...marketplaceDeps(), pubsub: deps.adapters.pubsub },
-        c.get("user").id,
+        userId,
         orgId,
         itemId,
         input,
@@ -611,29 +594,24 @@ export function marketplaceRoutes(deps: AppDeps) {
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/marketplace/skills/{itemId}/import",
+  workspace.post(
+    "/marketplace/skills/{itemId}/import",
     {
       summary: "Install a marketplace skill and optionally enable it on selected editable agents",
-      request: {
-        params: ItemParams,
-        body: body(
-          z.object({
-            agentIds: z.array(z.uuid()).max(200).optional(),
-            personal: z.boolean().optional(),
-            defaultForNewAgents: z.boolean().optional(),
-            overwrite: z.boolean().optional(),
-            autoUpdate: z.boolean().optional(),
-            locale: z.string().max(20).optional(),
-          }),
-        ),
-      },
-      responses: { 201: json(ImportMarketplaceSkillResponse, "Imported"), ...errors },
+      params: ItemParams,
+      body: objectBody({
+        agentIds: z.array(scalar.uuid).max(200).optional(),
+        personal: scalar.optionalBoolean,
+        defaultForNewAgents: scalar.optionalBoolean,
+        overwrite: scalar.optionalBoolean,
+        autoUpdate: scalar.optionalBoolean,
+        locale: z.string().max(20).optional(),
+      }),
+      responses: returns.created(ImportMarketplaceSkillResponse, "Imported"),
     },
-    async (c) => {
-      const { orgId, itemId } = c.req.valid("param");
+    async (c, { orgId, itemId }, userId) => {
       const input = c.req.valid("json");
-      const result = await importMarketplaceSkill(marketplaceDeps(), c.get("user").id, orgId, itemId, input);
+      const result = await importMarketplaceSkill(marketplaceDeps(), userId, orgId, itemId, input);
       return c.json(
         {
           skill: toImportedSkill(result.skill),
@@ -647,211 +625,181 @@ export function marketplaceRoutes(deps: AppDeps) {
     },
   );
 
-  endpoints.get(
-    "/organizations/{orgId}/marketplace/publish-preview/bot/{agentId}",
+  workspace.get(
+    "/marketplace/publish-preview/bot/{agentId}",
     {
       summary: "Preview the filtered instructions, knowledge, and team skills of a bot before publishing",
-      request: { params: AgentParams },
-      responses: { 200: json(MarketplaceBotPublishPreview), ...errors },
+      params: AgentParams,
+      responses: returns.ok(MarketplaceBotPublishPreview),
     },
-    async (c) => {
-      const { orgId, agentId } = c.req.valid("param");
-      const preview = await previewBotPublish(db, c.get("user").id, orgId, agentId);
+    async (c, { orgId, agentId }, userId) => {
+      const preview = await previewBotPublish(db, userId, orgId, agentId);
       return c.json(preview, 200);
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/marketplace/publish/bot",
+  workspace.post(
+    "/marketplace/publish/bot",
     {
       summary: "Publish a workspace agent to the marketplace",
-      request: {
-        params: OrgParams,
-        body: body(
-          z.object({
-            agentId: z.uuid(),
-            name: z.string().trim().min(1).max(120).optional(),
-            summary: z.string().trim().max(300).optional(),
-            description: z.string().trim().max(4000).optional(),
-            category: MarketplaceCategory.optional(),
-            tags: z.array(z.string().trim().min(1).max(32)).max(10).optional(),
-            visibility: z.enum(["org", "public"]).optional(),
-            authorName: z.string().trim().max(80).optional(),
-          }),
-        ),
-      },
-      responses: { 201: json(MarketplaceListingSummary, "Published"), ...errors },
+      body: objectBody({
+        agentId: scalar.uuid,
+        name: z.string().trim().min(1).max(120).optional(),
+        summary: z.string().trim().max(300).optional(),
+        description: z.string().trim().max(4000).optional(),
+        category: MarketplaceCategory.optional(),
+        tags: z.array(z.string().trim().min(1).max(32)).max(10).optional(),
+        visibility: z.enum(["org", "public"]).optional(),
+        authorName: z.string().trim().max(80).optional(),
+      }),
+      responses: returns.created(MarketplaceListingSummary, "Published"),
     },
-    async (c) => {
-      const { orgId } = c.req.valid("param");
-      const listing = await publishBotToMarketplace(db, c.get("user").id, orgId, c.req.valid("json"));
+    async (c, { orgId }, userId) => {
+      const listing = await publishBotToMarketplace(db, userId, orgId, c.req.valid("json"));
       return c.json(listing, 201);
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/marketplace/publish/skill",
+  workspace.post(
+    "/marketplace/publish/skill",
     {
       summary: "Publish a workspace team skill to the marketplace",
-      request: {
-        params: OrgParams,
-        body: body(
-          z.object({
-            skillId: z.uuid(),
-            name: z.string().trim().min(1).max(120).optional(),
-            summary: z.string().trim().max(300).optional(),
-            description: z.string().trim().max(4000).optional(),
-            category: MarketplaceCategory.optional(),
-            tags: z.array(z.string().trim().min(1).max(32)).max(10).optional(),
-            visibility: z.enum(["org", "public"]).optional(),
-            authorName: z.string().trim().max(80).optional(),
-          }),
-        ),
-      },
-      responses: { 201: json(MarketplaceListingSummary, "Published"), ...errors },
+      body: objectBody({
+        skillId: scalar.uuid,
+        name: z.string().trim().min(1).max(120).optional(),
+        summary: z.string().trim().max(300).optional(),
+        description: z.string().trim().max(4000).optional(),
+        category: MarketplaceCategory.optional(),
+        tags: z.array(z.string().trim().min(1).max(32)).max(10).optional(),
+        visibility: z.enum(["org", "public"]).optional(),
+        authorName: z.string().trim().max(80).optional(),
+      }),
+      responses: returns.created(MarketplaceListingSummary, "Published"),
     },
-    async (c) => {
-      const { orgId } = c.req.valid("param");
-      const listing = await publishSkillToMarketplace(db, c.get("user").id, orgId, c.req.valid("json"));
+    async (c, { orgId }, userId) => {
+      const listing = await publishSkillToMarketplace(db, userId, orgId, c.req.valid("json"));
       return c.json(listing, 201);
     },
   );
 
-  endpoints.delete(
-    "/organizations/{orgId}/marketplace/listings/{listingId}",
+  workspace.delete(
+    "/marketplace/listings/{listingId}",
     {
       summary: "Delete a workspace marketplace listing",
-      request: { params: ListingParams },
-      responses: { 204: noContent[204], ...errors },
+      params: ListingParams,
+      responses: returns.done,
     },
-    async (c) => {
-      const { orgId, listingId } = c.req.valid("param");
-      await deleteMarketplaceListing(db, c.get("user").id, orgId, listingId);
+    async (c, { orgId, listingId }, userId) => {
+      await deleteMarketplaceListing(db, userId, orgId, listingId);
       return c.body(null, 204);
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/marketplace/listings/{listingId}/feed",
+  workspace.post(
+    "/marketplace/listings/{listingId}/feed",
     {
       summary: "Send a workspace listing to every DougBot server, through the Marketplace feed's review",
       description:
         "Its publisher or an agent manager (docs/adr/doug-0151-marketplace-feed.md). The listing goes to the feed's review queue; once a person there approves it, every server that reads the feed offers it, and its later versions follow it there by themselves. 400 `marketplace_feed.off` on a server that reads no feed.",
-      request: { params: ListingParams },
-      responses: { 200: json(MarketplaceFeedSubmission, "Where the submission stands"), ...errors },
+      params: ListingParams,
+      responses: returns.ok(MarketplaceFeedSubmission, "Where the submission stands"),
     },
-    async (c) => {
-      const { orgId, listingId } = c.req.valid("param");
-      const sent = await submitListingToFeed({ db }, feedSource, c.get("user").id, orgId, listingId, new Date(), {
+    async (c, { orgId, listingId }, userId) => {
+      const sent = await submitListingToFeed({ db }, feedSource, userId, orgId, listingId, new Date(), {
         unlisted: false,
       });
       return c.json({ state: sent.state, version: sent.version, note: sent.note, sentAt: sent.sentAt }, 200);
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/marketplace/listings/{listingId}/versions",
+  workspace.post(
+    "/marketplace/listings/{listingId}/versions",
     {
       summary: "Publish a new version of an existing marketplace listing and enqueue safe auto-sync",
-      request: {
-        params: ListingParams,
-        body: body(
-          z.object({
-            agentId: z.uuid().optional(),
-            skillId: z.uuid().optional(),
-            name: z.string().trim().min(1).max(120).optional(),
-            summary: z.string().trim().max(300).optional(),
-            description: z.string().trim().max(4000).optional(),
-            category: MarketplaceCategory.optional(),
-            tags: z.array(z.string().trim().min(1).max(32)).max(10).optional(),
-            visibility: z.enum(["org", "public"]).optional(),
-            authorName: z.string().trim().max(80).optional(),
-          }),
-        ),
-      },
-      responses: { 200: json(MarketplaceListingSummary, "Published new version"), ...errors },
+      params: ListingParams,
+      body: objectBody({
+        agentId: scalar.optionalUuid,
+        skillId: scalar.optionalUuid,
+        name: z.string().trim().min(1).max(120).optional(),
+        summary: z.string().trim().max(300).optional(),
+        description: z.string().trim().max(4000).optional(),
+        category: MarketplaceCategory.optional(),
+        tags: z.array(z.string().trim().min(1).max(32)).max(10).optional(),
+        visibility: z.enum(["org", "public"]).optional(),
+        authorName: z.string().trim().max(80).optional(),
+      }),
+      responses: returns.ok(MarketplaceListingSummary, "Published new version"),
     },
-    async (c) => {
-      const { orgId, listingId } = c.req.valid("param");
-      const listing = await publishMarketplaceListingVersion(
-        db,
-        c.get("user").id,
-        orgId,
-        listingId,
-        c.req.valid("json"),
-      );
+    async (c, { orgId, listingId }, userId) => {
+      const listing = await publishMarketplaceListingVersion(db, userId, orgId, listingId, c.req.valid("json"));
       return c.json(listing, 200);
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/marketplace/agents/{agentId}/sync",
+  workspace.post(
+    "/marketplace/agents/{agentId}/sync",
     {
       summary: "Safely sync an installed agent with the latest Marketplace release using 3-way part hashes",
-      request: { params: AgentParams },
-      responses: { 200: json(MarketplaceAgentSyncResult), ...errors },
+      params: AgentParams,
+      responses: returns.ok(MarketplaceAgentSyncResult),
     },
-    async (c) => {
-      const { orgId, agentId } = c.req.valid("param");
-      const result = await syncMarketplaceAgent(marketplaceDeps(), c.get("user").id, orgId, agentId);
+    async (c, { orgId, agentId }, userId) => {
+      const result = await syncMarketplaceAgent(marketplaceDeps(), userId, orgId, agentId);
       return c.json(result, 200);
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/marketplace/skills/{skillId}/sync",
+  workspace.post(
+    "/marketplace/skills/{skillId}/sync",
     {
       summary: "Safely sync an installed skill with the latest Marketplace release using 3-way part hashes",
-      request: { params: SkillParams },
-      responses: { 200: json(MarketplaceSkillSyncResult), ...errors },
+      params: SkillParams,
+      responses: returns.ok(MarketplaceSkillSyncResult),
     },
-    async (c) => {
-      const { orgId, skillId } = c.req.valid("param");
-      const result = await syncMarketplaceSkill(marketplaceDeps(), c.get("user").id, orgId, skillId);
+    async (c, { orgId, skillId }, userId) => {
+      const result = await syncMarketplaceSkill(marketplaceDeps(), userId, orgId, skillId);
       return c.json(result, 200);
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/marketplace/sync",
+  workspace.post(
+    "/marketplace/sync",
     {
       summary: "Safely sync all editable Marketplace agents and skills in the organization that have updates",
-      request: { params: OrgParams },
-      responses: { 200: json(MarketplaceOrgSyncResult), ...errors },
+      responses: returns.ok(MarketplaceOrgSyncResult),
     },
-    async (c) => {
-      const { orgId } = c.req.valid("param");
-      const result = await syncOrgMarketplaceInstalls(marketplaceDeps(), c.get("user").id, orgId);
+    async (c, { orgId }, userId) => {
+      const result = await syncOrgMarketplaceInstalls(marketplaceDeps(), userId, orgId);
       return c.json(result, 200);
     },
   );
 
-  endpoints.put(
-    "/organizations/{orgId}/marketplace/agents/{agentId}/auto-update",
+  workspace.put(
+    "/marketplace/agents/{agentId}/auto-update",
     {
       summary: "Enable or disable automatic 3-way Marketplace updates on an installed agent",
-      request: { params: AgentParams, body: body(AutoUpdateBody) },
-      responses: { 200: json(z.object({ marketplace: MarketplaceOrigin.nullable() })), ...errors },
+      params: AgentParams,
+      body: body(AutoUpdateBody),
+      responses: returns.object({ marketplace: MarketplaceOrigin.nullable() }),
     },
-    async (c) => {
-      const { orgId, agentId } = c.req.valid("param");
+    async (c, { orgId, agentId }, userId) => {
       const { autoUpdate } = c.req.valid("json");
-      const marketplace = await setMarketplaceAgentAutoUpdate(db, c.get("user").id, orgId, agentId, autoUpdate);
+      const marketplace = await setMarketplaceAgentAutoUpdate(db, userId, orgId, agentId, autoUpdate);
       return c.json({ marketplace }, 200);
     },
   );
 
-  endpoints.put(
-    "/organizations/{orgId}/marketplace/skills/{skillId}/auto-update",
+  workspace.put(
+    "/marketplace/skills/{skillId}/auto-update",
     {
       summary: "Enable or disable automatic 3-way Marketplace updates on an installed skill",
-      request: { params: SkillParams, body: body(AutoUpdateBody) },
-      responses: { 200: json(z.object({ marketplace: MarketplaceOrigin.nullable() })), ...errors },
+      params: SkillParams,
+      body: body(AutoUpdateBody),
+      responses: returns.object({ marketplace: MarketplaceOrigin.nullable() }),
     },
-    async (c) => {
-      const { orgId, skillId } = c.req.valid("param");
+    async (c, { orgId, skillId }, userId) => {
       const { autoUpdate } = c.req.valid("json");
-      const marketplace = await setMarketplaceSkillAutoUpdate(db, c.get("user").id, orgId, skillId, autoUpdate);
+      const marketplace = await setMarketplaceSkillAutoUpdate(db, userId, orgId, skillId, autoUpdate);
       return c.json({ marketplace }, 200);
     },
   );
@@ -875,7 +823,7 @@ export function marketplaceRoutes(deps: AppDeps) {
       description:
         "No session: the link is the whole access, though only a signed-in person reads its texts whole (`preview`). 404 for a link that is wrong, revoked, or whose workspace is closed.",
       request: { params: ShareParams },
-      responses: { 200: json(SharedMarketplaceItem), ...errors },
+      responses: returns.ok(SharedMarketplaceItem),
     }),
     async (c) => {
       const ip = requestLimitIp(c.req.raw.headers, deps.config.TRUSTED_PROXIES);
@@ -912,7 +860,7 @@ export function marketplaceRoutes(deps: AppDeps) {
       description: "Signed in. Built-in items, this server's public listings and the feed's listed items.",
       security,
       request: { query: PublicLocale },
-      responses: { 200: json(z.object({ items: z.array(PublicMarketplaceCard) })), ...errors },
+      responses: returns.object({ items: z.array(PublicMarketplaceCard) }),
     }),
     async (c) => {
       await publicAllowed(c.req.raw.headers);
@@ -929,7 +877,7 @@ export function marketplaceRoutes(deps: AppDeps) {
       description:
         "No session, though only a signed-in person reads its texts whole (`preview`). 404 for an id no public item has.",
       request: { params: z.object({ itemId: z.string().regex(PUBLIC_ITEM_ID) }), query: PublicLocale },
-      responses: { 200: json(PublicMarketplaceItem), ...errors },
+      responses: returns.ok(PublicMarketplaceItem),
     }),
     async (c) => {
       await publicAllowed(c.req.raw.headers);
@@ -948,7 +896,7 @@ export function marketplaceRoutes(deps: AppDeps) {
       description:
         "No session. A link on the Marketplace feed's site goes to its operator, who can take it down; one of this server's own goes to its workspace's audit log.",
       request: { params: ShareParams },
-      responses: { 204: noContent[204], ...errors },
+      responses: returns.done,
     }),
     async (c) => {
       const ip = requestLimitIp(c.req.raw.headers, deps.config.TRUSTED_PROXIES);
@@ -962,92 +910,73 @@ export function marketplaceRoutes(deps: AppDeps) {
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/marketplace/listings/{listingId}/share",
+  workspace.post(
+    "/marketplace/listings/{listingId}/share",
     {
       summary: "Give a workspace listing its public link, or return the one it has",
       description:
         "Its publisher or an agent manager. Anyone with the link sees the listing and can add it to a workspace of theirs.",
-      request: { params: ListingParams },
-      responses: { 200: json(MarketplaceShare), ...errors },
+      params: ListingParams,
+      responses: returns.ok(MarketplaceShare),
     },
-    async (c) => {
-      const { orgId, listingId } = c.req.valid("param");
-      return c.json(shareOf(await shareMarketplaceListing(shareDeps, c.get("user").id, orgId, listingId)), 200);
-    },
+    async (c, { orgId, listingId }, userId) =>
+      c.json(shareOf(await shareMarketplaceListing(shareDeps, userId, orgId, listingId)), 200),
   );
 
-  endpoints.delete(
-    "/organizations/{orgId}/marketplace/listings/{listingId}/share",
+  workspace.delete(
+    "/marketplace/listings/{listingId}/share",
     {
       summary: "End a listing's public link",
-      request: { params: ListingParams },
-      responses: { 204: noContent[204], ...errors },
+      params: ListingParams,
+      responses: returns.done,
     },
-    async (c) => {
-      const { orgId, listingId } = c.req.valid("param");
-      await unshareMarketplaceListing(shareDeps, c.get("user").id, orgId, listingId);
+    async (c, { orgId, listingId }, userId) => {
+      await unshareMarketplaceListing(shareDeps, userId, orgId, listingId);
       return c.body(null, 204);
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/marketplace/share",
+  workspace.post(
+    "/marketplace/share",
     {
       summary: "Share a bot or a skill by link, publishing it inside the workspace first when needed",
       description:
         "The newest listing of it the person may change gets the link, published again first when the bot or skill changed since; with none, it is published with `org` visibility. Publishing's checks hold.",
-      request: {
-        params: OrgParams,
-        body: body(z.union([z.object({ agentId: z.uuid() }), z.object({ skillId: z.uuid() })])),
-      },
-      responses: { 200: json(MarketplaceShare), ...errors },
+      body: body(z.union([z.object({ agentId: scalar.uuid }), z.object({ skillId: scalar.uuid })])),
+      responses: returns.ok(MarketplaceShare),
     },
-    async (c) => {
-      const { orgId } = c.req.valid("param");
-      return c.json(
-        shareOf(await shareMarketplaceSource(shareDeps, c.get("user").id, orgId, c.req.valid("json"))),
-        200,
-      );
-    },
+    async (c, { orgId }, userId) =>
+      c.json(shareOf(await shareMarketplaceSource(shareDeps, userId, orgId, c.req.valid("json"))), 200),
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/marketplace/shared/{shareId}/import",
+  workspace.post(
+    "/marketplace/shared/{shareId}/import",
     {
       summary: "Add a shared bot or skill to this workspace",
       description:
         "The Marketplace's own import, reaching the listing through its link. A skill goes to the agents named.",
-      request: {
-        params: OrgParams.extend({ shareId: z.string().regex(SHARE_ID_PATTERN) }),
-        body: body(
-          z.object({
-            handle: z.string().trim().min(1).max(40).optional(),
-            agentIds: z.array(z.uuid()).max(200).optional(),
-            locale: z.string().max(20).optional(),
-          }),
-        ),
-      },
-      responses: {
-        201: json(
-          z
-            .object({
-              kind: z.enum(["bot", "skill"]),
-              agentId: z.uuid().nullable(),
-              skillId: z.uuid().nullable(),
-              renamedHandle: z.boolean(),
-            })
-            .openapi("ImportSharedMarketplaceItemResponse"),
-          "Added",
-        ),
-        ...errors,
-      },
+      params: OrgParams.extend({ shareId: z.string().regex(SHARE_ID_PATTERN) }),
+      body: objectBody({
+        handle: z.string().trim().min(1).max(40).optional(),
+        agentIds: z.array(scalar.uuid).max(200).optional(),
+        locale: z.string().max(20).optional(),
+      }),
+      responses: returns.created(
+        z
+          .object({
+            kind: z.enum(["bot", "skill"]),
+            agentId: scalar.nullableUuid,
+            skillId: scalar.nullableUuid,
+            renamedHandle: scalar.boolean,
+          })
+          .openapi("ImportSharedMarketplaceItemResponse"),
+        "Added",
+      ),
     },
-    async (c) => {
-      const { orgId, shareId } = c.req.valid("param");
+    async (c, { orgId, shareId }, userId) => {
       const added = await importSharedMarketplaceItem(
         marketplaceDeps(),
-        c.get("user").id,
+        userId,
         orgId,
         shareId,
         c.req.valid("json"),

@@ -16,6 +16,7 @@ import {
   secretWhere,
 } from "@dougbot/client/lib/secret-requests";
 import { secretOutcome } from "@dougbot/client/lib/secret-words";
+import { threadFaces } from "@dougbot/client/lib/threads";
 import { toolCalls, toolNow, toolPhrase, toolWhy } from "@dougbot/client/lib/work";
 import {
   AGENT_WORDS_MIN,
@@ -62,8 +63,6 @@ import {
   TABLE_COL_MIN,
   tableColumnWidths,
   tableHidden,
-  threadFaces,
-  threadTitleFrom,
   turnPhrase,
   workingEntries,
   workStepsOf,
@@ -77,10 +76,10 @@ import {
   turnItems,
   turnOpener,
   turnRuns,
-  turnSignature,
   withContinued,
   withOpacity,
 } from "../../src/features/chat/turn";
+import { threadTitle } from "../../src/features/chats/logic";
 import { pacedClock } from "../../src/features/shared/logic";
 import { at, message, translator } from "./fixtures";
 
@@ -616,7 +615,7 @@ describe("working line", () => {
     expect(line).toContain("const stopHere = stop?.runs ?? [];");
     expect(line).toContain('<LineStop runs={stopHere} onStop={stop.onStop} about={stop.about} place="word" />');
     const screen = await source("features/chat/ChatScreen.tsx");
-    expect(screen).toContain("const busy = busyRuns.length > 0;");
+    expect(screen).toContain("const busy = busyRuns.some((r) => !r.stopping);");
     expect(screen).toContain("const working = useMemo<ComposerWorking | null>(() => (busy ? {} : null), [busy]);");
   });
 
@@ -824,20 +823,23 @@ describe("composer", () => {
     expect(parseSlash("/unknown")).toBeNull();
     expect(parseSlash("oi /mission")).toBeNull();
   });
-  test("a thread's title from its first words", () => {
-    expect(threadTitleFrom("Achei a causa: o Google mudou o endereço de retorno.")).toBe(
-      "Achei a causa: o Google mudou",
-    );
+  test("a thread keeps its chosen title, falling back to the root's words", () => {
+    const rootText = "Achei a causa: o Google mudou o endereço de retorno.";
+    expect(threadTitle({ title: "  Atualização  ", rootText })).toBe("Atualização");
+    expect(threadTitle({ title: null, rootText })).toBe(rootText);
   });
   test("thread faces: distinct, known, at most two", () => {
     expect(
-      threadFaces([
-        { type: "person", id: "u1" },
-        { type: "person", id: "u1" },
-        { type: "agent", id: null },
-        { type: "agent", id: "dev" },
-        { type: "person", id: "u2" },
-      ]),
+      threadFaces(
+        [
+          { type: "person", id: "u1" },
+          { type: "person", id: "u1" },
+          { type: "agent", id: null },
+          { type: "agent", id: "dev" },
+          { type: "person", id: "u2" },
+        ],
+        2,
+      ),
     ).toEqual([
       { type: "person", id: "u1" },
       { type: "agent", id: "dev" },
@@ -1127,9 +1129,13 @@ describe("an agent's turn: nothing drawn while it works, its work kept for the r
   });
 
   test("what the saved reply keeps changes with a call's state and count", () => {
-    const sig = (running: boolean) =>
-      turnSignature(turnItems(run({ runId: "r", work: [call("1", "drive_read", running)] })));
-    expect(sig(true)).not.toBe(sig(false));
+    for (const running of [true, false]) {
+      const work = [call("1", "drive_read", running)];
+      rememberTurn("current", { work, at: 100 });
+      expect(toolNow(recentTurn("current", 101)?.items ?? [])?.state).toBe(running ? "stop" : "done");
+      rememberTurn("current", { work: [...work, call("2", "drive_read", running)], at: 101 });
+      expect(toolCalls(recentTurn("current", 102)?.items ?? [])).toBe(2);
+    }
   });
 
   test("its work in order, as the tool block's items: calls (running or done), never a message it read (the message says so)", () => {
@@ -1709,4 +1715,19 @@ describe("calm chat's hand-offs while the asker still works", () => {
     expect(liveHandoffsOf([ask({})], new Set(["r-other"]))).toEqual([]);
     expect(liveHandoffsOf([ask({})], new Set())).toEqual([]);
   });
+});
+
+import { COMPOSER_SLASH_COMMANDS } from "@dougbot/client/lib/slash-commands";
+import { exhaust } from "@dougbot/ui/testing/property";
+
+test("phone slash parsing preserves the typed alias and multiline arguments", () => {
+  exhaust(
+    COMPOSER_SLASH_COMMANDS.flatMap((c) => [c.command, ...(c.aliases ?? [])]),
+    (name) => {
+      expect(parseSlash(name.toUpperCase())).toBeNull();
+      for (const arg of ["", "one", "a\nb", "/other"]) {
+        expect(parseSlash(` \t${name}\n ${arg}  `)).toEqual({ command: name.slice(1), arg });
+      }
+    },
+  );
 });

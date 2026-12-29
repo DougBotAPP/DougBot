@@ -21,10 +21,10 @@ export type DeepMerge<A, B> = A extends object
  * functions are leaves.
  */
 export function deepMerge<T extends object>(a: T, b: object): T {
-  const out: Tree = { ...(a as Tree) };
+  const out: Tree = { ...(a as Tree), ...b };
   for (const [k, v] of Object.entries(b)) {
-    const prev = out[k];
-    out[k] = isTree(v) && isTree(prev) ? deepMerge(prev, v) : v;
+    const prev = Object.hasOwn(a, k) ? (a as Tree)[k] : undefined;
+    if (isTree(v) && isTree(prev)) out[k] = deepMerge(prev, v);
   }
   return out as T;
 }

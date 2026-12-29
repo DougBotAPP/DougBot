@@ -1,7 +1,8 @@
 import { sql } from "drizzle-orm";
-import { boolean, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, index, integer, jsonb, pgTable, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { agents } from "./agents";
 import { users } from "./auth";
+import { cascadeUuid, timestampNow, timestamptz, uuidV7PrimaryKey } from "./columns";
 import { agentRuns } from "./runtime";
 import { organizations } from "./tenancy";
 import { routines } from "./work";
@@ -15,12 +16,8 @@ import { routines } from "./work";
 export const vaultConnections = pgTable(
   "vault_connections",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    orgId: cascadeUuid(() => organizations.id),
     /** The source's kind (`onepassword`, `bitwarden`, a module's). */
     kind: text().notNull(),
     /** Null = the team's. */
@@ -42,10 +39,10 @@ export const vaultConnections = pgTable(
     status: text().notNull().default("ready"),
     /** A `VaultSourceErrorCode` while `status` is `error`; never the provider's own words. */
     errorCode: text(),
-    syncedAt: timestamp({ withTimezone: true }),
+    syncedAt: timestamptz(),
     createdByUserId: text().references(() => users.id, { onDelete: "set null" }),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
+    updatedAt: timestampNow(),
   },
   (t) => [index().on(t.orgId)],
 );
@@ -60,12 +57,8 @@ export const vaultConnections = pgTable(
 export const vaultItems = pgTable(
   "vault_items",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    orgId: cascadeUuid(() => organizations.id),
     /** `login`, `key` or `contact`. */
     kind: text().notNull(),
     /** Null = built-in. */
@@ -111,9 +104,9 @@ export const vaultItems = pgTable(
     createdByUserId: text().references(() => users.id, { onDelete: "set null" }),
     /** An agent's own contact: it may delete it. */
     createdByAgentId: uuid().references(() => agents.id, { onDelete: "set null" }),
-    lastUsedAt: timestamp({ withTimezone: true }),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    lastUsedAt: timestamptz(),
+    createdAt: timestampNow(),
+    updatedAt: timestampNow(),
   },
   (t) => [index().on(t.orgId, t.kind), uniqueIndex().on(t.connectionId, t.externalRef)],
 );
@@ -125,15 +118,9 @@ export const vaultItems = pgTable(
 export const vaultUses = pgTable(
   "vault_uses",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
-    itemId: uuid()
-      .notNull()
-      .references(() => vaultItems.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    orgId: cascadeUuid(() => organizations.id),
+    itemId: cascadeUuid(() => vaultItems.id),
     /** `fill`, `key`, `read`, `show`, `copy`, `create` or `edit`. */
     action: text().notNull(),
     agentId: uuid().references(() => agents.id, { onDelete: "set null" }),
@@ -145,7 +132,7 @@ export const vaultUses = pgTable(
     routineId: uuid().references(() => routines.id, { onDelete: "set null" }),
     /** Where a login was typed (`https://host`). */
     origin: text(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
   },
   (t) => [index().on(t.itemId, t.createdAt), index().on(t.orgId, t.createdAt)],
 );

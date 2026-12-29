@@ -1,16 +1,21 @@
 import type { TFunction } from "i18next";
-import type { OrgSummary, ScreenKind, WorkView } from "../api/types";
+import { useMemo } from "react";
+import type { OrgSummary, Run, RunStep, ScreenKind, WorkView } from "../api/types";
 import { isScreenTool } from "../browser";
 import { isSilentAutoWork } from "./long-work";
 import { calmChat } from "./simple-mode";
 import {
+  compactLine,
   formatDuration,
   quietLine,
   quietWork,
-  savedOneLine,
   showsActivity,
   type ToolItem,
+  toolApps,
   toolCalls,
+  toolItemsSaved,
+  workApps,
+  workFromSteps,
   workMeta,
   workSteps,
 } from "./work";
@@ -39,12 +44,65 @@ export interface ReplyWorkInput {
 export function replyHasWork({ meta, items, trails = 0, skipScreens = [] }: ReplyWorkInput): boolean {
   if (trails > 0) return true;
   if (items) return toolCalls(items) > 0 && !quietWork(items);
+  return savedSummary(meta, skipScreens) !== null;
+}
+
+function savedSummary(meta: ReplyWorkInput["meta"], screens: readonly ScreenKind[], allowLegacy = false) {
   const compact = workMeta(meta);
-  if (!compact) return false;
-  const onCard = (name: string) => skipScreens.some((screen) => isScreenTool(name, screen));
-  if (workSteps(compact, onCard) === 0) return false;
-  const lone = savedOneLine(meta, onCard);
-  return !(lone && lone.ms !== null && quietLine(lone));
+  const onCard = (name: unknown) => screens.some((screen) => isScreenTool(String(name ?? ""), screen));
+  if (!compact) return allowLegacy ? { compact, onCard, shown: 0, lone: null } : null;
+  const shown = workSteps(compact, onCard);
+  if (shown === 0) return null;
+  const lone = compactLine(meta, compact, shown, onCard);
+  // Unknown time on old messages might hide a failure. Only suppress known quick reads.
+  if (lone && lone.ms !== null && quietLine(lone)) return null;
+  return { compact, onCard, shown, lone };
+}
+
+type SavedRun = { steps: RunStep[]; run: Pick<Run, "createdAt" | "finishedAt"> };
+
+/** Older replies have no summary. Only the web offers to load their run on demand. */
+export function savedToolBlock(
+  meta: ReplyWorkInput["meta"],
+  data: SavedRun | undefined,
+  screens: readonly ScreenKind[],
+  platform: "web" | "mobile",
+) {
+  const summary = savedSummary(meta, screens, platform === "web");
+  if (!summary) return null;
+  const { compact, shown, lone, onCard } = summary;
+  const steps = data?.steps;
+  const work = steps
+    ? workFromSteps(
+        screens.length ? steps.filter((s) => s.kind !== "tool_call" || !onCard(s.data.name)) : steps,
+        data.run,
+      )
+    : null;
+  const items = work ? toolItemsSaved(work) : [];
+  const calls = work ? toolCalls(items) : shown;
+  if (work && calls === 0 && !lone) return null;
+  const single = calls <= 1 ? lone : null;
+  const apps = single ? [] : work ? toolApps(items) : workApps((compact?.calls ?? []).filter((c) => !onCard(c.name)));
+  return { items, calls, lone: single, apps, durationMs: work?.durationMs ?? compact?.durationMs ?? null };
+}
+
+/** React Query replaces run snapshots. Screen arrays can be rebuilt on every phone render. */
+export function useSavedToolBlock(
+  meta: ReplyWorkInput["meta"],
+  data: SavedRun | undefined,
+  screens: readonly ScreenKind[],
+  platform: "web" | "mobile",
+  visible: boolean,
+) {
+  const browser = screens.includes("browser");
+  const desktop = screens.includes("desktop");
+  return useMemo(() => {
+    if (!visible) return null;
+    const skip: ScreenKind[] = [];
+    if (browser) skip.push("browser");
+    if (desktop) skip.push("desktop");
+    return savedToolBlock(meta, data, skip, platform);
+  }, [visible, meta, data, browser, desktop, platform]);
 }
 
 export function replyWork(org: Pick<OrgSummary, "showActivity"> | null | undefined, input: ReplyWorkInput): ReplyWork {
@@ -115,9 +173,7 @@ export function silentWorkAnchor(
   org: Pick<OrgSummary, "showActivity"> | null | undefined,
   m: { meta?: Record<string, unknown> | null; longWork?: Pick<WorkView, "status"> | null },
 ): boolean {
-  if (calmChat(org) && isSilentAutoWork(m.meta)) return true;
-  if (!m.longWork || m.meta?.bodyCode !== "work_auto_moved") return false;
-  return calmChat(org) || replyLook(org, { longWork: m.longWork }) === "none";
+  return calmChat(org) && (isSilentAutoWork(m.meta) || Boolean(m.longWork && m.meta?.bodyCode === "work_auto_moved"));
 }
 
 /** A run at work, by how long it has worked: a card past `LONG_REPLY_MS`, a line once it made a call, else nothing. */

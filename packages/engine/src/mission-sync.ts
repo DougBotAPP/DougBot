@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { and, asc, desc, eq, inArray, lte, schema, sql } from "@dougbot/db";
+import { and, asc, desc, eq, lte, schema, sql } from "@dougbot/db";
 import { getAgentCached } from "./agents";
 import { cutText } from "./format";
 import { formatDuration, getTask, isAgentTask, type MachineTaskRow, taskEndNotice, taskSeconds } from "./machine-tasks";
@@ -32,6 +32,7 @@ import {
 } from "./missions";
 import { tellMainSession } from "./missions-engine";
 import { lineLocale } from "./requester";
+import { userNamesOf } from "./user-names";
 
 const { missions, missionFiles, missionDecisions, missionReviews, missionParticipants, messages, users } = schema;
 
@@ -177,11 +178,7 @@ async function serverFiles(deps: MissionDeps, mission: MissionRow) {
       .from(schema.threads)
       .where(and(eq(schema.threads.orgId, mission.orgId), eq(schema.threads.rootMessageId, mission.threadRootId))),
   ]);
-  const ids = [mission.ownerId, ...decisions.map((d) => d.chosenBy)].filter((x): x is string => Boolean(x));
-  const nameRows = ids.length
-    ? await db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, ids))
-    : [];
-  const names = new Map(nameRows.map((r) => [r.id, r.name]));
+  const names = await userNamesOf(db, [mission.ownerId, ...decisions.map((d) => d.chosenBy)]);
   const items = plan?.items ?? [];
   const waiting = [
     ...decisions.filter((d) => d.status === "pending").map((d) => `Decision: ${d.question}`),

@@ -1,5 +1,5 @@
 import { type Routine, useCalendar } from "@dougbot/client";
-import { clockHour, whenAt } from "@dougbot/client/lib/format";
+import { clockHour, dateFormat, whenAt } from "@dougbot/client/lib/format";
 import { futureRunsByRoutine, runPixels } from "@dougbot/client/lib/routine-view";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -62,10 +62,9 @@ export function RoutineHorizon({ routines, now }: { routines: readonly Routine[]
   const nowX = track * horizonPos(at, from, to);
   const futureOf = futureRunsByRoutine(slots.data?.routines ?? [], at, to);
   const later = lanes.filter((r) => futureOf(r).length === 0).length;
-  const time = (iso: string | Date) =>
-    new Intl.DateTimeFormat(i18n.language, { hour: clockHour(i18n.language), minute: "2-digit" }).format(new Date(iso));
-  const weekday = (d: Date) =>
-    new Intl.DateTimeFormat(i18n.language, { weekday: "short" }).format(d).replace(/\./g, "");
+  const clock = dateFormat(i18n.language, { hour: clockHour(i18n.language), minute: "2-digit" });
+  const time = (iso: string | Date) => clock.format(new Date(iso));
+  const weekday = (d: Date) => dateFormat(i18n.language, { weekday: "short" }).format(d).replace(/\./g, "");
   const sub = [
     t("routines.horizon.lanes", { count: lanes.length }),
     later > 0 ? t("routines.horizon.later", { count: later }) : null,

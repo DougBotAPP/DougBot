@@ -4,7 +4,9 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 setupDom();
 
 import type { ApiClient, Me, Message } from "@dougbot/client";
-import { keys } from "@dougbot/client";
+import { keys, QUIET_AFTER_MS } from "@dougbot/client";
+import { barEntries } from "@dougbot/client/lib/activity";
+import { NEAR_BOTTOM_PX } from "@dougbot/client/lib/chat";
 import { settingUp } from "@dougbot/client/lib/guards";
 import type { TimelineItem } from "@dougbot/client/lib/timeline";
 import { array, bool, forAll, type Gen, int, mulberry32, pick, record, tuple } from "@dougbot/ui/testing/property";
@@ -12,9 +14,23 @@ import { QueryClient } from "@tanstack/react-query";
 import { createElement, isValidElement, type ReactNode } from "react";
 import { requireUserIn } from "@/app/guards";
 import { anchorShift, type RowResize } from "@/chat/anchor";
-import { blockRowByRun, nextSlots, type RunSlot, type SlotRun } from "@/chat/run-slots";
-import { earlierKey, landedKey } from "@/chat/unseen";
+import { openingLine, readId, readingLanding, scrollAction } from "@/chat/reading";
+import {
+  blockKeyFor,
+  nextSlots,
+  type RunSlot,
+  rowShows,
+  SLOT_HOLD_MS,
+  type SlotRun,
+  sameSlots,
+  slotChanges,
+  slotDeadline,
+  timelineIndex,
+  waitingLast,
+} from "@/chat/run-slots";
+import { earlierKey, landedKey, unseenOf } from "@/chat/unseen";
 import { renderInline } from "@/lib/markdown";
+import * as asyncProp from "../../../packages/ui/testing/prop";
 
 // Past fixes of the web chat (its scroll, live blocks, unread marks, inline Markdown and route guard), each turned
 // into the property its bug broke. Every property runs RUNS inputs from the kit's default seed (`PROPERTY_SEED`
@@ -22,45 +38,6 @@ import { renderInline } from "@/lib/markdown";
 
 const RUNS = 200;
 const holds = <T>(g: Gen<T>, prop: (value: T) => unknown) => expect(forAll(g, prop, { runs: RUNS })).toBe(RUNS);
-
-/** `forAll` for an async property (the kit's runs synchronously): same seed, sizes and shrinking by the generator. */
-async function holdsAsync<T>(g: Gen<T>, prop: (value: T) => Promise<unknown>): Promise<void> {
-  const seed = Number(Bun.env.PROPERTY_SEED) || 0x5eed;
-  const rand = mulberry32(seed);
-  const fails = async (value: T) => {
-    try {
-      return (await prop(value)) === false ? new Error("the property returned false") : null;
-    } catch (error) {
-      return error;
-    }
-  };
-  for (let run = 0; run < RUNS; run++) {
-    const value = g.make(rand, Math.max(1, Math.round((30 * (run + 1)) / RUNS)));
-    let error = await fails(value);
-    if (!error) continue;
-    let smallest = value;
-    let progress = true;
-    let budget = 500;
-    while (progress && budget > 0) {
-      progress = false;
-      for (const candidate of g.shrink(smallest)) {
-        if (--budget <= 0) break;
-        const again = await fails(candidate);
-        if (again) {
-          smallest = candidate;
-          error = again;
-          progress = true;
-          break;
-        }
-      }
-    }
-    throw new Error(
-      `Property failed (seed ${seed}, run ${run}).\nShrunk counterexample: ${JSON.stringify(smallest)}\n${
-        error instanceof Error ? error.message : String(error)
-      }`,
-    );
-  }
-}
 
 /** A permutation of `0..n-1` from a seed. */
 const order = (n: number, seed: number) => {
@@ -147,6 +124,107 @@ describe("scroll anchoring by hand", () => {
   });
 });
 
+test("ab8064b785: a long incoming message opens at its first line for people as well as agents", () => {
+  holds(tuple(int(40, 1500), int(0, 5000), int(1, 3000), bool), ([height, top, extra, local]) => {
+    const row = { id: "m", local: local ? ("pending" as const) : undefined };
+    const id = (type: Message["author"]["type"], who: string) =>
+      readId({ ...row, author: { type, id: who } }, "run", "me");
+    expect(id("person", "me")).toBeUndefined();
+    expect(id("person", "you")).toBe(local ? undefined : "m");
+    expect(id("agent", "you")).toBe(local ? undefined : "run");
+    const geometry = {
+      scrollTop: 0,
+      clientHeight: height,
+      scrollHeight: top + height + extra,
+      rowTop: top,
+      rowHeight: height + extra,
+    };
+    expect(readingLanding(geometry)).toEqual({ held: true, top: Math.max(0, top - 12) });
+  });
+});
+
+test("613f1d62cc: before a row has anything to draw, the bar still names each agent once", () => {
+  holds(
+    tuple(array(pick(["thinking", "queued", "running"] as const), { min: 1, max: 15 }), int(0, QUIET_AFTER_MS - 1)),
+    ([statuses, age]) => {
+      const runs = statuses.map((status, i) => ({
+        channelId: "c",
+        threadId: "t",
+        runId: String(i),
+        agentId: String(i % 4),
+        status,
+        lastEventAt: 100,
+        startedAt: 100,
+      }));
+      const entries = barEntries(
+        runs,
+        [],
+        (id) => id,
+        () => undefined,
+      );
+      expect(entries.map((e) => e.id)).toEqual([...new Set(runs.map((r) => r.agentId))]);
+      for (const run of runs) expect(rowShows(run, 100 + age)).toBe(false);
+    },
+  );
+});
+
+test("unread authors keep first appearance and distinguish kind, null ids and literal names", () => {
+  const author = record({
+    type: pick(["agent", "person", "app"] as const),
+    id: pick(["me", "ada", null, "null", "a:b"] as const),
+  });
+  holds(array(record({ author, silent: bool, mentionsEveryone: bool }), { max: 80 }), (rows) => {
+    const items = rows.map((r, i) =>
+      message(String(i), { author: r.author, meta: { mediaInRun: r.silent, mentionsEveryone: r.mentionsEveryone } }),
+    );
+    const visible = rows.filter((r) => !r.silent && !(r.author.type === "person" && r.author.id === "me"));
+    const authors = visible
+      .map((r) => r.author)
+      .filter((a, i, all) => all.findIndex((b) => b.type === a.type && b.id === a.id) === i);
+    expect(unseenOf(timelineIndex(items), "0", "me")).toEqual({
+      count: visible.length,
+      authors,
+      mentionsMe: visible.some((r) => r.mentionsEveryone),
+    });
+  });
+});
+
+test("24ebab178e + 6f591ec743: scrolling up releases the bottom immediately and only scrolling down can pin it again", () => {
+  holds(tuple(int(1, 2000), int(1, 500), int(-10, NEAR_BOTTOM_PX - 1), bool), ([top, delta, gap, glide]) => {
+    expect(scrollAction(top, top - delta, gap, true, true, true, glide)).toBe("release");
+    for (const move of [-delta, 0, delta]) {
+      expect(scrollAction(top, top + move, gap, false, false, false, glide)).toBe("keep");
+      expect(scrollAction(top, top + move, gap, false, true, false, glide)).toBe(move > 0 ? "pin" : "keep");
+    }
+    expect(scrollAction(top, top + delta, NEAR_BOTTOM_PX, false, true, false, glide)).not.toBe("pin");
+  });
+});
+
+test("1b4857a46f + 1874314dfc: a tab opens at its first unread row, retrying an empty cached page", () => {
+  const quiet = [{ mediaAfter: "reply" }, { notice: { kind: "run_stopped" } }, { longWork: { silent: true } }];
+  const row = record({ own: bool, silent: bool, meta: pick(quiet), time: int(-2, 2) });
+  const stamp = (n: number) => new Date(1700000000000 + n).toISOString();
+  holds(tuple(array(row, { max: 24 }), bool), ([rows, fetching]) => {
+    const items = rows.map((r, i) =>
+      message(`k${i}`, {
+        id: `m${i}`,
+        createdAt: stamp(r.time),
+        author: r.own ? { type: "person", id: "me" } : { type: "agent", id: "ada" },
+        meta: r.silent ? r.meta : {},
+      }),
+    );
+    const index = timelineIndex([{ kind: "day", key: "today", iso: stamp(0) }, ...items]);
+    for (const at of [0, null]) {
+      const i = rows.findIndex((r) => (at === null || r.time > at) && !r.own && !r.silent);
+      expect(openingLine(index, at === null ? null : stamp(at), "me", fetching)).toEqual({
+        line: i >= 0 ? { id: `m${i}`, key: `k${i}` } : null,
+        done: i >= 0 || !fetching,
+      });
+    }
+    expect(openingLine(index, stamp(2), "me", false)).toEqual({ line: null, done: true });
+  });
+});
+
 describe("unread marks and the reply's place", () => {
   const timeline = record({
     rows: array(record({ run: int(-1, 3) }), { max: 12 }),
@@ -167,7 +245,7 @@ describe("unread marks and the reply's place", () => {
       const had = new Set(items.flatMap((item, i) => (before[i] ? [item.key] : [])));
       const wanted = new Set([...runIds].flatMap((id) => lastByRun.get(id) ?? []));
       const first = items.find((i) => wanted.has(i.key) && !had.has(i.key))?.key ?? null;
-      const landed = landedKey(items, lastByRun, runIds, had);
+      const landed = landedKey(timelineIndex(items), runIds, had);
       expect(landed).toBe(first);
       if (landed !== null) expect(had.has(landed)).toBe(false);
     });
@@ -179,10 +257,10 @@ describe("unread marks and the reply's place", () => {
     holds(tuple(int(0, 6), ref, ref), ([n, a, b]) => {
       const items = Array.from({ length: n }, (_, i) => message(`k${i}`));
       const at = (k: string | null) => (k === null ? -1 : items.findIndex((i) => i.key === k));
-      const picked = earlierKey(items, a, b);
+      const picked = earlierKey(timelineIndex(items), a, b);
       expect<(string | null)[]>([a, b]).toContain(picked);
       if (a !== null && b !== null && at(a) >= 0 && at(b) >= 0) expect(at(picked)).toBe(Math.min(at(a), at(b)));
-      if (at(a) >= 0 || at(b) >= 0) expect(earlierKey(items, b, a)).toBe(picked);
+      if (at(a) >= 0 || at(b) >= 0) expect(earlierKey(timelineIndex(items), b, a)).toBe(picked);
     });
   });
 });
@@ -252,6 +330,62 @@ describe("one block per run", () => {
     }
   };
 
+  test("44e6f44611: exact run matches precede FIFO transfers, and only the last owner lands", () => {
+    const inputs = array(record({ agent: int(0, 3), stays: bool, waiting: bool }), { min: 1, max: 32 });
+    holds(inputs, (rows) => {
+      const opts = { landed: () => false, expected: () => false, now: 10 };
+      const guesses = rows.map(({ agent }, i) => ({ runId: `p${i}`, agentId: String(agent), provisional: true }));
+      const before = nextSlots([], guesses, opts);
+      const live = guesses
+        .map((guess, i) => (rows[i]?.stays ? guess : { runId: `r${i}`, agentId: guess.agentId }))
+        .reverse();
+      const slots = nextSlots(before, live, opts);
+      const pending = live.filter((r) => r.runId.startsWith("r"));
+      const expected = before.map((s, i) => {
+        if (rows[i]?.stays) return s.runId;
+        const at = pending.findIndex((r) => r.agentId === s.agentId);
+        const match = at >= 0 && pending.splice(at, 1)[0];
+        if (!match) throw new Error("Missing incoming run");
+        return match.runId;
+      });
+      expect(slots.map((s) => s.runId)).toEqual(expected);
+      expect(slots.map((s) => s.key)).toEqual(before.map((s) => s.key));
+      expect(slotChanges(before, slots)).toEqual({ newBlock: false, gone: new Set() });
+      expect(slotChanges(slots, []).gone).toEqual(new Set(expected));
+      const waiting = new Set(rows.flatMap((r, i) => (r.waiting ? [slots[i]?.runId] : [])));
+      const order = waitingLast(slots, (id) => waiting.has(id));
+      expect(order).toEqual([...slots].sort((a, b) => Number(waiting.has(a.runId)) - Number(waiting.has(b.runId))));
+    });
+  });
+
+  test("the earliest hold expires on time even when unrelated runs keep changing", () => {
+    holds(tuple(int(0, 50000), int(1, SLOT_HOLD_MS - 1)), ([start, delta]) => {
+      const at = (now: number) => ({ now, landed: () => false, expected: () => true });
+      const a = { runId: "r1", agentId: "a" },
+        b = { runId: "r2", agentId: "b" };
+      const live = nextSlots([], [a, b], at(start));
+      const first = nextSlots(live, [b], at(start));
+      const both = nextSlots(first, [], at(start + delta));
+      expect(slotDeadline(both)).toBe(start + SLOT_HOLD_MS);
+      const remaining = nextSlots(both, [], at(slotDeadline(both)));
+      expect(remaining.map((r) => r.runId)).toEqual(["r2"]);
+      expect(slotDeadline(remaining)).toBe(start + delta + SLOT_HOLD_MS);
+      expect(nextSlots(remaining, [], at(slotDeadline(remaining)))).toEqual([]);
+      expect(
+        sameSlots(
+          live,
+          live.map((s) => ({ ...s, provisional: true })),
+        ),
+      ).toBe(false);
+      expect(
+        sameSlots(
+          live,
+          live.map((s) => ({ ...s, agentId: "c" })),
+        ),
+      ).toBe(false);
+    });
+  });
+
   test("44e6f44611 + 7f14c632ab: a live run lost its block, shared a key, or changed key while it worked", () => {
     // Before the fixes a run whose first message landed (text before an approval) lost its block when it resumed,
     // two blocks could share one key, and a block's key changed under it (a remount and a flash).
@@ -269,20 +403,37 @@ describe("one block per run", () => {
 
   test("44e6f44611: a run's messages took its block's key while it still worked, or a key twice", () => {
     // Before the fix every message of a run took the block's key: a live run's text and its later reply collided.
-    const row = record({ run: int(-1, 3), media: bool });
+    const row = record({ run: int(-1, 3), media: int(0, 2) });
     holds(tuple(array(row, { max: 12 }), array(bool, { min: 4, max: 4 })), ([rows, liveFlags]) => {
       const items = rows.map((r, i) =>
-        message(`k${i}`, { agentRunId: r.run >= 0 ? `r${r.run}` : null, meta: r.media ? { mediaAfter: "m" } : {} }),
+        message(`k${i}`, {
+          agentRunId: r.run >= 0 ? `r${r.run}` : null,
+          meta: r.media === 1 ? { mediaAfter: "m" } : r.media === 2 ? { mediaInRun: true } : {},
+        }),
       );
       const liveRuns = new Set(liveFlags.flatMap((on, i) => (on ? [`r${i}`] : [])));
-      const byRun = blockRowByRun(items, liveRuns);
-      for (const runId of liveRuns) expect(byRun.has(runId)).toBe(false);
-      for (let run = 0; run < 4; run++) {
-        const id = `r${run}`;
-        const own = rows.flatMap((r, i) => (r.run === run && !r.media ? [`k${i}`] : []));
-        expect(byRun.get(id)).toBe(liveRuns.has(id) ? undefined : own.at(-1));
+      const { messages, ids, keys: indexed, lastByRun } = timelineIndex(items);
+      expect(new Set(indexed.keys())).toEqual(new Set(items.map((i) => i.key)));
+      for (const [key, at] of indexed) expect(at).toBe(items.findIndex((i) => i.key === key));
+      expect(messages).toEqual(items.flatMap((i) => (i.kind === "message" ? [i.message] : [])));
+      expect(new Set(ids.keys())).toEqual(new Set(messages.map((m) => m.id)));
+      for (const [id, at] of ids) expect(at).toBe(items.findIndex((i) => i.kind === "message" && i.message.id === id));
+      const keys = new Map(liveFlags.map((_, i) => [`r${i}`, `block${i}`]));
+      for (const item of items) {
+        if (item.kind !== "message") continue;
+        const id = item.message.agentRunId;
+        const key = blockKeyFor(id, item.key, lastByRun, liveRuns, keys);
+        const last = items.findLast(
+          (other) =>
+            other.kind === "message" &&
+            other.message.agentRunId === id &&
+            !other.message.meta?.mediaAfter &&
+            !other.message.meta?.mediaInRun,
+        );
+        if (id) expect(lastByRun.get(id)).toBe(last?.key);
+        expect(key).toBe(id && !liveRuns.has(id) && last === item ? keys.get(id) : undefined);
       }
-      const values = [...byRun.values()];
+      const values = [...lastByRun.values()];
       expect(new Set(values).size).toBe(values.length);
     });
   });
@@ -322,8 +473,22 @@ describe("inline Markdown while it streams", () => {
       ([words, token, tail]) => {
         const before = words.join("");
         const was = keysOf(render(before));
-        const now = keysOf(render(before + token + tail.join("")));
+        // Italics require word boundaries on both sides. Inside a handle the underscores are literal.
+        const now = keysOf(render(before + (token === "_it_" ? " _it_ " : token) + tail.join("")));
         expect(now.slice(0, was.length)).toEqual(was);
+      },
+    );
+  });
+
+  test("an underscore can extend a streamed handle and a joined @ invalidates both mentions", () => {
+    holds(
+      tuple(pick(["bia", "ada", "agent-2"]), pick(["it", "en", "pt"]), pick(["ada", "bia"])),
+      ([name, suffix, next]) => {
+        const handle = `${name}_${suffix}_`;
+        const before = render(`@${handle}`);
+        expect(before).toEqual([mention(handle, "i-t0-c0-m0")]);
+        const joined = `@${handle}@${next} `;
+        expect(render(joined)).toEqual([joined]);
       },
     );
   });
@@ -332,6 +497,7 @@ describe("inline Markdown while it streams", () => {
 describe("opening a workspace", () => {
   test("19c1b7b6fa: a workspace just created or joined said 'you're not a member' (the cached list predated it)", async () => {
     // Before the fix the guard read only the cached person: a workspace missing from it was refused without asking.
+    const { record, int, bool, array, forAllAsync } = asyncProp;
     const org = record({ id: int(0, 3), owner: bool, settingUp: bool });
     const onboarding = { step: "ai", generalChannelId: "c1" } as unknown as Me["organizations"][number]["onboarding"];
     const user = { id: "u1", name: "Walter", email: "w@example.com", image: null };
@@ -347,41 +513,45 @@ describe("opening a workspace", () => {
       serverHas: bool,
       serverSettingUp: bool,
     });
-    await holdsAsync(space, async (r) => {
-      const target = `o${r.target}`;
-      const cachedOrgs = [...new Map(r.cached.map((o) => [o.id, toOrg(o)])).values()];
-      const cached: Me = { user, organizations: cachedOrgs };
-      const fresh: Me = {
-        user,
-        organizations: [
-          ...cachedOrgs.filter((o) => o.id !== target),
-          ...(r.serverHas ? [toOrg({ id: r.target, owner: true, settingUp: r.serverSettingUp })] : []),
-        ],
-      };
-      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-      let calls = 0;
-      const api = {
-        account: {
-          me: async () => {
-            calls++;
-            return fresh;
+    await forAllAsync(
+      space,
+      async (r) => {
+        const target = `o${r.target}`;
+        const cachedOrgs = [...new Map(r.cached.map((o) => [o.id, toOrg(o)])).values()];
+        const cached: Me = { user, organizations: cachedOrgs };
+        const fresh: Me = {
+          user,
+          organizations: [
+            ...cachedOrgs.filter((o) => o.id !== target),
+            ...(r.serverHas ? [toOrg({ id: r.target, owner: true, settingUp: r.serverSettingUp })] : []),
+          ],
+        };
+        const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        let calls = 0;
+        const api = {
+          account: {
+            me: async () => {
+              calls++;
+              return fresh;
+            },
           },
-        },
-      } as unknown as ApiClient;
-      try {
-        queryClient.setQueryData<Me>(keys.me, cached);
-        const me = await requireUserIn({ queryClient, api }, `/org/${target}`, target);
-        const inCache = cachedOrgs.find((o) => o.id === target);
-        if (inCache && !settingUp(inCache)) {
-          expect(calls).toBe(0);
-          expect(me).toBe(cached);
-        } else {
-          expect(calls).toBe(1);
-          expect(me.organizations.some((o) => o.id === target)).toBe(r.serverHas);
+        } as unknown as ApiClient;
+        try {
+          queryClient.setQueryData<Me>(keys.me, cached);
+          const me = await requireUserIn({ queryClient, api }, `/org/${target}`, target);
+          const inCache = cachedOrgs.find((o) => o.id === target);
+          if (inCache && !settingUp(inCache)) {
+            expect(calls).toBe(0);
+            expect(me).toBe(cached);
+          } else {
+            expect(calls).toBe(1);
+            expect(me.organizations.some((o) => o.id === target)).toBe(r.serverHas);
+          }
+        } finally {
+          queryClient.clear();
         }
-      } finally {
-        queryClient.clear();
-      }
-    });
+      },
+      { runs: RUNS, seed: Number(Bun.env.PROPERTY_SEED) || 0x5eed, maxSize: 30 },
+    );
   });
 });

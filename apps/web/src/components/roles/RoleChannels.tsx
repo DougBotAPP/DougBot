@@ -5,13 +5,14 @@ import { managesChannel } from "@dougbot/client/lib/permissions";
 import {
   channelLeavers,
   channelReach,
+  customRoles,
   isEveryone,
   ROLES_SEARCH_FROM,
   roleLock,
   roleName,
   roleSees,
-  sortRoles,
 } from "@dougbot/client/lib/roles";
+import { groupChannels } from "@dougbot/client/lib/sidebar-view";
 import {
   Button,
   Checkbox,
@@ -89,7 +90,7 @@ export function RoleChannels({ role, data, people }: { role: OrgRole; data: OrgR
         </p>
       </div>
     );
-  const roles = sortRoles(data.roles.filter((r) => !isEveryone(r)));
+  const roles = customRoles(data.roles);
   const byId = new Map(roles.map((r) => [r.id, r]));
   // Who sees a channel has no rank rule (`channelRoleIds`): narrowing one starts with every other cargo ticked, the
   // viewer's own and those above it too.
@@ -97,21 +98,10 @@ export function RoleChannels({ role, data, people }: { role: OrgRole; data: OrgR
   const general = (c: Channel) => c.name === "general";
   const q = fold(query.trim());
   const shown = channels.filter((c) => !q || fold(c.name).includes(q));
-  const known = new Set(categories.map((c) => c.id));
-  const loose = shown.filter((c) => !c.categoryId || !known.has(c.categoryId));
-  const order = (list: Channel[]) =>
-    [...list].sort(
-      (a, b) =>
-        Number(general(b)) - Number(general(a)) ||
-        (a.position ?? 0) - (b.position ?? 0) ||
-        a.name.localeCompare(b.name),
-    );
-  const groups = [
-    { id: "loose", name: t("shell.channels"), list: order(loose) },
-    ...[...categories]
-      .sort((a, b) => a.position - b.position)
-      .map((g) => ({ id: g.id, name: g.name, list: order(shown.filter((c) => c.categoryId === g.id)) })),
-  ].filter((g) => g.list.length > 0);
+  const groups = groupChannels(
+    shown,
+    [...categories].sort((a, b) => a.position - b.position),
+  );
   const membersOf = async (c: Channel) =>
     (await qc.fetchQuery(channelMembersQuery(api, org.id, c.id))).filter((m) => m.type === "person").map((m) => m.id);
 
@@ -235,9 +225,13 @@ export function RoleChannels({ role, data, people }: { role: OrgRole; data: OrgR
       ) : (
         <div className="ac-groups">
           {groups.map((g) => (
-            <section key={g.id} className="section section--tight" aria-label={g.name}>
-              <GroupHeading title={g.name} count={g.list.length} />
-              <List className="roles-checks">{g.list.map(row)}</List>
+            <section
+              key={g.id ?? "loose"}
+              className="section section--tight"
+              aria-label={g.name ?? t("shell.channels")}
+            >
+              <GroupHeading title={g.name ?? t("shell.channels")} count={g.channels.length} />
+              <List className="roles-checks">{g.channels.map(row)}</List>
             </section>
           ))}
         </div>

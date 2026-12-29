@@ -1,5 +1,5 @@
 import { and, asc, type Database, eq, schema, sql } from "@dougbot/db";
-import { caches } from "./cache";
+import { cached, caches } from "./cache";
 import { oneLine } from "./mail/text";
 
 const { organizationMembers, organizationMemberRoles, orgRoles, users } = schema;
@@ -24,7 +24,7 @@ export interface PersonHere {
  * the memberships: `announceMembers`, called after every change of who is here or of a role, forgets it.
  */
 export async function peopleHere(db: Database, orgId: string): Promise<PersonHere[]> {
-  return (await caches.membership.getOrLoad(`${orgId}:people-here`, async () => {
+  return cached(db, caches.people, `${orgId}:`, async () => {
     const rows = await db
       .select({
         userId: users.id,
@@ -56,7 +56,7 @@ export async function peopleHere(db: Database, orgId: string): Promise<PersonHer
     );
     const rank = (p: PersonHere) => (p.owner ? 0 : p.administrator ? 1 : p.roles.length > 0 ? 2 : 3);
     return people.sort((a, b) => rank(a) - rank(b));
-  })) as PersonHere[];
+  });
 }
 
 /** What a person is here, in the words agents read: an owner is the boss, anyone with no role is on the team. */

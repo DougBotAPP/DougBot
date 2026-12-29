@@ -1217,10 +1217,11 @@ const pickOf = <T extends string>(list: readonly T[], v: unknown): T | undefined
   typeof v === "string" && (list as readonly string[]).includes(v) ? (v as T) : undefined;
 const cutText = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, max) : "");
 
-const keyList = (v: unknown, pattern: RegExp) =>
-  Array.isArray(v)
-    ? [...new Set(v.filter((k): k is string => typeof k === "string" && pattern.test(k)))].slice(0, 50)
-    : [];
+const keyList = (raw: unknown, pattern: RegExp) =>
+  firstDistinctStrings(raw, 50, (x) => (typeof x === "string" && pattern.test(x) ? x : undefined));
+
+const picks = <T extends string>(raw: unknown, list: readonly T[]) =>
+  firstDistinctStrings(raw, list.length, (x) => pickOf(list, x));
 
 function parseCliMcpDivergences(raw: unknown): CliMcpDivergence[] {
   if (!Array.isArray(raw)) return [];
@@ -1231,18 +1232,8 @@ function parseCliMcpDivergences(raw: unknown): CliMcpDivergence[] {
     if (!isObject(item)) continue;
     const name = cutText(item.name, CLI_MCP_LIMITS.name);
     if (!name || seenNames.has(name)) continue;
-    const rawEngines = Array.isArray(item.engines) ? item.engines : [];
-    const engines: CliMcpEngine[] = [];
-    for (const e of rawEngines) {
-      const picked = pickOf(CLI_MCP_ENGINES, e);
-      if (picked && !engines.includes(picked)) engines.push(picked);
-    }
-    const rawFields = Array.isArray(item.fields) ? item.fields : [];
-    const fields: CliMcpDiffField[] = [];
-    for (const f of rawFields) {
-      const picked = pickOf(CLI_MCP_DIFF_FIELDS, f);
-      if (picked && !fields.includes(picked)) fields.push(picked);
-    }
+    const engines = picks(item.engines, CLI_MCP_ENGINES);
+    const fields = picks(item.fields, CLI_MCP_DIFF_FIELDS);
     if (engines.length < 2 || fields.length === 0 || !isObject(item.byEngine)) continue;
     const byEngine: Partial<Record<CliMcpEngine, CliMcpEngineConfigSummary>> = {};
     const validEngines: CliMcpEngine[] = [];
@@ -4890,13 +4881,39 @@ export const MCP_ARGS_MAX_CHARS = 1024 * 1024;
 export const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
 const isString = (v: unknown): v is string => typeof v === "string";
 const cut = (v: unknown, max: number) => (isString(v) ? v.slice(0, max) : undefined);
-const fileList = (v: unknown) =>
-  Array.isArray(v)
-    ? v
-        .filter(isString)
-        .slice(0, TASK_LIMITS.files)
-        .map((p) => p.slice(0, TASK_LIMITS.filePath))
-    : undefined;
+/** Stop at the limit of accepted values. Some wire lists instead cap raw positions before validation. */
+export function firstValid<T>(raw: unknown, limit: number, clean: (item: unknown) => T | null | undefined): T[] {
+  const values: T[] = [];
+  if (!Array.isArray(raw) || !Number.isInteger(limit) || limit <= 0) return values;
+  for (let i = 0; i < raw.length; i++) {
+    const value = clean(raw[i]);
+    if (value == null) continue;
+    values.push(value);
+    if (values.length === limit) break;
+  }
+  return values;
+}
+
+/** Keep the spelling of the first nonempty value for each normalized key. */
+export function firstDistinctStrings<T extends string>(
+  raw: unknown,
+  limit: number,
+  clean: (item: unknown) => T | undefined,
+  key: (value: T) => string = (value) => value,
+): T[] {
+  const seen = new Set<string>();
+  return firstValid(raw, limit, (item) => {
+    const value = clean(item);
+    if (!value) return;
+    const id = key(value);
+    if (seen.has(id)) return;
+    seen.add(id);
+    return value;
+  });
+}
+
+const strings = (raw: unknown, limit: number, max: number) => firstValid(raw, limit, (x) => cut(x, max));
+const fileList = (v: unknown) => (Array.isArray(v) ? strings(v, TASK_LIMITS.files, TASK_LIMITS.filePath) : undefined);
 const finite = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
 /** A full or short git commit id (lowercase hex). */
 export const isSha = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f]{7,64}$/.test(v);
@@ -4977,7 +4994,7 @@ const HELLO_HOLDS = 500;
 
 /** `hello.holds`: hold ids, each ended one with a reason we know; the rest dropped. */
 export function parseHolds(v: Record<string, unknown>): RunnerHolds {
-  const live = Array.isArray(v.live) ? v.live.filter(isUuid).slice(0, HELLO_HOLDS) : [];
+  const live = firstValid(v.live, HELLO_HOLDS, (x) => (isUuid(x) ? x : undefined));
   const ended = (Array.isArray(v.ended) ? v.ended : []).slice(0, HELLO_HOLDS).flatMap((e) => {
     const reason = isObject(e) ? HOLD_ENDS.find((r) => r === e.reason) : undefined;
     return isObject(e) && isUuid(e.id) && reason ? [{ id: e.id, reason }] : [];
@@ -5016,12 +5033,7 @@ export function parseMissionWorktreeEnsured(data: unknown): MissionWorktreeEnsur
     created: data.created,
     dirty: data.dirty === true,
     setupCommand: isString(data.setupCommand) && data.setupCommand.trim() ? data.setupCommand.slice(0, 2000) : null,
-    copied: Array.isArray(data.copied)
-      ? data.copied
-          .filter(isString)
-          .slice(0, 100)
-          .map((p) => p.slice(0, 300))
-      : [],
+    copied: strings(data.copied, 100, 300),
   };
 }
 
@@ -5105,12 +5117,7 @@ export function parseMissionLand(data: unknown): MissionLand | null {
   return {
     state,
     branch: isString(land.branch) ? land.branch.slice(0, 200) : "",
-    files: Array.isArray(land.files)
-      ? land.files
-          .filter(isString)
-          .slice(0, 50)
-          .map((f) => f.slice(0, 1000))
-      : [],
+    files: strings(land.files, 50, 1000),
   };
 }
 
@@ -5453,8 +5460,7 @@ export function parseBrainEvent(v: unknown): WireBrainEvent | null {
       const session = isObject(v.session) && isString(v.session.id) ? { id: v.session.id.slice(0, 64) } : undefined;
       // A runner reports these itself: past a day it is a wrong clock, not a slow start, and would skew the percentiles.
       const DAY_MS = 86_400_000;
-      const ms = (x: unknown) =>
-        finite(x) !== undefined && (x as number) >= 0 && (x as number) <= DAY_MS ? Math.round(x as number) : undefined;
+      const ms = (x: unknown) => (between(x, 0, DAY_MS) ? Math.round(x) : undefined);
       const t = isObject(v.timings) && typeof v.timings.warm === "boolean" ? v.timings : null;
       const initMs = ms(t?.initMs);
       const firstEventMs = ms(t?.firstEventMs);
@@ -5487,11 +5493,7 @@ export function parseBrainEvent(v: unknown): WireBrainEvent | null {
           : {}),
       };
     case "steer_read": {
-      if (!Array.isArray(v.uuids)) return null;
-      const uuids = v.uuids
-        .filter(isString)
-        .slice(0, STEER_LIMITS.messages * 4)
-        .map((u) => u.slice(0, 64));
+      const uuids = strings(v.uuids, STEER_LIMITS.messages * 4, 64);
       return uuids.length ? { type: "steer_read", uuids } : null;
     }
     case "turn_started":
@@ -5560,6 +5562,7 @@ export function parseRunnerTask(v: unknown): RunnerTask | null {
   const status = (["running", "done", "interrupted"] as const).find((s) => s === v.status);
   if (!status) return null;
   const exitCode = v.exitCode === null ? null : finite(v.exitCode);
+  const files = fileList(v.files);
   return {
     taskId: v.taskId.slice(0, 64),
     agentId: v.agentId.slice(0, 64),
@@ -5571,19 +5574,13 @@ export function parseRunnerTask(v: unknown): RunnerTask | null {
     ...(v.signal === null || isString(v.signal) ? { signal: v.signal === null ? null : v.signal.slice(0, 20) } : {}),
     ...(finite(v.seconds) !== undefined ? { seconds: finite(v.seconds) } : {}),
     ...(isString(v.lastLine) ? { lastLine: v.lastLine.slice(0, TASK_LIMITS.line) } : {}),
-    ...(fileList(v.files) ? { files: fileList(v.files) } : {}),
+    ...(files ? { files } : {}),
   };
 }
 
 /** Parses a runner frame (server side); null when it isn't one. */
 export function parseRunnerFrame(raw: string): RunnerFrame | null {
-  if (raw.length > MAX_FRAME_BYTES) return null;
-  let f: unknown;
-  try {
-    f = JSON.parse(raw);
-  } catch {
-    return null;
-  }
+  const f = smallJson(raw, MAX_FRAME_BYTES);
   if (!isObject(f)) return null;
   switch (f.type) {
     case "hello": {
@@ -5867,13 +5864,7 @@ const SERVER_FRAME_TYPES = [
 
 /** Parses a server frame (runner side); null when it isn't one. */
 export function parseServerFrame(raw: string): ServerFrame | null {
-  if (raw.length > MAX_FRAME_BYTES) return null;
-  let f: unknown;
-  try {
-    f = JSON.parse(raw);
-  } catch {
-    return null;
-  }
+  const f = smallJson(raw, MAX_FRAME_BYTES);
   if (!isObject(f) || !isString(f.type)) return null;
   if (f.type === "request") {
     if (!isString(f.id) || !isString(f.op)) return null;
@@ -6409,26 +6400,22 @@ export function parseMachineDisks(v: readonly unknown[]): MachineDisk[] {
   const plain = (s: unknown, max: number): s is string =>
     // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what is refused
     isString(s) && s.length > 0 && s.length <= max && !/[\u0000-\u001f\u007f\u2028\u2029]/.test(s);
-  return v
-    .flatMap((d): MachineDisk[] =>
-      isObject(d) &&
-      plain(d.name, 255) &&
-      plain(d.path, ACCESS_LIMITS.path) &&
-      /^(\/|[A-Za-z]:\\)/.test(d.path) &&
-      between(d.sizeGb, 0, 1 << 24) &&
-      between(d.freeGb, 0, 1 << 24)
-        ? [
-            {
-              name: d.name,
-              path: d.path,
-              sizeGb: d.sizeGb,
-              freeGb: d.freeGb,
-              ...(d.readOnly === true ? { readOnly: true as const } : {}),
-            },
-          ]
-        : [],
-    )
-    .slice(0, MAX_DISKS);
+  return firstValid<MachineDisk>(v, MAX_DISKS, (d) =>
+    isObject(d) &&
+    plain(d.name, 255) &&
+    plain(d.path, ACCESS_LIMITS.path) &&
+    /^(\/|[A-Za-z]:\\)/.test(d.path) &&
+    between(d.sizeGb, 0, 1 << 24) &&
+    between(d.freeGb, 0, 1 << 24)
+      ? {
+          name: d.name,
+          path: d.path,
+          sizeGb: d.sizeGb,
+          freeGb: d.freeGb,
+          ...(d.readOnly === true ? { readOnly: true as const } : {}),
+        }
+      : undefined,
+  );
 }
 
 /** `pong.load` (protocol 22): sane numbers, else none. */

@@ -1,3 +1,4 @@
+import { MAX_LINE_DEPTH, reportingLines } from "@dougbot/tokens/reporting";
 import type { AgentGroup, AgentLineChange, TeamAgent } from "../api/types";
 import { groupOf } from "./agent-groups";
 
@@ -65,13 +66,31 @@ export const reportsOf = <A extends Pick<TeamAgent, "id" | "reportsToAgentId">>(
 
 /** The top of an agent's line: itself when it reports to no agent. */
 export function lineTop<A extends Pick<TeamAgent, "id" | "reportsToAgentId">>(agent: A, agents: readonly A[]) {
+  return topOf(agent, (a) => supervisorOf(a, agents), new Map());
+}
+
+// Memoize whole lines. A cycle has no supervisor at its top, so each cycle member starts its own branch.
+function topOf<A extends { id: string }>(agent: A, parent: (a: A) => A | null | undefined, tops: Map<string, A>): A {
+  if (tops.has(agent.id)) return tops.get(agent.id) as A;
+  const path = new Set<A>();
   let at = agent;
-  const seen = new Set([at.id]);
-  for (let up = supervisorOf(at, agents); up && !seen.has(up.id); up = supervisorOf(at, agents)) {
-    seen.add(up.id);
+  while (!tops.has(at.id)) {
+    if (path.has(at)) {
+      let cycle = false;
+      for (const row of path) {
+        if (row === at) cycle = true;
+        if (cycle) tops.set(row.id, row);
+      }
+      break;
+    }
+    path.add(at);
+    const up = parent(at);
+    if (!up) break;
     at = up;
   }
-  return at;
+  const top = tops.get(at.id) ?? at;
+  for (const row of path) if (!tops.has(row.id)) tops.set(row.id, top);
+  return top;
 }
 
 /**
@@ -85,8 +104,11 @@ export function reportsTo(
   agents: readonly TeamAgent[] = [],
 ) {
   const top = lineTop(agent, agents);
+  return personFor(top, members, groupOf(groups, top.id)?.leadUserId);
+}
+
+function personFor(top: TeamAgent, members: ReadonlySet<string>, lead: string | null | undefined) {
   if (top.ownerUserId && members.has(top.ownerUserId)) return top.ownerUserId;
-  const lead = groupOf(groups, top.id)?.leadUserId;
   return lead && members.has(lead) ? lead : null;
 }
 
@@ -94,17 +116,6 @@ export function reportsTo(
 export interface ChartNode {
   agent: TeamAgent;
   reports: ChartNode[];
-}
-
-/** `top` and its line as a tree (an agent drawn once even if the stored lines loop). */
-function nodeOf(top: TeamAgent, shown: readonly TeamAgent[], seen: Set<string>): ChartNode {
-  seen.add(top.id);
-  return {
-    agent: top,
-    reports: reportsOf(top.id, shown)
-      .filter((a) => !seen.has(a.id))
-      .map((a) => nodeOf(a, shown, seen)),
-  };
 }
 
 /** How many agents report to a node, all the way down ("4 agentes"). */
@@ -158,28 +169,37 @@ export function chartByPerson(
   members: ReadonlySet<string>,
   skip: (a: TeamAgent) => boolean = () => false,
 ): { personId: string | null; agents: TeamAgent[]; nodes: ChartNode[] }[] {
-  const shown = agents.filter((a) => !skip(a));
-  const columns = new Map<string | null, TeamAgent[]>();
-  for (const a of shown) {
-    const to = reportsTo(a, groups, members, shown);
-    columns.set(to, [...(columns.get(to) ?? []), a]);
+  const nodes = new Map<string, ChartNode>();
+  for (const agent of agents) if (!skip(agent) && !nodes.has(agent.id)) nodes.set(agent.id, { agent, reports: [] });
+  const leads = new Map<string, string | null | undefined>();
+  for (const group of groups) for (const id of group.agentIds) if (!leads.has(id)) leads.set(id, group.leadUserId);
+  const tops = new Map<string, TeamAgent>();
+  const parent = (a: TeamAgent) => (a.reportsToAgentId ? nodes.get(a.reportsToAgentId) : undefined);
+  const supervisor = (a: TeamAgent) => parent(a)?.agent;
+  const columns = new Map<string | null, { personId: string | null; agents: TeamAgent[]; nodes: ChartNode[] }>();
+  for (const node of nodes.values()) {
+    const top = topOf(node.agent, supervisor, tops);
+    const personId = personFor(top, members, leads.get(top.id));
+    let column = columns.get(personId);
+    if (!column) {
+      column = { personId, agents: [], nodes: [] };
+      columns.set(personId, column);
+    }
+    column.agents.push(node.agent);
+    if (top === node.agent) column.nodes.push(node);
+    else parent(node.agent)?.reports.push(node);
   }
-  const seen = new Set<string>();
-  const col = (personId: string | null, list: TeamAgent[]) => {
-    const nodes = list.filter((a) => lineTop(a, shown).id === a.id).map((a) => nodeOf(a, shown, seen));
-    // A line that loops in storage has no top: each of its agents is drawn on its own, once.
-    for (const a of list) if (!seen.has(a.id)) nodes.push(nodeOf(a, shown, seen));
-    return { personId, agents: list, nodes };
-  };
   const none = columns.get(null);
   columns.delete(null);
-  const out = [...columns].map(([personId, list]) => col(personId, list));
-  return none ? [...out, col(null, none)] : out;
+  return none ? [...columns.values(), none] : [...columns.values()];
 }
 
 /** The agents others report to, in the team's order: the Mapa's band. */
-export const supervisors = (agents: readonly TeamAgent[]) =>
-  agents.filter((s) => agents.some((a) => a.id !== s.id && a.reportsToAgentId === s.id));
+export function supervisors(agents: readonly TeamAgent[]) {
+  const ids = new Set<string>();
+  for (const a of agents) if (a.reportsToAgentId && a.id !== a.reportsToAgentId) ids.add(a.reportsToAgentId);
+  return agents.filter((a) => ids.has(a.id));
+}
 
 /** The one agent every one of `agents` reports to (a Mapa column's or a setor's face), else null. */
 export function sharedSupervisor(agents: readonly TeamAgent[], team: readonly TeamAgent[]) {
@@ -188,12 +208,17 @@ export function sharedSupervisor(agents: readonly TeamAgent[], team: readonly Te
   return ids.size === 1 && only ? (team.find((a) => a.id === only) ?? null) : null;
 }
 
+function sectorAgents(group: AgentGroup, team: readonly TeamAgent[]) {
+  const byId = new Map(team.map((a) => [a.id, a]));
+  return group.agentIds.flatMap((id) => byId.get(id) ?? []);
+}
+
 /**
  * A setor's supervisor (its "Supervisor" row): the agent most of its agents report to, and how many of the others
  * (not the supervisor itself) don't, for "1 agente sem supervisor · Aplicar". Null when none of them reports to one.
  */
 export function sectorSupervisor(group: AgentGroup, team: readonly TeamAgent[]) {
-  const mine = group.agentIds.flatMap((id) => team.find((a) => a.id === id) ?? []);
+  const mine = sectorAgents(group, team);
   const count = new Map<string, number>();
   for (const a of mine) if (a.reportsToAgentId) count.set(a.reportsToAgentId, (count.get(a.reportsToAgentId) ?? 0) + 1);
   const [top] = [...count].sort((x, y) => y[1] - x[1]);
@@ -213,7 +238,7 @@ export function sectorLineChanges(
   supervisorId: string | null,
   clearOf?: string,
 ) {
-  const mine = group.agentIds.flatMap((id) => team.find((a) => a.id === id) ?? []);
+  const mine = sectorAgents(group, team);
   return supervisorId
     ? mine
         .filter((a) => a.id !== supervisorId && a.reportsToAgentId !== supervisorId)
@@ -229,34 +254,28 @@ export function sectorLineChanges(
  * one I don't manage, since that changes the supervisor too (ADR 0085 addendum of 2026-11-17), so moving an agent away
  * from such a supervisor offers no Undo; the agents moved are mine to move, or the change was refused.
  */
-export const mayUndoLines = (
+export function mayUndoLines(
   previous: readonly AgentLineChange[],
   agents: readonly Pick<TeamAgent, "id" | "canManage">[],
-) =>
-  previous.every(
-    (p) => p.reportsToAgentId === null || agents.some((a) => a.id === p.reportsToAgentId && a.canManage === true),
-  );
+) {
+  const managed = new Set(agents.filter((a) => a.canManage === true).map((a) => a.id));
+  return previous.every((p) => p.reportsToAgentId === null || managed.has(p.reportsToAgentId));
+}
 
-/**
- * Whether `agentId` may report to `to` as the chart sees it (the server checks again): not itself, not into its own
- * line below it, and at most `MAX_LINE` agents top to bottom.
- */
-export const MAX_LINE = 3;
+export { MAX_LINE_DEPTH as MAX_LINE };
+
+/** Reuse the same graph for all targets in a picker or drag. The server checks permissions and the graph again. */
+export function reportingTargets(agents: readonly Pick<TeamAgent, "id" | "reportsToAgentId">[], agentId: string) {
+  const check = reportingLines(agents).check(agentId);
+  return (to: string) => check(to) === null;
+}
+
 export function mayReportTo(
   agents: readonly Pick<TeamAgent, "id" | "reportsToAgentId">[],
   agentId: string,
   to: string,
-): boolean {
-  if (to === agentId) return false;
-  const byId = new Map(agents.map((a) => [a.id, a]));
-  let above = 0;
-  for (let at: string | null | undefined = to; at; at = byId.get(at)?.reportsToAgentId) {
-    if (at === agentId || above > MAX_LINE) return false;
-    above++;
-  }
-  const height = (id: string, depth: number): number =>
-    depth > MAX_LINE ? depth : Math.max(1, ...reportsOf(id, agents).map((r) => 1 + height(r.id, depth + 1)));
-  return above + height(agentId, 1) <= MAX_LINE;
+) {
+  return reportingTargets(agents, agentId)(to);
 }
 
 /**
@@ -268,13 +287,24 @@ export function mapColumns(
   channelOrder: readonly string[],
   skip: (a: TeamAgent) => boolean = () => false,
 ): { channelId: string | null; agents: TeamAgent[] }[] {
-  const known = new Set(channelOrder);
-  const shown = agents.filter((a) => !skip(a));
-  const columns = channelOrder
-    .map((channelId) => ({ channelId, agents: shown.filter((a) => a.channelIds?.includes(channelId)) }))
-    .filter((c) => c.agents.length > 0);
-  const nowhere = shown.filter((a) => !(a.channelIds ?? []).some((id) => known.has(id)));
-  return nowhere.length > 0 ? [...columns, { channelId: null, agents: nowhere }] : columns;
+  const known = new Map(channelOrder.map((id) => [id, [] as TeamAgent[]]));
+  const nowhere: TeamAgent[] = [];
+  for (const a of agents) {
+    if (skip(a)) continue;
+    let placed = false;
+    for (const id of new Set(a.channelIds)) {
+      const column = known.get(id);
+      if (!column) continue;
+      column.push(a);
+      placed = true;
+    }
+    if (!placed) nowhere.push(a);
+  }
+  const columns = channelOrder.flatMap((channelId) => {
+    const list = known.get(channelId);
+    return list?.length ? [{ channelId, agents: list }] : [];
+  });
+  return nowhere.length ? [...columns, { channelId: null, agents: nowhere }] : columns;
 }
 
 const foldSearch = (s: string) =>
@@ -319,7 +349,7 @@ export function filterMapAgents(
  * channels its agents are in (in the team's order of first appearance).
  */
 export function sectorReach(group: AgentGroup, agents: readonly TeamAgent[]) {
-  const mine = group.agentIds.flatMap((id) => agents.find((a) => a.id === id) ?? []);
+  const mine = sectorAgents(group, agents);
   const people = [
     ...new Set(
       [group.leadUserId, group.backupUserId, ...mine.map((a) => a.ownerUserId)].filter((id): id is string => !!id),

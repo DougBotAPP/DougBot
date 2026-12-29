@@ -1,7 +1,7 @@
 import type { ApprovalPortal, ApprovalPortals, PortalProvider } from "@dougbot/adapters";
 import { asc, type Database, eq, schema, sql } from "@dougbot/db";
 import { withoutFinance } from "./approval-portal-private";
-import { projectManagementOn } from "./project-management";
+import { PROJECT_MANAGEMENT_DEFAULT, projectManagementOn } from "./project-management";
 
 const { instancePortalBridge, issues, organizations, portalCards, portalClients } = schema;
 
@@ -69,6 +69,10 @@ export function createWorkspacePortals(deps: {
   return {
     forOrg: async (orgId) => (bridge && (await bridged(orgId)) ? bridge : deps.own(orgId)),
     embedded: async (orgId) => !(await bridged(orgId)),
+    embeddedByOrg: async (orgIds) => {
+      const holder = await bridgedTo();
+      return new Map(orgIds.map((id) => [id, id !== holder]));
+    },
     // A workspace that made no client, card or task has nothing to put in step: the pass would read its board for
     // nothing, every twenty seconds. A bridge's clients aren't in this database to be asked, so it is always read.
     inUse: async () => {
@@ -100,6 +104,34 @@ export async function portalOf(
   if (!source || !(await projectManagementOn(db, orgId))) return null;
   if (perWorkspace(source)) return source.forOrg(orgId);
   return (await portalWorkspace(db)) === orgId ? source : null;
+}
+
+/**
+ * Portal badges for GET /me. The membership query already read the switch. An entry means the
+ * workspace has a portal, its value says whether it is embedded. Access still goes through portalOf.
+ */
+export async function membershipPortals(
+  db: Database,
+  source: PortalProvider | null | undefined,
+  memberships: readonly { orgId: string; projectManagement?: boolean }[],
+  singleEmbedded = false,
+) {
+  const found = new Map<string, boolean>();
+  if (!source) return found;
+  const enabled = memberships.filter((m) => m.projectManagement ?? PROJECT_MANAGEMENT_DEFAULT);
+  if (!enabled.length) return found;
+  if (!perWorkspace(source)) {
+    const owner = await portalWorkspace(db);
+    if (owner && enabled.some((m) => m.orgId === owner)) found.set(owner, singleEmbedded);
+    return found;
+  }
+  if (source.embeddedByOrg) return source.embeddedByOrg(enabled.map((m) => m.orgId));
+  await Promise.all(
+    enabled.map(async ({ orgId }) => {
+      if (await source.forOrg(orgId)) found.set(orgId, await source.embedded(orgId));
+    }),
+  );
+  return found;
 }
 
 /** The workspaces whose cards and tasks the worker's pass puts in step, each with its portal. */

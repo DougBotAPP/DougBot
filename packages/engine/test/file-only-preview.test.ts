@@ -17,16 +17,11 @@ import {
   registerPushDevice,
   renderPush,
 } from "../src";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, setupEach } from "./fixtures";
 
 /** A message of only files (a photo sent with no words) is never listed as nothing: lists, notifications and push. */
 
-let f: Fixture | undefined;
-afterEach(async () => {
-  const current = f;
-  f = undefined;
-  await current?.close();
-});
+const setup = setupEach(afterEach);
 
 /** A 3×2 PNG's first bytes: what `imageSize` reads. */
 const PNG = new Uint8Array([
@@ -57,8 +52,7 @@ test("a push for a photo alone says photo in the phone's language; another file 
 });
 
 test("channel list, DM list, the inbox and the phone's push all say a photo sent with no words", async () => {
-  f = await setup();
-  const fx = f;
+  const fx = await setup();
   const bia = await addMember(fx.db, fx.org.id, "member", "bia");
   await listMembers(fx.db, fx.org.id);
   await addChannelMember(fx.db, fx.owner.id, fx.org.id, fx.general.id, { userId: bia.id });

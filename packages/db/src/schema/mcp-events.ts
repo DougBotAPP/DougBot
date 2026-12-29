@@ -1,6 +1,7 @@
-import { boolean, index, integer, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { boolean, index, integer, jsonb, pgTable, text } from "drizzle-orm/pg-core";
 import { appGrants } from "./apps";
 import { users } from "./auth";
+import { cascadeText, cascadeUuid, timestampNow, timestamptz, uuidV7PrimaryKey } from "./columns";
 import { connectorConnections } from "./connectors";
 import { organizations } from "./tenancy";
 import { routines } from "./work";
@@ -28,18 +29,10 @@ export interface McpEventFilter {
 export const mcpEventSubscriptions = pgTable(
   "mcp_event_subscriptions",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
-    connectionId: uuid()
-      .notNull()
-      .references(() => connectorConnections.id, { onDelete: "cascade" }),
-    routineId: uuid()
-      .notNull()
-      .references(() => routines.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    orgId: cascadeUuid(() => organizations.id),
+    connectionId: cascadeUuid(() => connectorConnections.id),
+    routineId: cascadeUuid(() => routines.id),
     method: text().notNull().default("*"),
     resourceUri: text(),
     filter: jsonb().$type<McpEventFilter>(),
@@ -47,18 +40,18 @@ export const mcpEventSubscriptions = pgTable(
     pollIntervalSeconds: integer(),
     pollCursor: text(),
     /** When the poll runs next (a subscription with a `poll_tool`). */
-    pollDueAt: timestamp({ withTimezone: true }),
+    pollDueAt: timestamptz(),
     active: boolean().notNull().default(true),
     /** The last SSE event id the stream read, sent back as `Last-Event-ID` on a reconnect. */
     lastEventId: text(),
     leaseOwner: text(),
-    leaseUntil: timestamp({ withTimezone: true }),
-    lastConnectedAt: timestamp({ withTimezone: true }),
-    lastEventAt: timestamp({ withTimezone: true }),
+    leaseUntil: timestamptz(),
+    lastConnectedAt: timestamptz(),
+    lastEventAt: timestamptz(),
     /** Our own words for why the stream or the poll failed last; cleared when it works again. */
     lastError: text(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
+    updatedAt: timestampNow(),
   },
   (t) => [index().on(t.orgId, t.routineId), index().on(t.connectionId, t.active)],
 );
@@ -73,20 +66,14 @@ export const mcpSessions = pgTable(
   "mcp_sessions",
   {
     id: text().primaryKey(),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
-    grantId: uuid()
-      .notNull()
-      .references(() => appGrants.id, { onDelete: "cascade" }),
-    userId: text()
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
+    grantId: cascadeUuid(() => appGrants.id),
+    userId: cascadeText(() => users.id),
     scopes: jsonb().$type<string[]>().notNull().default([]),
     subscribedUris: jsonb().$type<string[]>().notNull().default([]),
     lastEventId: text(),
-    expiresAt: timestamp({ withTimezone: true }).notNull(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamptz().notNull(),
+    createdAt: timestampNow(),
   },
   (t) => [index().on(t.grantId), index().on(t.expiresAt)],
 );

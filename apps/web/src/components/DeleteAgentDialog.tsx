@@ -1,4 +1,4 @@
-import { keys } from "@dougbot/client";
+import { refreshAgentRoster } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { matchesName } from "@dougbot/client/lib/text";
@@ -114,7 +114,7 @@ export function DeleteAgentDialog({
     purge.mutate(agent.id, {
       onSuccess: () => {
         toast.show(t("agentPage.delete.done", g));
-        void qc.invalidateQueries({ queryKey: keys.agents(org.id) });
+        void refreshAgentRoster(qc, org.id);
         onDeleted?.();
         close();
       },

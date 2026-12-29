@@ -619,7 +619,8 @@ body[data-window="pointer"] #root {
   box-shadow: var(--dk-lift), var(--dk-ring);
 }
 .pt-stream:has(.pt-jump) .pt-messages {
-  mask-image: linear-gradient(black calc(100% - var(--control-h-lg)), transparent);
+  -webkit-mask-image: linear-gradient(black calc(100% - var(--control-h-lg)), transparent), var(--scroll-strip);
+  mask-image: linear-gradient(black calc(100% - var(--control-h-lg)), transparent), var(--scroll-strip);
 }
 .pt-working,
 .pt-voice,

@@ -1,11 +1,13 @@
+import { addDays, localDate, monthGrid } from "@dougbot/ui/calendar-days";
 import type { Actor, CalendarEvent, CalendarRange, RoutineTarget } from "../api/types";
-import { formatTime, uses12h } from "./format";
+import { dateFormat, dateOnly, formatTime, uses12h } from "./format";
+import type { CalendarClock } from "./zone-clock";
 
 export { uses12h };
 
 /** "ter, 20 out": a day as the calendar writes it, in the reader's language. */
 export const shortDay = (locale: string, d: Date) =>
-  new Intl.DateTimeFormat(locale, { weekday: "short", day: "numeric", month: "short" })
+  dateFormat(locale, { weekday: "short", day: "numeric", month: "short" })
     .format(d)
     .replace(/\./g, "")
     .replace(/ de /g, " ");
@@ -76,19 +78,35 @@ export type RunStatus = "ok" | "silent" | "failed" | "skipped";
 
 // ── Dates (local days) ──────────────────────────────────────────────────────
 
-export const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
-export const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+export const startOfDay = (d: Date) => addDays(d, 0);
+export { addDays };
 export const addMinutes = (d: Date, n: number) => new Date(d.getTime() + n * 60_000);
 /** The same wall-clock time `n` days later (addDays drops the time). */
-export const shiftDays = (d: Date, n: number) =>
-  new Date(d.getFullYear(), d.getMonth(), d.getDate() + n, d.getHours(), d.getMinutes(), d.getSeconds());
+export const shiftDays = (d: Date, n: number, minutes = 0) =>
+  localDate(
+    d.getFullYear(),
+    d.getMonth(),
+    d.getDate() + n,
+    d.getHours(),
+    d.getMinutes() + minutes,
+    d.getSeconds(),
+    d.getMilliseconds(),
+  );
 export function mondayOf(d: Date) {
-  return addDays(startOfDay(d), -((d.getDay() + 6) % 7));
+  return addDays(d, -((d.getDay() + 6) % 7));
 }
 export const sameDay = (a: Date, b: Date) =>
   a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
 export const minutesOfDay = (d: Date) => d.getHours() * 60 + d.getMinutes();
 export const isWeekend = (d: Date) => d.getDay() === 0 || d.getDay() === 6;
+
+type GridClock = Pick<CalendarClock, "day" | "minute" | "second" | "dayStart">;
+const device: GridClock = {
+  day: (at) => at,
+  minute: minutesOfDay,
+  second: (d) => d.getSeconds(),
+  dayStart: (d, n = 0) => addDays(d, n),
+};
 
 /** The days a view shows around `focus`. */
 export function viewDays(view: CalendarView, focus: Date, businessOnly = false): Date[] {
@@ -97,18 +115,12 @@ export function viewDays(view: CalendarView, focus: Date, businessOnly = false):
     const monday = mondayOf(focus);
     return Array.from({ length: 7 }, (_, i) => addDays(monday, i)).filter((d) => !businessOnly || !isWeekend(d));
   }
-  if (view === "month") {
-    const first = new Date(focus.getFullYear(), focus.getMonth(), 1);
-    const start = mondayOf(first);
-    return Array.from({ length: 42 }, (_, i) => addDays(start, i));
-  }
-  return Array.from({ length: 30 }, (_, i) => addDays(startOfDay(focus), i));
+  if (view === "month") return monthGrid(focus);
+  return Array.from({ length: 30 }, (_, i) => addDays(focus, i));
 }
 
 /** The range to fetch for a view: [from, to). */
 export function viewRange(view: CalendarView, focus: Date): { from: Date; to: Date } {
-  if (view === "day") return { from: startOfDay(focus), to: addDays(startOfDay(focus), 1) };
-  if (view === "week") return { from: mondayOf(focus), to: addDays(mondayOf(focus), 7) };
   const days = viewDays(view, focus);
   return { from: days[0] as Date, to: addDays(days[days.length - 1] as Date, 1) };
 }
@@ -117,23 +129,21 @@ export function viewRange(view: CalendarView, focus: Date): { from: Date; to: Da
 export function stepFocus(view: CalendarView, focus: Date, dir: number): Date {
   if (view === "day") return addDays(focus, dir);
   if (view === "week") return addDays(focus, 7 * dir);
-  if (view === "month") return new Date(focus.getFullYear(), focus.getMonth() + dir, 1);
+  if (view === "month") return localDate(focus.getFullYear(), focus.getMonth() + dir, 1);
   return addDays(focus, 30 * dir);
 }
 
 /** "12–18 de outubro de 2026", "28 de setembro – 4 de outubro de 2026", "outubro de 2026". */
 export function rangeLabel(locale: string, view: CalendarView, days: Date[], focus: Date) {
-  if (view === "month") return new Intl.DateTimeFormat(locale, { month: "long", year: "numeric" }).format(focus);
+  if (view === "month") return dateFormat(locale, { month: "long", year: "numeric" }).format(focus);
   const first = days[0] ?? focus;
   const last = days[days.length - 1] ?? focus;
   if (view === "day")
-    return new Intl.DateTimeFormat(locale, { weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(
-      first,
-    );
+    return dateFormat(locale, { weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(first);
+  const f = new Intl.DateTimeFormat(locale, { day: "numeric", month: "long", year: "numeric" });
   try {
-    return new Intl.DateTimeFormat(locale, { day: "numeric", month: "long", year: "numeric" }).formatRange(first, last);
+    return f.formatRange(first, last);
   } catch {
-    const f = new Intl.DateTimeFormat(locale, { day: "numeric", month: "long", year: "numeric" });
     return `${f.format(first)} – ${f.format(last)}`;
   }
 }
@@ -141,22 +151,19 @@ export function rangeLabel(locale: string, view: CalendarView, days: Date[], foc
 // ── Items ───────────────────────────────────────────────────────────────────
 
 /** Range data → items (events, routine runs, reminders, issue due dates). */
-export function toItems(range: CalendarRange | undefined): CalItem[] {
+export function toItems(range: CalendarRange | undefined, clock: GridClock = device): CalItem[] {
   if (!range) return [];
+  const fromDay = (ymd: string, offset = 0) => clock.dayStart(dateOnly(ymd), offset);
   return [
     ...range.events.map((e): CalItem => {
       const agentAuthor = e.createdBy.type === "agent";
       // All-day: the days themselves (`endDate` inclusive), never shifted by a zone.
-      const fromDay = (ymd: string) => {
-        const [y, m, d] = ymd.split("-").map(Number);
-        return new Date(y ?? 2000, (m ?? 1) - 1, d ?? 1);
-      };
       const start = e.allDay && e.startDate ? fromDay(e.startDate) : new Date(e.start);
       const end =
         e.allDay && e.endDate
-          ? addDays(fromDay(e.endDate), 1)
+          ? fromDay(e.endDate, 1)
           : e.allDay
-            ? startOfDay(new Date(e.end))
+            ? clock.dayStart(clock.day(new Date(e.end)))
             : new Date(e.end);
       return {
         key: e.occurrenceStart ? `${e.seriesId ?? e.id}@${e.occurrenceStart}` : e.id,
@@ -217,15 +224,14 @@ export function toItems(range: CalendarRange | undefined): CalItem[] {
       }),
     ),
     ...range.deadlines.map((d): CalItem => {
-      const [y, m, day] = d.date.split("-").map(Number);
-      const start = new Date(y ?? 2000, (m ?? 1) - 1, day ?? 1);
+      const start = fromDay(d.date);
       return {
         key: `deadline-${d.issueId}`,
         kind: "deadline",
         source: "deadline",
         title: d.title,
         start,
-        end: addDays(start, 1),
+        end: fromDay(d.date, 1),
         allDay: true,
         recurring: false,
         issueId: d.issueId,
@@ -242,11 +248,37 @@ export function toItems(range: CalendarRange | undefined): CalItem[] {
 export const itemOwners = (it: Pick<CalItem, "owner" | "owners">): Actor[] => it.owners ?? (it.owner ? [it.owner] : []);
 
 /** All-day, or crossing midnight: drawn as a bar above the hour grid. */
-export const isBarItem = (it: CalItem) =>
-  it.allDay || it.end.getTime() - startOfDay(it.start).getTime() > 86_400_000 + 60_000;
+export function isBarItem(it: CalItem, clock: GridClock = device) {
+  if (it.allDay) return true;
+  const day = clock.day(it.start);
+  return !sameDay(day, clock.day(it.end)) && +it.end > +clock.dayStart(day, 1) + 60_000;
+}
 
 /** Whether an item touches a day. */
-export const onDay = (it: CalItem, d: Date) => it.start < addDays(startOfDay(d), 1) && it.end > startOfDay(d);
+export const onDay = (it: CalItem, d: Date) => it.start < addDays(d, 1) && it.end > startOfDay(d);
+
+const dayKey = (d: Date) => (d.getFullYear() * 12 + d.getMonth()) * 32 + d.getDate();
+
+/** First visible day ending after the start, then every day starting before the
+ * exclusive end. The grid's days are chronological but can omit weekends. */
+function daySpan(days: readonly Date[], clock: GridClock) {
+  const starts = days.map((d) => clock.dayStart(d).getTime());
+  const ends = days.map((d) => clock.dayStart(d, 1).getTime());
+  return (item: CalItem) => {
+    let from = 0,
+      hi = days.length;
+    const start = item.start.getTime(),
+      end = item.end.getTime();
+    while (from < hi) {
+      const mid = (from + hi) >>> 1;
+      if ((ends[mid] as number) <= start) from = mid + 1;
+      else hi = mid;
+    }
+    let to = from;
+    while (to < days.length && (starts[to] as number) < end) to++;
+    return { from, to };
+  };
+}
 
 /** From this many runs on a day, a routine is one band with its runs as ticks, not a chip per run. */
 export const DENSE_RUNS = 4;
@@ -255,12 +287,14 @@ export const DENSE_RUNS = 4;
  * Routines that run often (≥ DENSE_RUNS on a day) become one band per routine
  * over consecutive days, carrying the runs; sparser runs stay as they are.
  */
-export function collapseRoutines(items: CalItem[], days: Date[]): CalItem[] {
+export function collapseRoutines(items: CalItem[], days: readonly Date[], clock: GridClock = device): CalItem[] {
+  const indices = new Map<number, number>();
+  for (let i = days.length - 1; i >= 0; i--) indices.set(dayKey(days[i] as Date), i);
   const out: CalItem[] = [];
   const byRoutine = new Map<string, Map<number, CalItem[]>>();
   for (const it of items) {
-    const i = it.kind === "routine" && it.routineId && !it.runs ? days.findIndex((d) => sameDay(d, it.start)) : -1;
-    if (i < 0 || !it.routineId) {
+    const i = it.kind === "routine" && it.routineId && !it.runs ? indices.get(dayKey(clock.day(it.start))) : undefined;
+    if (i === undefined || !it.routineId) {
       out.push(it);
       continue;
     }
@@ -271,50 +305,50 @@ export function collapseRoutines(items: CalItem[], days: Date[]): CalItem[] {
     else perDay.set(i, [it]);
   }
   for (const perDay of byRoutine.values()) {
-    let segment: number[] = [];
-    const flush = () => {
-      const first = segment[0];
-      const last = segment[segment.length - 1];
-      segment = [];
-      if (first === undefined || last === undefined) return;
-      const runs = Array.from({ length: last - first + 1 }, (_, k) => perDay.get(first + k) ?? [])
-        .flat()
-        .sort((a, b) => a.start.getTime() - b.start.getTime());
-      const head = runs[0] as CalItem;
-      const start = startOfDay(days[first] as Date);
-      out.push({
-        ...head,
-        key: `${head.routineId}~${start.getTime()}`,
-        start,
-        end: addDays(days[last] as Date, 1),
-        allDay: true,
-        runs: runs.map((r) => r.start),
-        every: spacing((perDay.get(first) ?? []).map((r) => r.start)),
-      });
-    };
+    let band: (CalItem & { runs: Date[] }) | undefined;
     for (const i of [...perDay.keys()].sort((a, b) => a - b)) {
-      const list = perDay.get(i) ?? [];
+      const list = perDay.get(i) as CalItem[];
       if (list.length < DENSE_RUNS) {
-        flush();
         out.push(...list);
         continue;
       }
-      const prev = segment[segment.length - 1];
-      // One band only over days that sit side by side and follow each other.
-      if (prev !== undefined && (prev !== i - 1 || !sameDay(addDays(days[prev] as Date, 1), days[i] as Date))) flush();
-      segment.push(i);
+      list.sort((a, b) => a.start.getTime() - b.start.getTime());
+      const day = days[i] as Date;
+      const start = clock.dayStart(day),
+        end = clock.dayStart(day, 1);
+      if (band && +band.end === +start) band.end = end;
+      else {
+        const head = list[0] as CalItem;
+        band = {
+          ...head,
+          key: `${head.routineId}~${start.getTime()}`,
+          start,
+          end,
+          allDay: true,
+          runs: [],
+          every: spacing(list),
+        };
+        out.push(band);
+      }
+      for (const item of list) band.runs.push(item.start);
     }
-    flush();
   }
   return out;
 }
 
 /** The gap between runs in minutes when it never changes, else null. */
-function spacing(runs: Date[]): number | null {
-  const sorted = [...runs].sort((a, b) => a.getTime() - b.getTime());
-  const gaps = sorted.slice(1).map((d, i) => Math.round((d.getTime() - (sorted[i] as Date).getTime()) / 60_000));
-  const g = gaps[0];
-  return g !== undefined && g > 0 && gaps.every((x) => x === g) ? g : null;
+function spacing(runs: CalItem[]): number | null {
+  let gap: number | undefined;
+  let previous: Date | undefined;
+  for (const { start } of runs) {
+    if (previous) {
+      const minutes = Math.round((start.getTime() - previous.getTime()) / 60_000);
+      if (minutes <= 0 || (gap !== undefined && minutes !== gap)) return null;
+      gap = minutes;
+    }
+    previous = start;
+  }
+  return gap ?? null;
 }
 
 // ── Layout ──────────────────────────────────────────────────────────────────
@@ -342,6 +376,33 @@ export interface Placed {
 const toPx = (minutes: number) => (minutes / 60) * HOUR_PX;
 const toMinutes = (px: number) => (px / HOUR_PX) * 60;
 
+/** Sorted intervals share the lowest available lane. Each node stores the earliest
+ * end in its subtree, so the left child wins whenever any lane there is free. */
+function lanePicker(capacity: number) {
+  let base = 1;
+  while (base < capacity) base *= 2;
+  const ends = new Float64Array(base * 2);
+  return (start: number, end: number) => {
+    let i = 1;
+    while (i < base) {
+      i *= 2;
+      if ((ends[i] as number) > start) i++;
+    }
+    const lane = i - base;
+    ends[i] = end;
+    while (i > 1) {
+      i >>= 1;
+      ends[i] = Math.min(ends[i * 2] as number, ends[i * 2 + 1] as number);
+    }
+    return lane;
+  };
+}
+
+// A grid has 24 wall-clock hours even on days with 23 or 25 elapsed hours.
+const wallMinute = (d: Date, clock: GridClock) =>
+  clock.minute(d) + (clock.second(d) * 1000 + d.getMilliseconds()) / 60_000;
+export const atMinute = (d: Date, m: number) => localDate(d.getFullYear(), d.getMonth(), d.getDate(), 0, m);
+
 /**
  * Timed items of one day, and its stacks of routine runs, laid out side by
  * side when they overlap: each cluster of overlapping items splits the width
@@ -354,63 +415,67 @@ export function layoutDay(
   day: Date,
   stacks: RunStack[] = [],
   heights: ReadonlyMap<string, number> = new Map(),
+  clock: GridClock = device,
 ): Placed[] {
-  const dayStart = startOfDay(day).getTime();
-  const dayEnd = dayStart + 86_400_000;
-  const timed = [
-    ...items
-      .filter((it) => !isBarItem(it) && onDay(it, day))
-      .map((item) => {
-        const s = Math.max(item.start.getTime(), dayStart);
-        const e = Math.min(Math.max(item.end.getTime(), s + (item.kind === "reminder" ? 30 : 15) * 60_000), dayEnd);
-        const drawn = s + toMinutes(heights.get(item.key) ?? 0) * 60_000;
-        return { item: item as CalItem | RunStack, s, e, reach: Math.min(Math.max(e, drawn), dayEnd) };
-      }),
-    ...stacks.map((stack) => {
-      const s = dayStart + stack.top * 60_000;
-      const e = Math.min(s + stack.height * 60_000, dayEnd);
-      return { item: stack as CalItem | RunStack, s, e, reach: e };
-    }),
-  ].sort((a, b) => a.s - b.s || b.reach - a.reach);
-  const out: Placed[] = [];
-  let cluster: ((typeof timed)[number] & { col: number })[] = [];
-  let clusterEnd = -1;
-  const flush = () => {
-    const cols = Math.max(1, ...cluster.map((c) => c.col + 1));
-    const runsOnly = Array.from({ length: cols }, (_, i) =>
-      cluster.filter((c) => c.col === i).every((c) => c.item.kind === "runs"),
+  const lo = clock.dayStart(day).getTime(),
+    hi = clock.dayStart(day, 1).getTime();
+  const timed: { item: CalItem | RunStack; top: number; end: number; reach: number }[] = [];
+  for (const item of items) {
+    if (item.start.getTime() >= hi || item.end.getTime() <= lo || isBarItem(item, clock)) continue;
+    const top = item.start.getTime() < lo ? 0 : wallMinute(item.start, clock);
+    const end = Math.min(
+      1440,
+      Math.max(
+        item.end.getTime() >= hi ? 1440 : wallMinute(item.end, clock),
+        top + (item.kind === "reminder" ? 30 : 15),
+      ),
     );
-    const thins = runsOnly.filter(Boolean).length;
-    // Narrow only beside something else: runs side by side with runs share the width evenly.
-    const mixed = thins > 0 && thins < cols;
-    for (const c of cluster)
-      out.push({
-        item: c.item,
-        top: (c.s - dayStart) / 60_000,
-        height: (c.e - c.s) / 60_000,
-        col: c.col,
-        cols,
-        thins: mixed ? thins : 0,
-        thinBefore: mixed ? runsOnly.slice(0, c.col).filter(Boolean).length : 0,
-        thin: mixed && Boolean(runsOnly[c.col]),
-      });
-    cluster = [];
-  };
-  for (const t of timed) {
-    if (cluster.length > 0 && t.s >= clusterEnd) flush();
-    const colEnds: number[] = [];
-    for (const c of cluster) colEnds[c.col] = Math.max(colEnds[c.col] ?? 0, c.reach);
-    let col = colEnds.findIndex((end) => end <= t.s);
-    if (col < 0) col = colEnds.length;
-    cluster.push({ ...t, col });
-    clusterEnd = Math.max(clusterEnd, t.reach);
+    timed.push({ item, top, end, reach: Math.min(1440, Math.max(end, top + toMinutes(heights.get(item.key) ?? 0))) });
   }
-  if (cluster.length > 0) flush();
+  for (const item of stacks) {
+    const end = Math.min(1440, item.top + item.height);
+    timed.push({ item, top: item.top, end, reach: end });
+  }
+  timed.sort((a, b) => a.top - b.top || b.reach - a.reach);
+  const out: Placed[] = [];
+  const lane = lanePicker(timed.length);
+  let first = 0,
+    clusterEnd = 0;
+  const runsOnly: boolean[] = [];
+  const flush = () => {
+    let thins = 0;
+    const before = runsOnly.map((only) => {
+      const left = thins;
+      if (only) thins++;
+      return left;
+    });
+    if (thins === runsOnly.length) thins = 0;
+    for (let i = first; i < out.length; i++) {
+      const placed = out[i] as Placed;
+      placed.cols = runsOnly.length;
+      placed.thins = thins;
+      if (thins) {
+        placed.thinBefore = before[placed.col] as number;
+        placed.thin = !!runsOnly[placed.col];
+      }
+    }
+    first = out.length;
+    runsOnly.length = 0;
+  };
+  for (const { item, top, end, reach } of timed) {
+    if (runsOnly.length && top >= clusterEnd) flush();
+    const col = lane(top, reach);
+    runsOnly[col] = item.kind === "runs" && runsOnly[col] !== false;
+    out.push({ item, top, height: end - top, col, cols: 1, thins: 0, thinBefore: 0, thin: false });
+    clusterEnd = Math.max(clusterEnd, reach);
+  }
+  flush();
   return out;
 }
 
 /** A single routine run (not a band): a one-line row in the grid, stacked with the runs around it. */
-export const isRunMark = (it: CalItem) => it.kind === "routine" && !it.runs && !isBarItem(it);
+export const isRunMark = (it: CalItem, clock: GridClock = device) =>
+  it.kind === "routine" && !it.runs && !isBarItem(it, clock);
 
 /**
  * A routine's entry: one single run, or (in the month and agenda views) a
@@ -461,14 +526,19 @@ export interface RunStack {
  * least one); the others go behind "+N rotinas". `heights` (px, by key) are
  * what the page measured: a name that wraps makes a row taller than a line.
  */
-export function runStacks(items: CalItem[], day: Date, heights: ReadonlyMap<string, number> = new Map()): RunStack[] {
+export function runStacks(
+  items: CalItem[],
+  day: Date,
+  heights: ReadonlyMap<string, number> = new Map(),
+  clock: GridClock = device,
+): RunStack[] {
   const runs = items
-    .filter((it) => isRunMark(it) && sameDay(it.start, day))
+    .filter((it) => it.kind === "routine" && sameDay(clock.day(it.start), day) && isRunMark(it, clock))
     .map(single)
-    .sort(byTime);
+    .sort((a, b) => clock.minute(a.at) - clock.minute(b.at) || byTime(a, b));
   const groups: { key: string; top: number; runs: RunEntry[] }[] = [];
   for (const r of runs) {
-    const top = toPx(minutesOfDay(r.at));
+    const top = toPx(clock.minute(r.at));
     const open = groups[groups.length - 1];
     // The least it takes: its first row, and "+N" under it once it holds two.
     const least = open && stackPx(1, open.runs.length - 1);
@@ -476,45 +546,74 @@ export function runStacks(items: CalItem[], day: Date, heights: ReadonlyMap<stri
     else groups.push({ key: `runs-${r.key}`, top, runs: [r] });
   }
   // Where each stack's room ends: the next stack, or a block (an event, a reminder) that starts under it.
-  const dayStart = startOfDay(day);
+  if (!groups.length) return [];
   const starts = items
-    .filter((it) => !isRunMark(it) && !isBarItem(it) && onDay(it, day))
-    .map((it) => toPx(Math.max(0, (it.start.getTime() - dayStart.getTime()) / 60_000)));
+    .filter((it) => it.kind !== "routine" && sameDay(clock.day(it.start), day) && !isBarItem(it, clock))
+    .map((it) => toPx(wallMinute(it.start, clock)))
+    .sort((a, b) => a - b);
+  let next = 0;
   return groups.map((g, i): RunStack => {
-    const below = starts.filter((s) => s > g.top);
-    const room = Math.min(groups[i + 1]?.top ?? Number.POSITIVE_INFINITY, ...below, toPx(24 * 60)) - g.top;
+    while (next < starts.length && (starts[next] as number) <= g.top) next++;
+    const room = Math.min(groups[i + 1]?.top ?? Infinity, starts[next] ?? Infinity, toPx(1440)) - g.top;
     // Two rows where they fit before the next item (with "+N" under them when there are more), else one.
     const shown = g.runs.length > 1 && stackPx(2, g.runs.length - 2) <= room ? 2 : 1;
     const more = g.runs.length - shown;
     const px = Math.max(stackPx(shown, more), heights.get(g.key) ?? 0);
-    return { kind: "runs", key: g.key, top: toMinutes(g.top), height: toMinutes(px), runs: g.runs, shown, more };
+    return {
+      kind: "runs",
+      key: g.key,
+      top: Math.round(toMinutes(g.top)),
+      height: toMinutes(px),
+      runs: g.runs,
+      shown,
+      more,
+    };
   });
 }
 
-/**
- * Everything routines do on one day (month and agenda views), time-ordered:
- * a mark per single run, and one per frequent routine (a band) carrying how
- * many times it runs that day, not a mark per run.
- */
-export function dayRuns(items: CalItem[], day: Date): RunEntry[] {
+/** One mark per single run or band per visible day. A failed run wins over the latest status. */
+export function dayRuns(items: readonly CalItem[], day: Date | readonly Date[], clock: GridClock = device): RunEntry[] {
+  const visible = new Set((day instanceof Date ? [day] : day).map(dayKey));
   const out: RunEntry[] = [];
-  for (const it of items) {
-    if (it.kind !== "routine") continue;
-    if (!it.runs) {
-      if (sameDay(it.start, day)) out.push(single(it));
+  for (const item of items) {
+    if (item.kind !== "routine") continue;
+    if (!item.runs) {
+      if (visible.has(dayKey(clock.day(item.start)))) out.push(single(item));
       continue;
     }
-    const runs = it.runs.filter((r) => sameDay(r, day));
-    const first = runs[0];
-    if (!first) continue;
-    const past = (it.pastRuns ?? []).filter((r) => sameDay(r.at, day)).sort((a, b) => b.at.getTime() - a.at.getTime());
-    const status = past.some((r) => r.status === "failed") ? "failed" : past[0]?.status;
-    out.push({ key: `${it.key}@${toYmdLocal(day)}`, item: it, at: first, count: runs.length, status });
+    const marks = new Map<number, RunEntry>();
+    for (const at of item.runs) {
+      const date = clock.day(at);
+      const id = dayKey(date);
+      if (!visible.has(id)) continue;
+      const row = marks.get(id);
+      if (row) row.count++;
+      else
+        marks.set(id, {
+          key: `${item.key}@${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`,
+          item,
+          at,
+          count: 1,
+          status: undefined,
+        });
+    }
+    const latest = new Map<number, number>();
+    for (const past of item.pastRuns ?? []) {
+      const id = dayKey(clock.day(past.at));
+      const mark = marks.get(id);
+      if (
+        mark &&
+        mark.status !== "failed" &&
+        (past.status === "failed" || past.at.getTime() > (latest.get(id) ?? -Infinity))
+      ) {
+        mark.status = past.status;
+        latest.set(id, past.at.getTime());
+      }
+    }
+    for (const mark of marks.values()) out.push(mark);
   }
   return out.sort(byTime);
 }
-
-const toYmdLocal = (d: Date) => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
 
 /** A row of a day in the month and the agenda: an item, or a routine's runs that day. */
 export interface DayEntry {
@@ -525,22 +624,28 @@ export interface DayEntry {
   day?: { at: Date; count: number };
 }
 
-/** One day's items and routine runs as one list of rows: all day first, then by time. */
-export function dayEntries(items: CalItem[], day: Date): DayEntry[] {
+/** Group the whole month or agenda at once. Runs are instants, while events
+ * and deadlines have a half-open date range. Keep empty days for the month grid. */
+export function calendarEntries(items: readonly CalItem[], days: readonly Date[], clock: GridClock = device) {
+  const groups = days.map((day) => ({ day, list: [] as DayEntry[] }));
+  const byDay = new Map(groups.map((g) => [dayKey(g.day), g.list]));
+  const span = daySpan(days, clock);
+  for (const item of items) {
+    if (item.kind === "routine") continue;
+    const { from, to } = span(item);
+    for (let i = from; i < to; i++) groups[i]?.list.push({ key: item.key, item, at: item.start });
+  }
+  for (const { key, item, at, count } of dayRuns(items, days, clock)) {
+    byDay.get(dayKey(clock.day(at)))?.push({ key, item, at, day: item.runs ? { at, count } : undefined });
+  }
   const allDay = (it: CalItem) => it.allDay && !it.runs;
-  return [
-    ...items
-      .filter((it) => it.kind !== "routine" && onDay(it, day))
-      .map((item): DayEntry => ({ key: item.key, item, at: item.start })),
-    ...dayRuns(items, day).map(
-      (r): DayEntry => ({
-        key: r.key,
-        item: r.item,
-        at: r.at,
-        day: r.item.runs ? { at: r.at, count: r.count } : undefined,
-      }),
-    ),
-  ].sort((a, b) => Number(allDay(b.item)) - Number(allDay(a.item)) || a.at.getTime() - b.at.getTime());
+  for (const { list } of groups)
+    list.sort((a, b) => Number(allDay(b.item)) - Number(allDay(a.item)) || a.at.getTime() - b.at.getTime());
+  return groups;
+}
+
+export function dayEntries(items: CalItem[], day: Date): DayEntry[] {
+  return calendarEntries(items, [day])[0]?.list ?? [];
 }
 
 export interface Bar {
@@ -552,22 +657,14 @@ export interface Bar {
 }
 
 /** All-day and multi-day items as bars over the visible days, stacked in lanes. */
-export function layoutBars(items: CalItem[], days: Date[]): Bar[] {
+export function layoutBars(items: CalItem[], days: Date[], clock: GridClock = device): Bar[] {
   const bars: Bar[] = [];
-  const lanes: number[][] = [];
-  const sorted = items.filter(isBarItem).sort((a, b) => a.start.getTime() - b.start.getTime());
+  const sorted = items.filter((it) => isBarItem(it, clock)).sort((a, b) => a.start.getTime() - b.start.getTime());
+  const visible = daySpan(days, clock);
+  const lane = lanePicker(sorted.length);
   for (const item of sorted) {
-    const idx = days.map((d, i) => (onDay(item, d) ? i : -1)).filter((i) => i >= 0);
-    if (idx.length === 0) continue;
-    const from = idx[0] as number;
-    const span = (idx[idx.length - 1] as number) - from + 1;
-    let lane = lanes.findIndex((used) => used.every((u) => u < from || u >= from + span));
-    if (lane < 0) {
-      lane = lanes.length;
-      lanes.push([]);
-    }
-    for (let i = from; i < from + span; i++) lanes[lane]?.push(i);
-    bars.push({ item, from, span, lane });
+    const { from, to } = visible(item);
+    if (from < to) bars.push({ item, from, span: to - from, lane: lane(from, to) });
   }
   return bars;
 }
@@ -582,20 +679,44 @@ export function yToMinutes(y: number, hourPx = HOUR_PX, snap = SNAP_MIN) {
  * A drag in a day column (from y0 to y1, px) → the new event's time range.
  * A click gives 30 minutes, shifted earlier if needed to fit in the day.
  */
+export function dragMinutes(y0: number, y1: number, hourPx = HOUR_PX) {
+  const a = yToMinutes(Math.min(y0, y1), hourPx),
+    b = yToMinutes(Math.max(y0, y1), hourPx);
+  return a === b ? { start: Math.min(a, 1410), end: Math.min(a + 30, 1440) } : { start: a, end: b };
+}
+
+/** Move by displayed time, keeping elapsed duration across offset changes.
+ * A resize changes only the end. Reject destinations skipped by the selected clock. */
+export function moveSlot(item: CalItem, clock: CalendarClock, kind: "move" | "resize", days: number, minutes: number) {
+  if (kind === "move") {
+    const start = clock.shift(item.start, days, minutes);
+    return start && { start, end: new Date(+start + (+item.end - +item.start)) };
+  }
+  const end = clock.shift(item.end, 0, minutes);
+  return end && { start: item.start, end: end > item.start ? end : addMinutes(item.start, SNAP_MIN) };
+}
+
 export function dragRange(day: Date, y0: number, y1: number, hourPx = HOUR_PX) {
-  const a = yToMinutes(Math.min(y0, y1), hourPx);
-  const b = yToMinutes(Math.max(y0, y1), hourPx);
-  const base = startOfDay(day);
-  if (a !== b) return { start: addMinutes(base, a), end: addMinutes(base, b) };
-  const startMin = Math.min(a, 24 * 60 - 30);
-  return { start: addMinutes(base, startMin), end: addMinutes(base, startMin + 30) };
+  const { start: a, end: b } = dragMinutes(y0, y1, hourPx);
+  const start = atMinute(day, a),
+    end = atMinute(day, b);
+  return { start, end: end > start ? end : addMinutes(start, b - a) };
 }
 
 /** Where the week opens: around 07:00, or a little before the first timed item. */
-export function initialScrollMinutes(items: CalItem[], days: Date[]) {
-  const firsts = days.flatMap((d) => layoutDay(items, d).map((p) => p.top));
-  if (firsts.length === 0) return 7 * 60;
-  return Math.max(0, Math.min(7 * 60, Math.min(...firsts) - 30));
+export function initialScrollMinutes(items: CalItem[], days: Date[], clock: GridClock = device) {
+  const shown = new Set(days.map(dayKey));
+  let first = 450;
+  for (const it of items) {
+    if (it.allDay) continue;
+    const minute = wallMinute(it.start, clock);
+    const start = clock.day(it.start),
+      end = clock.day(it.end);
+    if (!sameDay(start, end) && shown.has(dayKey(end)) && it.end > clock.dayStart(end) && !isBarItem(it, clock))
+      return 0;
+    if (minute < first && shown.has(dayKey(start)) && !isBarItem(it, clock)) first = minute;
+  }
+  return Math.max(0, first - 30);
 }
 
 /** The next `n` items from `now` (for "Próximos"); a routine only by its next run. */
@@ -615,6 +736,6 @@ export function upcomingItems(items: CalItem[], now: Date, n = 5) {
 
 /** The grid's hour label: "1 AM" … "12 PM" in 12-hour locales, "01:00" … "23:00" otherwise. */
 export function hourLabel(locale: string, h: number) {
-  if (uses12h(locale)) return new Intl.DateTimeFormat(locale, { hour: "numeric" }).format(new Date(2000, 0, 1, h));
+  if (uses12h(locale)) return dateFormat(locale, { hour: "numeric" }).format(new Date(2000, 0, 1, h));
   return `${String(h).padStart(2, "0")}:00`;
 }

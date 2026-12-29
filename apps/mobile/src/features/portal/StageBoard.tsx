@@ -43,10 +43,9 @@ import { usePortalFailed, usePortalRights, usePortalWords } from "./hooks";
 import {
   BOARD,
   type BoardColumn,
-  boardCardOf,
+  boardCards,
   boardIndexAt,
   boardListWidth,
-  cardOfItem,
   columnCount,
   columnDrop,
   glassBoardPaint,
@@ -125,6 +124,7 @@ export function StageBoard({
   const policy: PortalPolicy = board.portalPolicy ?? "optional";
   const allowManual = policy === "optional";
   const columns = stageColumns(board, changes);
+  const cards = useMemo(() => boardCards(plan), [plan]);
 
   const go = (index: number, animated = true) =>
     pager.current?.scrollToOffset({ offset: Math.max(0, index) * step, animated });
@@ -253,7 +253,7 @@ export function StageBoard({
             client={client}
             col={col}
             column={index}
-            plan={plan}
+            cards={cards}
             policy={policy}
             width={listWidth}
             maxHeight={Math.max(0, box.height - LISTS_TOP - LISTS_BOTTOM)}
@@ -303,7 +303,7 @@ export function StageBoard({
         {heldCard ? (
           <BoardCard
             w={w}
-            card={boardCardOf(heldCard, plan)}
+            card={cards.forCard(heldCard)}
             paint={paint}
             task={numbers.get(heldCard.id)}
             material={false}
@@ -330,7 +330,7 @@ function StageColumn({
   client,
   col,
   column,
-  plan,
+  cards,
   policy,
   width,
   maxHeight,
@@ -349,7 +349,7 @@ function StageColumn({
   client: string;
   col: BoardColumn;
   column: number;
-  plan: PortalPlan | undefined;
+  cards: ReturnType<typeof boardCards>;
   policy: PortalPolicy;
   width: number;
   maxHeight: number;
@@ -447,7 +447,7 @@ function StageColumn({
               w={w}
               card={card}
               column={col.column}
-              plan={plan}
+              cards={cards}
               paint={paint}
               task={numbers.get(card.id)}
               dragged={dragged}
@@ -462,7 +462,7 @@ function StageColumn({
             w={w}
             client={client}
             item={item}
-            card={cardOfItem(plan, item.id)}
+            card={cards.forItem(item.id)}
             column={col.column}
             paint={paint}
             numbers={numbers}
@@ -486,7 +486,7 @@ function TeamCard({
   w,
   card,
   column,
-  plan,
+  cards,
   paint,
   task,
   dragged,
@@ -496,7 +496,7 @@ function TeamCard({
   w: PortalWords;
   card: PortalBoardCard;
   column: PortalBoardColumn;
-  plan: PortalPlan | undefined;
+  cards: ReturnType<typeof boardCards>;
   paint: Paint;
   task: number | undefined;
   dragged: { current: boolean };
@@ -507,7 +507,7 @@ function TeamCard({
   return (
     <BoardCard
       w={w}
-      card={boardCardOf(card, plan)}
+      card={cards.forCard(card)}
       paint={paint}
       task={task}
       material={false}

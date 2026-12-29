@@ -1,16 +1,15 @@
 import { afterEach, expect, test } from "bun:test";
-import { browser, createTestServer, seedOrg, signUp, type TestServer } from "./harness";
+import { browser, seedOrg, serverEach, signUp } from "./harness";
 
 /**
  * The routes of "Nova sessão" (docs/adr/doug-0056-conversation-sessions.md) and of asking the Doug for a phone call
  * (docs/adr/doug-0055-redesign-vidro.md), as the web and the phone app call them.
  */
 
-let t: TestServer;
-afterEach(() => t.close());
+const createTestServer = serverEach(afterEach);
 
 test("a DM's sessions: start one, list them, read and reopen the first", async () => {
-  t = await createTestServer();
+  const t = await createTestServer();
   const b = browser(t);
   await signUp(b, "ana@acme.test");
   const { orgId, agentId } = await seedOrg(b);
@@ -64,7 +63,7 @@ test("a DM's sessions: start one, list them, read and reopen the first", async (
 });
 
 test("phone calls: readiness, the person's own number, and a request without a line", async () => {
-  t = await createTestServer();
+  const t = await createTestServer();
   const b = browser(t);
   await signUp(b, "ana@acme.test");
   const { orgId } = await seedOrg(b);
@@ -88,7 +87,7 @@ test("phone calls: readiness, the person's own number, and a request without a l
 });
 
 test("person DMs and agentless channels refuse sessions and agent calls, but allow person-to-person voice rooms", async () => {
-  t = await createTestServer();
+  const t = await createTestServer();
   const ana = browser(t);
   await signUp(ana, "ana@acme.test");
   const { orgId, agentId } = await seedOrg(ana);

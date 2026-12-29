@@ -14,18 +14,13 @@ import {
   unblockPerson,
   ValidationError,
 } from "../src";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, type Fixture, setupEach } from "./fixtures";
 
-let f: Fixture;
-afterEach(async () => {
-  const current = f;
-  f = undefined as unknown as Fixture;
-  await current?.close();
-});
+const setup = setupEach(afterEach);
 
-const deps = () => ({ db: f.db, pubsub: f.pubsub });
+const deps = (f: Fixture) => ({ db: f.db, pubsub: f.pubsub });
 
-async function twoMembers() {
+async function twoMembers(f: Fixture) {
   const bia = await addMember(f.db, f.org.id, "member", "bia");
   const caio = await addMember(f.db, f.org.id, "member", "caio");
   for (const u of [bia, caio]) await addChannelMember(f.db, f.owner.id, f.org.id, f.general.id, { userId: u.id });
@@ -35,9 +30,9 @@ async function twoMembers() {
 const SUPPORT = { to: "ops@example.com", publicUrl: "https://example.com", clientCode: null, version: "1.0.0" };
 
 test("a report is kept once per person and message, audited, and mailed to whoever runs the server", async () => {
-  f = await setup();
-  const { bia, caio } = await twoMembers();
-  const m = await postPersonMessage(deps(), caio.id, f.org.id, f.general.id, { body: "buy my pills" });
+  const f = await setup();
+  const { bia, caio } = await twoMembers(f);
+  const m = await postPersonMessage(deps(f), caio.id, f.org.id, f.general.id, { body: "buy my pills" });
   const first = await reportMessage({ db: f.db, support: SUPPORT }, bia.id, f.org.id, f.general.id, m.id, {
     reason: "spam",
     note: "  ads  ",
@@ -60,9 +55,9 @@ test("a report is kept once per person and message, audited, and mailed to whoev
 });
 
 test("a report refuses your own message, an unknown reason and a conversation you can't read", async () => {
-  f = await setup();
-  const { bia, caio } = await twoMembers();
-  const m = await postPersonMessage(deps(), caio.id, f.org.id, f.general.id, { body: "hi" });
+  const f = await setup();
+  const { bia, caio } = await twoMembers(f);
+  const m = await postPersonMessage(deps(f), caio.id, f.org.id, f.general.id, { body: "hi" });
   await expect(
     reportMessage({ db: f.db }, caio.id, f.org.id, f.general.id, m.id, { reason: "spam" }),
   ).rejects.toBeInstanceOf(ValidationError);
@@ -70,7 +65,7 @@ test("a report refuses your own message, an unknown reason and a conversation yo
     reportMessage({ db: f.db }, bia.id, f.org.id, f.general.id, m.id, { reason: "nope" as never }),
   ).rejects.toBeInstanceOf(ValidationError);
   const dm = await openDm(f.db, f.owner.id, f.org.id, { userId: caio.id });
-  const secret = await postPersonMessage(deps(), f.owner.id, f.org.id, dm.id, { body: "private" });
+  const secret = await postPersonMessage(deps(f), f.owner.id, f.org.id, dm.id, { body: "private" });
   await expect(
     reportMessage({ db: f.db }, bia.id, f.org.id, dm.id, secret.id, { reason: "spam" }),
   ).rejects.toBeInstanceOf(ForbiddenError);
@@ -80,18 +75,18 @@ test("a report refuses your own message, an unknown reason and a conversation yo
 });
 
 test("a block closes the DM both ways, and the blocker hears nothing from the blocked", async () => {
-  f = await setup();
-  const { bia, caio } = await twoMembers();
+  const f = await setup();
+  const { bia, caio } = await twoMembers(f);
   const dm = await openDm(f.db, bia.id, f.org.id, { userId: caio.id });
-  await postPersonMessage(deps(), caio.id, f.org.id, dm.id, { body: "hello" });
+  await postPersonMessage(deps(f), caio.id, f.org.id, dm.id, { body: "hello" });
   await blockPerson(f.db, bia.id, f.org.id, caio.id);
   await blockPerson(f.db, bia.id, f.org.id, caio.id); // idempotent
   expect((await listBlocked(f.db, bia.id, f.org.id)).map((b) => b.userId)).toEqual([caio.id]);
   // Continuing: refused for the blocked and for the blocker.
-  await expect(postPersonMessage(deps(), caio.id, f.org.id, dm.id, { body: "please" })).rejects.toMatchObject({
+  await expect(postPersonMessage(deps(f), caio.id, f.org.id, dm.id, { body: "please" })).rejects.toMatchObject({
     code: "block.dm",
   });
-  await expect(postPersonMessage(deps(), bia.id, f.org.id, dm.id, { body: "no" })).rejects.toMatchObject({
+  await expect(postPersonMessage(deps(f), bia.id, f.org.id, dm.id, { body: "no" })).rejects.toMatchObject({
     code: "block.dm",
   });
   // Starting one with someone who has none yet.
@@ -100,7 +95,7 @@ test("a block closes the DM both ways, and the blocker hears nothing from the bl
   await blockPerson(f.db, other.id, f.org.id, caio.id);
   await expect(openDm(f.db, caio.id, f.org.id, { userId: other.id })).rejects.toMatchObject({ code: "block.dm" });
   // Notifications: what caio does reaches the others, not bia.
-  await notify(deps(), {
+  await notify(deps(f), {
     orgId: f.org.id,
     userIds: [bia.id, other.id, f.owner.id],
     kind: "mention",
@@ -108,17 +103,17 @@ test("a block closes the DM both ways, and the blocker hears nothing from the bl
     actor: { type: "user", id: caio.id },
     source: { channelId: f.general.id },
   });
-  const heard = async (id: string) => (await listNotifications(deps(), id, f.org.id, {})).items.length;
+  const heard = async (id: string) => (await listNotifications(deps(f), id, f.org.id, {})).items.length;
   expect([await heard(bia.id), await heard(other.id), await heard(f.owner.id)]).toEqual([0, 0, 1]);
   // Unblocking opens everything again.
   await unblockPerson(f.db, bia.id, f.org.id, caio.id);
   expect(await listBlocked(f.db, bia.id, f.org.id)).toEqual([]);
-  await expect(postPersonMessage(deps(), caio.id, f.org.id, dm.id, { body: "back" })).resolves.toBeDefined();
+  await expect(postPersonMessage(deps(f), caio.id, f.org.id, dm.id, { body: "back" })).resolves.toBeDefined();
 });
 
 test("you can't block yourself or someone outside the workspace", async () => {
-  f = await setup();
-  const { bia } = await twoMembers();
+  const f = await setup();
+  const { bia } = await twoMembers(f);
   await expect(blockPerson(f.db, bia.id, f.org.id, bia.id)).rejects.toBeInstanceOf(ValidationError);
   await expect(blockPerson(f.db, bia.id, f.org.id, "nobody")).rejects.toBeInstanceOf(NotFoundError);
 });

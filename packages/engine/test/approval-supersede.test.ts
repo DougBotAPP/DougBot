@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { asc, eq, schema } from "@dougbot/db";
-import { approvalTarget, decideApproval, drainOutbox, postPersonMessage, type ToolSource } from "../src";
+import { approvalTarget, decideApproval, drainOutbox, postPersonMessage } from "../src";
+import { approvalMail } from "./approval-mail-fixture";
 import { type Fixture, setup } from "./fixtures";
 
 let f: Fixture;
@@ -14,31 +15,7 @@ const WHY = "A pessoa pediu para responder o e-mail de feedback.";
 const EMAIL = "3f2a9c1e-5b7d-4e8f-a1c2-d3e4f5a6b7c8";
 const OTHER = "7c1d2e3f-4a5b-4c6d-8e9f-0a1b2c3d4e5f";
 
-const sent: string[] = [];
-const mail: ToolSource = {
-  name: "mail",
-  tools: async () => [
-    {
-      name: "reply_to_received_email",
-      description: "Reply to a received email",
-      scope: "",
-      sensitive: true,
-      inputSchema: {
-        type: "object",
-        properties: { email_id: { type: "string" }, subject: { type: "string" }, text: { type: "string" } },
-      },
-      execute: async (input) => {
-        sent.push((input as { text: string }).text);
-        return { content: "sent" };
-      },
-    },
-  ],
-};
-
-const reply = (emailId: string, text: string) => ({
-  name: "reply_to_received_email",
-  input: { email_id: emailId, subject: "Re: Feedback", text, why: WHY },
-});
+const { sent, mail, reply } = approvalMail(WHY);
 
 /** What each model call got, in order: the old run's resume reads its replaced request there. */
 const prompts: string[] = [];

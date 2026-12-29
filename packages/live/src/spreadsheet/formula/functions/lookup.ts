@@ -30,10 +30,12 @@ import {
 } from "../runtime";
 import type { Ast } from "../types";
 import {
+  byValues,
   cleanTrunc,
   criteriaGrid,
   type FnSpec,
   gridOf,
+  indexable,
   numArg,
   oneOf,
   optBool,
@@ -64,32 +66,83 @@ function same(lookup: CellValue, item: CellValue): boolean {
   return lookup === item;
 }
 
-/** The first (or last) exact match, with wildcards in text when asked; -1 when none. */
-function exactIndex(lookup: CellValue, items: readonly CellValue[], wildcards: boolean, fromEnd = false): number {
+function scanText(items: readonly CellValue[], key: string, re: RegExp | null, fromEnd: boolean) {
   const n = items.length;
-  if (typeof lookup === "string" && wildcards && hasWildcards(lookup)) {
-    const re = wildcardRegExp(lookup);
-    for (let k = 0; k < n; k++) {
-      const i = fromEnd ? n - 1 - k : k;
-      const v = items[i];
-      if (typeof v === "string" && re.test(v)) return i;
-    }
-    return -1;
-  }
   for (let k = 0; k < n; k++) {
     const i = fromEnd ? n - 1 - k : k;
+    const v = items[i];
+    if (typeof v === "string" && (re ? re.test(v) : v.toLowerCase() === key)) return i;
+  }
+  return -1;
+}
+
+/** Keep a separate prefix in each search direction. A first scan does not build a map, and later
+ * scans only index as far as the requested key. Bound the number and length of cached wildcard patterns. */
+function textSearch(fromEnd: boolean) {
+  type Index = { next: number; positions: Map<string, number>; patterns?: Map<string, number> };
+  const seen = new WeakMap<readonly CellValue[], Index>();
+  return (items: readonly CellValue[], lookup: string, wildcards: boolean) => {
+    const n = items.length;
+    const cache = seen.get(items);
+    const re = wildcards && hasWildcards(lookup) ? wildcardRegExp(lookup) : null;
+    const key = re ? lookup : lookup.toLowerCase();
+    const known = re ? cache?.patterns?.get(key) : cache?.positions.get(key);
+    if (known !== undefined) return known;
+    let hit = -1;
+    if (re || !cache) hit = scanText(items, key, re, fromEnd);
+    else {
+      for (let k = cache.next; k < n; k++) {
+        const i = fromEnd ? n - 1 - k : k;
+        const v = items[i];
+        if (typeof v !== "string") continue;
+        const folded = v.toLowerCase();
+        if (!cache.positions.has(folded)) cache.positions.set(folded, i);
+        if (folded === key) {
+          hit = i;
+          break;
+        }
+      }
+    }
+    const scanned = hit === -1 ? n : fromEnd ? n - hit : hit + 1;
+    if (cache || (scanned >= 64 && indexable(n))) {
+      const state = cache ?? { next: 0, positions: new Map<string, number>() };
+      if (re) {
+        if (key.length <= 256) {
+          state.patterns ??= new Map<string, number>();
+          if (state.patterns.size >= 8) state.patterns.clear();
+          state.patterns.set(key, hit);
+        }
+      } else if (cache) state.next = scanned;
+      if (!cache) seen.set(items, state);
+    }
+    return hit;
+  };
+}
+
+const firstText = textSearch(false);
+const lastText = textSearch(true);
+
+function exactIndex(lookup: CellValue, items: readonly CellValue[], wildcards: boolean, fromEnd = false): number {
+  if (typeof lookup === "string") return (fromEnd ? lastText : firstText)(items, lookup, wildcards);
+  for (let k = 0; k < items.length; k++) {
+    const i = fromEnd ? items.length - 1 - k : k;
     if (same(lookup, items[i] as CellValue)) return i;
   }
   return -1;
 }
+
+const validPositions = byValues((items: readonly CellValue[]) => {
+  const at: number[] = [];
+  for (let i = 0; i < items.length; i++) if (items[i] !== null && !isErr(items[i])) at.push(i);
+  return at;
+});
 
 /**
  * Binary search over data sorted ascending (or descending): the last item ≤ the lookup (≥ when descending), skipping
  * empty cells as Excel does; -1 when none.
  */
 function sortedIndex(lookup: CellValue, items: readonly CellValue[], descending: boolean): number {
-  const at: number[] = [];
-  for (let i = 0; i < items.length; i++) if (items[i] !== null && !isErr(items[i])) at.push(i);
+  const at = validPositions(items);
   let lo = 0;
   let hi = at.length - 1;
   let found = -1;
@@ -154,7 +207,7 @@ function slice(v: Val | undefined, env: Env, i: number, row: boolean): Val {
 }
 
 /** The items of a one-row or one-column argument; null when it has both several rows and several columns. */
-function vectorOf(v: Val | undefined, env: Env): CellValue[] | null {
+function vectorOf(v: Val | undefined, env: Env): readonly CellValue[] | null {
   const { rows, cols } = shapeOf(v);
   if (rows > 1 && cols > 1) return null;
   return gridOf(v, env).v;
@@ -336,8 +389,8 @@ export const LOOKUP: Record<string, FnSpec> = {
     fn: ([lookupArg, where, result], env) => {
       const lookup = oneOf(lookupArg, env);
       if (isErr(lookup)) return lookup;
-      let keys: CellValue[];
-      let values: CellValue[];
+      let keys: readonly CellValue[];
+      let values: readonly CellValue[];
       if (result === undefined) {
         const { rows, cols } = shapeOf(where);
         const byRow = cols > rows;
@@ -583,17 +636,14 @@ export const LOOKUP: Record<string, FnSpec> = {
       if (isErr(once)) return once;
       const all = lines(gridOf(v, env), byCol);
       spend(env, all.length);
-      const counts = new Map<string, number>();
-      const keys = all.map((line) => line.map(uniqueKey).join("\u0000"));
-      for (const k of keys) counts.set(k, (counts.get(k) ?? 0) + 1);
-      const seen = new Set<string>();
-      const kept: CellValue[][] = [];
-      all.forEach((line, i) => {
-        const k = keys[i] as string;
-        if (seen.has(k)) return;
-        seen.add(k);
-        if (!once || counts.get(k) === 1) kept.push(line);
-      });
+      // Cell text can contain any delimiter. Preserve boundaries as well as each cell's type.
+      const first = new Map<string, CellValue[] | null>();
+      for (const line of all) {
+        const key = line.length === 1 ? uniqueKey(line[0] as CellValue) : JSON.stringify(line.map(uniqueKey));
+        if (!first.has(key)) first.set(key, line);
+        else if (once) first.set(key, null);
+      }
+      const kept = [...first.values()].filter((line): line is CellValue[] => line !== null);
       return kept.length === 0 ? ERR["#CALC!"] : fromLines(kept, byCol);
     },
   },
@@ -614,16 +664,14 @@ export const LOOKUP: Record<string, FnSpec> = {
       const width = all[0]?.length ?? 0;
       if (index < 1 || index > width) return ERR["#VALUE!"];
       spend(env, all.length * Math.max(1, Math.ceil(Math.log2(all.length + 1))));
-      const sortedLines = all
-        .map((line, i) => ({ line, i }))
-        .sort((a, b) => {
-          const x = a.line[index - 1] as CellValue;
-          const y = b.line[index - 1] as CellValue;
-          if (x === null || y === null) return x === y ? a.i - b.i : x === null ? 1 : -1;
-          return order * sortCompare(x, y) || a.i - b.i;
-        })
-        .map((e) => e.line);
-      return fromLines(sortedLines, byCol);
+      // Array.sort is stable. Equal values and blanks retain their input order.
+      all.sort((a, b) => {
+        const x = a[index - 1] as CellValue,
+          y = b[index - 1] as CellValue;
+        if (x === null || y === null) return x === y ? 0 : x === null ? 1 : -1;
+        return order * sortCompare(x, y);
+      });
+      return fromLines(all, byCol);
     },
   },
   FILTER: {

@@ -1,3 +1,4 @@
+import { dateFormat } from "@dougbot/i18n/format";
 import type { TFunction } from "i18next";
 import type { AppNotification } from "../api/types";
 import { daysBetween, localDay } from "./team-agenda";
@@ -20,7 +21,7 @@ export function nearDay(t: TFunction, locale: string, day: string, today: string
   if (away === 0) return t("home.agenda.todayShort");
   if (away === 1) return t("home.agenda.tomorrowShort");
   const [y = 0, m = 1, d = 1] = day.split("-").map(Number);
-  return new Intl.DateTimeFormat(locale, { weekday: "short", day: "numeric" }).format(new Date(y, m - 1, d));
+  return dateFormat(locale, { weekday: "short", day: "numeric" }).format(new Date(y, m - 1, d));
 }
 
 /** By when an alert must be dealt with ("Até hoje", "Era para qua., 10"); null with no deadline. */

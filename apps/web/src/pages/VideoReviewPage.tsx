@@ -6,6 +6,8 @@ import {
   type ReviewScene,
   type ReviewWho,
   reviewTabsByWho,
+  tasksTogether,
+  taskVideoCounts,
   teamPeople,
   useAddReviewNote,
   useAddVoiceReviewNote,
@@ -22,7 +24,7 @@ import {
 } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
 import { relativeTime } from "@dougbot/client/lib/format";
-import { useCommentSteps } from "@dougbot/client/lib/review-comments";
+import { useVisibleMarks } from "@dougbot/client/lib/review-comments";
 import { shownName } from "@dougbot/client/lib/shown-name";
 import { showsAdvanced } from "@dougbot/client/lib/simple-mode";
 import {
@@ -44,7 +46,7 @@ import {
   Toolbar,
 } from "@dougbot/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { type PointerEvent as ReactPointerEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { AgentAvatar, PersonAvatar } from "@/components/AgentAvatar";
@@ -54,7 +56,16 @@ import { useOrg } from "@/components/org-context";
 import { carries, dropped, linksIn, NoteAttachments, useAttachments } from "@/components/video-review/Attachments";
 import { ChangesBox } from "@/components/video-review/ChangesBox";
 import { CommentSteps } from "@/components/video-review/CommentSteps";
-import { keepWatched, usePlaybackPosition, watchedAt } from "@/components/video-review/playback";
+import {
+  keepWatched,
+  noteRows,
+  percentOf,
+  scrubEvents,
+  usePlaybackPosition,
+  useVideoClock,
+  useVideoComments,
+  watchedAt,
+} from "@/components/video-review/playback";
 import { ReviewComparison } from "@/components/video-review/ReviewComparison";
 import { ReviewLog, roundLine, useWhen, WhatsAppNotice } from "@/components/video-review/ReviewRounds";
 import { useNoteRecorder } from "@/components/video-review/recorder";
@@ -163,12 +174,15 @@ function ReviewList() {
   const people = useMemo(() => teamPeople(all, me.user.id), [all, me.user.id]);
   const shownPerson = who === "team" && people.some((p) => p.id === person) ? person : null;
   // Vídeos or Peças, only where this tab holds both.
-  const mixed = mixedIn(all, who, me.user.id);
+  const mixed = useMemo(() => mixedIn(all, who, me.user.id), [all, who, me.user.id]);
   const list = useMemo(
     () => filterReviews(all, { who, person: shownPerson, medium: mixed ? medium : "all", status: filter }, me.user.id),
     [all, who, shownPerson, mixed, medium, filter, me.user.id],
   );
-  const open = filterReviews(all, { who, person: shownPerson, medium: "all", status: "open" }, me.user.id).length;
+  const open = useMemo(
+    () => filterReviews(all, { who, person: shownPerson, medium: "all", status: "open" }, me.user.id).length,
+    [all, who, shownPerson, me.user.id],
+  );
   const [sending, setSending] = useState(false);
   const [showStyles, setShowStyles] = useState(false);
   // A task that asked for several videos (doug-0012 §13) shows them together, under the task, in their order.
@@ -273,21 +287,23 @@ function ReviewList() {
   );
 
   // The task groups of a set of rows, as the list shows them.
+  const counts = useMemo(() => taskVideoCounts(all), [all]);
   const rowsOf = (rows: VideoReviewSummary[]) =>
-    tasksTogether(rows).map((g) =>
-      g.rows.length === 1 && g.rows[0] ? (
-        <li key={g.rows[0].id}>{row(g.rows[0], false)}</li>
-      ) : (
-        <li key={g.key} className="vr-task">
-          <TaskHead rows={g.rows} all={reviews.data ?? []} />
+    tasksTogether(rows).map((parts) => {
+      const first = parts[0];
+      if (!first) return null;
+      if (parts.length === 1 || !first.taskId) return <li key={first.id}>{row(first, false)}</li>;
+      return (
+        <li key={`task:${first.taskId}`} className="vr-task">
+          <TaskHead first={first} {...counts(first.taskId)} />
           <ul className="vr-list vr-task__videos">
-            {g.rows.map((r) => (
+            {parts.map((r) => (
               <li key={r.id}>{row(r, true)}</li>
             ))}
           </ul>
         </li>
-      ),
-    );
+      );
+    });
 
   return (
     <div className="page page--full vr-page">
@@ -501,44 +517,10 @@ function ReviewList() {
   );
 }
 
-/**
- * The list in groups: the videos of one task together (two or more of it in the list), where the first of them stands,
- * in the task's order; anything else alone.
- */
-function tasksTogether(list: VideoReviewSummary[]) {
-  const shown = new Map<string, number>();
-  // Only a task's videos are its parts (doug-0012 §13); a design piece sent for a task stands alone.
-  const part = (r: VideoReviewSummary) => (r.medium === "video" ? r.taskId : null);
-  for (const r of list) {
-    const task = part(r);
-    if (task) shown.set(task, (shown.get(task) ?? 0) + 1);
-  }
-  const groups: { key: string; rows: VideoReviewSummary[] }[] = [];
-  const at = new Map<string, { key: string; rows: VideoReviewSummary[] }>();
-  for (const r of list) {
-    const task = part(r);
-    if (task && (shown.get(task) ?? 0) > 1) {
-      const group = at.get(task);
-      if (group) group.rows.push(r);
-      else {
-        const made = { key: `task:${task}`, rows: [r] };
-        at.set(task, made);
-        groups.push(made);
-      }
-    } else groups.push({ key: r.id, rows: [r] });
-  }
-  for (const g of groups) g.rows.sort((a, b) => (a.taskPart ?? 1) - (b.taskPart ?? 1));
-  return groups;
-}
-
 /** A task's line over its videos: which task, whose, how many videos it has and how many are approved. */
-function TaskHead({ rows, all }: { rows: VideoReviewSummary[]; all: VideoReviewSummary[] }) {
+function TaskHead({ first, total, approved }: { first: VideoReviewSummary; total: number; approved: number }) {
   const { org } = useOrg();
   const w = useReviewWords();
-  const first = rows[0];
-  if (!first) return null;
-  const videos = all.filter((r) => r.medium === "video" && r.taskId === first.taskId);
-  const approved = videos.filter((r) => r.status === "approved").length;
   const title = first.taskTitle ?? first.title;
   return (
     <div className="vr-task__head">
@@ -559,8 +541,8 @@ function TaskHead({ rows, all }: { rows: VideoReviewSummary[]; all: VideoReviewS
         {[
           first.client,
           first.sender ? w.editor.sentBy(first.sender.name) : "",
-          w.editor.videos(videos.length),
-          w.editor.partsApproved(approved, videos.length),
+          w.editor.videos(total),
+          w.editor.partsApproved(approved, total),
         ]
           .filter(Boolean)
           .join(" · ")}
@@ -667,7 +649,7 @@ function where(atMs: number | null, endMs: number | null, w: ReviewWords) {
   return endMs !== null ? `${timecode(atMs)}–${timecode(endMs)}` : timecode(atMs);
 }
 
-function NoteRow({
+const NoteRow = memo(function NoteRow({
   note,
   w,
   sentTo,
@@ -682,15 +664,15 @@ function NoteRow({
   sentTo?: string;
   mine: boolean;
   active: boolean;
-  onSeek: () => void;
-  onRemove: () => void;
+  onSeek: (note: VideoReviewNote) => void;
+  onRemove: (id: string) => void;
 }) {
   return (
     <li className="vr-note" data-sent={note.sent || undefined} data-active={active || undefined}>
       {note.atMs === null ? (
         <span className="vr-note__time vr-note__time--whole">{w.whole}</span>
       ) : (
-        <button type="button" className="vr-note__time" onClick={onSeek}>
+        <button type="button" className="vr-note__time" onClick={() => onSeek(note)}>
           {where(note.atMs, note.endMs, w)}
         </button>
       )}
@@ -710,11 +692,18 @@ function NoteRow({
         </span>
       </span>
       {mine && !note.sent && (
-        <Button variant="ghost" size="sm" icon="trash" iconOnly aria-label={w.remove} onClick={onRemove} />
+        <Button
+          variant="ghost"
+          size="sm"
+          icon="trash"
+          iconOnly
+          aria-label={w.remove}
+          onClick={() => onRemove(note.id)}
+        />
       )}
     </li>
   );
-}
+});
 
 /** Under the picture: a bar to scrub, with each note as a tick (a point) or a band (a stretch). */
 function Scrubber({
@@ -734,52 +723,13 @@ function Scrubber({
   onSeek: (ms: number) => void;
   w: ReviewWords;
 }) {
-  const bar = useRef<HTMLDivElement>(null);
-  const pct = (ms: number) => `${duration > 0 ? Math.min(100, Math.max(0, (ms / duration) * 100)) : 0}%`;
-  // Reserve room for the playhead. Hundreds of full-height divisions would hide the progress bar on a phone.
-  const cuts = useMemo(() => scenes.slice(1).filter((_, i) => (i + 1) % Math.ceil(scenes.length / 30) === 0), [scenes]);
-  const msAt = (clientX: number) => {
-    const box = bar.current?.getBoundingClientRect();
-    if (!box || box.width === 0) return 0;
-    return Math.round(Math.min(1, Math.max(0, (clientX - box.left) / box.width)) * duration);
-  };
-  const down = (e: ReactPointerEvent<HTMLDivElement>) => {
-    e.currentTarget.setPointerCapture(e.pointerId);
-    onSeek(msAt(e.clientX));
-  };
-  const move = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (e.currentTarget.hasPointerCapture(e.pointerId)) onSeek(msAt(e.clientX));
-  };
-  return (
-    <div
-      ref={bar}
-      className="vr-scrub"
-      role="slider"
-      tabIndex={0}
-      aria-label={w.scrub}
-      aria-valuemin={0}
-      aria-valuemax={Math.round(duration)}
-      aria-valuenow={Math.round(nowMs)}
-      aria-valuetext={`${timecode(nowMs)} / ${timecode(duration)}`}
-      onPointerDown={down}
-      onPointerMove={move}
-      onKeyDown={(e) => {
-        const stepMs = e.shiftKey ? 5000 : 1000;
-        let next: number | null = null;
-        if (e.key === "ArrowLeft" || e.key === "ArrowDown") next = nowMs - stepMs;
-        else if (e.key === "ArrowRight" || e.key === "ArrowUp") next = nowMs + stepMs;
-        else if (e.key === "PageDown") next = nowMs - 10000;
-        else if (e.key === "PageUp") next = nowMs + 10000;
-        else if (e.key === "Home") next = 0;
-        else if (e.key === "End") next = duration;
-        if (next === null) return;
-        e.preventDefault();
-        e.stopPropagation();
-        onSeek(next);
-      }}
-    >
-      <div className="vr-scrub__track">
-        <div className="vr-scrub__done" style={{ width: pct(nowMs) }} />
+  const pct = (ms: number) => percentOf(ms, duration);
+  const marks = useMemo(() => {
+    const pct = (ms: number) => percentOf(ms, duration);
+    // Reserve room for the playhead. Hundreds of full-height divisions would hide progress on a phone.
+    const cuts = scenes.slice(1).filter((_, i) => (i + 1) % Math.ceil(scenes.length / 30) === 0);
+    return (
+      <>
         {cuts.map((scene) => (
           <span key={scene.startMs} className="vr-scrub__cut" style={{ insetInlineStart: pct(scene.startMs) }} />
         ))}
@@ -802,6 +752,38 @@ function Scrubber({
               />
             ),
           )}
+      </>
+    );
+  }, [scenes, notes, duration]);
+  return (
+    <div
+      className="vr-scrub"
+      role="slider"
+      tabIndex={0}
+      aria-label={w.scrub}
+      aria-valuemin={0}
+      aria-valuemax={Math.round(duration)}
+      aria-valuenow={Math.round(nowMs)}
+      aria-valuetext={`${timecode(nowMs)} / ${timecode(duration)}`}
+      {...scrubEvents(duration, onSeek)}
+      onKeyDown={(e) => {
+        const stepMs = e.shiftKey ? 5000 : 1000;
+        let next: number | null = null;
+        if (e.key === "ArrowLeft" || e.key === "ArrowDown") next = nowMs - stepMs;
+        else if (e.key === "ArrowRight" || e.key === "ArrowUp") next = nowMs + stepMs;
+        else if (e.key === "PageDown") next = nowMs - 10000;
+        else if (e.key === "PageUp") next = nowMs + 10000;
+        else if (e.key === "Home") next = 0;
+        else if (e.key === "End") next = duration;
+        if (next === null) return;
+        e.preventDefault();
+        e.stopPropagation();
+        onSeek(next);
+      }}
+    >
+      <div className="vr-scrub__track">
+        <div className="vr-scrub__done" style={{ width: pct(nowMs) }} />
+        {marks}
         {draft && (
           <span
             className="vr-scrub__band vr-scrub__band--draft"
@@ -886,7 +868,7 @@ function ReviewBody({
   };
   const addNote = useAddReviewNote(org.id, review.id);
   const addVoice = useAddVoiceReviewNote(org.id, review.id);
-  const removeNote = useDeleteReviewNote(org.id, review.id);
+  const { mutate: removeNote } = useDeleteReviewNote(org.id, review.id);
   // Who gets the decision: the agent that made it, or the person who sent it from a task (doug-0012).
   const maker = review.agent ?? review.sender ?? null;
   const decide = useDecideVideoReview(org.id, review.id);
@@ -920,7 +902,7 @@ function ReviewBody({
   const notes = useMemo(() => review.notes.filter((n) => n.version === version), [review.notes, version]);
   const isLatest = version === review.version;
   const open = isLatest && review.status === "in_review";
-  const failed = () => toast.show(w.failed, "error");
+  const failed = useCallback(() => toast.show(w.failed, "error"), [toast, w.failed]);
   const voiceFailed = (e: unknown) => toast.show(voiceFailure(w, e) ?? w.failed, "error");
 
   const story = useStoryboard(review, shown, notes, duration, nowMs, video, asking, w, player, studio, project);
@@ -931,19 +913,7 @@ function ReviewBody({
   const checkedUntil = studio && shown?.checkedUntilMs;
   const waitForDraft = () => toast.show(s.unsaved, "error");
 
-  // Playing, a fast clock: `timeupdate` comes only four times a second, too coarse for a frame counter.
-  useEffect(() => {
-    if (!playing || !videoEl) return;
-    let frame = 0;
-    const tick = () => {
-      if (loop && videoEl.currentTime * 1000 >= loop.endMs) videoEl.currentTime = loop.startMs / 1000;
-      setNowMs(Math.round(videoEl.currentTime * 1000));
-      frame = requestAnimationFrame(tick);
-    };
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
-  }, [playing, videoEl, loop]);
-
+  useVideoClock(video, playing, setNowMs, loop);
   usePlaybackPosition(review.id, videoEl);
 
   // Where the frame sits in the player, kept as the page resizes: the rings are drawn on it.
@@ -988,16 +958,7 @@ function ReviewBody({
     },
     [duration, setLoop],
   );
-  const comments = useCommentSteps(
-    review.notes,
-    version,
-    nowMs,
-    (ms) => {
-      video.current?.pause();
-      seek(ms);
-    },
-    w,
-  );
+  const comments = useVideoComments(video, review.notes, version, nowMs, seek, w);
   const changeVersion = useCallback(
     (v: number) => {
       setLoop(null);
@@ -1278,7 +1239,7 @@ function ReviewBody({
   const decideAs = (decision: "approve" | "changes") =>
     decide.mutate({ decision, version }, { onSuccess: closeDraft, onError: failed });
   // "Enviar mudanças": what the box holds becomes a note, then every note of this version goes to the maker.
-  const unsent = notes.some((n) => !n.sent);
+  const unsent = useMemo(() => notes.some((n) => !n.sent), [notes]);
   const canSend = !!maker && !draftFiles.busy && !recorder.recording && !addVoice.isPending && (draftReady || unsent);
   const sendChanges = () => {
     if (!canSend) return;
@@ -1306,8 +1267,37 @@ function ReviewBody({
             }`
           : null;
 
-  const nearNote = (n: VideoReviewNote) =>
-    n.atMs !== null && (n.endMs !== null ? nowMs >= n.atMs && nowMs <= n.endMs : Math.abs(nowMs - n.atMs) < 700);
+  const near = useVisibleMarks(notes, nowMs, "web");
+  const marks = useMemo(
+    () =>
+      frame && <>{near.map((n) => n.x !== null && n.y !== null && <FrameMark key={n.id} frame={frame} spot={n} />)}</>,
+    [frame, near],
+  );
+  const { inView } = story;
+  const { go } = comments;
+  const selected = comments.current;
+  const remove = useCallback((id: string) => removeNote(id, { onError: failed }), [removeNote, failed]);
+  const sentTo = review.sender ? w.editor.sentTo(review.sender.name.split(" ")[0] || review.sender.name) : undefined;
+  const renderRows = useMemo(
+    () =>
+      noteRows(inView, (note, active) => (
+        <NoteRow
+          key={note.id}
+          note={note}
+          w={w}
+          mine={note.author?.id === me.user.id}
+          sentTo={sentTo}
+          active={active}
+          onSeek={go}
+          onRemove={remove}
+        />
+      )),
+    [inView, sentTo, go, remove, w, me.user.id],
+  );
+  const rows = useMemo(
+    () => <ul className="vr-notes__list">{renderRows(selected, near)}</ul>,
+    [renderRows, near, selected],
+  );
 
   const extras = (
     <>
@@ -1412,7 +1402,7 @@ function ReviewBody({
             {undecodable === shown.artifactId && !shown.light && (
               <p className="vr-preparing small">{w.editor.preparing}</p>
             )}
-            {frame && notes.filter(nearNote).map((n) => <FrameMark key={n.id} frame={frame} spot={n} />)}
+            {marks}
             {frame && marker && <FrameMark frame={frame} spot={marker} draft />}
             {studio && open && !draft?.marking && !marker && !dropping && (
               <span className="vr-tap-hint vr-area-hint" aria-hidden="true">
@@ -1748,22 +1738,7 @@ function ReviewBody({
           {story.inView.length === 0 ? (
             <p className="vr-muted">{segmented && !story.whole ? s.empty : open ? w.noNotes : w.noNotesClosed}</p>
           ) : (
-            <ul className="vr-notes__list">
-              {story.inView.map((note) => (
-                <NoteRow
-                  key={note.id}
-                  note={note}
-                  w={w}
-                  mine={note.author?.id === me.user.id}
-                  sentTo={
-                    review.sender ? w.editor.sentTo(review.sender.name.split(" ")[0] || review.sender.name) : undefined
-                  }
-                  active={comments.current ? comments.current.id === note.id : nearNote(note)}
-                  onSeek={() => comments.go(note)}
-                  onRemove={() => removeNote.mutate(note.id, { onError: failed })}
-                />
-              ))}
-            </ul>
+            rows
           )}
         </section>
 
@@ -1895,7 +1870,7 @@ function ReviewBody({
           scenes={story.scenes}
           src={videoSrc(shown)}
           index={story.index}
-          notes={notes}
+          byScene={story.byScene}
           parts={parts}
           showParts={story.show}
           jump={story.jump}

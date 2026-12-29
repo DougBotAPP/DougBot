@@ -1,3 +1,41 @@
+import type { Message } from "@dougbot/client";
+import { NEAR_BOTTOM_PX } from "@dougbot/client/lib/chat";
+import { firstUnreadRow } from "@dougbot/client/lib/chat-look";
+import type { timelineIndex } from "./run-slots";
+
+/** An empty cached page can still gain an unread line when the request finishes. */
+export function openingLine(
+  index: ReturnType<typeof timelineIndex>,
+  at: string | null | undefined,
+  me: string,
+  fetching: boolean,
+) {
+  const line = firstUnreadRow(index.items, at, me);
+  return { line, done: !!line || !fetching };
+}
+
+/** An upward gesture interrupts even a glide. Only a downward gesture can restore a released pin. */
+export function scrollAction(
+  previous: number | null,
+  top: number,
+  gap: number,
+  pinned: boolean,
+  gesture: boolean,
+  up: boolean,
+  gliding: boolean,
+) {
+  if (up && previous !== null && top < previous) return "release";
+  if (gap >= NEAR_BOTTOM_PX) return gesture && !gliding ? "release" : "keep";
+  return pinned || (gesture && previous !== null && top > previous) ? "pin" : "keep";
+}
+
+/** An agent's live row and saved answer share one landing. A teammate's post has its own. */
+export function readId(m: Pick<Message, "local" | "author" | "id">, replyRun: string | null, me: string) {
+  if (m.local) return;
+  if (m.author.type === "agent") return replyRun ?? m.id;
+  if (m.author.type === "person" && m.author.id !== me) return m.id;
+}
+
 /**
  * Long answers open at their start.
  *

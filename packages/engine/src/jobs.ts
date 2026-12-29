@@ -61,7 +61,6 @@ import {
   INBOX_JOB,
   MENTION_REPORT_JOB,
   mayWakeConsultation,
-  type RunTrigger,
   reportMentionReplies,
   requesterOf,
 } from "./dispatch";
@@ -154,6 +153,7 @@ import {
 import { createJevRouterStrategy, routeChain } from "./router-jev";
 import { createPlanRouterStrategy } from "./router-plan";
 import { executeRoutineRun } from "./routines";
+import { insertDecision } from "./routing-decision";
 import { type AgentRun, NO_AI } from "./runs";
 import type { SandboxDeps } from "./sandbox";
 import { indexSource, reindexOrg } from "./search";
@@ -459,16 +459,18 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
           answering,
           targets: others.map((t) => ({ agentId: t.id, handle: t.handle, name: t.name, role: t.role || null })),
         });
-        for (const [id, nothing] of out) scores.set(id, 1 - nothing);
         strategy = `mention-${judge.nameFor?.(message.orgId) ?? judge.name}`;
+        for (const [id, nothing] of out) scores.set(id, 1 - nothing);
       } catch (e) {
         error = e instanceof Error ? e.message.slice(0, 300) : String(e);
       }
     }
     // No judge, or it failed: only a message that opens by addressing an agent ("@ada já postei…") wakes it. Waking
     // every agent named would let two agents thank each other in a loop while the judge is down.
-    if (!options.wakeAll && (!judge || error !== null))
-      for (const t of others) if (opensWith(message.body, t.handle)) scores.set(t.id, 1);
+    if (!options.wakeAll && (!judge || error !== null)) {
+      const leading = openingHandles(message.body);
+      for (const t of others) if (leading.has(t.handle.toLowerCase())) scores.set(t.id, 1);
+    }
     // A deep chain needs a clear reason to wake an agent whose computer already has work waiting for room.
     const crowded =
       message.hop + 1 >= DEEP_WAKE_HOP
@@ -480,24 +482,20 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
         : new Set<string>();
     const threshold = mentionThreshold();
     const bar = (id: string) => (crowded.has(id) ? Math.max(threshold, DEEP_MENTION_THRESHOLD) : threshold);
-    const allowed = others.filter((t) => (scores.get(t.id) ?? 0) >= bar(t.id)).map((t) => t.id);
-    await deps.db
-      .insert(schema.routingDecisions)
-      .values({
-        orgId: message.orgId,
-        channelId: message.channelId,
-        messageId: message.id,
-        strategy,
-        candidates: others.map((t) => ({ agentId: t.id, score: scores.get(t.id) ?? 0 })),
-        selectedAgentIds: allowed,
-        reason: others
-          .map((t) => `@${t.handle}: ${(scores.get(t.id) ?? 0).toFixed(2)}`)
-          .join(", ")
-          .slice(0, 500),
-        error,
-      })
-      .onConflictDoNothing();
-    return { allowed, referenced: others.filter((t) => !allowed.includes(t.id)).map((t) => t.id) };
+    const allowed: string[] = [],
+      referenced: string[] = [];
+    for (const t of others) ((scores.get(t.id) ?? 0) >= bar(t.id) ? allowed : referenced).push(t.id);
+    await insertDecision(deps.db, message, {
+      strategy,
+      candidates: others.map((t) => ({ agentId: t.id, score: scores.get(t.id) ?? 0 })),
+      selectedAgentIds: allowed,
+      reason: others
+        .map((t) => `@${t.handle}: ${(scores.get(t.id) ?? 0).toFixed(2)}`)
+        .join(", ")
+        .slice(0, 500),
+      error,
+    });
+    return { allowed, referenced };
   }
 
   const brakeJudge = () => (deps.context ? judgeOf(deps.context) : null);
@@ -718,18 +716,19 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
       const agentId = String(job.payload.agentId);
       // Skip a claim that already expired before the brakes can reschedule it. startNoteRun rechecks under lock.
       if (!message || message.deletedAt || !(await mayWakeConsultation(deps.db, message, agentId))) return;
+      const brakeLook = Number(job.payload.look) || 0;
       const reportIn = job.payload.reportIn as BrakeReport | undefined;
       const { wake } = await brakeWakes({ db: deps.db, pubsub: deps.pubsub, judge: null }, message, [agentId], {
-        look: Number(job.payload.look) || 0,
+        look: brakeLook,
         ...(reportIn ? { reportIn } : {}),
       });
       // A tell_agent note (agents' DM, no mention) starts its run itself.
-      if (wake.length > 0 && message.meta.agentNote) await startNoteRun(deps.db, message, agentId);
+      if (wake.length > 0 && message.meta.agentNote) await startNoteRun(deps.db, message, agentId, brakeLook);
       else if (wake.length > 0)
         await dispatchMentions(
           deps.db,
           { orgId, messageId: message.id },
-          { maxHops: deps.maxHops, onlyAgentIds: wake },
+          { maxHops: deps.maxHops, onlyAgentIds: wake, brakeLook },
         );
     },
     "message.posted": async (job) => {
@@ -971,14 +970,7 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
     },
     // An agent's wake waiting for its agent to leave the computer's line (ADR 0032 "Calm wakes").
     [INBOX_JOB]: async (job) => {
-      const p = job.payload as {
-        messageId: string;
-        agentId: string;
-        trigger: RunTrigger;
-        look: number;
-        since?: number;
-      };
-      await deliverParked(deps.db, orgOf(job), p);
+      await deliverParked(deps.db, orgOf(job), job.payload as Parameters<typeof deliverParked>[2]);
     },
     // Replies to an agent's message that woke several agents, reported to it once (ADR 0032 "Calm wakes").
     [MENTION_REPORT_JOB]: async (job) => {
@@ -1639,8 +1631,15 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
   return handlers;
 }
 
-/** The message opens by addressing `handle` ("@ada …", after any other leading mentions). */
+/** Read a comma or whitespace separated greeting once for all candidates. */
+export function openingHandles(body: string): Set<string> {
+  const found = new Set<string>();
+  const next = /@([\w.-]+)[\s,]*/gy;
+  next.lastIndex = body.search(/\S/);
+  for (const m of body.matchAll(next)) if (m[1]) found.add(m[1].toLowerCase());
+  return found;
+}
+
 export function opensWith(body: string, handle: string): boolean {
-  const lead = /^\s*((?:@[\w.-]+[\s,]*)+)/.exec(body)?.[1] ?? "";
-  return (lead.match(/@([\w.-]+)/g) ?? []).some((m) => m.slice(1).toLowerCase() === handle.toLowerCase());
+  return openingHandles(body).has(handle.toLowerCase());
 }

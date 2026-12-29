@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import type { PlanCard, PortalBoard, PortalCard, PortalItem, PortalPlan } from "@dougbot/client";
+import { boardEdgeVelocity } from "../../src/features/portal/drag";
 import {
   BOARD,
-  boardCardOf,
+  boardCards,
   boardColumns,
   boardIndexAt,
   boardListWidth,
@@ -12,14 +13,12 @@ import {
   cardBadges,
   cardLabels,
   cardMatches,
-  cardOfItem,
   clientCounts,
   columnCount,
   columnDrop,
   commentsNewestFirst,
   contrast,
   coverOf,
-  edgeScroll,
   findItem,
   inApprovalLook,
   inPortalApproval,
@@ -37,12 +36,12 @@ import {
   otherTeamColumn,
   planGroups,
   readinessOf,
-  readyToSend,
   releaseDateOf,
   STAGE_COLOR,
   scheduleDays,
   scheduleStart,
   searchGroups,
+  sendAction,
   sendInputOf,
   sendProblemOf,
   stageColumns,
@@ -188,9 +187,10 @@ describe("portal on the phone", () => {
       loose: [],
       labels: [],
     };
-    expect(cardOfItem(plan, "i1")?.id).toBe("a");
-    expect(cardOfItem(plan, "i2")?.id).toBe("b");
-    expect(cardOfItem(plan, "i3")).toBeNull();
+    const lookup = boardCards(plan);
+    expect(lookup.forItem("i1")?.id).toBe("a");
+    expect(lookup.forItem("i2")?.id).toBe("b");
+    expect(lookup.forItem("i3")).toBeNull();
   });
 
   test("the schedule's groups and the materials' stay apart; cards in no list close the schedule", () => {
@@ -443,9 +443,9 @@ describe("the schedule as Trello's board on the phone", () => {
   });
 
   test("a held list near the board's side scrolls it that way, and in the middle it stays", () => {
-    expect(edgeScroll(380, 390)).toBeGreaterThan(0);
-    expect(edgeScroll(10, 390)).toBeLessThan(0);
-    expect(edgeScroll(195, 390)).toBe(0);
+    expect(boardEdgeVelocity(380, 390)).toBeGreaterThan(0);
+    expect(boardEdgeVelocity(10, 390)).toBeLessThan(0);
+    expect(boardEdgeVelocity(195, 390)).toBe(0);
   });
 
   test("moving a list one place left or right, and nothing at an end", () => {
@@ -492,8 +492,8 @@ describe("a card ready to go up from the board", () => {
     material: false,
   };
   test("the team's, done and with its files", () => {
-    expect(readyToSend(base)).toBe(true);
-    expect(readyToSend({ ...base, stage: "todo" })).toBe(true);
+    expect(sendAction(base)).toBe("send");
+    expect(sendAction({ ...base, stage: "todo" })).toBe("send");
   });
   test("a card holding every piece and its caption is ready for the client, whatever its stage (doug-0162)", () => {
     const reel = {
@@ -510,21 +510,21 @@ describe("a card ready to go up from the board", () => {
       item: null,
     };
     expect(readinessOf(reel)).toMatchObject({ ready: true, missing: [] });
-    expect(readyToSend(reel)).toBe(true);
+    expect(sendAction(reel)).toBe("client");
     expect(readinessOf({ ...reel, caption: "" }).missing).toEqual(["caption"]);
-    expect(readyToSend({ ...reel, caption: "" })).toBe(false);
-    expect(readyToSend({ ...reel, item: "p1" })).toBe(false);
+    expect(sendAction({ ...reel, caption: "" })).toBeNull();
+    expect(sendAction({ ...reel, item: "p1" })).toBeNull();
     expect(readinessOf({ ...reel, checklist: [{ id: "k", text: "Marca", done: false }] }).missing).toEqual([
       "checklist",
     ]);
   });
 
   test("not while it is being made, once it was sent, without files, or as a material", () => {
-    expect(readyToSend({ ...base, done: false })).toBe(false);
-    expect(readyToSend({ ...base, stage: "approval" })).toBe(false);
-    expect(readyToSend({ ...base, files: [] })).toBe(false);
-    expect(readyToSend({ ...base, material: true })).toBe(false);
-    expect(readyToSend({ ...base, finance: true })).toBe(false);
+    expect(sendAction({ ...base, done: false })).toBeNull();
+    expect(sendAction({ ...base, stage: "approval" })).toBeNull();
+    expect(sendAction({ ...base, files: [] })).toBeNull();
+    expect(sendAction({ ...base, material: true })).toBeNull();
+    expect(sendAction({ ...base, finance: true })).toBeNull();
   });
 });
 
@@ -563,7 +563,11 @@ describe("the Quadro as Trello's board on the phone", () => {
 
   test("a team card takes its column as its stage, and the schedule's date and link when it has the card", () => {
     const team = card({ id: "x", state: "doing", date: "2026-11-20T15:00:00Z" });
-    expect(boardCardOf(team, undefined)).toMatchObject({ stage: "doing", postOn: "2026-11-20T15:00:00Z", link: null });
+    expect(boardCards(undefined).forCard(team)).toMatchObject({
+      stage: "doing",
+      postOn: "2026-11-20T15:00:00Z",
+      link: null,
+    });
     const plan: PortalPlan = {
       client: "acme-foods",
       lists: [],
@@ -572,7 +576,7 @@ describe("the Quadro as Trello's board on the phone", () => {
       labels: [],
     };
     // Moved on the board a moment ago: the column wins over the schedule's older stage.
-    expect(boardCardOf(team, plan)).toMatchObject({
+    expect(boardCards(plan).forCard(team)).toMatchObject({
       stage: "doing",
       postOn: "2026-11-22T15:00:00Z",
       link: "https://p/x",

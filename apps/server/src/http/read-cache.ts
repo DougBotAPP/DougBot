@@ -3,7 +3,16 @@ import { CACHE_TOPIC, cachesEnabled } from "@dougbot/engine";
 import type { Context, MiddlewareHandler } from "hono";
 import { type Auth, invalidateAuthSessionCache, mayHaveSession, type SessionUser, sessionUser } from "../auth";
 import { appClientOf } from "../routes/app/context";
-import { COMPRESS_MIN_BYTES } from "./compress";
+import {
+  COMPRESS_MIN_BYTES,
+  compressBytes,
+  encodedHeaders,
+  pickJsonEncoding as pickEncoding,
+  transformableJson,
+  varyOnEncoding,
+} from "./compress";
+
+export { pickEncoding };
 
 /**
  * The app's hottest reads kept in memory, already serialized and compressed, so a warm read answers without the
@@ -26,8 +35,6 @@ const MAX_BYTES = 32 * 1024 * 1024;
 const MAX_EPOCH_IDS = 100_000;
 /** Channels whose workspace is known, from the reads that named them. */
 const MAX_CHANNEL_ORGS = 100_000;
-const GZIP_LEVEL = 3;
-const ZSTD_LEVEL = 1;
 /** An answer bigger than this is never kept: a page of messages with its cards fits, a export never does. */
 const MAX_ENTRY_BYTES = 2 * 1024 * 1024;
 
@@ -115,7 +122,7 @@ export function readCacheRule(pathname: string): MatchedRule | null {
   if (plain) return plain;
   const org = ORG_PATH.exec(pathname);
   if (!org?.[1] || !org[2]) return null;
-  const orgId = decodeURIComponent(org[1]);
+  const orgId = decodeURIComponent(org[1]).toLowerCase();
   const rest = org[2];
   const ttl = ORG_RULES.get(rest);
   if (ttl) {
@@ -176,47 +183,21 @@ const UNKEPT_HEADERS = new Set([
 
 interface Entry {
   key: string;
-  status: number;
-  headers: [string, string][];
+  headers: Headers;
   plain: Uint8Array<ArrayBuffer>;
-  gzip?: Uint8Array<ArrayBuffer>;
-  zstd?: Uint8Array<ArrayBuffer>;
+  gzip?: Variant;
+  zstd?: Variant;
   expires: number;
   bytes: number;
 }
 
-type Coding = "zstd" | "gzip" | "identity";
+type Variant = Uint8Array | Promise<Uint8Array>;
 
-/** The best coding a request's `Accept-Encoding` takes, zstd first, then gzip; a weight of 0 refuses one. */
-export function pickEncoding(header: string | null | undefined): Coding {
-  if (!header) return "identity";
-  // Fast path for the overwhelmingly common headers without q-values (avoids Map/split/map per response).
-  if (!header.includes(";")) {
-    const lower = header.toLowerCase();
-    if (/(?:^|,)\s*zstd\s*(?:,|$)/.test(lower)) return "zstd";
-    if (/(?:^|,)\s*(?:x-)?gzip\s*(?:,|$)/.test(lower)) return "gzip";
-    if (/(?:^|,)\s*\*\s*(?:,|$)/.test(lower)) return "zstd";
-    return "identity";
-  }
-  const weights = new Map<string, number>();
-  for (const part of header.split(",")) {
-    const [name = "", ...params] = part.trim().split(";");
-    const q = params.map((p) => p.trim()).find((p) => p.startsWith("q="));
-    const weight = q ? Number(q.slice(2)) : 1;
-    weights.set(name.trim().toLowerCase(), Number.isFinite(weight) ? weight : 0);
-  }
-  const takes = (coding: string, alias?: string) => {
-    const own = weights.get(coding) ?? (alias ? weights.get(alias) : undefined);
-    if (own !== undefined) return own > 0;
-    const wildcard = weights.get("*");
-    return wildcard !== undefined && wildcard > 0;
-  };
-  if (takes("zstd")) return "zstd";
-  if (takes("gzip", "x-gzip")) return "gzip";
-  return "identity";
+// The workspace is a UUID. The user ID is opaque text and can contain more colons.
+function userFromTopic(topic: string) {
+  const end = topic.indexOf(":", "user:".length);
+  return end < 0 ? "" : topic.slice(end + 1);
 }
-
-const VARY_ACCEPT_ENCODING = /(?:^|,)\s*accept-encoding\s*(?:,|$)/i;
 
 export interface ReadCacheOptions {
   auth: Auth;
@@ -245,11 +226,12 @@ export function createReadCache(options: ReadCacheOptions) {
 
   let globalEpoch = 0;
   let globalListEpoch = 0;
-  let globalChannelEpoch = 0;
   let publicEpoch = 0;
   const orgEpochs = new Map<string, number>();
   const orgListEpochs = new Map<string, number>();
   const orgArtifactsEpochs = new Map<string, number>();
+  // Channel IDs are global primary keys. An event can name one without naming its workspace.
+  // Only invalidation uses that ID alone. The answers are still private to one workspace and viewer.
   const channelEpochs = new Map<string, number>();
   const channelReadEpochs = new Map<string, number>();
   const userEpochs = new Map<string, number>();
@@ -279,6 +261,7 @@ export function createReadCache(options: ReadCacheOptions) {
   }
 
   function invalidateOrg(orgId: string) {
+    orgId = orgId.toLowerCase();
     bump(orgEpochs, orgId);
     bump(orgArtifactsEpochs, orgId);
     for (const userId of orgPeople.get(orgId) ?? []) bump(userEpochs, userId);
@@ -286,12 +269,12 @@ export function createReadCache(options: ReadCacheOptions) {
   }
 
   function invalidateChannelMessages(orgId: string, channelId: string) {
-    bump(channelEpochs, `${orgId}:${channelId}`);
-    bump(orgListEpochs, orgId);
+    bump(channelEpochs, channelId.toLowerCase());
+    bump(orgListEpochs, orgId.toLowerCase());
   }
 
-  function invalidateChannelReads(orgId: string, channelId: string) {
-    bump(channelReadEpochs, `${orgId}:${channelId}`);
+  function invalidateChannelReads(channelId: string) {
+    bump(channelReadEpochs, channelId.toLowerCase());
   }
 
   /** Every workspace's and person's reads; the server's own stay. */
@@ -313,22 +296,15 @@ export function createReadCache(options: ReadCacheOptions) {
     channelOrgs.clear();
   }
 
-  const invalidateChannel = (channelId: unknown, orgId: unknown, readsOnly = false) => {
-    const resolvedOrg =
-      typeof orgId === "string" ? orgId : typeof channelId === "string" ? channelOrgs.get(channelId) : undefined;
-    if (resolvedOrg && typeof channelId === "string") {
-      if (readsOnly) invalidateChannelReads(resolvedOrg, channelId);
-      else invalidateChannelMessages(resolvedOrg, channelId);
-      return;
-    }
-    if (resolvedOrg) {
-      bump(orgListEpochs, resolvedOrg);
-      return;
-    }
-    // A channel no read named yet: invalidate channel & list caches without wiping unrelated org metadata or `/me`.
-    globalChannelEpoch++;
-    if (!readsOnly) globalListEpoch++;
-  };
+  function invalidateChannel(channelId: unknown, orgId: unknown) {
+    if (typeof channelId === "string" && channelId) {
+      const org = typeof orgId === "string" ? orgId : channelOrgs.get(channelId.toLowerCase());
+      if (org) return invalidateChannelMessages(org, channelId);
+      bump(channelEpochs, channelId.toLowerCase());
+      globalListEpoch++;
+    } else if (typeof orgId === "string") invalidateOrg(orgId);
+    else invalidateAllPrivate();
+  }
 
   /** What a published event changes (the 2nd layer). Moments that change no read (a draft, a pointer) pass. */
   function onEvent(topic: string, event: RealtimeEvent | undefined) {
@@ -342,22 +318,23 @@ export function createReadCache(options: ReadCacheOptions) {
           : topic.startsWith("channel:")
             ? topic.slice(8)
             : undefined;
-      const org =
-        typeof record.orgId === "string" ? record.orgId : topic.startsWith("user:") ? topic.split(":")[1] : undefined;
-      if (ch) invalidateChannel(ch, org, true);
+      if (ch) invalidateChannelReads(ch);
       if (typeof record.userId === "string") invalidateUserLists(record.userId);
       else if (topic.startsWith("user:")) {
-        const [, , userId] = topic.split(":");
+        const userId = userFromTopic(topic);
         if (userId) invalidateUserLists(userId);
       }
       return;
     }
     if (topic.startsWith("org:")) {
-      const orgId = topic.slice(4);
-      if (type === "agent.status" || type.startsWith("run.")) {
+      const orgId = topic.slice(4).toLowerCase();
+      // announceAgentStatus wraps the presence update. The run's channel events retire its message page.
+      const broadcast = type === "org.broadcast" ? (record.event as RealtimeEvent | undefined) : undefined;
+      if (type === "agent.status" || broadcast?.type === "agent.status" || type.startsWith("run.")) {
         bump(orgListEpochs, orgId);
         if (type.startsWith("run.")) bump(orgArtifactsEpochs, orgId);
-        if (typeof record.channelId === "string") bump(channelEpochs, `${orgId}:${record.channelId}`);
+        const channelId = broadcast?.channelId ?? record.channelId;
+        if (typeof channelId === "string") bump(channelEpochs, channelId.toLowerCase());
         return;
       }
       invalidateOrg(orgId);
@@ -370,13 +347,11 @@ export function createReadCache(options: ReadCacheOptions) {
       return;
     }
     if (topic.startsWith("user:")) {
-      // `user:<orgId>:<userId>`: notification inbox changes only affect user/list reads (never channel messages or
-      // read receipts); every other user event invalidates all keys carrying that user's epoch.
-      const [, , userId] = topic.split(":");
-      if (userId) {
-        if (type.startsWith("notification.")) invalidateUserLists(userId);
-        else invalidateUser(userId);
-      }
+      const userId = userFromTopic(topic);
+      if (!userId) return;
+      // Badges appear in /me/unread, boot and the workspace counts. Access changes still retire all pages.
+      if (type.startsWith("notification.")) invalidateUserLists(userId);
+      else invalidateUser(userId);
       return;
     }
     if (topic.startsWith("channel:")) {
@@ -398,19 +373,34 @@ export function createReadCache(options: ReadCacheOptions) {
       }
       if (type.startsWith("artifact.")) {
         const ch = topic.slice(8);
-        const resolvedOrg = typeof record.orgId === "string" ? record.orgId : channelOrgs.get(ch);
-        if (resolvedOrg) bump(orgArtifactsEpochs, resolvedOrg);
+        const resolvedOrg = typeof record.orgId === "string" ? record.orgId : channelOrgs.get(ch.toLowerCase());
+        if (resolvedOrg) bump(orgArtifactsEpochs, resolvedOrg.toLowerCase());
         else globalListEpoch++;
       }
       return invalidateChannel(topic.slice(8), record.orgId);
     }
     if (topic === chatActivityTopic) return invalidateChannel(record.channelId, record.orgId);
+    if (
+      topic === CACHE_TOPIC &&
+      (record.cache === "channelLatest" ||
+        record.cache === "channelReads" ||
+        record.cache === "channelMembers" ||
+        record.cache === "channels")
+    ) {
+      const [org, channel] = typeof record.key === "string" ? record.key.split(":") : [];
+      if (record.op === "delete" && channel) {
+        if (record.cache !== "channelReads") invalidateChannel(channel, org || undefined);
+        if (record.cache !== "channelLatest") invalidateChannelReads(channel);
+      } else if (record.op === "deletePrefix" && org && record.key === `${org}:`) invalidateOrg(org);
+      else if (record.op === "clear" || record.op === "deletePrefix") invalidateAllPrivate();
+      return;
+    }
     if (topic === CACHE_TOPIC && record.cache === "membership") {
       const key = typeof record.key === "string" ? record.key : "";
-      const [orgId, userId] = key.split(":");
-      if (record.op === "delete" && orgId) {
-        invalidateOrg(orgId);
-        if (userId) invalidateUser(userId);
+      const end = key.indexOf(":");
+      if (record.op === "delete" && end > 0 && end + 1 < key.length) {
+        invalidateOrg(key.slice(0, end));
+        invalidateUser(key.slice(end + 1));
       } else invalidateAllPrivate();
       return;
     }
@@ -433,32 +423,37 @@ export function createReadCache(options: ReadCacheOptions) {
     const pathStart = schemeEnd >= 0 ? rawUrl.indexOf("/", schemeEnd + 3) : 0;
     const pathAndSearch = pathStart >= 0 ? rawUrl.slice(pathStart) : c.req.path;
     // What else an answer may say differently: the person's language and which app asks.
-    const tail = `${pathAndSearch}|${c.req.header("accept-language") ?? ""}|${appClientOf(c.req.raw.headers) ?? ""}`;
+    // Lengths keep literal separators in IDs, headers and query strings from shifting field boundaries.
+    const language = c.req.header("accept-language") ?? "";
+    const client = appClientOf(c.req.raw.headers) ?? "";
+    const tail = `${language.length}:${language}${client.length}:${client}${pathAndSearch}`;
     if (rule.scope === "public" && !(rule.userWhenSignedIn && user)) return `p|${globalEpoch}|${publicEpoch}|${tail}`;
     if (!user) return null;
+    // The full path in tail already includes the workspace.
+    const viewer = `${user.id.length}:${user.id}${tail}`;
     const ue = epochOf(userEpochs, user.id);
     const ule = epochOf(userListEpochs, user.id);
     if (rule.scope === "user" || rule.scope === "public")
-      return `u|${globalEpoch}|${publicEpoch}|${ue}|${ule}|${user.id}|${tail}`;
+      return `u|${globalEpoch}|${publicEpoch}|${ue}|${ule}|${viewer}`;
     if (!rule.orgId) return null;
     const oe = epochOf(orgEpochs, rule.orgId);
     if (rule.partKind === "channel" && rule.channelId) {
-      const ce = epochOf(channelEpochs, `${rule.orgId}:${rule.channelId}`);
-      return `c|${globalEpoch}|${globalChannelEpoch}|${ue}|${oe}|${ce}|${user.id}|${rule.orgId}|${tail}`;
+      const ce = epochOf(channelEpochs, rule.channelId.toLowerCase());
+      return `c|${globalEpoch}|${ue}|${oe}|${ce}|${viewer}`;
     }
     if (rule.partKind === "reads" && rule.channelId) {
-      const re = epochOf(channelReadEpochs, `${rule.orgId}:${rule.channelId}`);
-      return `r|${globalEpoch}|${globalChannelEpoch}|${ue}|${oe}|${re}|${user.id}|${rule.orgId}|${tail}`;
+      const re = epochOf(channelReadEpochs, rule.channelId.toLowerCase());
+      return `r|${globalEpoch}|${ue}|${oe}|${re}|${viewer}`;
     }
     if (rule.partKind === "artifacts") {
       const ae = epochOf(orgArtifactsEpochs, rule.orgId);
-      return `a|${globalEpoch}|${globalListEpoch}|${ue}|${oe}|${ae}|${user.id}|${rule.orgId}|${tail}`;
+      return `a|${globalEpoch}|${globalListEpoch}|${ue}|${oe}|${ae}|${viewer}`;
     }
     if (rule.partKind === "list") {
       const le = epochOf(orgListEpochs, rule.orgId);
-      return `l|${globalEpoch}|${globalListEpoch}|${ue}|${ule}|${oe}|${le}|${user.id}|${rule.orgId}|${tail}`;
+      return `l|${globalEpoch}|${globalListEpoch}|${ue}|${ule}|${oe}|${le}|${viewer}`;
     }
-    return `o|${globalEpoch}|${ue}|${oe}|${user.id}|${rule.orgId}|${tail}`;
+    return `o|${globalEpoch}|${ue}|${oe}|${viewer}`;
   }
 
   function lookup(key: string): Entry | undefined {
@@ -496,74 +491,75 @@ export function createReadCache(options: ReadCacheOptions) {
     }
   }
 
-  function variant(entry: Entry, coding: Coding): Uint8Array<ArrayBuffer> {
-    if (coding === "identity" || entry.plain.byteLength < COMPRESS_MIN_BYTES) return entry.plain;
-    if (coding === "gzip") {
-      if (!entry.gzip) {
-        entry.gzip = Bun.gzipSync(entry.plain, { level: GZIP_LEVEL });
-        grow(entry, entry.gzip.byteLength);
+  function variant(entry: Entry, coding: "gzip" | "zstd") {
+    const kept = entry[coding];
+    if (kept) return kept;
+    function remember(bytes: Awaited<Variant>) {
+      entry[coding] = bytes;
+      entry.bytes += bytes.byteLength;
+      if (entries.get(entry.key) === entry) {
+        totalBytes += bytes.byteLength;
+        trim();
       }
-      return entry.gzip;
+      return bytes;
     }
-    if (!entry.zstd) {
-      const zstd = Bun.zstdCompressSync(entry.plain, { level: ZSTD_LEVEL }) as Uint8Array<ArrayBuffer>;
-      entry.zstd = zstd;
-      grow(entry, zstd.byteLength);
-      return zstd;
-    }
-    return entry.zstd;
+    const result = compressBytes(entry.plain, coding);
+    if (!(result instanceof Promise)) return remember(result);
+    // Concurrent readers of a large page share the compression work too.
+    entry[coding] = result.then(remember, (error) => {
+      delete entry[coding];
+      throw error;
+    });
+    return entry[coding];
   }
 
-  function grow(entry: Entry, by: number) {
-    entry.bytes += by;
-    if (entries.get(entry.key) === entry) {
-      totalBytes += by;
-      trim();
-    }
-  }
-
-  function respond(c: Context, entry: Entry, how: string) {
-    const coding = pickEncoding(c.req.header("accept-encoding"));
-    const body = variant(entry, coding);
+  async function respond(c: Context, entry: Entry, how: string) {
     const headers = new Headers(entry.headers);
-    const vary = headers.get("vary");
-    if (vary !== "*" && !(vary && VARY_ACCEPT_ENCODING.test(vary)))
-      headers.set("vary", vary ? `${vary}, Accept-Encoding` : "Accept-Encoding");
-    if (body !== entry.plain) {
-      headers.set("content-encoding", coding);
-      const etag = headers.get("etag");
-      if (etag && !etag.startsWith("W/")) headers.set("etag", `W/${etag}`);
+    let body: Uint8Array = entry.plain;
+    if (body.length >= COMPRESS_MIN_BYTES) {
+      const coding = pickEncoding(c.req.header("accept-encoding"));
+      if (coding !== "identity") {
+        const encoded = variant(entry, coding);
+        body = encoded instanceof Promise ? await encoded : encoded;
+        encodedHeaders(headers, coding);
+      }
     }
     headers.set("content-length", String(body.byteLength));
     headers.set("x-cache", how);
+    const id = c.get("requestId");
+    if (id) headers.set("x-request-id", id);
     c.res = undefined;
-    c.res = new Response(body, { status: entry.status, headers });
+    c.res = new Response(body, { headers });
     return c.res;
   }
 
   /** Reads the answer the route gave and keeps it, when it may be kept. */
   async function capture(c: Context, key: string, rule: MatchedRule, userId: string | null): Promise<Entry | null> {
     const res = c.res;
-    if (res.status !== 200 || !res.body) return null;
-    if (res.headers.has("set-cookie") || res.headers.has("content-encoding") || res.headers.has("transfer-encoding"))
-      return null;
-    if (!/^application\/(?:[\w.+-]+\+)?json\b/i.test(res.headers.get("content-type") ?? "")) return null;
+    if (res.status !== 200 || res.headers.has("set-cookie") || !transformableJson(res)) return null;
+    // The route may vary only on fields in the key. Compression happens after capture.
+    const vary = res.headers.get("vary");
+    if (vary && !/^accept-language$/i.test(vary)) return null;
     const declared = Number(res.headers.get("content-length") ?? Number.NaN);
     if (Number.isFinite(declared) && declared > MAX_ENTRY_BYTES) return null;
     const plain = new Uint8Array(await res.arrayBuffer());
-    const headers: [string, string][] = [];
-    res.headers.forEach((value, name) => {
-      if (!UNKEPT_HEADERS.has(name.toLowerCase())) headers.push([name, value]);
-    });
+    if (plain.length > MAX_ENTRY_BYTES) {
+      // The length was unknown until we consumed the body. Give it back to the outer middleware.
+      c.res = undefined;
+      c.res = new Response(plain, res);
+      return null;
+    }
+    const headers = new Headers(res.headers);
+    for (const name of UNKEPT_HEADERS) headers.delete(name);
+    varyOnEncoding(headers);
     const entry: Entry = {
       key,
-      status: res.status,
       headers,
       plain,
       expires: now() + rule.ttlMs,
       bytes: plain.byteLength + key.length,
     };
-    if (plain.byteLength <= MAX_ENTRY_BYTES) learn(rule, userId, plain);
+    learn(rule, userId, plain);
     return entry;
   }
 
@@ -582,7 +578,7 @@ export function createReadCache(options: ReadCacheOptions) {
       const orgs = (body as { organizations?: { id?: unknown; orgId?: unknown }[] } | null)?.organizations;
       if (!Array.isArray(orgs)) return;
       for (const o of orgs) {
-        const orgId = typeof o?.id === "string" ? o.id : typeof o?.orgId === "string" ? o.orgId : null;
+        const orgId = (typeof o?.id === "string" ? o.id : typeof o?.orgId === "string" ? o.orgId : null)?.toLowerCase();
         if (!orgId) continue;
         let people = orgPeople.get(orgId);
         if (!people) {
@@ -598,6 +594,7 @@ export function createReadCache(options: ReadCacheOptions) {
   }
 
   function note(channelId: string, orgId: string) {
+    channelId = channelId.toLowerCase();
     if (channelOrgs.size >= MAX_CHANNEL_ORGS && !channelOrgs.has(channelId)) channelOrgs.clear();
     channelOrgs.set(channelId, orgId);
   }
@@ -606,15 +603,15 @@ export function createReadCache(options: ReadCacheOptions) {
    * The 1st layer: a write ends the reads of what it touched once it is done (in `finally`, so a read that began
    * meanwhile and read the old rows is never found under the new epoch).
    */
-  async function afterWrite(c: Context, path: string, user: SessionUser | null) {
+  function afterWrite(c: Context, path: string, user: SessionUser | null) {
     const org = ORG_PATH.exec(path);
     if (org?.[1]) {
-      const orgId = decodeURIComponent(org[1]);
+      const orgId = decodeURIComponent(org[1]).toLowerCase();
       const rest = org[2] ?? "";
-      const who = (c.var as { user?: SessionUser }).user ?? user;
+      const who = (c.get("user") as SessionUser | undefined) ?? user;
       const readWrite = CHANNEL_READ_WRITE.exec(rest);
       if (readWrite?.[1]) {
-        invalidateChannelReads(orgId, decodeURIComponent(readWrite[1]));
+        invalidateChannelReads(decodeURIComponent(readWrite[1]));
         if (who) invalidateUserLists(who.id);
         return;
       }
@@ -642,7 +639,7 @@ export function createReadCache(options: ReadCacheOptions) {
       return;
     }
     if (path.startsWith("/api/app/")) {
-      const who = (c.var as { user?: SessionUser }).user ?? user;
+      const who = (c.get("user") as SessionUser | undefined) ?? user;
       // Outside a workspace: the account, its sessions, invitations, a new workspace. Rare, so every kept session
       // goes too (signing another account of the browser out, deleting the account).
       invalidateAuthSessionCache(auth);
@@ -666,7 +663,7 @@ export function createReadCache(options: ReadCacheOptions) {
       try {
         await next();
       } finally {
-        await afterWrite(c, path, user);
+        afterWrite(c, path, user);
       }
       return;
     }
@@ -677,7 +674,7 @@ export function createReadCache(options: ReadCacheOptions) {
     if (rule.scope !== "public" || (rule.userWhenSignedIn && mayHaveSession(c.req.raw.headers))) {
       // The session read once for the request: the route's own `requireSession` reuses it. No session, no cache for
       // private routes: the route answers 401.
-      user = (c.var as { user?: SessionUser }).user ?? (await sessionUser(auth, c.req.raw.headers));
+      user = (c.get("user") as SessionUser | undefined) ?? (await sessionUser(auth, c.req.raw.headers));
       if (!user && rule.scope !== "public") return next();
       if (user) c.set("user" as never, user as never);
     }
@@ -698,18 +695,15 @@ export function createReadCache(options: ReadCacheOptions) {
       return next();
     }
     stats.misses++;
-    let settle: (entry: Entry | null) => void = () => {};
-    const leader = new Promise<Entry | null>((resolve) => {
-      settle = resolve;
-    });
-    inFlight.set(key, leader);
+    const leader = Promise.withResolvers<Entry | null>();
+    inFlight.set(key, leader.promise);
     let entry: Entry | null = null;
     try {
       await next();
       entry = await capture(c, key, rule, user?.id ?? null);
     } finally {
       inFlight.delete(key);
-      settle(entry);
+      leader.resolve(entry);
     }
     if (!entry) return;
     // Epochs moved while the route read: the key is already a past one, so nothing would find it.

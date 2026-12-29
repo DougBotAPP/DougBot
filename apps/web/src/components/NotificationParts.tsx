@@ -1,5 +1,6 @@
-import { type AppNotification, type NotificationActor, useApprovals } from "@dougbot/client";
+import { type AppNotification, type Approval, type NotificationActor, useApprovals } from "@dougbot/client";
 import { aiGovernanceLine } from "@dougbot/client/lib/ai-governance-notice";
+import { approvalIndex } from "@dougbot/client/lib/approval-card";
 import { approvalDoing } from "@dougbot/client/lib/approval-words";
 import { appCreatedLine } from "@dougbot/client/lib/apps";
 import { WORKSPACE_COMPUTER_KIND } from "@dougbot/client/lib/computer";
@@ -244,22 +245,28 @@ type WhatKey =
   | "adminAskConnector"
   | "reaction";
 
-/** The line on top of a row: who did what, where. */
-export function Headline({
-  n,
-  dir,
-  channelName,
-}: {
+interface HeadlineProps {
   n: AppNotification;
   dir: Dir;
   channelName: (id: string) => string;
-}) {
+  /** The inbox already knows whether the request is listed. */
+  approval?: Approval | null;
+}
+
+function ListedHeadline({ orgId, id, ...props }: HeadlineProps & { orgId: string; id: string }) {
+  const list = useApprovals(orgId);
+  return <Headline {...props} approval={approvalIndex(list.data).get(id) ?? null} />;
+}
+
+/** The line on top of a row: who did what, where. */
+export function Headline(props: HeadlineProps) {
+  const { n, dir, channelName, approval } = props;
   const { t, i18n } = useTranslation();
   // A personal workspace (ADR 0159): its computer is its person's agents', and its name ("Personal") says no place.
   const { org } = useOrg();
   const personal = isPersonal(org);
-  // An approval says what it will do (ADR 0273), once its request is known here.
-  const approvals = useApprovals(org.id).data;
+  if (approval === undefined && n.kind === "approval" && n.source.approvalId)
+    return <ListedHeadline {...props} orgId={org.id} id={n.source.approvalId} />;
   const name = nameOf(t, dir, n.actors[0]);
   const names = namesText(
     t,
@@ -343,9 +350,8 @@ export function Headline({
     case "issue_status":
       return n.latest.statusTo === "done" ? k("issueDone", { name }) : k("issueStatus", { name });
     case "approval": {
-      const asked = n.source.approvalId ? approvals?.find((a) => a.id === n.source.approvalId) : undefined;
-      return asked
-        ? k("approvalDoing", { name, doing: approvalDoing(t, asked, i18n.language) })
+      return approval
+        ? k("approvalDoing", { name, doing: approvalDoing(t, approval, i18n.language) })
         : k("approval", { name });
     }
     case "mission_finished":

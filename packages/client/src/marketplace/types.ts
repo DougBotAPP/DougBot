@@ -3,10 +3,11 @@ import type {
   MarketplaceBotView,
   MarketplaceCategory,
   MarketplaceEditableAgent,
-  MarketplaceOperationGuide,
+  MarketplaceOriginView,
   MarketplacePermissions,
   MarketplaceSkillView,
-  MarketplaceSyncStatus,
+  MarketplaceOperationMember as OperationMember,
+  MarketplaceOperationView as OperationView,
 } from "@dougbot/tokens/marketplace";
 import type { ApiRule } from "../api/types";
 
@@ -15,76 +16,13 @@ export * from "@dougbot/tokens/marketplace";
 export type MarketplaceBotPart = "name" | "description" | "instructions" | "skills" | "knowledge";
 export type MarketplaceSkillPart = "name" | "description" | "instructions";
 
-export interface MarketplaceOriginView {
-  itemKey: string;
-  listingId: string | null;
-  source: "builtin" | "listing" | "feed";
-  sourceName: string;
-  authorName: string;
-  visibility: "curated" | "org" | "public";
-  installedVersion: number;
-  latestVersion: number | null;
-  status: MarketplaceSyncStatus;
-  customizedParts: string[];
-  pendingUpdateParts: string[];
-  conflictingParts: string[];
-  autoUpdate: boolean;
-  installedAt: string;
-  syncedAt: string | null;
-  lastSync: {
-    at: string;
-    fromVersion: number;
-    toVersion: number;
-    updatedParts: string[];
-    keptCustomParts: string[];
-    addedSkills?: string[];
-    preservedDisabledSkills?: string[];
-  } | null;
-}
-
-/** A whole team for one project, installed in one click (doug-0114, addendum 2026-12-07). */
-export interface MarketplaceOperationView {
-  guide?: MarketplaceOperationGuide;
-  installedLeadId?: string;
-  id: string;
-  slug: string;
-  name: string;
-  summary: string;
-  description: string;
-  category: string;
-  tags: string[];
-  authorName: string;
-  /** Connector presets the team works best with, in order. */
-  connectors: string[];
-  members: MarketplaceOperationMember[];
-}
-
-export interface MarketplaceOperationMember {
-  key: string;
-  title: string;
-  lead: boolean;
-  role: string;
-  summary: string;
-  appearance: MarketplaceAppearance | null;
-  skills: { slug: string; name: string }[];
-  /** `rule`: the cron as a rule, said by `ruleSentence`; null where none says it. */
-  routines: { name: string; cron: string; rule: ApiRule | null }[];
-}
+export type MarketplaceOperationView = OperationView<ApiRule>;
+export type MarketplaceOperationMember = OperationMember<ApiRule>;
 
 export interface InstallMarketplaceOperationInput {
   project: string;
   startNow?: boolean;
   locale?: string;
-}
-
-export interface InstallMarketplaceOperationResult {
-  project: string;
-  agents: { id: string; name: string; handle: string; key: string; lead: boolean }[];
-  routineIds: string[];
-  /** Left paused though asked to start: the workspace's routine cap. */
-  pausedRoutines: number;
-  folderId: string | null;
-  connectors: string[];
 }
 
 export interface MarketplaceCatalogView {
@@ -163,26 +101,12 @@ export interface ImportMarketplaceSkillResult {
   installId: string;
 }
 
-export interface PublishMarketplaceBotInput {
+export interface PublishMarketplaceBotInput extends Omit<PublishMarketplaceVersionInput, "agentId" | "skillId"> {
   agentId: string;
-  name?: string;
-  summary?: string;
-  description?: string;
-  category?: MarketplaceCategory;
-  tags?: string[];
-  visibility?: "org" | "public";
-  authorName?: string;
 }
 
-export interface PublishMarketplaceSkillInput {
+export interface PublishMarketplaceSkillInput extends Omit<PublishMarketplaceVersionInput, "agentId" | "skillId"> {
   skillId: string;
-  name?: string;
-  summary?: string;
-  description?: string;
-  category?: MarketplaceCategory;
-  tags?: string[];
-  visibility?: "org" | "public";
-  authorName?: string;
 }
 
 export interface PublishMarketplaceVersionInput {
@@ -232,51 +156,6 @@ export interface MarketplaceShare {
   /** `<PUBLIC_URL>/s/<shareId>`. */
   url: string;
 }
-
-/** A shared bot or skill, as its public page shows it. */
-export interface SharedMarketplaceItem {
-  shareId: string;
-  kind: "bot" | "skill";
-  name: string;
-  summary: string;
-  description: string;
-  category: string;
-  tags: string[];
-  authorName: string;
-  version: number;
-  installCount: number;
-  updatedAt: string;
-  bot: {
-    handle: string;
-    role: string;
-    instructions: string;
-    appearance: MarketplaceAppearance | null;
-    skills: { slug: string; name: string; description: string }[];
-    knowledgeCount: number;
-  } | null;
-  skill: { slug: string; description: string; body: string } | null;
-  /** Only the start of its texts: read without signing in. */
-  preview: boolean;
-}
-
-/** One item of the public Marketplace's grid (doug-0114 addendum 2026-12-10): read without a session. */
-export interface PublicMarketplaceCard {
-  id: string;
-  kind: "bot" | "skill";
-  name: string;
-  summary: string;
-  category: string;
-  tags: string[];
-  authorName: string;
-  installCount: number;
-  bot: { handle: string; role: string; appearance: MarketplaceAppearance | null } | null;
-}
-
-/**
- * One public Marketplace item's page: a link's page with the Marketplace's id in place of the link. `shareId`: a
- * listing's public link, the address another server opens it by; null for an item every server has.
- */
-export type PublicMarketplaceItem = Omit<SharedMarketplaceItem, "shareId"> & { id: string; shareId: string | null };
 
 export interface ImportSharedMarketplaceItemInput {
   handle?: string;

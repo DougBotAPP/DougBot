@@ -1,32 +1,17 @@
-import {
-  dedupe,
-  formatSearch,
-  parseSearch,
-  rememberSearch,
-  type SearchOp,
-  type SearchSort,
-  searchChipKey,
-  searchSortFor,
-  searchWords,
-  typingOperator,
-} from "@dougbot/client/lib/search-filters";
-import { useSearchChips } from "@dougbot/client/lib/search-recovery";
+import { firstMatches, type SearchOp } from "@dougbot/client/lib/search-filters";
 import { Stack, useIsFocused } from "expo-router";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { BackHandler, Keyboard, Platform, ScrollView, StyleSheet, type TextInputInstance, View } from "react-native";
 import Animated from "react-native-reanimated";
 import type { SearchBarCommands } from "react-native-screens";
-import { STORED } from "@/lib/storage";
 import { SearchField, SectionHeader, useTheme } from "@/ui";
 import { useOpenMotion } from "@/ui/motion/light";
 import { ConversationRowView } from "../chats/ConversationRowView";
 import { kindOf } from "../chats/logic";
-import { useOrgId } from "../shared/hooks";
 import { PushedLargeTitle } from "../shared/PushedLargeTitle";
 import { useConversations } from "../shared/queries";
-import { useRecentSearches, useSearchDirectory } from "./hooks";
-import { typeSearch } from "./logic";
+import { useSearchDraft } from "./hooks";
 import { FilterChips, FilteredResults, FilterWords, OperatorPicker, RecentSearches } from "./SearchFilters";
 import { SearchResults } from "./SearchResults";
 
@@ -48,75 +33,21 @@ interface SearchFieldHandle {
  * (ADR 0123), the recent searches kept per workspace on this phone, and the sort.
  */
 function useSearch(field: SearchFieldHandle) {
-  const { t } = useTranslation();
-  const [q, setQ] = useState("");
-  const orgId = useOrgId();
-  const { chips, setChips, remove, undo } = useSearchChips(orgId, q, []);
+  const draft = useSearchDraft(undefined, field.setText);
   const [searching, setSearching] = useState(false);
-  // Null until picked: by relevance with words, newest first without (as on the web).
-  const [sort, setSort] = useState<SearchSort | null>(null);
-  const directory = useSearchDirectory();
-  const searchingWords = useMemo(() => searchWords(t), [t]);
-  const text = parseSearch(q, directory, searchingWords).text;
-  const words = q.trim().length > 0 || chips.length > 0;
-  const show = (value: string) => {
-    setQ(value);
-    field.setText?.(value);
-  };
-
-  // Recent searches: this phone's, per workspace.
-  const [recent, saveRecent] = useRecentSearches(STORED.searchRecent, orgId);
-  const remember = () => {
-    const s = formatSearch(chips, text);
-    if (s) saveRecent(rememberSearch(recent, s));
-  };
-  const pickRecent = (s: string) => {
-    const parsed = parseSearch(s, directory, searchingWords);
-    setChips(parsed.chips);
-    show(parsed.text);
-    saveRecent(rememberSearch(recent, s));
-  };
-  const change = (value: string) => {
-    const next = typeSearch(value, chips, directory, searchingWords);
-    setChips(next.chips);
-    if (next.q === value) setQ(value);
-    else show(next.q);
-  };
+  const active = !!draft.q.trim() || draft.shown.length > 0;
   // A filter word starts its operator in the field ("de:"), and the picker under it takes over.
   const startOp = (op: SearchOp) => {
-    show(`${searchingWords.ops[op]}:`);
+    draft.show(`${draft.words.ops[op]}:`);
     field.focus();
   };
   const cancel = () => {
-    setQ("");
-    setChips([]);
+    draft.reset();
     setSearching(false);
     field.blur();
     Keyboard.dismiss();
   };
-  return {
-    q,
-    chips,
-    setChips,
-    remove,
-    undo,
-    show,
-    sort,
-    setSort,
-    searching,
-    setSearching,
-    directory,
-    searchingWords,
-    text,
-    words,
-    recent,
-    saveRecent,
-    remember,
-    pickRecent,
-    change,
-    startOp,
-    cancel,
-  };
+  return { ...draft, searching, setSearching, active, startOp, cancel };
 }
 
 type SearchState = ReturnType<typeof useSearch>;
@@ -127,49 +58,23 @@ function SearchBody({ s }: { s: SearchState }) {
   const list = useConversations();
   return (
     <>
-      {s.chips.length > 0 ? (
-        <FilterChips
-          chips={s.chips}
-          onRemove={(c) => s.setChips(s.chips.filter((x) => searchChipKey(x) !== searchChipKey(c)))}
-        />
-      ) : null}
-      {typingOperator(s.q, s.searchingWords) ? (
-        <OperatorPicker
-          text={s.q}
-          directory={s.directory}
-          words={s.searchingWords}
-          onPick={(chip, rest) => {
-            s.setChips(dedupe([...s.chips, chip]));
-            s.show(rest);
-          }}
-        />
-      ) : s.chips.length > 0 || s.undo ? (
-        <FilteredResults
-          chips={s.chips}
-          remove={s.remove}
-          undo={s.undo}
-          text={s.text}
-          directory={s.directory}
-          sort={searchSortFor(s.sort, s.text)}
-          onSort={s.setSort}
-          onClear={() => s.setChips([])}
-          onOpen={s.remember}
-        />
-      ) : s.words ? (
-        <SearchResults q={s.text} />
+      {s.shown.length > 0 ? <FilterChips chips={s.shown} onRemove={s.onRemove} /> : null}
+      {s.picker ? (
+        <OperatorPicker {...s.picker} />
+      ) : s.shown.length || s.results.undo ? (
+        <FilteredResults {...s.results} />
+      ) : s.active ? (
+        <SearchResults q={s.results.text} />
       ) : (
         <View>
-          <RecentSearches recent={s.recent} onPick={s.pickRecent} onClear={() => s.saveRecent([])} />
+          <RecentSearches recent={s.recent} onPick={s.pickRecent} onClear={s.clearRecent} />
           <FilterWords onPick={s.startOp} />
           {list.rows.length > 0 ? (
             <View>
               <SectionHeader title={t("mobile.find.conversations")} />
-              {list.rows
-                .filter((r) => kindOf(r) !== "threads")
-                .slice(0, RECENT)
-                .map((r) => (
-                  <ConversationRowView key={r.key} row={r} live={false} />
-                ))}
+              {firstMatches(list.rows, RECENT, (r) => kindOf(r) !== "threads").map((r) => (
+                <ConversationRowView key={r.key} row={r} live={false} />
+              ))}
             </View>
           ) : null}
         </View>
@@ -203,7 +108,7 @@ export function SearchScreen() {
 
   // Android's back clears the words first (like Cancelar), not the app.
   useEffect(() => {
-    if (!(s.words || s.searching) || !focused) return;
+    if (!(s.active || s.searching) || !focused) return;
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
       s.cancel();
       return true;
@@ -213,7 +118,7 @@ export function SearchScreen() {
 
   // The field and what follows slide up as the title folds away (and back down when it returns).
   const layout = useOpenMotion().slide;
-  const collapsed = s.searching || s.words;
+  const collapsed = s.searching || s.active;
   return (
     <PushedLargeTitle title={t("mobile.find.title")} collapsed={collapsed} keyboard>
       <Animated.View layout={layout}>

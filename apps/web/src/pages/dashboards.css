@@ -215,14 +215,6 @@ html:not([data-pointer]) .db-card:focus-visible {
   font-weight: 650;
   color: var(--ink2);
 }
-.db-hint {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 0;
-  font-size: 12.5px;
-  color: var(--muted);
-}
 .db-grow {
   flex: 1;
 }

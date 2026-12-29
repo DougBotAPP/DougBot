@@ -140,7 +140,7 @@ export function PhoneLineCard() {
       </Locked>
       <span className="ac-acts">
         <Button type="submit" variant="primary" disabled={!ready} loading={save.isPending}>
-          {t("liveVoice.phoneLine.save")}
+          {t("common.connect")}
         </Button>
         <Button variant="ghost" onClick={close}>
           {t("common.cancel")}

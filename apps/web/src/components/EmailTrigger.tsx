@@ -1,43 +1,22 @@
-import type { MailAccount, MailFolder, Routine, RoutineEmailFilter } from "@dougbot/client";
+/**
+ * "Quando chegar um email" (ADR 0038): which mailbox, which folder (the inbox
+ * by default) and optional filters (de, assunto contém, texto contém).
+ */
+import type { RoutineEmailFilter } from "@dougbot/client";
 import { useAgentMail, useMailAccounts, useMailFolders } from "@dougbot/client";
 import { upperFirst } from "@dougbot/client/lib/format";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
+import { type EmailDraft as EmailTriggerDraft, INBOX, inboxOf, isInbox } from "@dougbot/client/lib/routine-form";
 import { mailboxReader, triggerChoices } from "@dougbot/client/lib/routines";
 import { Field, Icon, Input, Select } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
-import type { TFunction } from "i18next";
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { AddressList } from "@/components/AddressList";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
 
-/**
- * "Quando chegar um email" (ADR 0038): which mailbox, which folder (the inbox
- * by default) and optional filters (de, assunto contém, texto contém).
- */
-export interface EmailTriggerDraft {
-  accountId: string;
-  folder: string;
-  filter: RoutineEmailFilter;
-}
-
-export const INBOX = "INBOX";
-
-/** The inbox among a mailbox's folders (by role, then by name), or the IMAP name. */
-export const inboxOf = (folders: MailFolder[] | undefined) =>
-  folders?.find((f) => f.role === "inbox")?.id ?? folders?.find((f) => f.id.toUpperCase() === INBOX)?.id ?? INBOX;
-
-export const isInbox = (folder: string) => folder.toUpperCase() === INBOX;
-
-/** Only the filters that say something (empty ones are left out of the trigger). */
-export function cleanFilter(filter: RoutineEmailFilter): RoutineEmailFilter {
-  return {
-    ...(filter.from && filter.from.length > 0 ? { from: filter.from } : {}),
-    ...(filter.subject?.trim() ? { subject: filter.subject.trim() } : {}),
-    ...(filter.text?.trim() ? { text: filter.text.trim() } : {}),
-  };
-}
+export type { EmailTriggerDraft };
 
 export function EmailTriggerFields({
   value,
@@ -196,14 +175,4 @@ export function AgentAccessNote({
       </span>
     </p>
   );
-}
-
-/** "Quando chegar um email em ana@empresa.com (Clientes)": the folder only when it isn't the inbox. */
-export function emailWhen(t: TFunction, routine: Routine, accounts: MailAccount[] | undefined) {
-  if (routine.trigger.type !== "email") return "";
-  const { accountId, folder } = routine.trigger;
-  const address = accounts?.find((a) => a.id === accountId)?.address ?? t("mail.routine.unknownMailbox");
-  return folder && !isInbox(folder)
-    ? t("mail.routine.whenFolder", { address, folder })
-    : t("mail.routine.when", { address });
 }

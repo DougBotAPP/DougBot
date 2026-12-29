@@ -15,10 +15,9 @@ import {
   updateOrgSettings,
   ValidationError,
 } from "../src";
-import { type Fixture, setup } from "./fixtures";
+import { type Fixture, setupEach } from "./fixtures";
 
-let f: Fixture;
-afterEach(() => f?.close());
+const setup = setupEach(afterEach);
 
 const openaiKey = (fx: Fixture, extra: Partial<Parameters<typeof createCredential>[4]> = {}) =>
   createCredential(fx.db, fx.keyWrapper, fx.owner.id, fx.org.id, {
@@ -32,7 +31,7 @@ const openaiKey = (fx: Fixture, extra: Partial<Parameters<typeof createCredentia
 
 describe("credentials per provider", () => {
   test("an OpenAI agent uses the org's OpenAI key (with org/project) and is priced by its model", async () => {
-    f = await setup({ reply: () => ({ chunks: ["oi"], usage: { inputTokens: 1000, outputTokens: 100 } }) });
+    const f = await setup({ reply: () => ({ chunks: ["oi"], usage: { inputTokens: 1000, outputTokens: 100 } }) });
     await openaiKey(f, { makeDefault: true });
     const gpt = await createAgent(f.db, f.owner.id, f.org.id, { name: "Gpt", handle: "gpt" }, { model: "gpt-6-sol" });
     await f.db.insert(schema.channelMembers).values({ orgId: f.org.id, channelId: f.general.id, agentId: gpt.id });
@@ -45,7 +44,7 @@ describe("credentials per provider", () => {
   });
 
   test("no key for the model's provider: the run fails with no_ai and the agent's card says so", async () => {
-    f = await setup();
+    const f = await setup();
     const gpt = await createAgent(f.db, f.owner.id, f.org.id, { name: "Gpt", handle: "gpt" }, { model: "gpt-6-luna" });
     await f.db.insert(schema.channelMembers).values({ orgId: f.org.id, channelId: f.general.id, agentId: gpt.id });
     await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, { body: "@gpt hi" });
@@ -58,7 +57,7 @@ describe("credentials per provider", () => {
   });
 
   test("an agent's key must match its model's provider", async () => {
-    f = await setup();
+    const f = await setup();
     const key = await openaiKey(f);
     await expect(
       createAgent(
@@ -72,7 +71,7 @@ describe("credentials per provider", () => {
   });
 
   test("defaults per provider: make default in one call, 'Tornar padrão', can't remove a default", async () => {
-    f = await setup();
+    const f = await setup();
     const a = await openaiKey(f, { makeDefault: true });
     const b = await openaiKey(f, { label: "second", apiKey: "sk-proj-openai-8888" });
     let list = await listCredentials(f.db, f.owner.id, f.org.id);
@@ -93,7 +92,7 @@ describe("credentials per provider", () => {
   });
 
   test("routing and summaries use the small model of the org's default key's provider", async () => {
-    f = await setup();
+    const f = await setup();
     expect(await smallModelFor(f, f.org.id, { openai: "gpt-6-luna" })).toBe("claude-haiku-5-5");
     await f.db.update(schema.providerCredentials).set({ revokedAt: new Date() });
     await openaiKey(f, { makeDefault: true });
@@ -104,7 +103,7 @@ describe("credentials per provider", () => {
   });
 
   test("a DeepSeek-only workspace: its agent thinks with the DeepSeek key, priced at DeepSeek's rates; system tasks on DeepSeek Flash, never on Kimi's", async () => {
-    f = await setup({ reply: () => ({ chunks: ["oi"], usage: { inputTokens: 1000, outputTokens: 100 } }) });
+    const f = await setup({ reply: () => ({ chunks: ["oi"], usage: { inputTokens: 1000, outputTokens: 100 } }) });
     await f.db.update(schema.providerCredentials).set({ revokedAt: new Date() });
     const key = (provider: "deepseek" | "moonshot", apiKey: string) =>
       createCredential(f.db, f.keyWrapper, f.owner.id, f.org.id, {
@@ -135,7 +134,7 @@ describe("credentials per provider", () => {
 
   test("a Gemini-only workspace: its agent thinks with the Gemini key, priced by its model; routing and summaries on Flash-Lite, with the least thinking it allows", async () => {
     // Flash-Lite has no introductory price, so these costs hold on any date.
-    f = await setup({
+    const f = await setup({
       reply: (request) =>
         request.outputSchema
           ? {

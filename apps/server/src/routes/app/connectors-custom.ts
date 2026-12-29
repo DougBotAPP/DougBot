@@ -23,15 +23,14 @@ import { createRoute, z } from "@hono/zod-openapi";
 import { imageFile } from "../../http/image-file";
 import {
   type AppDeps,
-  body,
-  createAppRouter,
-  errors,
-  json,
-  noContent,
+  described,
   OrgParams,
+  objectBody,
+  organizationRoutes,
   requireSession,
+  returns,
+  scalar,
   security,
-  sessionRoutes,
 } from "./context";
 
 const tags = ["Connectors"];
@@ -42,10 +41,9 @@ const Decision = z.enum(["read", "write", "approval", "off"]);
 export const Outcome = z.enum(["connected", "reconnected", "same_account"]);
 
 /** The person's own connection, which any member adds, instead of the team's (who manages connectors). */
-export const Personal = z.boolean().optional().openapi({
-  description:
-    "The person's own connection, which any member adds (who manages connectors adds the team's): only they see its details, and agents use it for them. GitHub connects for the team only.",
-});
+export const Personal = described.optionalBoolean(
+  "The person's own connection, which any member adds (who manages connectors adds the team's): only they see its details, and agents use it for them. GitHub connects for the team only.",
+);
 
 /**
  * `others=1`: also everyone else's personal connections (who manages connectors only), as read-only rows. A client
@@ -60,21 +58,18 @@ export const OthersQuery = z.object({
 
 const CustomServer = z
   .object({
-    id: z.uuid(),
-    serverUrl: z.string(),
-    label: z.string().openapi({ description: 'The account\'s name here ("Stripe (Acme)", "Stripe 2").' }),
-    accountLabel: z.string().nullable().openapi({
-      description: "The account as the provider names it, when it says (refreshed when tools are listed).",
-    }),
+    id: scalar.uuid,
+    serverUrl: scalar.text,
+    label: described.text('The account\'s name here ("Stripe (Acme)", "Stripe 2").'),
+    accountLabel: described.nullableText(
+      "The account as the provider names it, when it says (refreshed when tools are listed).",
+    ),
     authType: z.enum(["oauth", "api_key"]),
-    headerNames: z.array(z.string()).openapi({
+    headerNames: z.array(scalar.text).openapi({
       description:
         "The request headers typed for it (ADR 0186), by name: their values are never returned. Empty when it has none, and for a reader who doesn't manage connectors.",
     }),
-    iconUrl: z
-      .string()
-      .nullable()
-      .openapi({ description: "The server's own icon (`/api/app/connector-icons/…`); null = a monogram." }),
+    iconUrl: described.nullableText("The server's own icon (`/api/app/connector-icons/…`); null = a monogram."),
     via: z.literal("composio").optional().openapi({
       description: "A service through Composio (ADR 0107): its address means nothing to people, so the apps hide it.",
     }),
@@ -85,57 +80,50 @@ const CustomServer = z
     events: z.array(z.enum(CONNECTOR_EVENTS)).openapi({
       description: "What routines can wait on from it (ADR 0130): `millionsend.email.received`.",
     }),
-    toolsError: z.string().nullable().openapi({
-      description:
-        "Why its tools couldn't be read the last time they were listed (short); null when they were. The apps say it with Tentar de novo (`…/refresh`).",
-    }),
+    toolsError: described.nullableText(
+      "Why its tools couldn't be read the last time they were listed (short); null when they were. The apps say it with Tentar de novo (`…/refresh`).",
+    ),
     tools: z.array(
       z.object({
-        name: z.string(),
-        description: z.string(),
-        readOnlyHint: z.boolean().nullable(),
+        name: scalar.text,
+        description: scalar.text,
+        readOnlyHint: scalar.nullableBoolean,
         suggestedAccess: Access.nullable().openapi({ description: "Our suggestion until an admin decides." }),
         access: Decision.nullable().openapi({ description: "Null = not classified yet: hidden from agents." }),
         level: Decision.openapi({ description: "The decision, else the suggestion." }),
         suggestionSource: z.enum(["annotation", "verb", "preset", "judge", "judge_failed"]).nullable().openapi({
           description: "Where the suggestion came from: the server's hints, the name's verb, or the judge.",
         }),
-        suggestionReason: z
-          .string()
-          .nullable()
-          .openapi({ description: "Why, as a code the web translates (`spends_money`, `unknown`…)." }),
-        sensitive: z.boolean().openapi({ description: "May only ask for approval or be off." }),
-        pending: z
-          .boolean()
-          .openapi({ description: "The name couldn't decide it and no one confirmed the suggestion yet." }),
-        off: z.boolean(),
+        suggestionReason: described.nullableText("Why, as a code the web translates (`spends_money`, `unknown`…)."),
+        sensitive: described.boolean("May only ask for approval or be off."),
+        pending: described.boolean("The name couldn't decide it and no one confirmed the suggestion yet."),
+        off: scalar.boolean,
         nameParts: z
-          .object({ verb: z.string().nullable(), words: z.array(z.string()) })
+          .object({ verb: scalar.nullableText, words: z.array(scalar.text) })
           .openapi({ description: "The readable name's parts (verb and words, English); the web localizes them." }),
-        subject: z.string().openapi({ description: "The resource it is about (from the name): tools group by it." }),
-        label: z.string(),
-        firstSeenAt: z.string(),
+        subject: described.text("The resource it is about (from the name): tools group by it."),
+        label: scalar.text,
+        firstSeenAt: scalar.text,
       }),
     ),
-    reviewedAt: z.string().nullable(),
-    createdAt: z.string(),
-    ownerUserId: z.string().nullable().openapi({
-      description:
-        "A personal connection's person (ADR 0099 addendum): only they see its details and give it to agents, and its tools serve runs that person is behind. Someone else's comes with its name, service and person only, to who manages connectors. Null: the team's.",
-    }),
-    agentIds: z.array(z.uuid()).optional().openapi({
+    reviewedAt: scalar.nullableText,
+    createdAt: scalar.text,
+    ownerUserId: described.nullableText(
+      "A personal connection's person (ADR 0099 addendum): only they see its details and give it to agents, and its tools serve runs that person is behind. Someone else's comes with its name, service and person only, to who manages connectors. Null: the team's.",
+    ),
+    agentIds: z.array(scalar.uuid).optional().openapi({
       description: "A personal connection's agents (a grant of their own on it), in the list only.",
     }),
   })
   .openapi("CustomServer");
 
-const ServerParams = OrgParams.extend({ serverId: z.uuid() });
+const ServerParams = OrgParams.extend({ serverId: scalar.uuid });
 
 const ConnectStart = z.union([
   z.object({ status: z.literal("connected"), server: CustomServer, outcome: Outcome }),
   z.object({
     status: z.literal("oauth"),
-    authorizeUrl: z.string(),
+    authorizeUrl: scalar.text,
     pasteBack: z.literal(true).optional().openapi({
       description:
         "The sign-in comes back to the person's computer, where nothing listens (Frame.io takes no other redirect; ElevenLabs, when only a private network reaches this server): open `authorizeUrl` in a new tab, then send the `state` and `code` of the address that tab ends on to `oauth/complete`.",
@@ -146,16 +134,14 @@ const ConnectStart = z.union([
     reason: z.literal("not_approved").optional().openapi({
       description: "It has OAuth but only lets in apps it approved, and DougBot isn't one yet.",
     }),
-    detail: z.string().optional().openapi({
-      description:
-        "With `not_approved`: how the server refused our registration, in its own words (`error: error_description`, at most 200 characters).",
-    }),
+    detail: described.optionalText(
+      "With `not_approved`: how the server refused our registration, in its own words (`error: error_description`, at most 200 characters).",
+    ),
   }),
 ]);
-const ReconnectId = z.uuid().optional().openapi({
-  description:
-    "Reconectar: the account whose sign-in or key this replaces (same address; its name, tools and grants stay). Without it a new account comes in.",
-});
+const ReconnectId = described.optionalUuid(
+  "Reconectar: the account whose sign-in or key this replaces (same address; its name, tools and grants stay). Without it a new account comes in.",
+);
 
 /**
  * Custom MCP servers by URL (admins): MCP-native OAuth (discovery + dynamic
@@ -165,9 +151,7 @@ const ReconnectId = z.uuid().optional().openapi({
  */
 export function customConnectorRoutes(deps: AppDeps) {
   const { db, config, adapters } = deps;
-  const app = createAppRouter(deps);
-  const endpoints = sessionRoutes(app, tags);
-  app.use("/organizations/*", requireSession(deps.auth));
+  const { app, workspace } = organizationRoutes(deps, tags);
   app.use("/connector-icons/*", requireSession(deps.auth));
   const composio = composioConnectorsOf(adapters.mail);
   const custom: CustomDeps = {
@@ -197,17 +181,17 @@ export function customConnectorRoutes(deps: AppDeps) {
     ),
   );
 
-  endpoints.get(
-    "/organizations/{orgId}/connectors/custom",
+  workspace.get(
+    "/connectors/custom",
     {
       summary: "Custom MCP servers and their tools",
-      request: { params: OrgParams, query: OthersQuery },
-      responses: { 200: json(z.object({ servers: z.array(CustomServer) })), ...errors },
+      query: OthersQuery,
+      responses: returns.object({ servers: z.array(CustomServer) }),
     },
-    async (c) =>
+    async (c, { orgId }, userId) =>
       c.json(
         {
-          servers: await listCustomServers(db, c.get("user").id, c.req.valid("param").orgId, {
+          servers: await listCustomServers(db, userId, orgId, {
             others: c.req.valid("query").others === "1",
           }),
         },
@@ -215,64 +199,53 @@ export function customConnectorRoutes(deps: AppDeps) {
       ),
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/connectors/custom",
+  workspace.post(
+    "/connectors/custom",
     {
       summary: "Connect an https MCP server: connected, OAuth to finish, or an API key is needed",
       description:
         "A server's account is every agent's, whole (`connector:*`): its tools reach them once classified, and sensitive ones still ask for approval. The same address again is another account (\"Stripe 2\"), every agent's too; the same account again (the provider says) refreshes its sign-in (`outcome: same_account`). With `connectionId`, that account gets the new sign-in in place (`reconnected`); signing in to another account there is a 409 `connector.other_account`, and a sign-in whose account can't be checked a 409 `connector.account_unknown` (try again). `headers` (ADR 0186) are sent with every request to the server, the key's `Authorization` on top; without a key, a server that answers with them is connected by them alone, and one that asks for a sign-in is a 400 `connector.headers_with_sign_in`. A header that isn't taken is a 400 whose `params` name it (`header`, and `index`, its place in the list): `connector.header_name`, `connector.header_value`, `connector.header_reserved`, `connector.header_twice`, `connector.header_and_key` (`Authorization` beside a key), or `connector.headers_too_many`. With `connectionId` and no `headers`, saved ones that can no longer be read are a 400 `connector.headers_unreadable`: send them again, or `[]`.",
-      request: {
-        params: OrgParams,
-        body: body(
-          z.object({
-            serverUrl: z.string().min(1).max(500),
-            apiKey: z.string().max(2000).optional(),
-            label: z.string().max(80).optional(),
-            returnTo: z.string().max(500).optional(),
-            connectionId: ReconnectId,
-            personal: Personal,
-            headers: z
-              .array(z.object({ name: z.string(), value: z.string() }))
-              .optional()
-              .openapi({
-                description:
-                  "Request headers for a server by address: at most 10, each an HTTP token for a name (64 characters) and a one-line value of printable ASCII (2,000). With `connectionId`: absent keeps the ones the account has, an empty list removes them, a list replaces them.",
-              }),
+      body: objectBody({
+        serverUrl: z.string().min(1).max(500),
+        apiKey: z.string().max(2000).optional(),
+        label: z.string().max(80).optional(),
+        returnTo: z.string().max(500).optional(),
+        connectionId: ReconnectId,
+        personal: Personal,
+        headers: z
+          .array(z.object({ name: scalar.text, value: scalar.text }))
+          .optional()
+          .openapi({
+            description:
+              "Request headers for a server by address: at most 10, each an HTTP token for a name (64 characters) and a one-line value of printable ASCII (2,000). With `connectionId`: absent keeps the ones the account has, an empty list removes them, a list replaces them.",
           }),
-        ),
-      },
-      responses: { 200: json(ConnectStart), ...errors },
+      }),
+      responses: returns.ok(ConnectStart),
     },
-    async (c) => {
-      const started = await connectCustomServer(
-        custom,
-        c.get("user").id,
-        c.req.valid("param").orgId,
-        c.req.valid("json"),
-      );
+    async (c, { orgId }, userId) => {
+      const started = await connectCustomServer(custom, userId, orgId, c.req.valid("json"));
       return c.json(started, 200);
     },
   );
 
   const Preset = z
     .object({
-      id: z.string(),
-      label: z.string(),
-      description: z.string(),
-      icon: z.string(),
-      serverUrl: z.string(),
-      soon: z.boolean().openapi({ description: "The vendor hasn't approved DougBot yet: it can't be connected." }),
+      id: scalar.text,
+      label: scalar.text,
+      description: scalar.text,
+      icon: scalar.text,
+      serverUrl: scalar.text,
+      soon: described.boolean("The vendor hasn't approved DougBot yet: it can't be connected."),
     })
     .openapi("McpPreset");
-  endpoints.get(
-    "/organizations/{orgId}/connectors/presets",
+  workspace.get(
+    "/connectors/presets",
     {
       summary: "One-click connectors: official MCP servers with OAuth and dynamic registration",
-      request: { params: OrgParams },
-      responses: { 200: json(z.object({ presets: z.array(Preset) })), ...errors },
+      responses: returns.object({ presets: z.array(Preset) }),
     },
-    async (c) => {
-      await requirePermission(db, c.get("user").id, c.req.valid("param").orgId, "read");
+    async (c, { orgId }, userId) => {
+      await requirePermission(db, userId, orgId, "read");
       const presets = MCP_PRESETS.map((p) => ({
         id: p.id,
         label: p.label,
@@ -285,23 +258,18 @@ export function customConnectorRoutes(deps: AppDeps) {
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/connectors/presets/{presetId}/connect",
+  workspace.post(
+    "/connectors/presets/{presetId}/connect",
     {
       summary:
         "Connect a one-click connector (the team's by admins, a personal one by any member): returns the OAuth URL to open",
       description:
         "After the OAuth, our suggested classification is applied to its tools (admins can change it). No app registration needed. Accounts and `connectionId` as in `POST …/connectors/custom`. It connects by the way the catalog lists for it (the vendor's server, or Composio, ADR 0107). A `soon` one Composio doesn't serve here is refused (400 `connector.not_approved`): its vendor hasn't approved DougBot yet.",
-      request: {
-        params: OrgParams.extend({ presetId: z.string().max(60) }),
-        body: body(
-          z.object({ returnTo: z.string().max(500).optional(), connectionId: ReconnectId, personal: Personal }),
-        ),
-      },
-      responses: { 200: json(ConnectStart), ...errors },
+      params: OrgParams.extend({ presetId: z.string().max(60) }),
+      body: objectBody({ returnTo: z.string().max(500).optional(), connectionId: ReconnectId, personal: Personal }),
+      responses: returns.ok(ConnectStart),
     },
-    async (c) => {
-      const { orgId, presetId } = c.req.valid("param");
+    async (c, { orgId, presetId }, userId) => {
       const preset = mcpPreset(presetId);
       if (!preset) throw new NotFoundError("Unknown connector");
       const way = connectorListing({ oauthApps: custom.oauthApps ?? {}, composio }).find((e) => e.id === preset.id);
@@ -311,7 +279,7 @@ export function customConnectorRoutes(deps: AppDeps) {
         });
       }
       const { returnTo, connectionId, personal } = c.req.valid("json");
-      const started = await connectCustomServer(custom, c.get("user").id, orgId, {
+      const started = await connectCustomServer(custom, userId, orgId, {
         serverUrl: way?.serverUrl ?? preset.serverUrl,
         label: preset.label,
         returnTo,
@@ -322,83 +290,66 @@ export function customConnectorRoutes(deps: AppDeps) {
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/connectors/custom/{serverId}/refresh",
+  workspace.post(
+    "/connectors/custom/{serverId}/refresh",
     {
       summary: "List the server's tools again (new ones come back unclassified)",
-      request: { params: ServerParams },
-      responses: { 200: json(CustomServer), ...errors },
+      params: ServerParams,
+      responses: returns.ok(CustomServer),
     },
-    async (c) => {
-      const { orgId, serverId } = c.req.valid("param");
-      return c.json(await refreshCustomServer(custom, c.get("user").id, orgId, serverId), 200);
-    },
+    async (c, { orgId, serverId }, userId) => c.json(await refreshCustomServer(custom, userId, orgId, serverId), 200),
   );
 
-  endpoints.put(
-    "/organizations/{orgId}/connectors/custom/{serverId}/tools",
+  workspace.put(
+    "/connectors/custom/{serverId}/tools",
     {
       summary: "Save the label and the classification of each tool",
       description:
         "Sensitive tools may only be `approval` or `off` (400 otherwise). `confirmed: false` applies a suggestion but leaves an ambiguous tool waiting for a decision.",
-      request: {
-        params: ServerParams,
-        body: body(
-          z.object({
-            label: z.string().max(80),
-            tools: z
-              .array(
-                z.object({
-                  name: z.string(),
-                  access: Decision,
-                  label: z.string().max(120),
-                  confirmed: z.boolean().optional(),
-                }),
-              )
-              .max(1000),
-          }),
-        ),
-      },
-      responses: { 200: json(CustomServer), ...errors },
+      params: ServerParams,
+      body: objectBody({
+        label: z.string().max(80),
+        tools: z
+          .array(
+            z.object({
+              name: scalar.text,
+              access: Decision,
+              label: z.string().max(120),
+              confirmed: scalar.optionalBoolean,
+            }),
+          )
+          .max(1000),
+      }),
+      responses: returns.ok(CustomServer),
     },
-    async (c) => {
-      const { orgId, serverId } = c.req.valid("param");
-      return c.json(await saveCustomTools(custom, c.get("user").id, orgId, serverId, c.req.valid("json")), 200);
-    },
+    async (c, { orgId, serverId }, userId) =>
+      c.json(await saveCustomTools(custom, userId, orgId, serverId, c.req.valid("json")), 200),
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/connectors/custom/{serverId}/accept-suggestion",
+  workspace.post(
+    "/connectors/custom/{serverId}/accept-suggestion",
     {
       summary: "Classify every pending tool as suggested, in one call; lists agents that could get access",
-      request: { params: ServerParams },
-      responses: {
-        200: json(
-          z.object({
-            server: CustomServer,
-            agentsWithoutAccess: z.array(z.object({ id: z.uuid(), name: z.string(), handle: z.string() })),
-            suggestedGrant: z.object({ connectors: z.record(z.string(), z.boolean()) }),
-          }),
-        ),
-        ...errors,
-      },
+      params: ServerParams,
+      responses: returns.object({
+        server: CustomServer,
+        agentsWithoutAccess: z.array(z.object({ id: scalar.uuid, name: scalar.text, handle: scalar.text })),
+        suggestedGrant: z.object({ connectors: z.record(scalar.text, scalar.boolean) }),
+      }),
     },
-    async (c) => {
-      const { orgId, serverId } = c.req.valid("param");
-      return c.json(await acceptCustomSuggestion(custom, c.get("user").id, orgId, serverId), 200);
-    },
+    async (c, { orgId, serverId }, userId) =>
+      c.json(await acceptCustomSuggestion(custom, userId, orgId, serverId), 200),
   );
 
-  endpoints.delete(
-    "/organizations/{orgId}/connectors/custom/{serverId}",
+  workspace.delete(
+    "/connectors/custom/{serverId}",
     {
       summary: "Disconnect a custom server (agents lose its scopes)",
-      request: { params: ServerParams },
-      responses: { 204: noContent[204], ...errors },
+      params: ServerParams,
+      responses: returns.done,
     },
-    async (c) => {
-      const { orgId, serverId } = c.req.valid("param");
-      await revokeConnection(db, c.get("user").id, orgId, serverId, composio);
+    async (c, { orgId, serverId }, userId) => {
+      await revokeConnection(db, userId, orgId, serverId, composio);
       return c.body(null, 204);
     },
   );
@@ -413,7 +364,7 @@ export function customConnectorRoutes(deps: AppDeps) {
       ...changes,
       summary: "MCP tools waiting for a review of their change: always none",
       request: { params: OrgParams },
-      responses: { 200: json(z.object({ changes: z.array(z.unknown()) })), ...errors },
+      responses: returns.object({ changes: z.array(z.unknown()) }),
     }),
     async (c) => {
       await requirePermission(db, c.get("user").id, c.req.valid("param").orgId, "manage_connectors");
@@ -427,8 +378,8 @@ export function customConnectorRoutes(deps: AppDeps) {
       path: "/organizations/{orgId}/connectors/{connectionId}/tools/{toolName}/accept-change",
       ...changes,
       summary: "Accept a tool's change: does nothing",
-      request: { params: OrgParams.extend({ connectionId: z.uuid(), toolName: z.string().min(1).max(200) }) },
-      responses: { 204: noContent[204], ...errors },
+      request: { params: OrgParams.extend({ connectionId: scalar.uuid, toolName: z.string().min(1).max(200) }) },
+      responses: returns.done,
     }),
     async (c) => {
       await requirePermission(db, c.get("user").id, c.req.valid("param").orgId, "manage_connectors");
@@ -442,8 +393,8 @@ export function customConnectorRoutes(deps: AppDeps) {
       path: "/organizations/{orgId}/connectors/{connectionId}/tool-changes/accept",
       ...changes,
       summary: "Accept every change on a connection: does nothing",
-      request: { params: OrgParams.extend({ connectionId: z.uuid() }) },
-      responses: { 200: json(z.object({ accepted: z.number().int() })), ...errors },
+      request: { params: OrgParams.extend({ connectionId: scalar.uuid }) },
+      responses: returns.object({ accepted: scalar.integer }),
     }),
     async (c) => {
       await requirePermission(db, c.get("user").id, c.req.valid("param").orgId, "manage_connectors");

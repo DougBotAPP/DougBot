@@ -48,3 +48,14 @@ export const LIVE_ICON: Record<LiveKind, IconName> = {
   canvas: "canvas",
   document: "doc",
 };
+
+/** On a stale link only the destination editor should open the requested conversation. */
+export function fileRedirect(
+  expected: LiveKind,
+  actual: string | null | undefined,
+  id: string,
+  focusId?: string | null,
+) {
+  if (!actual || actual === expected) return null;
+  return opensLive(actual) ? liveRoute(actual, id, focusId) : { pathname: "/file/[id]" as const, params: { id } };
+}

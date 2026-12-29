@@ -15,17 +15,14 @@ import {
   type ToolContext,
 } from "../src";
 import { leanSystem } from "../src/cli-session/lean";
-import { type Fixture, setup } from "./fixtures";
+import { type Fixture, mentionContext, setupEach } from "./fixtures";
 
 /**
  * The agent's goal (docs/adr/doug-0162-agent-goal.md): the Doug infers it when it proposes an agent, the person fills
  * nothing, and the agent reads it in every run.
  */
 
-let f: Fixture;
-afterEach(async () => {
-  await f?.close();
-});
+const setup = setupEach(afterEach);
 
 const GOAL = {
   goal: "Cliente agendado e confirmado",
@@ -47,29 +44,7 @@ async function runFor(fx: Fixture): Promise<ToolContext> {
     author: { type: "person", userId: fx.owner.id },
     body: "cria um agente para marcar os horários",
   });
-  const [run] = await fx.db
-    .insert(schema.agentRuns)
-    .values({
-      orgId: fx.org.id,
-      agentId: fx.agent.id,
-      channelId: fx.general.id,
-      threadRootId: trigger.id,
-      triggerMessageId: trigger.id,
-      trigger: "mention",
-      hop: 1,
-      status: "done",
-    })
-    .returning();
-  if (!run) throw new Error("no run");
-  return {
-    db: fx.db,
-    orgId: fx.org.id,
-    agentId: fx.agent.id,
-    runId: run.id,
-    channelId: fx.general.id,
-    threadRootId: trigger.id,
-    triggerMessageId: trigger.id,
-  };
+  return mentionContext(fx, trigger.id, { status: "done" });
 }
 
 async function propose(fx: Fixture, input: Record<string, unknown>) {
@@ -93,7 +68,7 @@ const cards = async (fx: Fixture) =>
 
 describe("propose_agent", () => {
   test("without a goal and a check the card never goes up: it is the Doug's to infer, never a question", async () => {
-    f = await setup();
+    const f = await setup();
     const none = await propose(f, ADA);
     expect(none.isError).toBe(true);
     const blank = await propose(f, { ...ADA, goal: "   ", done_when: [" "] });
@@ -103,7 +78,7 @@ describe("propose_agent", () => {
   });
 
   test("Criar: the agent is born with the goal on the card", async () => {
-    f = await setup();
+    const f = await setup();
     const out = await propose(f, { ...ADA, ...GOAL });
     expect(out.isError).toBeUndefined();
     const made = await createProposedAgent(
@@ -116,7 +91,7 @@ describe("propose_agent", () => {
   });
 
   test("created from the review screen, which has no field for it, the card's goal still goes with it", async () => {
-    f = await setup();
+    const f = await setup();
     const out = await propose(f, { ...ADA, ...GOAL });
     const agent = await createAgentFromProposal(
       { db: f.db, pubsub: f.pubsub },
@@ -138,7 +113,7 @@ describe("propose_agent", () => {
 
 describe("what the agent reads", () => {
   test("its goal right after its instructions, with set_goal carrying the checks; nothing when it has none", async () => {
-    f = await setup();
+    const f = await setup();
     const trigger = await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
       body: "@dev marca a Clara amanhã às 10h",
     });

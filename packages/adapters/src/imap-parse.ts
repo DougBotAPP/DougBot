@@ -92,9 +92,26 @@ export function queryToSearch(query: MailQuery): SearchObject {
   return search;
 }
 
-/** Newest first, at most `limit`. */
+/** IMAP UIDs are positive integers. Search needs at most 50, often just the newest one. */
 export function pickNewest(uids: number[], limit: number): number[] {
-  return [...new Set(uids)].sort((a, b) => b - a).slice(0, limit);
+  if (!Number.isInteger(limit) || limit < 0 || limit > MAX_SEARCH_LIMIT)
+    return [...new Set(uids)].sort((a, b) => b - a).slice(0, limit);
+  const best: number[] = [];
+  if (limit === 0) return best;
+  // Visit the larger end first, but still inspect every UID. SEARCH results need not be sorted.
+  let left = 0,
+    right = uids.length - 1,
+    floor = -Infinity;
+  while (left <= right) {
+    const uid = (uids[left] ?? 0) > (uids[right] ?? 0) ? uids[left++] : uids[right--];
+    if (uid === undefined || uid <= floor || best.includes(uid)) continue;
+    let at = best.length;
+    while (at > 0 && (best[at - 1] ?? 0) < uid) at--;
+    best.splice(at, 0, uid);
+    if (best.length > limit) best.pop();
+    if (best.length === limit) floor = best[limit - 1] ?? -Infinity;
+  }
+  return best;
 }
 
 // ---------------------------------------------------------------------------
@@ -229,59 +246,52 @@ function partFilename(node: MessageStructureObject): string | undefined {
   return node.dispositionParameters?.filename ?? node.parameters?.name ?? undefined;
 }
 
-/** Leaf parts that count as attachments (inline images and body text don't). */
+/** A forwarded message is one file. Its contents cannot supply the outer message's snippet. */
+function someLeaf(node: MessageStructureObject | undefined, match: (leaf: MessageStructureObject) => boolean): boolean {
+  if (!node) return false;
+  if (!node.childNodes?.length || node.type.toLowerCase() === "message/rfc822") return match(node);
+  for (const child of node.childNodes) if (someLeaf(child, match)) return true;
+  return false;
+}
+
+function isAttachment(node: MessageStructureObject) {
+  const disposition = node.disposition?.toLowerCase();
+  // Apple Mail also sends named photos and PDFs inline. A Content-ID marks an embedded part.
+  return (
+    disposition === "attachment" ||
+    node.type.toLowerCase() === "message/rfc822" ||
+    (Boolean(partFilename(node)) && !(disposition === "inline" && node.id))
+  );
+}
+
 export function listAttachments(structure: MessageStructureObject | undefined): MailAttachment[] {
   const out: MailAttachment[] = [];
-  const walk = (node: MessageStructureObject) => {
+  someLeaf(structure, (node) => {
+    if (!isAttachment(node)) return false;
     const type = node.type.toLowerCase();
-    const isMessage = type === "message/rfc822";
-    if (node.childNodes?.length && !isMessage) {
-      for (const child of node.childNodes) walk(child);
-      return;
-    }
-    const filename = partFilename(node);
-    const disposition = node.disposition?.toLowerCase();
-    // An inline part is left out only when the body points at it (a Content-ID, like an HTML signature's logo):
-    // Apple Mail and others send a named PDF or photo as `inline` too, and that one is a file the person sent.
-    const bodyImage = disposition === "inline" && Boolean(node.id);
-    const attached = disposition === "attachment" || (Boolean(filename) && !bodyImage) || isMessage;
-    if (!attached) return;
     const encoded = node.size ?? 0;
-    const size = node.encoding?.toLowerCase() === "base64" ? Math.floor((encoded * 3) / 4) : encoded;
     out.push({
       id: node.part ?? "1",
-      filename: filename ?? (isMessage ? "message.eml" : "attachment"),
+      filename: partFilename(node) ?? (type === "message/rfc822" ? "message.eml" : "attachment"),
       contentType: type,
-      size,
+      size: node.encoding?.toLowerCase() === "base64" ? Math.floor((encoded * 3) / 4) : encoded,
     });
-  };
-  if (structure) walk(structure);
+    return false;
+  });
   return out;
 }
 
-/** The part to read a snippet from: first text/plain body part, else first text/html. */
+/** Prefer a plain body over HTML, never the contents of an attached text file. */
 export function findTextPart(structure: MessageStructureObject | undefined): MessageStructureObject | null {
-  let html: MessageStructureObject | null = null;
-  const walk = (node: MessageStructureObject): MessageStructureObject | null => {
+  let found: MessageStructureObject | null = null;
+  someLeaf(structure, (node) => {
     const type = node.type.toLowerCase();
-    if (node.childNodes?.length) {
-      if (type === "message/rfc822") return null;
-      for (const child of node.childNodes) {
-        const found = walk(child);
-        if (found) return found;
-      }
-      return null;
-    }
-    if (node.disposition?.toLowerCase() === "attachment") return null;
-    if (type === "text/plain") return node;
-    if (type === "text/html" && !html) html = node;
-    return null;
-  };
-  if (!structure) return null;
-  const plain = walk(structure);
-  const found = plain ?? html;
-  // A single-part message has no part number: IMAP calls its body part "1".
-  return found ? { ...found, part: found.part ?? "1" } : null;
+    if ((type !== "text/plain" && type !== "text/html") || isAttachment(node)) return false;
+    // A single-part message has no part number. IMAP calls its body part "1".
+    if (!found || type === "text/plain") found = { ...node, part: node.part ?? "1" };
+    return type === "text/plain";
+  });
+  return found;
 }
 
 export function collapse(text: string): string {
@@ -349,6 +359,7 @@ export function summaryFromMeta(
   folder: string,
   uidValidity: number,
   snippetText: string,
+  hasAttachments = someLeaf(meta.bodyStructure, isAttachment),
 ): MailSummary {
   const envelope = meta.envelope ?? {};
   return {
@@ -362,7 +373,7 @@ export function summaryFromMeta(
     snippet: snippetOf(snippetText),
     unread: !hasFlag(meta.flags, "\\Seen"),
     flagged: hasFlag(meta.flags, "\\Flagged"),
-    hasAttachments: listAttachments(meta.bodyStructure).length > 0,
+    hasAttachments,
   };
 }
 
@@ -405,7 +416,7 @@ export async function parseMessage(
     ? (Array.isArray(parsed.references) ? parsed.references : parsed.references.split(/\s+/)).filter(Boolean)
     : undefined;
   const attachments = listAttachments(meta.bodyStructure);
-  const summary = summaryFromMeta(meta, folder, uidValidity, text);
+  const summary = summaryFromMeta(meta, folder, uidValidity, text, attachments.length > 0);
   const from = flattenParsed(parsed.from)[0] ?? summary.from;
   return {
     ...summary,
@@ -414,7 +425,6 @@ export async function parseMessage(
     cc: parsed.cc ? flattenParsed(parsed.cc) : summary.cc,
     subject: parsed.subject ?? summary.subject,
     date: parsed.date ? isoDate(parsed.date) : summary.date,
-    hasAttachments: attachments.length > 0,
     text,
     replyTo: flattenParsed(parsed.replyTo),
     ...deliveredOf(parsed.headers),

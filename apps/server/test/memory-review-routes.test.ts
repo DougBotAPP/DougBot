@@ -2,13 +2,12 @@ import { afterEach, expect, test } from "bun:test";
 import { eq, schema } from "@dougbot/db";
 import { insertContextItem, insertMessage, setAgentEditors } from "@dougbot/engine";
 import { storeAudience } from "../../../packages/engine/test/store-audience";
-import { browser, createTestServer, joinByInvitation, seedOrg, signUp, type TestServer } from "./harness";
+import { browser, joinByInvitation, seedOrg, serverEach, signUp } from "./harness";
 
-let t: TestServer;
-afterEach(() => t.close());
+const createTestServer = serverEach(afterEach);
 
 test("memory-review settings routes: defaults, owner update, member 403, invalid interval 400, and OpenAPI", async () => {
-  t = await createTestServer({ env: { ALLOW_SIGNUP: "true" } });
+  const t = await createTestServer({ env: { ALLOW_SIGNUP: "true" } });
   const owner = browser(t);
   await signUp(owner, "owner@example.com");
   const { orgId } = await seedOrg(owner);
@@ -43,7 +42,7 @@ test("memory-review settings routes: defaults, owner update, member 403, invalid
 });
 
 test("PATCH memory inclusion sets inclusion and userControlled and exposes them in GET", async () => {
-  t = await createTestServer();
+  const t = await createTestServer();
   const owner = browser(t);
   await signUp(owner, "owner@example.com");
   const { orgId } = await seedOrg(owner);
@@ -84,7 +83,7 @@ test("PATCH memory inclusion sets inclusion and userControlled and exposes them 
 });
 
 test("skill-suggestions save is idempotent and dismiss marks pending card dismissed", async () => {
-  t = await createTestServer({
+  const t = await createTestServer({
     reply: () => ({
       chunks: [
         JSON.stringify({
@@ -166,7 +165,7 @@ test("skill-suggestions save is idempotent and dismiss marks pending card dismis
 
 test("skill-suggestions save and dismiss enforce agent edit rights, message author, and org boundaries", async () => {
   let modelCalls = 0;
-  t = await createTestServer({
+  const t = await createTestServer({
     env: { ALLOW_SIGNUP: "true" },
     reply: () => {
       modelCalls++;
@@ -340,7 +339,7 @@ test("skill-suggestions save and dismiss enforce agent edit rights, message auth
 
 test("memory-cleanup admin routes: propose -> latest -> apply -> revert and member 403", async () => {
   let archiveId = "";
-  t = await createTestServer({
+  const t = await createTestServer({
     env: { ALLOW_SIGNUP: "true" },
     reply: () => ({
       chunks: [

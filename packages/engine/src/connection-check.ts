@@ -10,12 +10,13 @@ import { enqueue } from "./outbox";
 /** The outbox job that settles a workspace's open connection requests (`settleConnectionRequests`). */
 export const CONNECTION_CHECK_JOB = "connection.requests_check";
 
-const PREFIX = "connection:";
+export const CONNECTION_WAIT_PREFIX = "connection:";
 
 /** A run's wait on a connection request: `connection:<request id>`. */
-export const connectionWaitId = (requestId: string) => `${PREFIX}${requestId}`;
+export const connectionWaitId = (requestId: string) => `${CONNECTION_WAIT_PREFIX}${requestId}`;
 
-export const isConnectionWaitId = (id: string | null | undefined) => typeof id === "string" && id.startsWith(PREFIX);
+export const isConnectionWaitId = (id: string | null | undefined) =>
+  typeof id === "string" && id.startsWith(CONNECTION_WAIT_PREFIX);
 
 /**
  * Something changed what an agent of the workspace may hold (a connection made or signed in again, access given): the

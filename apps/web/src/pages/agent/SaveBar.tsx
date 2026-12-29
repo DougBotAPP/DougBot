@@ -102,7 +102,7 @@ export function SaveBar({
                   revert(c.key);
                 }}
               >
-                {t("agentPage.undo")}
+                {t("common.undo")}
               </Button>
             </li>
           ))}

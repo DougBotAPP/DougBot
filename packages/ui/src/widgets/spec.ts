@@ -1,3 +1,5 @@
+import { clipWords } from "../clip";
+
 /**
  * Widgets (ADR 0135), without React: what a widget shows (`WidgetSpec`), checked the same way by the server, the
  * agents' tools and the apps, plus the small rules every surface shares (schedules, sizes, the chat chart block as a
@@ -201,11 +203,7 @@ const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v =
  * an emoji's two halves (Postgres refuses jsonb with a lone surrogate).
  */
 export function clipText(text: string, max: number): string {
-  if (text.length <= max) return text;
-  const cut = text.slice(0, Math.max(0, max - 1)).replace(/[\uD800-\uDBFF]$/, "");
-  const space = cut.lastIndexOf(" ");
-  const kept = space >= max / 2 ? cut.slice(0, space) : cut;
-  return `${kept.replace(/[\s,;:–—-]+$/, "")}…`;
+  return clipWords(text, max, Math.ceil(max / 2) - 1, /[\s,;:–—-]+$/);
 }
 
 /** A trimmed string clipped to `max` (`clipText`), or null when it isn't text. Numbers are taken as text ("2024"). */

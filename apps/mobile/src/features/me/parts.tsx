@@ -1,4 +1,5 @@
 import { keys, useApi } from "@dougbot/client";
+import { createSignal } from "@dougbot/client/lib/keyed-listeners";
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import * as ImagePicker from "expo-image-picker";
 import { type ReactNode, useState, useSyncExternalStore } from "react";
@@ -68,23 +69,15 @@ export function Page({
  * drops it when it closes; Fuso writes the zone picked and goes back.
  */
 let accountDraft: AccountDraft | null = null;
-const draftListeners = new Set<() => void>();
+const draftListeners = createSignal();
 
 export function setAccountDraft(next: AccountDraft | null) {
   accountDraft = next;
-  for (const listener of draftListeners) listener();
+  draftListeners.notify();
 }
 
 export function useAccountDraft(): AccountDraft | null {
-  return useSyncExternalStore(
-    (listener) => {
-      draftListeners.add(listener);
-      return () => {
-        draftListeners.delete(listener);
-      };
-    },
-    () => accountDraft,
-  );
+  return useSyncExternalStore(draftListeners.subscribe, () => accountDraft);
 }
 
 /** What a change to my profile here touches: the account, and this workspace's members and people. */

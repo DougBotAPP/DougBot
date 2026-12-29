@@ -13,10 +13,9 @@ import {
   signatureLine,
   signedBody,
 } from "../src";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, setupEach } from "./fixtures";
 
-let f: Fixture;
-afterEach(() => f?.close());
+const setup = setupEach(afterEach);
 
 const API = "https://api.github.test";
 
@@ -59,7 +58,7 @@ describe("the line and the credit (ADR 0156)", () => {
   });
 
   test("a run's commits: the agent's line, then the person's credit; the agent's goes when the workspace turns it off", async () => {
-    f = await setup();
+    const f = await setup();
     const http = {
       apiUrl: API,
       fetch: (async (_input: string | URL | Request) => Response.json({ login: "ana-gh" })) as typeof fetch,
@@ -79,7 +78,7 @@ describe("the line and the credit (ADR 0156)", () => {
   });
 
   test("in the workspace owner's language, for the person who asked, else the agent's responsável, else nobody", async () => {
-    f = await setup();
+    const f = await setup();
     const bia = await addMember(f.db, f.org.id, "member", "bia");
     expect(await signatureLine(f.db, { orgId: f.org.id, agentId: f.agent.id })).toBe("Dev, agente de ana no DougBot");
 
@@ -110,7 +109,7 @@ describe("the line and the credit (ADR 0156)", () => {
   });
 
   test("the trailer only for a linked GitHub account, at GitHub's noreply address; nothing when GitHub doesn't say", async () => {
-    f = await setup();
+    const f = await setup();
     let answer: Response | null = Response.json({ login: "ana-gh" });
     const asked: string[] = [];
     const http = {

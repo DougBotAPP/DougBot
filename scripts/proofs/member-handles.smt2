@@ -1,0 +1,125 @@
+; A base is an alphanumeric string. Candidate 1 is the base itself and
+; candidate n>=2 is its numbered suggestion. Model an arbitrary base,
+; assuming its candidates are distinct, and a batch that only adds names.
+; The only persistent cursor is the next suffix to try for that base.
+(set-logic QF_AUFLIA)
+(declare-const used (Array Int Bool))
+(declare-const cursor Int)
+(declare-const probe Int)
+(declare-const earlier Int)
+(define-fun prior ((i Int)) Bool (and (>= i 1) (< i cursor)))
+(define-fun chosen () (Array Int Bool) (store used cursor true))
+
+(echo "the initial cursor skips only the already taken base")
+(push)
+(assert (and (= cursor 2) (select used 1) (prior earlier)))
+(assert (not (select used earlier)))
+(check-sat)
+(pop)
+
+; Induction over the scan. Probe is an arbitrary element of the enlarged prefix.
+(echo "advancing past a reservation preserves the occupied prefix")
+(push)
+(assert (and (>= cursor 2) (select used cursor)))
+(assert (and (>= probe 1) (< probe (+ cursor 1))))
+(assert (=> (prior probe) (select used probe)))
+(assert (not (select used probe)))
+(check-sat)
+(pop)
+
+(echo "allocating a free name leaves the next scan free to skip the whole prefix")
+(push)
+(assert (and (>= cursor 2) (not (select used cursor))))
+(assert (and (>= probe 1) (< probe (+ cursor 1))))
+(assert (=> (prior probe) (select used probe)))
+(assert (not (select chosen probe)))
+(check-sat)
+(pop)
+
+(echo "resuming at the saved cursor cannot miss a smaller available suffix")
+(push)
+(assert (and (>= cursor 2) (prior earlier) (select used earlier)))
+(assert (not (select used cursor)))
+(assert (not (select chosen earlier)))
+(check-sat)
+(pop)
+
+(echo "the allocation changes no other reservation")
+(push)
+(assert (and (>= cursor 2) (distinct probe cursor)))
+(assert (distinct (select used probe) (select chosen probe)))
+(check-sat)
+(pop)
+
+; Two writers under a workspace lock. A second writer checks the reservations
+; after the first commits. Includes a handle moved into previous_handles.
+(declare-const other Int)
+(declare-const retained Bool)
+(define-fun visible () (Array Int Bool) (ite retained chosen used))
+(echo "a committed name still held when the second writer reads cannot be allocated twice")
+(push)
+(assert (and (>= cursor 1) (not (select used cursor)) retained))
+(assert (and (>= other 1) (not (select visible other))))
+(assert (= other cursor))
+(check-sat)
+(pop)
+
+; A valid handle starts with an alphanumeric character. The suffix has
+; between 1 and 10 digits here. Trailing punctuation can only shorten
+; the retained stem, without removing its first character.
+(declare-const baseLen Int)
+(declare-const digits Int)
+(declare-const stem Int)
+(define-fun cut () Int (ite (< baseLen (- 31 digits)) baseLen (- 31 digits)))
+(echo "numbered handles fit the 32 character grammar after truncation")
+(push)
+(assert (and (<= 2 baseLen) (<= baseLen 32) (<= 1 digits) (<= digits 10)))
+(assert (and (>= stem 1) (<= stem cut)))
+(assert (or (< (+ stem 1 digits) 2) (> (+ stem 1 digits) 32)))
+(check-sat)
+(pop)
+
+; A handle held by an archived agent can be claimed manually. Restore and
+; claim acquire the same lock. At READ COMMITTED, the later check sees the
+; earlier commit. Neither operation overwrites an active holder.
+(declare-const active Bool)
+(declare-const person Bool)
+(declare-const restoreFirst Bool)
+(define-fun restored () Bool (or active (and (not person) restoreFirst)))
+(define-fun claimed () Bool (or person (and (not active) (not restoreFirst))))
+(echo "claim and restore in either order preserve exclusive ownership")
+(push)
+(assert (not (and active person)))
+(assert (and restored claimed))
+(check-sat)
+(pop)
+(echo "if both operations commit or conflict a free handle ends up assigned")
+(push)
+(assert (and (not active) (not person)))
+(assert (not (or restored claimed)))
+(check-sat)
+(pop)
+
+; One isolated read of an agent, an alias map, or a team. Values are
+; opaque. A warm entry may differ from the local transaction's view.
+(declare-const enabled Bool)
+(declare-const tx Bool)
+(declare-const warm Bool)
+(declare-const entry Int)
+(declare-const local Int)
+(define-fun shared () Bool (and enabled (not tx)))
+(define-fun answer () Int (ite (and shared warm) entry local))
+(define-fun filled () Bool (and shared (not warm)))
+(define-fun after () Int (ite filled answer entry))
+(echo "a transactional read observes its own view with either cache state")
+(push)
+(assert tx)
+(assert (distinct answer local))
+(check-sat)
+(pop)
+(echo "rollback leaves cache presence and content unchanged by the read")
+(push)
+(assert tx)
+(assert (or (distinct warm (or warm filled)) (distinct after entry)))
+(check-sat)
+(pop)

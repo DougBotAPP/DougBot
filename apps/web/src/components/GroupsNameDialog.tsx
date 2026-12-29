@@ -1,12 +1,11 @@
 import { useSetChatPrefs } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
 import { Button, Dialog, DialogBody, DialogFooter, Field, Input, Locked } from "@dougbot/ui";
+import { GROUPS_NAME_MAX as MAX } from "@dougbot/ui/chat-prefs";
+
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "./org-context";
-
-/** A groups name at most this long, as the server keeps it (`GROUPS_NAME_MAX` in the engine's chat-prefs.ts). */
-const MAX = 32;
 
 /**
  * What this person calls the sidebar's groups (the owner, 24 November 2026: "Clientes" for an agency, "Projetos" for

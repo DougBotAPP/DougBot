@@ -2,12 +2,16 @@ import { afterEach, describe, expect, test } from "bun:test";
 import {
   createFakeMeetingBridge,
   MEETING_FAILURE_REASONS,
+  MEETING_STATES,
+  MEETING_TERMINAL_STATES,
   MeetingBridgeError,
+  SPEECH_PROVIDERS,
   type SpeechEngine,
   SpeechError,
 } from "@dougbot/adapters";
 import { eq, schema } from "@dougbot/db";
 import { statementsDuring } from "@dougbot/db/testing";
+import { exhaust, product } from "@dougbot/ui/testing/property";
 import {
   activeMeetingContextLine,
   asksByChoice,
@@ -29,11 +33,14 @@ import {
   meetingSettingsView,
   parseMeetingUrl,
   pollDueMeetingSessions,
+  pollOneMeetingSession,
+  readOrgMeetingSettings,
   type SpeechSettings,
   sanitizeMeetingDisplayName,
   sanitizeMeetingParticipantName,
   saveMissingTranscripts,
   setWorkspacePause,
+  speechEnginesForMeeting,
   startMeetingSession,
   stopOrgActiveMeetings,
   unaskedAtNever,
@@ -44,7 +51,7 @@ import { setup as setupWorkspace } from "./fixtures";
 const cleanups: Array<() => Promise<void>> = [];
 afterEach(async () => {
   while (cleanups.length > 0) {
-    await cleanups.pop()!();
+    await cleanups.pop()?.();
   }
 });
 
@@ -146,6 +153,108 @@ describe("Meeting Bot engine end-to-end (PGlite)", () => {
     return { db: f.db, ws: { org: f.org, user: f.owner, channel: f.general }, bridge, pubsub: f.pubsub, deps };
   }
 
+  test("replayed and reordered speech chunks advance once and count only inserted segments", async () => {
+    let calls = 0;
+    const engine: SpeechEngine = {
+      ...silentEngine,
+      nanoUsdPerHour: 3600,
+      async file() {
+        return { text: `Transcript number ${++calls}` };
+      },
+    };
+    const { db, ws, bridge, deps } = await setup([engine]);
+    const { session } = await startMeetingSession(deps, {
+      orgId: ws.org.id,
+      userId: ws.user.id,
+      meetingUrl: "https://meet.google.com/abc-defg-hij",
+      channelId: ws.channel.id,
+      source: "ui",
+    });
+    const pull = bridge.pullFeed.bind(bridge);
+    let count = 0;
+    const { meetingSessions, meetingUsage, meetingSegments } = schema;
+    for (const copies of [1, 2, 5]) {
+      const audio = () =>
+        bridge.pushEvent(session.id, {
+          kind: "audio_ready",
+          startMs: count * 2000,
+          endMs: (count + 1) * 2000,
+          durationMs: 2000,
+          contentType: "audio/webm",
+          speakers: [],
+          confidence: "high",
+          audio: new Uint8Array([0, 1]),
+        });
+      const first = audio();
+      count++;
+      const second = audio();
+      count++;
+      bridge.pullFeed = async (...args) => {
+        const feed = await pull(...args);
+        return { ...feed, events: Array.from({ length: copies }, () => [...feed.events].reverse()).flat() };
+      };
+      expect(await pollOneMeetingSession(deps, session.id, "test", 0)).toBe(true);
+      const [row] = await db.select().from(meetingSessions).where(eq(meetingSessions.id, session.id));
+      const [usage] = await db.select().from(meetingUsage).where(eq(meetingUsage.sessionId, session.id));
+      const segments = await db
+        .select()
+        .from(meetingSegments)
+        .where(eq(meetingSegments.sessionId, session.id))
+        .orderBy(meetingSegments.seq);
+      expect(segments.slice(-2).map((s) => [s.seq, s.text])).toEqual([
+        [first, `Transcript number ${count - 1}`],
+        [second, `Transcript number ${count}`],
+      ]);
+      expect(row).toMatchObject({ lastEventSeq: second, durationSeconds: count * 2, speechCostNanoUsd: count * 2 });
+      expect(usage).toMatchObject({ audioSeconds: count * 2, speechCostNanoUsd: count * 2 });
+      expect(bridge.ackedSeq.get(session.id)).toBe(second);
+      expect(calls).toBe(count);
+    }
+    // A competing pull already stored this sequence before this worker got to it.
+    const seq = bridge.pushEvent(session.id, {
+      kind: "audio_ready",
+      startMs: 0,
+      endMs: 2000,
+      durationMs: 2000,
+      contentType: "audio/webm",
+      speakers: [],
+      confidence: "high",
+      audio: new Uint8Array([2]),
+    });
+    await db.insert(meetingSegments).values({
+      id: crypto.randomUUID(),
+      orgId: ws.org.id,
+      sessionId: session.id,
+      seq,
+      kind: "speech",
+      speakerName: "Ana",
+      text: "Existing",
+    });
+    expect(await pollOneMeetingSession(deps, session.id, "test", 0)).toBe(true);
+    const [usage] = await db.select().from(meetingUsage).where(eq(meetingUsage.sessionId, session.id));
+    expect(usage).toMatchObject({ audioSeconds: count * 2, speechCostNanoUsd: count * 2 });
+    const [row] = await db.select().from(meetingSessions).where(eq(meetingSessions.id, session.id));
+    expect(row).toMatchObject({ lastEventSeq: seq, speechCostNanoUsd: count * 2 });
+  });
+  test("3e466e8aa7: readiness follows the live transcription chain for every provider in either mode", async () => {
+    const { db, deps, ws } = await setup([]);
+    for (const mode of ["chain", "local_only"] as const) {
+      const orgId = ws.org.id;
+      const settings = schema.organizationSettings;
+      await db
+        .insert(settings)
+        .values({ orgId, meetingSpeech: mode })
+        .onConflictDoUpdate({ target: settings.orgId, set: { meetingSpeech: mode } });
+      for (const id of SPEECH_PROVIDERS) {
+        const engine = { ...silentEngine, id };
+        const d = { ...deps, speech: fakeSpeechSettings([engine]) };
+        const allowed = id === "local" || (mode === "chain" && id !== "assemblyai" && id !== "soniox");
+        expect((await readOrgMeetingSettings(d, orgId)).speechAvailable).toBe(allowed);
+        expect(speechEnginesForMeeting(d, mode)).toEqual(allowed ? [engine] : []);
+      }
+    }
+  });
+
   test("full lifecycle: start -> pull -> sequential STT -> Drive doc -> atomic minutes notice", async () => {
     let callCount = 0;
     const localEngine: SpeechEngine = {
@@ -181,7 +290,8 @@ describe("Meeting Bot engine end-to-end (PGlite)", () => {
 
     // Verify URL is sealed at rest (passcode never appears in DB columns)
     const [dbSession] = await db.select().from(schema.meetingSessions).where(eq(schema.meetingSessions.id, session.id));
-    expect(dbSession?.urlCiphertext).not.toContain("TopSecret999");
+    if (!dbSession) throw Error("missing session");
+    expect(dbSession.urlCiphertext).not.toContain("TopSecret999");
 
     // Same active URL deduplicates instead of creating a second session
     const dup = await startMeetingSession(deps, {
@@ -200,7 +310,7 @@ describe("Meeting Bot engine end-to-end (PGlite)", () => {
 
     // Simulate worker events: transparency -> participants -> 2 audio chunks with overlap -> ended
     bridge.pushEvent(session.id, { kind: "state_changed", state: "live" });
-    bridge.pushEvent(session.id, { kind: "transparency_posted", code: dbSession!.sessionCode });
+    bridge.pushEvent(session.id, { kind: "transparency_posted", code: dbSession.sessionCode });
     bridge.pushEvent(session.id, {
       kind: "participants_changed",
       participants: [
@@ -251,7 +361,7 @@ describe("Meeting Bot engine end-to-end (PGlite)", () => {
 
     // Verify Drive document created and minutes notice does NOT contain "do what you promised"
     const prompt = buildMapReduceMinutesPrompt(
-      dbSession!,
+      dbSession,
       await db.select().from(schema.meetingSegments),
       doneView.transcriptArtifactId,
     );
@@ -380,8 +490,9 @@ describe("Meeting Bot engine end-to-end (PGlite)", () => {
       source: "ui",
     });
     const [row] = await db.select().from(schema.meetingSessions).where(eq(schema.meetingSessions.id, session.id));
+    if (!row) throw Error("missing session");
     await db.insert(schema.meetingSessions).values({
-      ...row!,
+      ...row,
       id: crypto.randomUUID(),
       urlHash: "another",
       workerId: "another",
@@ -531,7 +642,7 @@ describe("Meeting Bot engine end-to-end (PGlite)", () => {
     expect(notices).toHaveLength(1);
   });
 
-  test("a finalized session stuck leaving heals on one poll, with no call to the worker, and frees the bot", async () => {
+  test("1108e7c298: any nonterminal state after finalization heals once without worker calls", async () => {
     const { db, ws, bridge, deps } = await setup([silentEngine]);
     const t = schema.meetingSessions;
     const start = (code: string) =>
@@ -557,11 +668,12 @@ describe("Meeting Bot engine end-to-end (PGlite)", () => {
       });
     }
 
-    for (const [failureReason, healed] of [
-      [null, "ended"],
-      ["worker_lost", "interrupted"],
-    ] as const) {
-      await db.update(t).set({ status: "leaving", failureReason }).where(eq(t.id, session.id));
+    for (const [status, failureReason] of product(
+      MEETING_STATES.filter((s) => !MEETING_TERMINAL_STATES.has(s)),
+      [null, "worker_lost"] as const,
+    )) {
+      const healed = failureReason ? "interrupted" : "ended";
+      await db.update(t).set({ status, failureReason }).where(eq(t.id, session.id));
       const statements = await statementsDuring(async () => {
         for (let i = 0; i < 10; i++) await pollDueMeetingSessions(deps, "p", { waitSec: 0 });
       });
@@ -661,9 +773,13 @@ describe("Meeting Bot engine end-to-end (PGlite)", () => {
   });
 
   test("every MeetingFailureReason has a plain-language failure fact", () => {
-    for (const reason of MEETING_FAILURE_REASONS) {
-      expect(MEETING_FAILURE_FACTS[reason]?.trim().length).toBeGreaterThan(20);
-    }
+    exhaust(MEETING_FAILURE_REASONS, (reason) => {
+      const fact = MEETING_FAILURE_FACTS[reason];
+      expect(fact.trim().length).toBeGreaterThan(20);
+      // 985aff3946: only an actual denial is attributed to someone in the room.
+      expect(fact.includes("Alguém na reunião recusou")).toBe(reason === "denied");
+      if (reason === "bot_blocked") expect(fact).toContain("ninguém o recusou");
+    });
   });
 
   test("the platform's own refusal reaches the Doug in words, never as someone turning the bot down", async () => {
@@ -716,7 +832,8 @@ describe("Meeting Bot engine end-to-end (PGlite)", () => {
     expect(told).toContain("Nunca entre na reunião pelo seu navegador");
 
     // User replies "entra dnv" without re-pasting the Teams link (with sealed passcode).
-    const rightHandId = rightHand!;
+    if (!rightHand) throw Error("missing right hand");
+    const rightHandId = rightHand;
     const triggerMsg = await insertMessage(f.db, {
       orgId: f.org.id,
       channelId: f.general.id,
@@ -735,6 +852,7 @@ describe("Meeting Bot engine end-to-end (PGlite)", () => {
         hop: 1,
       })
       .returning();
+    if (!run) throw Error("missing run");
     const ctx = {
       db: f.db,
       orgId: f.org.id,
@@ -742,11 +860,12 @@ describe("Meeting Bot engine end-to-end (PGlite)", () => {
       channelId: f.general.id,
       threadRootId: triggerMsg.id,
       triggerMessageId: triggerMsg.id,
-      runId: run!.id,
+      runId: run.id,
     };
 
     const source = createMeetingToolSource(deps);
-    const joinTool = (await source.tools(ctx)).find((t) => t.name === MEETING_JOIN_TOOL)!;
+    const joinTool = (await source.tools(ctx)).find((t) => t.name === MEETING_JOIN_TOOL);
+    if (!joinTool) throw Error("missing meeting tool");
     // Because the URL was not pasted in "entra dnv", asksByChoice stays enforced!
     expect(joinTool.sensitive).toBe(true);
 

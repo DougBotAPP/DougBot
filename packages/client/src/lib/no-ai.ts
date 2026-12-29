@@ -14,15 +14,24 @@ import type {
   MachineAccountKind,
   OrgStanding,
 } from "../api/types";
-import { mayConnectPlans, ownSignInReady, ownSignIns, planWordOf } from "./ai-accounts";
+import { groupPlans, mayConnectPlans, ownSignInReady, ownSignIns, planWordOf } from "./ai-accounts";
 import { looksAfter, managesAgent } from "./audience";
 import { type BillingHold, billingHoldOf } from "./billing";
 import { type SetupView, setupPending } from "./computer";
 import { firstName } from "./format";
-import { isPaused } from "./machines";
+import { isPaused, machineTitle } from "./machines";
 import { can } from "./permissions";
-import { CODING_PLANS, isPlanId, loginPerAgent, PLAN_IDS, type PlanId } from "./plans";
+import {
+  CODING_PLANS,
+  isPlanId,
+  loginPerAgent,
+  PLAN_IDS,
+  type PlanId,
+  providerFitsChoice,
+  signInProviderOf,
+} from "./plans";
 import { isRightHand } from "./right-hand";
+import { firstRow, rowIndex, rowLookup } from "./row-lookup";
 
 /**
  * No AI connected (ADR 0061): an agent's card when it can't answer, and the Connect step a person who
@@ -400,9 +409,15 @@ export const planOfKind = (
 
 type AiState = AiStatus["agents"][number]["state"];
 
+const aiIndex = rowIndex<AiStatus["agents"][number]>((a) => a.agentId, "first");
+
+function stateOf(agents: AiStatus["agents"] | undefined, index: ReturnType<typeof aiIndex>, id: string) {
+  return (index ? index.get(id) : agents?.find((a) => a.agentId === id))?.state;
+}
+
 /** An agent's state in the AI status; undefined while it loads or for an agent it doesn't list. */
 export const aiStateOf = (status: AiStatus | undefined, agentId: string): AiState | undefined =>
-  status?.agents.find((a) => a.agentId === agentId)?.state;
+  stateOf(status?.agents, aiIndex(status?.agents), agentId);
 
 /**
  * A plan a person signs in with, on the agent's computer: Claude's, ChatGPT's, Cursor's (a sign-in or its API key,
@@ -540,7 +555,7 @@ export const CLOUD_AWAY_MS = 20 * 60_000;
 
 /** The computer has been ready for longer than an install takes, or nobody knows since when. */
 const installOverdue = (setup: SetupView | null, now: number) =>
-  !setup?.since || now - setup.since >= CLOUD_INSTALL_WAIT_MS;
+  setup?.since == null || !Number.isFinite(setup.since) || now - setup.since >= CLOUD_INSTALL_WAIT_MS;
 
 /** A plan that can't sign in on the Cloud's computer, and whether that is past waiting for (`CLOUD_INSTALL_WAIT_MS`). */
 export const unsupportedGate = (
@@ -599,6 +614,9 @@ export function planGate({
   return { state: "ready" };
 }
 
+type PlanMachine = Pick<Machine, "id" | "pairedBy" | "paused">;
+const planMachine = rowLookup<PlanMachine>((m) => m.id, "first");
+
 /**
  * `planGate` for a person who owns no agent yet: a plan signs in on a computer they may add accounts to, and the
  * account then thinks for the agents they create there. Read off the computers' `/ai-accounts` rows (no agent, no
@@ -618,7 +636,7 @@ export function planGateWithoutAgent({
   edition: Edition | null;
   setup: SetupView | null;
   computers: readonly AiComputer[] | undefined;
-  machines?: readonly (Pick<Machine, "id" | "pairedBy"> & Partial<Pick<Machine, "paused">>)[] | undefined;
+  machines?: readonly PlanMachine[] | undefined;
   standing?: Pick<OrgStanding, "state" | "reason"> | null;
   now?: number;
 }): { gate: PlanGate; computer?: AiComputer } {
@@ -627,40 +645,112 @@ export function planGateWithoutAgent({
   if (edition === "cloud" && setupPending(setup)) return { gate: { state: "preparing", view: setup } };
   if (!computers || !edition) return { gate: { state: "loading" } };
   const kind = kindOf(choice);
-  const machineOf = (c: AiComputer) => machines?.find((m) => m.id === c.machineId);
-  const computerPaused = (c: AiComputer) => {
-    const m = machineOf(c);
-    return m?.paused !== undefined ? isPaused({ paused: m.paused }, now) : c.paused === true;
-  };
-  const fits = (c: AiComputer) =>
-    c.online && !computerPaused(c) && c.brains[kind] === true && (!isPlanId(choice) || c.keys);
-  const addable = computers.filter((c) => c.canAdd);
-  const computer =
-    addable.find(fits) ??
-    addable.find((c) => c.online && !computerPaused(c)) ??
-    addable.find((c) => c.online) ??
-    addable[0];
+  const needsKey = isPlanId(choice);
+  // Preserve server order within each fallback. Stop as soon as the best possible match appears.
+  let first: AiComputer | undefined, online: AiComputer | undefined, running: AiComputer | undefined;
+  for (const c of computers) {
+    if (!c.canAdd) continue;
+    first ??= c;
+    if (!c.online) continue;
+    online ??= c;
+    // A ready first computer needs only one lookup, including on a fresh machine list.
+    const live =
+      online === c && machines ? machines[firstRow(machines, c.machineId)] : planMachine(machines, c.machineId);
+    if (live?.paused !== undefined ? isPaused(live, now) : c.paused) continue;
+    running ??= c;
+    if (c.brains[kind] === true && (!needsKey || c.keys)) return { gate: { state: "ready" }, computer: c };
+  }
+  const computer = running ?? online ?? first;
   if (!computer) {
     // `canAdd` is also false on a runner too old for accounts: one they connected, or nobody did, is that.
-    const old = computers.find((c) => c.mine || machineOf(c)?.pairedBy === null);
+    const old = computers.find((c) => c.mine || planMachine(machines, c.machineId)?.pairedBy === null);
     if (old)
       return {
         gate: old.online ? unsupportedGate("runner_old", edition, setup, now) : { state: "offline" },
         computer: old,
       };
-    const first = computers[0];
-    if (!first) return { gate: edition === "cloud" ? { state: "preparing", view: null } : { state: "missing" } };
-    return { gate: { state: "locked", who: "computer" }, computer: first };
+    const locked = computers[0];
+    if (!locked) return { gate: edition === "cloud" ? { state: "preparing", view: null } : { state: "missing" } };
+    return { gate: { state: "locked", who: "computer" }, computer: locked };
   }
-  if (!computer.online) return { gate: { state: "offline" }, computer };
-  if (computerPaused(computer)) return { gate: { state: "paused" }, computer };
-  if (computer.brains[kind] !== true)
-    return {
-      gate: unsupportedGate(computer.off?.[kind] ?? "not_reported", edition, setup, now),
-      computer,
-    };
-  if (isPlanId(choice) && !computer.keys) return { gate: unsupportedGate("keys", edition, setup, now), computer };
-  return { gate: { state: "ready" }, computer };
+  if (!online) return { gate: { state: "offline" }, computer };
+  if (!running) return { gate: { state: "paused" }, computer };
+  const reason = computer.brains[kind] === true ? "keys" : (computer.off?.[kind] ?? "not_reported");
+  return { gate: unsupportedGate(reason, edition, setup, now), computer };
+}
+
+/** Online alternatives for a movable agent, ready computers first. A live pause supersedes the brain snapshot. */
+export function alternativeComputers(
+  view: Pick<AgentBrain, "computer" | "machines"> | undefined,
+  machines: readonly Pick<Machine, "id" | "kind" | "name" | "paused">[] | undefined,
+  kind: MachineAccountKind,
+  hostLabel: string,
+) {
+  if (!view?.computer) return [];
+  const live = new Map(machines?.map((m) => [m.id, m]));
+  const ready: { id: string; name: string }[] = [],
+    rest: typeof ready = [];
+  for (const { machineId: id, online, paused, name, options } of view.machines) {
+    if (!online || id === view.computer.machineId) continue;
+    const m = live.get(id);
+    if (m ? isPaused(m) : paused) continue;
+    const rows = options.some((o) => o.kind === kind && o.available) ? ready : rest;
+    rows.push({ id, name: m ? machineTitle(m, hostLabel) : name });
+  }
+  return ready.concat(rest);
+}
+
+/** Shared sign-ins the viewer can reuse on this computer, once per account (ADR 0059 §2). */
+export function sharedPlanLogins(view: AgentBrain | undefined, choice: PlanChoice, everyone = false) {
+  const kind = kindOf(choice),
+    coding = isPlanId(choice);
+  const accounts = view?.accounts.filter(
+    (a) =>
+      a.shared === true &&
+      a.mine &&
+      a.status === "active" &&
+      a.kind === kind &&
+      providerFitsChoice(a.provider, choice, coding) &&
+      (everyone || a.id !== view.account),
+  );
+  return groupPlans(accounts ?? []).flatMap((g) => g.logins.slice(0, 1));
+}
+
+/** An explicit account row takes precedence over the agent's own signed-out account. */
+export function planOptions(
+  choice: PlanChoice,
+  view: AgentBrain | undefined,
+  computer: AiComputer | undefined,
+  ready: boolean,
+  hint?: Pick<ExistingSignIn, "again" | "email">,
+  everyone = false,
+) {
+  const kind = kindOf(choice);
+  const coding = isPlanId(choice);
+  const ownable = ready && !hint && ownSignInFor(choice, view, computer);
+  const ownPlan = planWordOf(computer?.own?.[kind]?.plan ?? null);
+  const existing = ready && !hint ? sharedPlanLogins(view, choice, everyone) : [];
+  const current =
+    !hint && !everyone
+      ? view?.accounts.find(
+          (a) => a.id === view.account && a.kind === kind && providerFitsChoice(a.provider, choice, coding),
+        )
+      : undefined;
+  const signedOut = current?.status === "signed_out" ? current : undefined;
+  const provider = coding ? choice : signInProviderOf(signedOut?.provider);
+  return {
+    kind,
+    coding,
+    ownable,
+    ownPlan,
+    existing,
+    choosing: ownable || existing.length > 0,
+    login: {
+      ...(provider ? { provider } : {}),
+      again: hint ? hint.again : signedOut?.id,
+      email: hint ? hint.email : signedOut?.email,
+    },
+  };
 }
 
 /**
@@ -822,7 +912,13 @@ export const CATCH_UP_MS = 8000;
  * again, done when they settle or after `CATCH_UP_MS`, whichever comes first, so the sign-in never loads with no end.
  */
 export const catchUp = (reads: readonly Promise<unknown>[], ms = CATCH_UP_MS): Promise<void> =>
-  Promise.race([Promise.allSettled(reads).then(() => undefined), new Promise<void>((done) => setTimeout(done, ms))]);
+  new Promise<void>((done) => {
+    const timer = setTimeout(done, ms);
+    void Promise.allSettled(reads).then(() => {
+      clearTimeout(timer);
+      done();
+    });
+  });
 
 /**
  * The Cloud's computer is ready and the agent's view says it has none: a view from before it was given that computer.
@@ -985,7 +1081,45 @@ export function defaultTarget<A extends { id: string }>({
  */
 export const teamThinks = (agentIds: readonly string[], status: AiStatus | undefined): boolean | undefined => {
   if (status === undefined) return undefined;
-  const states = agentIds.map((id) => aiStateOf(status, id));
-  if (states.some((s) => s === undefined)) return undefined;
-  return states.length > 0 && states.every((s) => s !== "no_ai");
+  if (agentIds.length === 0) return false;
+  const index = aiIndex(status.agents);
+  let ready = true;
+  for (const id of agentIds) {
+    const state = stateOf(status.agents, index, id);
+    if (state === undefined) return undefined;
+    if (state === "no_ai") ready = false;
+  }
+  return ready;
 };
+
+/** Resolve each team member once, in panel order. A skipped agent never appears in the completion callback. */
+export function planProgress<A extends { id: string; done?: boolean }>(
+  agents: A[],
+  assigned: Pick<ReadonlySet<string>, "has">,
+  skipped: ReadonlySet<string>,
+  everyone: boolean,
+  again: boolean,
+  allowSkipAll: boolean,
+) {
+  const done = (a: A) => !!(a.done && !again) || assigned.has(a.id);
+  const todo = everyone ? agents.filter((a) => !a.done || again || assigned.has(a.id)) : agents;
+  const completed: string[] = [];
+  let remaining = 0,
+    turnAt = 0;
+  for (const [i, a] of todo.entries()) {
+    if (assigned.has(a.id)) completed.push(a.id);
+    else if (!skipped.has(a.id)) {
+      if (!remaining) turnAt = i + 1;
+      remaining++;
+    }
+  }
+  const canFinish = allowSkipAll || completed.length > 0;
+  return {
+    todo,
+    completed,
+    done,
+    turnAt,
+    allDone: todo.length > 0 && !remaining && canFinish,
+    maySkip: canFinish || remaining > 1,
+  };
+}

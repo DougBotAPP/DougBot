@@ -73,6 +73,8 @@
 }
 .issues-stalled__who {
   display: inline-flex;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
   align-items: center;
   gap: 8px;
   min-width: 0;

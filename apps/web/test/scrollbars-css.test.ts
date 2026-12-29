@@ -16,13 +16,19 @@ const POINTER = "@media (hover: hover) and (pointer: fine)";
 const QUIET = ":not(:hover,:has(:focus-visible:not(textarea,input,[contenteditable])))";
 
 const read = (file: string) => Bun.file(path.join(ROOT, file)).text();
-/** Every stylesheet of the web app, the kit and the desktop app, as [path, text]. */
-async function sheets() {
-  const out: [string, string][] = [];
-  for (const dir of SOURCES)
-    for await (const file of new Glob("**/*.css").scan(path.join(ROOT, dir)))
-      out.push([`${dir}/${file}`, await read(`${dir}/${file}`)]);
-  return out;
+// The same rules feed every sweep. Parse each file once and keep only its scrollbar-related rules.
+const sheets: { file: string; all: ReturnType<typeof rules>; allowed: ReturnType<typeof rules> }[] = [];
+for (const dir of SOURCES) {
+  for await (const name of new Glob("**/*.css").scan(path.join(ROOT, dir))) {
+    const file = `${dir}/${name}`;
+    const css = await read(file);
+    const all = rules(css).filter(
+      (r) =>
+        r.selectors.some((s) => s.includes("::-webkit-scrollbar")) ||
+        r.declarations.some(([p]) => /^(?:scrollbar-|overflow|border-radius|(?:-webkit-)?mask|display)/.test(p)),
+    );
+    sheets.push({ file, all, allowed: rules(atRule(css, FIREFOX)) });
+  }
 }
 /** The value a selector's rules end up giving a property. */
 const value = (css: string, selector: string, property: string) =>
@@ -46,10 +52,10 @@ const covers = (wide: string, selector: string) =>
   selector === wide || selector.endsWith(` ${wide}`) || selector.endsWith(`>${wide}`);
 
 /** Selectors whose rules say `property: value`, across every stylesheet. */
-async function selectorsWith(match: (property: string, value: string) => boolean) {
+function selectorsWith(match: (property: string, value: string) => boolean) {
   const out: string[] = [];
-  for (const [, css] of await sheets())
-    for (const rule of rules(css)) if (rule.declarations.some(([p, v]) => match(p, v))) out.push(...rule.selectors);
+  for (const { all } of sheets)
+    for (const rule of all) if (rule.declarations.some(([p, v]) => match(p, v))) out.push(...rule.selectors);
   return out;
 }
 
@@ -172,18 +178,21 @@ describe("our scrollbars, never the browser's", () => {
 
   test("nothing brings the browser's back: the standard properties only for Firefox, a pseudo-element only to hide", async () => {
     const standard = (p: string, v: string) => p === "scrollbar-color" || (p === "scrollbar-width" && v !== "none");
-    const stated = (css: string) =>
-      rules(css).flatMap((r) =>
+    const stated = (list: ReturnType<typeof rules>) =>
+      list.flatMap((r) =>
         r.selectors.flatMap((s) =>
           r.declarations.filter(([p, v]) => standard(p, v)).map(([p, v]) => `${s} {${p}: ${v}}`),
         ),
       );
     const found: string[] = [];
-    for (const [file, css] of await sheets()) {
-      const outside = stated(css);
-      for (const allowed of stated(atRule(css, FIREFOX))) outside.splice(outside.indexOf(allowed), 1);
+    for (const { file, all, allowed } of sheets) {
+      const outside = stated(all);
+      for (const entry of stated(allowed)) {
+        const index = outside.indexOf(entry);
+        if (index >= 0) outside.splice(index, 1);
+      }
       found.push(...outside.map((d) => `${file}: ${d}`));
-      for (const rule of rules(css))
+      for (const rule of all)
         for (const s of rule.selectors.filter((s) => s.includes("::-webkit-scrollbar")))
           for (const [p, v] of rule.declarations)
             if (!(p === "display" && v === "none") && !(file === KIT && s.startsWith("::-webkit-scrollbar")))
@@ -193,17 +202,17 @@ describe("our scrollbars, never the browser's", () => {
   });
 
   test("a strip hides its scrollbar in every engine: `scrollbar-width: none` and `::-webkit-scrollbar` hidden", async () => {
-    const hidden = (await selectorsWith((p, v) => p === "display" && v === "none"))
+    const hidden = selectorsWith((p, v) => p === "display" && v === "none")
       .filter((s) => s.endsWith("::-webkit-scrollbar"))
       .map((s) => s.slice(0, -"::-webkit-scrollbar".length));
-    const none = await selectorsWith((p, v) => p === "scrollbar-width" && v === "none");
+    const none = selectorsWith((p, v) => p === "scrollbar-width" && v === "none");
     expect(none.filter((s) => !hidden.some((h) => covers(h, s)))).toEqual([]);
   });
 
   test("whatever scrolls sideways is a strip that hides its scrollbar or content that keeps ours", async () => {
-    const sideways = await selectorsWith((p, v) => p === "overflow-x" && /auto|scroll/.test(v));
+    const sideways = selectorsWith((p, v) => p === "overflow-x" && /auto|scroll/.test(v));
     expect([...new Set(sideways)].sort()).toEqual(Object.keys(SIDEWAYS).sort());
-    const none = await selectorsWith((p, v) => p === "scrollbar-width" && v === "none");
+    const none = selectorsWith((p, v) => p === "scrollbar-width" && v === "none");
     const kinds = Object.keys(SIDEWAYS).map((s) => [s, none.some((h) => covers(h, s)) ? "strip" : "content"]);
     expect(Object.fromEntries(kinds)).toEqual(SIDEWAYS);
   });
@@ -227,11 +236,11 @@ describe("our scrollbars, never the browser's", () => {
             .reduce((a, b) => a + b, 0),
         ),
       );
-    const scrollers = new Set(await selectorsWith((p, v) => /^overflow(-[xy])?$/.test(p) && /auto|scroll/.test(v)));
-    const strips = await selectorsWith((p, v) => p === "scrollbar-width" && v === "none");
+    const scrollers = new Set(selectorsWith((p, v) => /^overflow(-[xy])?$/.test(p) && /auto|scroll/.test(v)));
+    const strips = selectorsWith((p, v) => p === "scrollbar-width" && v === "none");
     const rounder: string[] = [];
-    for (const [file, css] of await sheets())
-      for (const rule of rules(css))
+    for (const { file, all } of sheets)
+      for (const rule of all)
         for (const s of rule.selectors.filter((s) => scrollers.has(s) && !strips.some((h) => covers(h, s))))
           for (const [p, v] of rule.declarations)
             if (p === "border-radius" && radius(v) > token("--radius-section")) rounder.push(`${file}: ${s} {${v}}`);
@@ -251,16 +260,21 @@ describe("our scrollbars, never the browser's", () => {
     // Nothing where the kit draws no scrollbar.
     expect(value(topLevel(source), ":root", "--scroll-strip")).toBe("linear-gradient(transparent 0 0)");
     expect(value(topLevel(source), ":root", "--scroll-strip-x")).toBe("linear-gradient(transparent 0 0)");
-    const scrollers = await selectorsWith((p, v) => /^overflow(-[xy])?$/.test(p) && /auto|scroll/.test(v));
-    const strips = await selectorsWith((p, v) => p === "scrollbar-width" && v === "none");
+    const scrollers = selectorsWith((p, v) => /^overflow(-[xy])?$/.test(p) && /auto|scroll/.test(v));
+    const strips = selectorsWith((p, v) => p === "scrollbar-width" && v === "none");
     const on = (scroller: string, s: string) =>
       covers(scroller, s) || s.startsWith(`${scroller}[`) || s.startsWith(`${scroller}:`);
     const masks: [string, string][] = [];
-    for (const [file, css] of await sheets())
-      for (const rule of rules(css))
-        for (const s of rule.selectors.filter((s) => scrollers.some((t) => on(t, s)) && !strips.some((t) => on(t, s))))
-          for (const [p, v] of rule.declarations)
-            if (/^(-webkit-)?mask(-image)?$/.test(p)) masks.push([`${file}: ${s} {${p}}`, v]);
+    for (const { file, all } of sheets)
+      for (const rule of all)
+        for (const [p, v] of rule.declarations)
+          if (/^(-webkit-)?mask(-image)?$/.test(p))
+            for (const s of rule.selectors)
+              if (scrollers.some((t) => on(t, s)) && !strips.some((t) => on(t, s)))
+                masks.push([`${file}: ${s} {${p}}`, v]);
+    expect(masks.map(([at]) => at)).toContain(
+      "apps/desktop/src/pointer/pointer.css: .pt-stream:has(.pt-jump) .pt-messages {mask-image}",
+    );
     expect(masks.map(([at]) => at)).toContain("apps/web/src/layout.css: .channel__messages {mask-image}");
     expect(masks.filter(([, v]) => !/,\s*var\(--scroll-strip(-x)?\)$/.test(v)).map(([at]) => at)).toEqual([]);
   });

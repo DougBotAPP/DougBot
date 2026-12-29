@@ -1,4 +1,11 @@
-import { AGENT_COLORS, AGENT_SHAPES, type AgentAppearance, type AgentColor } from "@dougbot/tokens/look";
+import {
+  AGENT_COLORS,
+  AGENT_SHAPES,
+  type AgentAppearance,
+  type AgentColor,
+  PICKER_ACCESSORIES,
+  PICKER_EYES,
+} from "@dougbot/tokens/look";
 import type { CSSProperties } from "react";
 import { gradientOf } from "../agent/gradients";
 
@@ -18,6 +25,7 @@ export {
   type AgentFullLook,
   type AgentMaterial,
   type AgentShape,
+  fullLook,
   normalizeAppearance,
   pickedLook,
 } from "@dougbot/tokens/look";
@@ -31,8 +39,8 @@ export function randomAppearance(current: AgentAppearance = {}, rand: () => numb
   const roll = (): AgentAppearance => ({
     shape: one(AGENT_SHAPES),
     color: one(AGENT_COLORS),
-    eyes: one(RANDOM_EYES),
-    accessory: one(RANDOM_ACCESSORIES),
+    eyes: one(PICKER_EYES),
+    accessory: one(PICKER_ACCESSORIES),
   });
   for (let i = 0; i < 5; i++) {
     const next = roll();
@@ -46,10 +54,6 @@ export function randomAppearance(current: AgentAppearance = {}, rand: () => numb
   }
   return roll();
 }
-
-/** What the bot draws differently (`OLHOS_DO_PICKER`, `ACESSORIOS_DO_PICKER` in `brand/dougbot-time.ts`). */
-const RANDOM_EYES = ["round", "dots", "wide", "sleepy"] as const;
-const RANDOM_ACCESSORIES = ["none", "headphones", "tie", "keys"] as const;
 
 /** Top and bottom of an agent color as fixed hex (sky as on the landing: the same in both themes). For drawing, e.g. the pixel sky. */
 export function agentGradient(color: AgentColor = "sky"): [string, string] {

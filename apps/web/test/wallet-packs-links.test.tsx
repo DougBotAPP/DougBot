@@ -7,9 +7,9 @@ import type { FixedIp, MediaApi } from "@dougbot/client";
 import { ApiError } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
-import { createI18n } from "@/i18n";
 import { createFakeApi, ORG_ID, seedState } from "./fake-api";
 import { walletView, withWallet } from "./fakes/wallet";
+import { createI18n } from "./i18n";
 import { renderApp, screen, settle } from "./render";
 
 /*

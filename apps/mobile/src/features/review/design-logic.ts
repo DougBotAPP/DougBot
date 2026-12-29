@@ -1,4 +1,4 @@
-import type { VideoReview, VideoReviewNote, VideoReviewSummary, VideoReviewVersion } from "@dougbot/client";
+import type { VideoReview, VideoReviewSummary, VideoReviewVersion } from "@dougbot/client";
 import { safeFileName } from "../files/logic";
 
 /*
@@ -68,29 +68,6 @@ export function designPrefetchTargets(
   return out;
 }
 
-/** A version's notes: by slide, the whole piece's last. */
-export function designNotesOf(notes: VideoReviewNote[], version: number): VideoReviewNote[] {
-  return notes
-    .filter((n) => n.version === version)
-    .sort((a, b) => (a.page ?? Number.POSITIVE_INFINITY) - (b.page ?? Number.POSITIVE_INFINITY));
-}
-
-/** Each pinned note's number (1, 2…), as the pins and the list show it: notes on a slide, in order. */
-export function pinNumbers(notes: VideoReviewNote[]): Map<string, number> {
-  const out = new Map<string, number>();
-  let n = 0;
-  for (const note of notes) if (note.page !== null) out.set(note.id, ++n);
-  return out;
-}
-
-/** The pins on one slide: notes there with a point. */
-export const pinsOn = (notes: VideoReviewNote[], page: number) =>
-  notes.filter((n) => n.page === page && n.x !== null && n.y !== null);
-
-/** Notes not yet sent on one slide: the strip's count. */
-export const openOn = (notes: VideoReviewNote[], page: number) =>
-  notes.filter((n) => n.page === page && !n.sent).length;
-
 /** One version of the piece, the newest when it isn't listed. */
 export const designVersion = (review: Pick<VideoReview, "versions">, version: number) =>
   review.versions.find((v) => v.version === version) ?? review.versions.at(-1);
@@ -142,27 +119,6 @@ export function designZipFileName(title: string, version: number): string {
 /** Download file name for a video review version. */
 export function videoDownloadFileName(title: string, version: number, ext = "mp4"): string {
   return safeFileName(`${title} V${version}.${ext}`, `video-v${version}.${ext}`);
-}
-
-/** URL for downloading every slide of a design review version as a `.zip` archive (matching the web). */
-export function designZipUrl(
-  pagesZipUrl: ((orgId: string, reviewId: string, version: number, options?: { name?: string }) => string) | undefined,
-  pageUrl:
-    | ((orgId: string, reviewId: string, version: number, page: number, options?: { w?: number }) => string)
-    | undefined,
-  orgId: string,
-  reviewId: string,
-  version: number,
-  title: string,
-): string {
-  const name = `${title} V${version}`;
-  const direct = pagesZipUrl?.(orgId, reviewId, version, { name });
-  if (direct) return direct;
-  const firstPage = pageUrl?.(orgId, reviewId, version, 1);
-  if (!firstPage) return "";
-  const [path, query] = firstPage.split("?");
-  if (!path) return "";
-  return `${path.replace(/\/pages\/1$/, "/pages.zip")}?${query ? `${query}&` : ""}name=${encodeURIComponent(name)}`;
 }
 
 /** Sniffs JPEG, WebP, or defaults to PNG from the first bytes of a downloaded design slide. */

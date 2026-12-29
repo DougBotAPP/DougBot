@@ -10,12 +10,17 @@ import {
   type SecretRequest,
   type ServerFrame,
 } from "@dougbot/adapters";
-import type { Database } from "@dougbot/db";
+import { type Database, eq, schema } from "@dougbot/db";
 import {
+  type Brain,
+  type BrainEvent,
+  type BrainTurn,
   confirmDeviceCode,
+  createJobHandlers,
   grantScopes,
   type MachineHub,
   MachineRequestError,
+  type MachineStatus,
   openFilePull,
   pollDeviceToken,
   receiveMachineUpload,
@@ -86,6 +91,127 @@ export async function pairMachine(
   const token = await pollDeviceToken(deps, start.deviceCode);
   if (!token.ok) throw new Error(`pairing failed: ${token.error}`);
   return { machineId: token.machineId, name: token.name, token: token.token };
+}
+
+export const MAC_RUNNER = {
+  hostname: "mac",
+  os: "darwin" as const,
+  arch: "arm64",
+  version: "0.8.0",
+  protocol: MACHINE_PROTOCOL_VERSION,
+  workspace: "/Users/w/workspace",
+};
+
+export const LINUX_RUNNER = {
+  hostname: "box",
+  os: "linux" as const,
+  arch: "x64",
+  version: "0.8.0",
+  protocol: MACHINE_PROTOCOL_VERSION,
+  workspace: "/home/test/workspace",
+};
+
+export const macStatus = (machineId: string, over: Partial<MachineStatus> = {}): MachineStatus => ({
+  id: machineId,
+  orgId: "org",
+  name: "MacBook",
+  online: true,
+  execAllowed: true,
+  os: "darwin",
+  protocol: 8,
+  executors: { claude: { version: "2.1.300", loggedIn: true }, detectedAt: new Date().toISOString() },
+  ...over,
+});
+
+export const antigravityStatus = (machineId: string): MachineStatus => ({
+  id: machineId,
+  orgId: "org",
+  name: "Box",
+  online: true,
+  execAllowed: true,
+  os: "linux",
+  protocol: MACHINE_PROTOCOL_VERSION,
+  executors: { antigravity: { version: "1.5.9" }, detectedAt: new Date().toISOString() },
+});
+
+export const linuxStatus = (machineId: string): MachineStatus => ({
+  id: machineId,
+  orgId: "org",
+  name: "Box",
+  online: true,
+  execAllowed: true,
+  os: "linux",
+  protocol: MACHINE_PROTOCOL_VERSION,
+  executors: {
+    claude: { version: "2.1.318", loggedIn: true },
+    codex: { version: "0.118.0" },
+    detectedAt: new Date().toISOString(),
+  },
+});
+
+export const claudeStatus = (id: string, over: Partial<MachineStatus> = {}): MachineStatus => ({
+  id,
+  orgId: "org",
+  name: "MacBook",
+  online: true,
+  execAllowed: true,
+  os: "darwin",
+  protocol: MACHINE_PROTOCOL_VERSION,
+  executors: { claude: { version: "2.1.318", loggedIn: true }, detectedAt: new Date().toISOString() },
+  ...over,
+});
+
+export async function computerAgent(fx: Fixture, over: Partial<typeof schema.agents.$inferInsert> = {}) {
+  const deps = { db: fx.db, pubsub: fx.pubsub, publicUrl: "https://agentes.chat" };
+  const paired = await pairMachine(deps, fx.owner.id, fx.org.id, { name: "MacBook", ...MAC_RUNNER, exec: true });
+  await fx.db
+    .update(schema.agents)
+    .set({ machineId: paired.machineId, brain: "claude_code", ...over })
+    .where(eq(schema.agents.id, fx.agent.id));
+  return paired.machineId;
+}
+
+export function scriptedComputerBrain(
+  script: (n: number, turn: BrainTurn) => AsyncIterable<BrainEvent> | BrainEvent[],
+) {
+  const seen: (BrainTurn & { thisTurn?: string })[] = [];
+  const brain: Brain = {
+    kind: "claude_code",
+    async *run(turn) {
+      const n = seen.length;
+      seen.push({ ...turn, system: "", messages: [] });
+      yield* script(n, turn) as AsyncIterable<BrainEvent>;
+    },
+  };
+  return { brain, seen };
+}
+
+export function scriptedBrain(kind: Brain["kind"], script: (turn: BrainTurn, n: number) => BrainEvent[]) {
+  const seen: BrainTurn[] = [];
+  const brain: Brain = {
+    kind,
+    async *run(turn) {
+      const idx = seen.length;
+      seen.push(turn);
+      for (const ev of script(turn, idx)) yield ev;
+    },
+  };
+  return { brain, seen };
+}
+
+/** Attach a paired Mac and run the test brain through the computer job handlers. */
+export async function onComputer(
+  f: Fixture,
+  brain: Brain,
+  timing: { progressQuietMs?: number; workTickMs?: number } = {},
+) {
+  await computerAgent(f);
+  return createJobHandlers({
+    ...f.jobDeps,
+    ...timing,
+    brains: { claude_code: () => brain },
+    machines: { status: async (id) => macStatus(id, { orgId: f.org.id }) },
+  });
 }
 
 export const RUNNER = {

@@ -1,5 +1,6 @@
 import type { AppNotification, MediaKind, NotificationEvent } from "../api/types";
 import { cleanNotificationApprovalTitle, isCodeApprovalTitle } from "./approval-lead";
+import { createSignal } from "./keyed-listeners";
 import { mediaKindOf } from "./media";
 import { channelOf, isSnoozed } from "./notifications";
 
@@ -104,20 +105,15 @@ export function createIsland({ life = ISLAND_LIFE_MS, max = ISLAND_MAX }: { life
   let seq = 0;
   let snapshot: IslandSnapshot = { items, seq };
   const paused = new Set<string>();
-  const listeners = new Set<() => void>();
+  const listeners = createSignal();
   const emit = () => {
     snapshot = { items, seq };
-    for (const l of listeners) l();
+    listeners.notify();
   };
   const without = (id: string) => items.filter((i) => i.n.id !== id);
   return {
     get: () => snapshot,
-    subscribe(listener: () => void) {
-      listeners.add(listener);
-      return () => {
-        listeners.delete(listener);
-      };
-    },
+    subscribe: listeners.subscribe,
     /** A notification arrives, or the same one again (merged, updated): on top, with its time back. */
     arrive(n: AppNotification) {
       seq += 1;

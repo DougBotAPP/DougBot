@@ -10,14 +10,14 @@ import { z } from "@hono/zod-openapi";
 import type { Context } from "hono";
 import { apiError, errorResponse } from "../../http/errors";
 import { BlockState } from "./artifacts";
-import { type AppDeps, body, createAppRouter, errors, json, requireSession, sessionRoutes } from "./context";
+import { type AppDeps, described, errors, json, objectBody, organizationRoutes, pathUuid, scalar } from "./context";
 import { PORTAL_SENDS_PER_PERSON } from "./portal";
 
 const tags = ["Artifacts"];
 
 const Params = z.object({
-  orgId: z.uuid().openapi({ param: { name: "orgId", in: "path" } }),
-  artifactId: z.uuid().openapi({ param: { name: "artifactId", in: "path" } }),
+  orgId: pathUuid("orgId"),
+  artifactId: pathUuid("artifactId"),
 });
 
 /** The same ids either portal mints (`c-…`, `l-…`) or the server's own portal's UUIDs (ADR 9001, doug-0031). */
@@ -43,8 +43,8 @@ const Source = z.enum(["jev", "llm", "rules"]);
 
 const Execution = z
   .object({
-    id: z.string(),
-    clientRequestId: z.string().optional(),
+    id: scalar.text,
+    clientRequestId: scalar.optionalText,
     action: Action,
     cardId: z.string().nullable().optional(),
     client: z.string().nullable().optional(),
@@ -55,20 +55,20 @@ const Execution = z
     agentId: z.string().nullable().optional(),
     agentName: z.string().nullable().optional(),
     postId: z.string().nullable().optional(),
-    filesCount: z.number().optional(),
+    filesCount: scalar.optionalNumber,
     createdCards: z
       .array(
         z.object({
-          cardId: z.string(),
-          title: z.string(),
+          cardId: scalar.text,
+          title: scalar.text,
           listName: z.string().nullable().optional(),
           agentName: z.string().nullable().optional(),
         }),
       )
       .optional(),
-    at: z.string(),
-    by: z.string(),
-    byName: z.string().optional(),
+    at: scalar.text,
+    by: scalar.text,
+    byName: scalar.optionalText,
   })
   .openapi("BlockPipelineExecution");
 
@@ -80,7 +80,7 @@ const Persisted = z
     approvedBy: z.string().nullable().optional(),
     approvedByName: z.string().nullable().optional(),
     approvedLabel: z.string().nullable().optional(),
-    awaitingNextStep: z.boolean().optional(),
+    awaitingNextStep: scalar.optionalBoolean,
     cardId: z.string().nullable().optional(),
     client: z.string().nullable().optional(),
     listId: z.string().nullable().optional(),
@@ -92,124 +92,124 @@ const Persisted = z
     postId: z.string().nullable().optional(),
     pendingKey: z.string().nullable().optional(),
     lastSource: Source.optional(),
-    lastConfidence: z.number().optional(),
+    lastConfidence: scalar.optionalNumber,
     executions: z.array(Execution),
   })
   .openapi("BlockPipelineState");
 
 const LinkedCard = z
   .object({
-    id: z.string(),
-    client: z.string(),
-    title: z.string(),
+    id: scalar.text,
+    client: scalar.text,
+    title: scalar.text,
     type: PostType,
     state: z.enum(["todo", "doing"]),
-    listId: z.string().nullable(),
-    listName: z.string().nullable(),
-    produceOn: z.string().nullable(),
-    date: z.string().nullable(),
-    taskId: z.string().nullable(),
-    taskNumber: z.number().nullable(),
-    memberIds: z.array(z.string()),
-    filesCount: z.number(),
-    itemId: z.string().nullable(),
+    listId: scalar.nullableText,
+    listName: scalar.nullableText,
+    produceOn: scalar.nullableText,
+    date: scalar.nullableText,
+    taskId: scalar.nullableText,
+    taskNumber: scalar.nullableNumber,
+    memberIds: z.array(scalar.text),
+    filesCount: scalar.number,
+    itemId: scalar.nullableText,
   })
   .openapi("BlockPipelineLinkedCard");
 
 const Plan = z
   .object({
-    artifactId: z.string(),
-    version: z.number(),
-    applicable: z.boolean().openapi({ description: "False: the block holds no content to produce (no panel)." }),
+    artifactId: scalar.text,
+    version: scalar.number,
+    applicable: described.boolean("False: the block holds no content to produce (no panel)."),
     contentKind: Kind,
     stage: Stage,
-    approved: z.boolean(),
-    approvedAt: z.string().nullable(),
-    approvedByName: z.string().nullable(),
-    portalEnabled: z.boolean(),
-    canAssignWork: z.boolean(),
+    approved: scalar.boolean,
+    approvedAt: scalar.nullableText,
+    approvedByName: scalar.nullableText,
+    portalEnabled: scalar.boolean,
+    canAssignWork: scalar.boolean,
     steps: z.array(
       z.object({
         id: Stage,
-        label: z.string(),
+        label: scalar.text,
         status: z.enum(["done", "current", "upcoming"]),
-        ownerHint: z.string().optional(),
+        ownerHint: scalar.optionalText,
       }),
     ),
     recommendation: z.object({
       action: Action,
-      agentId: z.string().nullable(),
-      agentName: z.string().nullable(),
-      agentHandle: z.string().nullable(),
-      client: z.string().nullable(),
-      clientName: z.string().nullable(),
-      listId: z.string().nullable(),
-      listName: z.string().nullable(),
-      cardId: z.string().nullable(),
-      headline: z.string(),
-      reason: z.string(),
-      ctaLabel: z.string(),
+      agentId: scalar.nullableText,
+      agentName: scalar.nullableText,
+      agentHandle: scalar.nullableText,
+      client: scalar.nullableText,
+      clientName: scalar.nullableText,
+      listId: scalar.nullableText,
+      listName: scalar.nullableText,
+      cardId: scalar.nullableText,
+      headline: scalar.text,
+      reason: scalar.text,
+      ctaLabel: scalar.text,
       secondaryAction: Action.nullable(),
-      secondaryLabel: z.string().nullable(),
+      secondaryLabel: scalar.nullableText,
       alternativeAgents: z
-        .array(z.object({ id: z.string(), kind: ProducerKind, name: z.string(), handle: z.string() }))
+        .array(z.object({ id: scalar.text, kind: ProducerKind, name: scalar.text, handle: scalar.text }))
         .optional(),
       source: Source.openapi({
         description: "Who decided: Jev, the workspace's model, or the rules when neither answered.",
       }),
-      confidence: z.number(),
-      latencyMs: z.number(),
+      confidence: scalar.number,
+      latencyMs: scalar.number,
     }),
     cardPreview: z.object({
-      title: z.string(),
+      title: scalar.text,
       type: PostType,
-      caption: z.string(),
-      descriptionPreview: z.string(),
-      slidesCount: z.number(),
-      scenesCount: z.number(),
-      hasArtNotes: z.boolean(),
+      caption: scalar.text,
+      descriptionPreview: scalar.text,
+      slidesCount: scalar.number,
+      scenesCount: scalar.number,
+      hasArtNotes: scalar.boolean,
     }),
     linkedCard: LinkedCard.nullable(),
     options: z.object({
       agents: z.array(
         z.object({
-          id: z.string(),
+          id: scalar.text,
           kind: ProducerKind.optional(),
-          name: z.string(),
-          handle: z.string(),
-          role: z.string(),
-          line: z.string(),
-          houseTemplate: z.string().nullable(),
-          look: z.object({ color: z.string(), eyes: z.string(), accessory: z.string() }).nullable(),
+          name: scalar.text,
+          handle: scalar.text,
+          role: scalar.text,
+          line: scalar.text,
+          houseTemplate: scalar.nullableText,
+          look: z.object({ color: scalar.text, eyes: scalar.text, accessory: scalar.text }).nullable(),
           avatarUrl: z.string().nullable().optional(),
           suggestedReason: z.string().nullable().optional(),
         }),
       ),
       clients: z.array(
-        z.object({ client: z.string(), name: z.string(), handle: z.string().nullable(), color: z.string().nullable() }),
+        z.object({ client: scalar.text, name: scalar.text, handle: scalar.nullableText, color: scalar.nullableText }),
       ),
       listsByClient: z.record(
-        z.string(),
+        scalar.text,
         z.array(
           z.object({
-            id: z.string(),
-            client: z.string(),
-            name: z.string(),
-            label: z.string(),
-            week: z.object({ from: z.string(), to: z.string() }).nullable(),
-            cardCount: z.number(),
-            isCurrentWeek: z.boolean(),
+            id: scalar.text,
+            client: scalar.text,
+            name: scalar.text,
+            label: scalar.text,
+            week: z.object({ from: scalar.text, to: scalar.text }).nullable(),
+            cardCount: scalar.number,
+            isCurrentWeek: scalar.boolean,
           }),
         ),
       ),
       existingCards: z.array(LinkedCard),
       attachableFiles: z.array(
         z.object({
-          id: z.string(),
-          title: z.string(),
-          contentType: z.string().nullable(),
-          kind: z.string(),
-          preselected: z.boolean(),
+          id: scalar.text,
+          title: scalar.text,
+          contentType: scalar.nullableText,
+          kind: scalar.text,
+          preselected: scalar.boolean,
         }),
       ),
     }),
@@ -231,9 +231,7 @@ const unavailable = errorResponse("The approval portal isn't available right now
  * suggests and the choices), a person's approval from one of its buttons, and the step a person confirmed, once.
  */
 export function blockPipelineRoutes(deps: AppDeps) {
-  const app = createAppRouter(deps);
-  const endpoints = sessionRoutes(app, tags);
-  app.use("/organizations/*", requireSession(deps.auth));
+  const { app, workspace } = organizationRoutes(deps, tags);
   const pipeline = (): ContentPipelineDeps => {
     const a = deps.extras?.artifacts;
     if (!a) throw new Error("artifacts are not configured on this server");
@@ -258,26 +256,21 @@ export function blockPipelineRoutes(deps: AppDeps) {
       : apiError(c, 502, "portal.unavailable", "The approval portal isn't available right now");
   };
 
-  endpoints.post(
-    "/organizations/{orgId}/blocks/{artifactId}/pipeline/plan",
+  workspace.post(
+    "/blocks/{artifactId}/pipeline/plan",
     {
       summary:
         "A content block's next step: its stage, what Jev suggests and the choices (agents, clients, weeks, files)",
       description:
         "Read only. A block with no content to produce answers `applicable: false`. `refresh` decides again instead of reading the last decision.",
-      request: {
-        params: Params,
-        body: body(
-          z.object({
-            version: z.number().int().min(1).optional(),
-            refresh: z.boolean().optional(),
-          }),
-        ),
-      },
+      params: Params,
+      body: objectBody({
+        version: z.number().int().min(1).optional(),
+        refresh: scalar.optionalBoolean,
+      }),
       responses: { 200: json(Plan), ...errors, 429: limited, 502: unavailable },
     },
-    async (c) => {
-      const { orgId, artifactId } = c.req.valid("param");
+    async (c, { orgId, artifactId }) => {
       const user = c.get("user");
       if (await tooFast(`block-pipeline-plan:${user.id}`, 60)) return apiError(c, 429, "rate_limited", "Slow down");
       try {
@@ -288,24 +281,20 @@ export function blockPipelineRoutes(deps: AppDeps) {
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/blocks/{artifactId}/pipeline/approve",
+  workspace.post(
+    "/blocks/{artifactId}/pipeline/approve",
     {
       summary: "Approve a content block's work from one of its buttons: the block then waits on its next step",
       description:
         "Kept in the block's state for everyone (`block.state`, `_pipeline`), which the agents read too: they leave the next step to the panel.",
-      request: {
-        params: Params,
-        body: body(
-          z.object({
-            version: z.number().int().min(1),
-            clientRequestId: RequestId,
-            label: z.string().max(200).nullable().optional(),
-            say: z.string().max(4000).nullable().optional(),
-            buttonKey: z.string().max(120).nullable().optional(),
-          }),
-        ),
-      },
+      params: Params,
+      body: objectBody({
+        version: z.number().int().min(1),
+        clientRequestId: RequestId,
+        label: z.string().max(200).nullable().optional(),
+        say: z.string().max(4000).nullable().optional(),
+        buttonKey: z.string().max(120).nullable().optional(),
+      }),
       responses: {
         200: json(z.object({ ok: z.literal(true), block: BlockState, plan: Plan })),
         ...errors,
@@ -313,8 +302,7 @@ export function blockPipelineRoutes(deps: AppDeps) {
         502: unavailable,
       },
     },
-    async (c) => {
-      const { orgId, artifactId } = c.req.valid("param");
+    async (c, { orgId, artifactId }) => {
       const user = c.get("user");
       if (await tooFast(`block-pipeline-approve:${user.id}`, 30)) return apiError(c, 429, "rate_limited", "Slow down");
       try {
@@ -325,40 +313,36 @@ export function blockPipelineRoutes(deps: AppDeps) {
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/blocks/{artifactId}/pipeline/execute",
+  workspace.post(
+    "/blocks/{artifactId}/pipeline/execute",
     {
       summary: "Do the next step a person confirmed for a content block, once per request",
       description:
         "A card in Gestão (with its producer), files on the card the work has, the client's approval, a hand-off in the conversation, or one card per chosen post. Gestão's steps need `assign_work`. The same `clientRequestId` answers what was done with `deduplicated: true`; another step still running is `409 pipeline.busy`.",
-      request: {
-        params: Params,
-        body: body(
-          z.object({
-            version: z.number().int().min(1),
-            clientRequestId: RequestId,
-            action: Action,
-            agentId: ProducerId.nullable().optional(),
-            client: ClientId.nullable().optional(),
-            listId: portalId("l").nullable().optional(),
-            newListName: z.string().trim().min(1).max(80).nullable().optional(),
-            newListWeek: z.object({ from: Day, to: Day }).nullable().optional(),
-            cardId: portalId("c").nullable().optional(),
-            title: z.string().max(120).nullable().optional(),
-            caption: z.string().max(5000).nullable().optional(),
-            produceOn: Day.nullable().optional(),
-            postDate: z.string().max(40).nullable().optional(),
-            note: z.string().max(2000).nullable().optional(),
-            artifactIds: z.array(z.uuid()).max(20).optional(),
-            sendToClient: z.boolean().optional(),
-          }),
-        ),
-      },
+      params: Params,
+      body: objectBody({
+        version: z.number().int().min(1),
+        clientRequestId: RequestId,
+        action: Action,
+        agentId: ProducerId.nullable().optional(),
+        client: ClientId.nullable().optional(),
+        listId: portalId("l").nullable().optional(),
+        newListName: z.string().trim().min(1).max(80).nullable().optional(),
+        newListWeek: z.object({ from: Day, to: Day }).nullable().optional(),
+        cardId: portalId("c").nullable().optional(),
+        title: z.string().max(120).nullable().optional(),
+        caption: z.string().max(5000).nullable().optional(),
+        produceOn: Day.nullable().optional(),
+        postDate: z.string().max(40).nullable().optional(),
+        note: z.string().max(2000).nullable().optional(),
+        artifactIds: z.array(scalar.uuid).max(20).optional(),
+        sendToClient: scalar.optionalBoolean,
+      }),
       responses: {
         200: json(
           z.object({
             ok: z.literal(true),
-            deduplicated: z.boolean(),
+            deduplicated: scalar.boolean,
             execution: Execution,
             block: BlockState,
             plan: Plan,
@@ -370,8 +354,7 @@ export function blockPipelineRoutes(deps: AppDeps) {
         502: unavailable,
       },
     },
-    async (c) => {
-      const { orgId, artifactId } = c.req.valid("param");
+    async (c, { orgId, artifactId }) => {
       const user = c.get("user");
       if (await tooFast(`block-pipeline-execute:${user.id}`, 20)) return apiError(c, 429, "rate_limited", "Slow down");
       const input = c.req.valid("json");

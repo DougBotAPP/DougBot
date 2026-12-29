@@ -169,7 +169,7 @@
         "zod": "^4.6.5",
       },
       "devDependencies": {
-        "@electric-sql/pglite": "0.5.8",
+        "@electric-sql/pglite": "0.5.17",
         "@modelcontextprotocol/sdk": "^1.32.1",
       },
     },
@@ -229,6 +229,7 @@
         "@vitejs/plugin-react": "^6.1.1",
         "babel-plugin-react-compiler": "^1.0.0",
         "lightningcss": "^1.33.0",
+        "postcss": "^8.5.30",
         "vite": "^8.3.0",
       },
     },
@@ -245,6 +246,7 @@
       "dependencies": {
         "@1password/sdk": "0.5.0",
         "@dougbot/db": "workspace:*",
+        "@dougbot/tokens": "workspace:*",
         "@noble/ciphers": "^2.4.0",
         "@noble/hashes": "^2.4.0",
         "@sentry/core": "10.76.2",
@@ -255,7 +257,7 @@
         "tldts": "7.4.18",
       },
       "devDependencies": {
-        "@electric-sql/pglite": "0.5.8",
+        "@electric-sql/pglite": "0.5.17",
         "@types/mailparser": "^3.9.0",
         "@types/nodemailer": "^8.0.2",
       },
@@ -307,9 +309,9 @@
       "version": "0.0.0",
       "dependencies": {
         "@dougbot/config": "workspace:*",
-        "@electric-sql/pglite": "0.5.8",
-        "@electric-sql/pglite-pgvector": "0.0.9",
-        "@electric-sql/pglite-tools": "0.4.8",
+        "@electric-sql/pglite": "0.5.17",
+        "@electric-sql/pglite-pgvector": "0.0.18",
+        "@electric-sql/pglite-tools": "0.4.17",
         "drizzle-orm": "^0.45.3",
         "postgres": "^3.4.9",
       },
@@ -339,7 +341,7 @@
         "zod": "^4.6.5",
       },
       "devDependencies": {
-        "@electric-sql/pglite": "0.5.8",
+        "@electric-sql/pglite": "0.5.17",
       },
     },
     "packages/i18n": {
@@ -679,11 +681,11 @@
 
     "@drizzle-team/brocli": ["@drizzle-team/brocli@0.10.2", "", {}, "sha512-z33Il7l5dKjUgGULTqBsQBQwckHh5AbIuxhdsIxDDiZAzBOrZO6q9ogcWC65kU382AfynTfgNumVcNIjuIua6w=="],
 
-    "@electric-sql/pglite": ["@electric-sql/pglite@0.5.8", "", {}, "sha512-n9tsbUOhwx2epK1V0ZG9Ar4SHWUju04dhmzZXiSBXwBoleOvIfals33NAaWgagQVAL4Rbvx/Ptsu3P+pA09f6Q=="],
+    "@electric-sql/pglite": ["@electric-sql/pglite@0.5.17", "", {}, "sha512-8SvKjiUjaU+0O0dbxjOfN+jXz14TEqDWbwDkYOW1aQ11y/ph2JvFVI27ABBo5nfw+ZfSqy4hKCNlbnbB1TDE+g=="],
 
-    "@electric-sql/pglite-pgvector": ["@electric-sql/pglite-pgvector@0.0.9", "", { "peerDependencies": { "@electric-sql/pglite": "0.5.8" } }, "sha512-ue4iBW651gDQwBwn97Ekv1lYGPvXa1ymHbRbTCSL0Ib286PRDD1VDOwzwEoekZuO/wctMbTzKzlwdgDwYrqZ8A=="],
+    "@electric-sql/pglite-pgvector": ["@electric-sql/pglite-pgvector@0.0.18", "", { "peerDependencies": { "@electric-sql/pglite": "0.5.17" } }, "sha512-G2d2rFS/rsRTXl7fvTuVIhD/fA6MIdDQB3l/xzIyRcDIVUl4KAcAEcqXPPTAXwJlqLViNGHFX+d1yn63V91xpQ=="],
 
-    "@electric-sql/pglite-tools": ["@electric-sql/pglite-tools@0.4.8", "", { "peerDependencies": { "@electric-sql/pglite": "0.5.8" } }, "sha512-WjgS8US6xfuE0wLYn5m9WrZ/+8dQWoQuQSRkpe7eYcxxx1UjZjvq30rpYSHfGrGtTke/zNiCd9ijVGeRUD8ukg=="],
+    "@electric-sql/pglite-tools": ["@electric-sql/pglite-tools@0.4.17", "", { "peerDependencies": { "@electric-sql/pglite": "0.5.17" } }, "sha512-KMmpvgknDQVyepbqiPuXTgRsTVOv+V1gc4wdO4OuuMmuKB7fUKiihw/P9+70YyohIwz3YAPnd+1slQfKwauiHw=="],
 
     "@electron-internal/extract-zip": ["@electron-internal/extract-zip@1.0.11", "", {}, "sha512-CJnEAEpghOV29cBCQCLUptZOwW4ttzFuSvGsRHwSbbSb03C/mo5crmt8Q3dpS1AC2L/KtYS3I1R+DSAHaUzZjA=="],
 

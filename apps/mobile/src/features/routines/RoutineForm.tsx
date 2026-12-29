@@ -9,17 +9,15 @@ import {
   useModels,
   useRoutineAction,
   useRoutines,
-  useRuleDescribe,
-  useRuleParse,
-  useScheduleParse,
 } from "@dougbot/client";
 import { createsRoutinesFor } from "@dougbot/client/lib/audience";
 import { cronSentence } from "@dougbot/client/lib/cron-words";
 import { FIELD_LIMITS } from "@dougbot/client/lib/field-limits";
+import { dateFormat } from "@dougbot/client/lib/format";
 import { splitAddresses } from "@dougbot/client/lib/mail";
 import { apiModelName } from "@dougbot/client/lib/providers";
-import { upcomingRuns } from "@dougbot/client/lib/recurrence";
-import { blankLeft, ownWords, type RoutineTemplateOption, templateRule } from "@dougbot/client/lib/routine-templates";
+import { useRoutineEditor } from "@dougbot/client/lib/routine-editor";
+import { blankLeft, ownWords, type RoutineTemplateOption } from "@dougbot/client/lib/routine-templates";
 import { busyOnComputer, eventWebhook, runsPerDay } from "@dougbot/client/lib/routine-view";
 import {
   connectionReader,
@@ -29,7 +27,7 @@ import {
   zoneDisplayName,
 } from "@dougbot/client/lib/routines";
 import { WEEKDAYS } from "@dougbot/ui/recurrence";
-import { type ReactNode, useDeferredValue, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -63,16 +61,12 @@ import { useFailed, useMyZone, useSay, useTargetLabel } from "./hooks";
 import {
   draftChanges,
   draftInput,
-  draftOf,
   INBOX,
   inboxOf,
   isDoneOnce,
   isInbox,
   isUtc,
-  phraseOf,
   ROUTINE_EVENTS,
-  type RoutineDraft,
-  ruleOf,
   TARGET_ARTIFACT,
   TARGET_DM,
   TARGET_KEEP,
@@ -80,18 +74,14 @@ import {
   targetChoice,
   targetIcon,
   toastParts,
-  wasUtc,
-  zoneOf,
 } from "./logic";
 import { AgentAccessNote } from "./parts";
 import {
   COMMON_RULES,
   FIVE_MINUTES,
-  fromApiRule,
   HALF_HOURS,
   nextDays,
   nextLabel,
-  onceRule,
   presetOf,
   type RulePreset,
   routineZone,
@@ -176,27 +166,28 @@ function Form({ routine, initialAgentId }: { routine: Routine | undefined; initi
   );
   const editing = Boolean(routine);
   const myZone = useMyZone("America/Sao_Paulo");
-  const savedZone = zoneOf(routine);
-  // A routine still read in UTC (made before time zones) starts in my zone, with a hint to keep UTC.
-  const utc = wasUtc(routine);
-  const [d, setD] = useState<RoutineDraft>(() => draftOf(routine, utc ? myZone : savedZone || myZone));
-  const set = (patch: Partial<RoutineDraft>) => setD((x) => ({ ...x, ...patch }));
-  // What the routine had, to tell whether "when" changed.
-  const [savedRule] = useState(() => JSON.stringify(toApiRule(ruleOf(routine, savedZone || myZone))));
+  const editor = useRoutineEditor(t, orgId, routine, myZone);
+  const {
+    d,
+    setD,
+    set,
+    utc,
+    setZone,
+    once,
+    oneOff,
+    schedule,
+    phrase,
+    typePhrase,
+    phraseError,
+    upcoming,
+    pickRule,
+    rulePicked,
+    template,
+    applyTemplate,
+  } = editor;
   const [open, setOpen] = useState<Open>(null);
   const toggle = (o: Exclude<Open, null>) => setOpen((v) => (v === o ? null : o));
 
-  // My zone may arrive after the form opens (the people list loads): follow it until a zone is picked.
-  const [zoneTouched, setZoneTouched] = useState(false);
-  const followsMyZone = !routine || utc;
-  const setZone = (zone: string) => {
-    setZoneTouched(true);
-    setD((x) => ({ ...x, rule: { ...x.rule, timezone: zone } }));
-  };
-  useEffect(() => {
-    if (followsMyZone && !zoneTouched)
-      setD((x) => (x.rule.timezone === myZone ? x : { ...x, rule: { ...x.rule, timezone: myZone } }));
-  }, [myZone, followsMyZone, zoneTouched]);
   // "Fuso horário" is a screen of its own: the zone picked there comes back through its store.
   const picked = useRoutineZone();
   // biome-ignore lint/correctness/useExhaustiveDependencies: only a new pick applies
@@ -213,75 +204,15 @@ function Form({ routine, initialAgentId }: { routine: Routine | undefined; initi
   useEffect(() => {
     const first = (!editing && initialAgentId ? agents.find((a) => a.id === initialAgentId) : undefined) ?? agents[0];
     if (!d.agentId && first) setD((x) => ({ ...x, agentId: first.id }));
-  }, [d.agentId, agents, editing, initialAgentId]);
+  }, [d.agentId, agents, editing, initialAgentId, setD]);
   useEffect(() => {
     const first = channels.data?.[0];
     if (!d.target && first) setD((x) => ({ ...x, target: first.id }));
-  }, [d.target, channels.data]);
+  }, [d.target, channels.data, setD]);
 
-  // What the person typed, in any language: the server reads it (never the phone) and it becomes the rule.
-  const [phrase, setPhrase] = useState(phraseOf(routine));
-  const [phraseTyped, setPhraseTyped] = useState(false);
-  const typePhrase = (text: string) => {
-    setPhrase(text);
-    setPhraseTyped(true);
-  };
-  const typed = useDeferredValue(phrase.trim());
-  // A pick from the rows (Repetição, Dia, Horário) replaces a kept cron and any phrase, as a phrase read would.
-  const [rulePicked, setRulePicked] = useState(false);
-  // The phrase field: for what the rows don't hold, opened from Repetição's last choice.
   const [writing, setWriting] = useState(false);
-  const schedule = d.kind === "schedule";
-  const once = d.rule.freq === "once";
-  // "Tarefa única": a schedule that happens once (docs/adr/doug-0153-one-off-scheduled-tasks.md).
-  const oneOff = schedule && once;
-  const parsed = useRuleParse(orgId, typed, schedule && !once && phraseTyped && typed.length > 0, d.rule.timezone);
-  const parsedRule = parsed.data?.ok ? parsed.data.rule : null;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: apply each new parse once
-  useEffect(() => {
-    if (parsedRule && phraseTyped)
-      setD((x) => ({ ...x, rule: { ...fromApiRule(parsedRule, x.rule.start), timezone: x.rule.timezone } }));
-  }, [parsedRule]);
-  // A one-off task's phrase ("amanhã às 17h") is read as one moment.
-  const parsedOnce = useScheduleParse(orgId, typed, oneOff && phraseTyped && typed.length > 0, d.rule.timezone, true);
-  const onceAtTyped = parsedOnce.data?.ok && parsedOnce.data.once ? parsedOnce.data.at : null;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: apply each new moment once
-  useEffect(() => {
-    if (onceAtTyped && phraseTyped) setD((x) => ({ ...x, rule: onceRule(onceAtTyped, x.rule.timezone) }));
-  }, [onceAtTyped]);
-  const onceRepeats = oneOff && parsedOnce.data?.ok === true && !parsedOnce.data.once;
-  const described = useRuleDescribe(orgId, schedule && !once ? toApiRule(d.rule) : null);
-  const upcoming = upcomingRuns(
-    d.rule,
-    !described.isPlaceholderData && described.data?.ok ? described.data.nextRuns : undefined,
-  );
-  const phraseFailed =
-    phraseTyped &&
-    typed.length > 0 &&
-    (oneOff ? parsedOnce.data?.ok === false || onceRepeats : parsed.data?.ok === false);
-  // Still reading the phrase: saving now would keep the rule from before it.
-  const parsing =
-    schedule &&
-    phraseTyped &&
-    phrase.trim().length > 0 &&
-    (phrase.trim() !== typed || (oneOff ? parsedOnce.isFetching : parsed.isFetching));
-  // A routine kept as a cron (every N minutes) says so until a phrase replaces it.
-  // A phrase read into a rule replaces it; one typed and erased doesn't (the form's rule is still a placeholder).
-  const ruleTyped = phraseTyped && phrase.trim().length > 0;
-  const cron =
-    routine?.trigger.type === "schedule" && !routine.trigger.rule && !ruleTyped && !rulePicked ? routine.trigger : null;
+  const cron = routine?.trigger.type === "schedule" && !routine.trigger.rule && !rulePicked ? routine.trigger : null;
   const sentence = cron ? cronSentence(t, cron.cron) : ruleSentence(t, i18n.language, d.rule, new Date(), false);
-  const phraseError = (() => {
-    if (onceRepeats && phraseTyped) return t("routines.form.onceRepeats");
-    const answer = oneOff ? parsedOnce.data : parsed.data;
-    if (!phraseFailed || !answer || answer.ok) return null;
-    const tt = t as unknown as (key: string, options?: Record<string, unknown>) => string;
-    const code = answer.code;
-    return code
-      ? tt(`routines.form.parseError.${code.replace(/\./g, "_")}`, { defaultValue: answer.error })
-      : answer.error;
-  })();
-
   // "Quando" as rows, each value from the system's list: Repetição, then the day it falls on, then the time.
   const preset: RulePreset = cron ? "custom" : presetOf(d.rule);
   const presetWord = (p: RulePreset) =>
@@ -296,12 +227,6 @@ function Form({ routine, initialAgentId }: { routine: Routine | undefined; initi
             : p === "monthly"
               ? t("recurrence.s.monthly", { count: 1 })
               : t("mobile.routines.when.custom");
-  const pickRule = (next: typeof d.rule) => {
-    setD((x) => ({ ...x, rule: next }));
-    setRulePicked(true);
-    setPhrase("");
-    setPhraseTyped(false);
-  };
   // Repetição, Dia, Horário and Fuso in the app's picker: the one in use checked, the long lists (days of the month,
   // times, zones) with their search.
   const choose = (title: string, options: { label: string; checked: boolean; onPress: () => void }[]) =>
@@ -324,7 +249,7 @@ function Form({ routine, initialAgentId }: { routine: Routine | undefined; initi
   const capital = (word: string) => word.charAt(0).toLocaleUpperCase(i18n.language) + word.slice(1);
   const dayWord = (ymd: string) =>
     capital(
-      new Intl.DateTimeFormat(i18n.language, { weekday: "short", day: "numeric", month: "short" }).format(
+      dateFormat(i18n.language, { weekday: "short", day: "numeric", month: "short" }).format(
         new Date(Number(ymd.slice(0, 4)), Number(ymd.slice(5, 7)) - 1, Number(ymd.slice(8, 10))),
       ),
     );
@@ -375,26 +300,8 @@ function Form({ routine, initialAgentId }: { routine: Routine | undefined; initi
   /** "Tarefa única" or "Rotina recorrente": the first choice of a new one. */
   const pickTaskType = (next: "once" | "recurring") => {
     if (next === (oneOff ? "once" : "recurring")) return;
-    setPhrase("");
-    setPhraseTyped(false);
-    setRulePicked(true);
     setWriting(false);
-    if (next === "once") {
-      setTemplate(undefined);
-      setD((x) => ({
-        ...x,
-        kind: "schedule",
-        report: "always",
-        rule: onceRule(new Date(Date.now() + 60 * 60 * 1000).toISOString(), x.rule.timezone),
-      }));
-    } else {
-      setD((x) => ({
-        ...x,
-        kind: "schedule",
-        report: routine?.report ?? "when_new",
-        rule: withPreset(x.rule, "daily"),
-      }));
-    }
+    editor.pickTaskType(next, () => withPreset(d.rule, "daily"));
   };
   const typeChoice =
     !editing || routine?.trigger.type === "schedule" || routine?.trigger.type === "once" ? (
@@ -428,11 +335,11 @@ function Form({ routine, initialAgentId }: { routine: Routine | undefined; initi
   useEffect(() => {
     if (d.kind === "email" && !d.email.accountId && firstMailbox)
       setD((x) => ({ ...x, email: { ...x.email, accountId: firstMailbox, folder: "" } }));
-  }, [d.kind, d.email.accountId, firstMailbox]);
+  }, [d.kind, d.email.accountId, firstMailbox, setD]);
   useEffect(() => {
     if (d.email.accountId && !d.email.folder && (folders.data || folders.isError))
       setD((x) => ({ ...x, email: { ...x.email, folder: inboxOf(folders.data) } }));
-  }, [d.email.accountId, d.email.folder, folders.data, folders.isError]);
+  }, [d.email.accountId, d.email.folder, folders.data, folders.isError, setD]);
   const folderName = (id: string, name?: string, role?: string) =>
     isInbox(id) || role === "inbox" ? t("mail.routine.inbox") : (name ?? id);
   const folderOptions = folders.data?.length
@@ -463,7 +370,7 @@ function Form({ routine, initialAgentId }: { routine: Routine | undefined; initi
   useEffect(() => {
     if (d.kind === "connector" && !d.connector.connectionId && firstConnection)
       setD((x) => ({ ...x, connector: { ...x.connector, connectionId: firstConnection } }));
-  }, [d.kind, d.connector.connectionId, firstConnection]);
+  }, [d.kind, d.connector.connectionId, firstConnection, setD]);
   const [msFromText, setMsFromText] = useState(() => (d.connector.filter.from ?? []).join(", "));
   const msFrom = splitAddresses(msFromText);
   const setConnectorFilter = (patch: { to?: string; from?: string[]; subject?: string }) =>
@@ -490,8 +397,7 @@ function Form({ routine, initialAgentId }: { routine: Routine | undefined; initi
       ? Boolean(d.connector.connectionId) && !msFromBad
       : d.kind === "email"
         ? Boolean(d.email.accountId) && !fromBad
-        : !phraseFailed);
-  const [template, setTemplate] = useState<RoutineTemplateOption>();
+        : editor.valid);
   const unfilled = blankLeft(d.prompt, template);
   const ready =
     !action.isPending &&
@@ -499,25 +405,8 @@ function Form({ routine, initialAgentId }: { routine: Routine | undefined; initi
     (promptHidden || d.prompt.trim().length > 0) &&
     !overLimit(d.prompt, PROMPT_LIMIT) &&
     !unfilled &&
-    scheduleOk &&
-    !parsing;
+    scheduleOk;
 
-  /** A starting point fills the form; everything in it stays the person's to change. */
-  const applyTemplate = (o: RoutineTemplateOption) => {
-    const picked = o.template;
-    setTemplate(o);
-    setPhrase("");
-    setPhraseTyped(false);
-    setD((x) => ({
-      ...x,
-      prompt: o.prompt,
-      name: o.label,
-      report: o.report,
-      kind: picked.kind,
-      ...(picked.kind === "event" ? { event: picked.event } : {}),
-      ...(picked.kind === "schedule" ? { rule: templateRule(picked, x.rule) } : {}),
-    }));
-  };
   const pickTemplate = (o: RoutineTemplateOption) => {
     if (!ownWords(d.prompt, template)) return applyTemplate(o);
     Alert.alert(t("routines.presets.replaceTitle"), undefined, [
@@ -537,7 +426,7 @@ function Form({ routine, initialAgentId }: { routine: Routine | undefined; initi
   const submit = () => {
     if (!ready) return;
     if (routine) {
-      const patch = draftChanges(routine, d, savedRule, ruleTyped || rulePicked);
+      const patch = draftChanges(routine, d, editor.savedRule, rulePicked);
       if (Object.keys(patch).length === 0) {
         close();
         return;

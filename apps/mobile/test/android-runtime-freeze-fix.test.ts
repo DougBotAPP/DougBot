@@ -299,7 +299,7 @@ describe("one clock for the whole app", () => {
 });
 
 describe("one directory for every row", () => {
-  const agents = [{ id: "a1", name: "junin", listed: true }] as never;
+  const agents = [{ id: "a1", name: "junin", handle: "junin", listed: true }] as never;
   const members = [{ userId: "u1", name: "Ana", handle: "Ana" }] as never;
 
   test("the same lists give back the very same directory and maps", () => {
@@ -472,4 +472,29 @@ describe("property-based invariants for cached storage & shared clocks", () => {
     );
     expect(runs).toBe(200);
   });
+});
+
+// 26f634154e, b652e6cefa. A rename keeps old mentions valid until the handle has a new owner.
+test("the shared mention directory respects names, aliases, collisions and unlisted agents across refreshes", () => {
+  for (let n = 1; n <= 40; n++) {
+    const agents = Array.from({ length: n }, (_, i) => ({
+      id: String(i),
+      name: `agent${i}`,
+      handle: `Handle${i}`,
+      previousHandles: [`OLD${i}`, `handle${i + 1}`],
+      listed: i % 2 === 1,
+    }));
+    for (const list of [agents, [...agents].reverse()]) {
+      const dir = directoryOf("mentions", list as never, undefined, undefined, false, false);
+      expect(dir.agentByHandle).toBe(
+        directoryOf("mentions", list as never, undefined, undefined, false, false).agentByHandle,
+      );
+      for (const a of list)
+        for (const handle of [a.handle, a.previousHandles[0] ?? ""]) {
+          expect(dir.agentByHandle.get(handle.toLowerCase())).toBe(dir.agentById.get(a.id));
+        }
+      expect(dir.agentByHandle.get(`handle${n}`)?.id).toBe(String(n - 1));
+      expect(dir.agentByHandle.has(`old${n}`)).toBe(false);
+    }
+  }
 });

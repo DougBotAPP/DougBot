@@ -11,16 +11,11 @@ import {
   TRADE_KNOWLEDGE,
   withMatchingDefaultKnowledge,
 } from "../src";
-import { type Fixture, setup } from "./fixtures";
+import { setupEach } from "./fixtures";
 
 /** The trades (docs/adr/doug-0167-craft-out-of-the-box.md). */
 
-let f: Fixture;
-afterEach(async () => {
-  const current = f;
-  f = undefined as unknown as Fixture;
-  await current?.close();
-});
+const setup = setupEach(afterEach);
 
 const slugsFor = (text: string, standing = "") => matchingDefaultKnowledge(text, standing).map((k) => k.slug);
 const trades = (text: string, standing = "") => slugsFor(text, standing).filter((s) => s.startsWith("oficio-"));
@@ -151,7 +146,7 @@ describe("in a session's folders and a run", () => {
   });
 
   test("a clinic's workspace lists its trade in a plain hello; another workspace doesn't", async () => {
-    f = await setup({ skillTools: true, reply: () => ({ chunks: ["ok"] }) });
+    const f = await setup({ skillTools: true, reply: () => ({ chunks: ["ok"] }) });
     const say = async () => {
       await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, { body: "@dev oi" });
       await drainOutbox(f.db, f.handlers);

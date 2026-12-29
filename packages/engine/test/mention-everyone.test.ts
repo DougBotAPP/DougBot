@@ -17,6 +17,7 @@ import {
   receiptsFor,
   replyPolicyFor,
   setMemberRoles,
+  updateMyProfile,
   WHY_ANSWER_FOR_EVERYONE,
 } from "../src";
 import { addMember, type Fixture, setup } from "./fixtures";
@@ -212,6 +213,8 @@ describe("@todos judged once: one answer for the room, one each, or none", () =>
       reply: () => ({ chunks: ["Anotado para o time."] }),
       judge: (kind, id) => (kind === "everyone_shape" ? (id === "answer" ? shape : best) : undefined),
     });
+    // The fixture owner starts with the handle this agent needs.
+    await updateMyProfile(f.db, f.owner.id, f.org.id, { handle: "owner" });
     const ana = await createAgent(
       f.db,
       f.owner.id,

@@ -1,3 +1,4 @@
+import { compareUtc } from "@dougbot/ui/session-roots";
 import type { Mission, WorkingRun } from "../api/types";
 
 /**
@@ -63,10 +64,11 @@ export function workingNow(runs: WorkingRun[] | undefined, missions: Mission[] |
     seen.add(spot(m.agentId, m.channelId, m.threadId));
   }
   const newest = (r: WorkingRun) => r.startedAt ?? r.createdAt;
-  for (const r of [...(runs ?? [])].sort((a, b) => newest(b).localeCompare(newest(a)))) {
+  const visible = runs?.filter((r) => !r.background && ACTIVE.has(r.status)) ?? [];
+  for (const r of visible.sort((a, b) => compareUtc(newest(b), newest(a)))) {
     const at = spot(r.agentId, r.channelId, r.threadId);
     // A routine's background run holds no conversation: never "trabalhando" (its report comes as a notice).
-    if (r.background || !ACTIVE.has(r.status) || seen.has(at)) continue;
+    if (seen.has(at)) continue;
     seen.add(at);
     out.push({
       key: `r:${r.runId}`,

@@ -42,6 +42,7 @@ export type ServerFrame =
   /** `agentId`: about an agent's browser (ADR 0040), for the live view. */
   | { type: "error"; code: string; channelId?: string; agentId?: string }
   | { type: "pong" }
+  | { type: "notifications.removed"; ids: string[] }
   | { type: "event"; channelId: string; event: ChannelEvent }
   /** `user`: for me only; `org`: broadcasts to the whole organization. */
   | { type: "event"; scope: "user" | "org"; event: UserEvent }
@@ -96,8 +97,8 @@ const OPEN = 1;
 export { type SocketBase, socketUrl };
 
 /** The socket URL for an organization. */
-export function realtimeUrl(base: SocketBase, orgId: string) {
-  return socketUrl(base, "/api/ws", { orgId });
+export function realtimeUrl(base: SocketBase, orgId: string, options?: { batchRemovals?: boolean }) {
+  return socketUrl(base, "/api/ws", options?.batchRemovals ? { orgId, batchRemovals: 1 } : { orgId });
 }
 
 /** A frame socket's URL on the same server as the realtime socket `url`. */
@@ -140,16 +141,72 @@ export function parseServerFrame(data: unknown): ServerFrame | null {
   }
 }
 
+type RemovalListener = (ids: readonly string[]) => void;
 type EventListener = (event: ChannelEvent) => void;
+
+/** Recovery belongs to a subscription, so closing it cancels both kinds of retry. */
+class ChannelSubscription {
+  readonly listeners = new Set<EventListener>();
+  confirmed = false;
+  attempt = 0;
+  retry: unknown = null;
+  private check: unknown = null;
+  private readonly deadlines = new Map<string, number>();
+
+  constructor(
+    private readonly timers: Timers,
+    private readonly refresh: () => void,
+    private readonly now: () => number,
+  ) {}
+
+  reset(confirmed = false) {
+    this.confirmed = confirmed;
+    if (this.retry !== null) this.timers.clearTimeout(this.retry);
+    if (this.check !== null) this.timers.clearTimeout(this.check);
+    this.retry = this.check = null;
+    this.attempt = 0;
+    this.deadlines.clear();
+  }
+
+  heard(id: string) {
+    if (this.check !== null && this.deadlines.delete(id) && this.deadlines.size === 0) {
+      this.timers.clearTimeout(this.check);
+      this.check = null;
+    }
+  }
+
+  expectMessage(id: string) {
+    // Insertion order is deadline order. Repeated notices never postpone a check.
+    if (this.deadlines.has(id)) return;
+    this.deadlines.set(id, this.now() + MISSED_MESSAGE_GRACE_MS);
+    if (this.check === null) this.check = this.timers.setTimeout(this.checkFirst, MISSED_MESSAGE_GRACE_MS);
+  }
+
+  private readonly checkFirst = () => {
+    const first = this.deadlines.values().next().value;
+    if (first === undefined) return;
+    // The oldest may have arrived. Give the next one its own full grace period.
+    const remaining = first - this.now();
+    if (remaining > 0) {
+      this.check = this.timers.setTimeout(this.checkFirst, Math.ceil(remaining));
+      return;
+    }
+    // A single subscription refreshes the entire channel, including newer notices already here.
+    this.deadlines.clear();
+    this.check = null;
+    this.confirmed = false;
+    this.refresh();
+  };
+}
 
 export class RealtimeConnection {
   private socket: SocketLike | null = null;
-  private readonly listeners = new Map<string, Set<EventListener>>();
+  private readonly channels = new Map<string, ChannelSubscription>();
   private readonly statusListeners = new Set<(status: ConnectionStatus) => void>();
   private readonly reconnectListeners = new Set<() => void>();
   private readonly subscribedListeners = new Set<(channelId: string) => void>();
   private readonly errorListeners = new Set<(code: string, channelId?: string) => void>();
-  private readonly userListeners = new Set<(event: UserEvent) => void>();
+  private readonly userListeners = new Map<(event: UserEvent) => void, RemovalListener | undefined>();
   private readonly browserListeners = new Set<(frame: Record<string, unknown>) => void>();
   /** Each watched browser's frame socket, by agent. */
   private readonly frameSockets = new Map<string, SocketLike>();
@@ -188,9 +245,6 @@ export class RealtimeConnection {
   private retryTimer: unknown = null;
   private pingTimer: unknown = null;
   private pongTimer: unknown = null;
-  /** Channels the server confirmed on this socket. */
-  private readonly confirmed = new Set<string>();
-  private readonly retries = new Map<string, { timer: unknown; attempt: number }>();
   /** Recent `message.created` ids, oldest first. */
   private readonly heard = new Set<string>();
   private everOpened = false;
@@ -202,6 +256,7 @@ export class RealtimeConnection {
       url: string;
       createSocket: SocketFactory;
       timers?: Timers;
+      now?: () => number;
       pingMs?: number;
       /** How long after a ping with nothing heard back the socket counts as dead and is replaced. */
       pongTimeoutMs?: number;
@@ -227,40 +282,35 @@ export class RealtimeConnection {
 
   stop() {
     this.stopped = true;
-    this.clearTimers();
-    this.closeFrameSockets();
-    this.forgetPacing();
-    const socket = this.socket;
-    this.socket = null;
-    if (socket) {
-      socket.onclose = null;
-      socket.close(1000, "bye");
-    }
+    this.lost(1000, "bye");
     this.setStatus("closed");
   }
 
   /** Listen to a channel's events. Returns the unsubscribe function. */
   subscribe(channelId: string, listener: EventListener): () => void {
-    let set = this.listeners.get(channelId);
-    const first = !set;
-    if (!set) {
-      set = new Set();
-      this.listeners.set(channelId, set);
+    let channel = this.channels.get(channelId);
+    const first = !channel;
+    if (!channel) {
+      channel = new ChannelSubscription(
+        this.timers,
+        () => {
+          this.send({ type: "unsubscribe", channelId });
+          this.send({ type: "subscribe", channelId });
+        },
+        this.options.now ?? (() => performance.now()),
+      );
+      this.channels.set(channelId, channel);
     }
-    set.add(listener);
-    if (first) {
-      this.clearRetry(channelId);
-      this.send({ type: "subscribe", channelId });
-    }
+    channel.listeners.add(listener);
+    if (first) this.send({ type: "subscribe", channelId });
+    let released = false;
     return () => {
-      const current = this.listeners.get(channelId);
-      if (!current) return;
-      current.delete(listener);
-      if (current.size === 0) {
-        this.listeners.delete(channelId);
-        this.confirmed.delete(channelId);
-        this.send({ type: "unsubscribe", channelId });
-      }
+      if (released) return;
+      released = true;
+      if (!channel.listeners.delete(listener) || channel.listeners.size) return;
+      this.channels.delete(channelId);
+      channel.reset();
+      this.send({ type: "unsubscribe", channelId });
     };
   }
 
@@ -310,8 +360,8 @@ export class RealtimeConnection {
   }
 
   /** Events for the signed-in person (e.g. an approval they can decide), whatever channel they're in. */
-  onUserEvent(listener: (event: UserEvent) => void) {
-    this.userListeners.add(listener);
+  onUserEvent(listener: (event: UserEvent) => void, removed?: RemovalListener) {
+    this.userListeners.set(listener, removed);
     return () => {
       this.userListeners.delete(listener);
     };
@@ -533,14 +583,7 @@ export class RealtimeConnection {
     this.pongTimer = this.timers.setTimeout(() => {
       this.pongTimer = null;
       if (this.socket !== socket || !socket) return;
-      // Its close event may never come (or come late, after the new socket opened): detach it first.
-      socket.onclose = null;
-      socket.onmessage = null;
-      socket.onerror = null;
-      try {
-        socket.close(4000, "no pong");
-      } catch {}
-      this.lost();
+      this.lost(4000, "no pong");
     }, this.options.pongTimeoutMs ?? 10_000);
   }
 
@@ -555,11 +598,9 @@ export class RealtimeConnection {
    */
   reconnectNow() {
     if (this.stopped) return;
-    if (this.status === "reconnecting") {
-      if (this.retryTimer !== null) {
-        this.timers.clearTimeout(this.retryTimer);
-        this.retryTimer = null;
-      }
+    if (this.retryTimer !== null) {
+      this.timers.clearTimeout(this.retryTimer);
+      this.retryTimer = null;
       this.attempt = 0;
       this.open();
       return;
@@ -589,8 +630,7 @@ export class RealtimeConnection {
       this.everOpened = true;
       this.attempt = 0;
       this.setStatus("open");
-      this.confirmed.clear();
-      for (const channelId of this.listeners.keys()) this.send({ type: "subscribe", channelId });
+      for (const channelId of this.channels.keys()) this.send({ type: "subscribe", channelId });
       // The agents' browsers someone is looking at (a watch sent before the socket opened was dropped).
       this.browserWatches.resumeAll();
       this.startPing();
@@ -609,8 +649,18 @@ export class RealtimeConnection {
     socket.onclose = () => this.lost();
   }
 
-  private lost() {
+  private lost(code?: number, reason?: string) {
+    const socket = this.socket;
     this.socket = null;
+    if (socket) {
+      // A late frame or close from this socket must never affect its replacement.
+      socket.onopen = socket.onmessage = socket.onclose = socket.onerror = null;
+      if (code !== undefined) {
+        try {
+          socket.close(code, reason);
+        } catch {}
+      }
+    }
     this.clearTimers();
     // The server forgot this socket's views: their frame sockets go, and the watches made again bring new ones.
     this.closeFrameSockets();
@@ -668,34 +718,42 @@ export class RealtimeConnection {
       }
       return;
     }
-    if (frame.type === "event" && "scope" in frame) {
+    if (frame.type === "notifications.removed") {
+      const { ids } = frame;
+      if (!Array.isArray(ids) || !ids.length || !ids.every((id) => typeof id === "string" && id.length)) return;
+      // Expand in wire order for existing listeners, including one that detaches mid-frame.
+      for (const [i, id] of ids.entries()) {
+        const event = { type: "notification.removed", id } as const;
+        for (const [listener, removed] of this.userListeners) {
+          if (!removed) listener(event);
+          else if (i === 0) removed(ids);
+        }
+      }
+    } else if (frame.type === "event" && "scope" in frame) {
       this.checkHeard(frame.event);
-      for (const l of this.userListeners) l(frame.event);
+      for (const l of this.userListeners.keys()) l(frame.event);
     } else if (frame.type === "event") {
+      const channel = this.channels.get(frame.channelId);
       if (frame.event.type === "message.created") {
+        channel?.heard(frame.event.messageId);
         this.heard.add(frame.event.messageId);
         if (this.heard.size > HEARD_LIMIT) this.heard.delete(this.heard.values().next().value as string);
       }
       // "lê na próxima pausa" / "leu" under your messages: one store for every screen (`useSteerState`).
       steerStore.apply(frame.event);
-      const set = this.listeners.get(frame.channelId);
-      if (!set) return;
-      for (const l of [...set]) l(frame.event);
+      if (channel) for (const l of [...channel.listeners]) l(frame.event);
     } else if (frame.type === "subscribed") {
-      this.confirmed.add(frame.channelId);
-      this.clearRetry(frame.channelId);
+      this.channels.get(frame.channelId)?.reset(true);
       for (const l of this.subscribedListeners) l(frame.channelId);
     } else if (frame.type === "unsubscribed") {
       // Dropped by the server (archived, membership recheck), or the answer to an unsubscribe overtaken by a new
       // listener: ask again while someone listens.
-      this.confirmed.delete(frame.channelId);
-      this.retrySubscribe(frame.channelId);
+      this.retrySubscribe(frame.channelId, true);
     } else if (frame.type === "error") {
       if (frame.channelId) this.retrySubscribe(frame.channelId);
       // Refused before the server read which channel: every one not confirmed yet may be the one.
       else if (frame.code === "rate_limited")
-        for (const channelId of this.listeners.keys())
-          if (!this.confirmed.has(channelId)) this.retrySubscribe(channelId);
+        for (const [id, channel] of this.channels) if (!channel.confirmed) this.retrySubscribe(id);
       for (const l of this.errorListeners) l(frame.code, frame.channelId);
     }
   }
@@ -705,35 +763,24 @@ export class RealtimeConnection {
     if (event.type !== "notification.upserted" || !("notification" in event)) return;
     const { source, readAt } = event.notification;
     const { channelId, messageId } = source;
-    if (!channelId || !messageId || readAt || !this.listeners.has(channelId) || this.heard.has(messageId)) return;
-    this.timers.setTimeout(() => {
-      if (this.heard.has(messageId) || !this.listeners.has(channelId)) return;
-      this.confirmed.delete(channelId);
-      this.send({ type: "unsubscribe", channelId });
-      this.send({ type: "subscribe", channelId });
-    }, MISSED_MESSAGE_GRACE_MS);
-  }
-
-  private clearRetry(channelId: string) {
-    const retry = this.retries.get(channelId);
-    if (retry && retry.timer !== null) this.timers.clearTimeout(retry.timer);
-    this.retries.delete(channelId);
+    if (channelId && messageId && !readAt && !this.heard.has(messageId))
+      this.channels.get(channelId)?.expectMessage(messageId);
   }
 
   /** Subscribes again after a backoff; gives up after the last step (a real refusal), until the next reconnect. */
-  private retrySubscribe(channelId: string) {
-    if (!this.listeners.has(channelId)) return;
-    const prev = this.retries.get(channelId);
-    if (prev && prev.timer !== null) return;
-    const attempt = prev?.attempt ?? 0;
+  private retrySubscribe(channelId: string, dropped = false) {
+    const channel = this.channels.get(channelId);
+    if (!channel) return;
+    if (dropped) channel.confirmed = false;
     const backoff = this.options.backoffMs ?? BACKOFF_MS;
-    if (attempt >= backoff.length) return;
-    const entry = { attempt: attempt + 1, timer: null as unknown };
-    entry.timer = this.timers.setTimeout(() => {
-      entry.timer = null;
-      if (this.listeners.has(channelId)) this.send({ type: "subscribe", channelId });
-    }, backoff[attempt] ?? 10_000);
-    this.retries.set(channelId, entry);
+    if (channel.retry !== null || channel.attempt >= backoff.length) return;
+    channel.retry = this.timers.setTimeout(
+      () => {
+        channel.retry = null;
+        this.send({ type: "subscribe", channelId });
+      },
+      backoff[channel.attempt++] ?? 10_000,
+    );
   }
 
   private send(frame: unknown) {
@@ -744,11 +791,11 @@ export class RealtimeConnection {
     const backoff = this.options.backoffMs ?? BACKOFF_MS;
     const delay = backoff[Math.min(this.attempt, backoff.length - 1)] ?? 10_000;
     this.attempt++;
-    this.setStatus("reconnecting");
     this.retryTimer = this.timers.setTimeout(() => {
       this.retryTimer = null;
       if (!this.stopped) this.open();
     }, delay);
+    this.setStatus("reconnecting");
   }
 
   private startPing() {
@@ -764,8 +811,7 @@ export class RealtimeConnection {
     this.retryTimer = null;
     this.pingTimer = null;
     this.pongTimer = null;
-    for (const retry of this.retries.values()) if (retry.timer !== null) this.timers.clearTimeout(retry.timer);
-    this.retries.clear();
+    for (const channel of this.channels.values()) channel.reset();
   }
 
   private setStatus(status: ConnectionStatus) {

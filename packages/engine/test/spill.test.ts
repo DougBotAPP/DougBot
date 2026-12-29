@@ -16,7 +16,7 @@ import {
   resolveBrain,
 } from "../src";
 import { addMember, type Fixture, setup } from "./fixtures";
-import { pairMachine } from "./machine-fixtures";
+import { macStatus, pairMachine } from "./machine-fixtures";
 
 /**
  * Spill-over: while the agent's own computer is full, a person's first turn thinks on another online computer of the
@@ -31,16 +31,7 @@ afterEach(() => {
 
 const RUNNER = { os: "darwin" as const, arch: "arm64", version: "0.8.0", protocol: MACHINE_PROTOCOL_VERSION };
 
-const statusOf = (id: string): MachineStatus => ({
-  id,
-  orgId: "org",
-  name: "Mac",
-  online: true,
-  execAllowed: true,
-  os: "darwin",
-  protocol: MACHINE_PROTOCOL_VERSION,
-  executors: { claude: { version: "2.1.300", loggedIn: true }, detectedAt: new Date().toISOString() },
-});
+const statusOf = (id: string): MachineStatus => macStatus(id, { name: "Mac", protocol: MACHINE_PROTOCOL_VERSION });
 
 async function pair(userId: string, name: string) {
   const { machineId } = await pairMachine({ db: f.db, pubsub: f.pubsub }, userId, f.org.id, {

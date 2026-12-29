@@ -1,12 +1,14 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { eq, schema } from "@dougbot/db";
+import { eq, schema, sql } from "@dougbot/db";
 import {
   AGENT_CHIME_IN_MAX_HOP,
   AGENT_CHIME_IN_SCORE,
   type Agent,
   buildRunContext,
   CHANNEL_LEAD_PROMPT,
+  CLEAR_CHOICE,
   createAgent,
+  createAgentRuns,
   DEFAULT_NEED,
   DEFAULT_ROUTER_POLICY,
   insertMessage,
@@ -66,11 +68,18 @@ async function room(agents: Agent[], { other, lead }: { other?: string; lead?: A
     });
 }
 
-async function route(message: Message, scores: RoutingResult | RouterChainEnd) {
+async function route(
+  message: Message,
+  scores: RoutingResult | RouterChainEnd,
+  quietMs = 0,
+  options: Parameters<typeof routeMessage>[2] = {},
+  joined?: string,
+) {
   const seen: RoutingInput[] = [];
   const result = await routeMessage(
     {
       db: f.db,
+      quietMs,
       policy: { ...DEFAULT_ROUTER_POLICY, maxHops: 4 },
       strategy: {
         name: "fixed",
@@ -82,6 +91,7 @@ async function route(message: Message, scores: RoutingResult | RouterChainEnd) {
       },
     },
     { orgId: f.org.id, messageId: message.id },
+    options,
   );
   const [decision] = await f.db
     .select()
@@ -89,7 +99,13 @@ async function route(message: Message, scores: RoutingResult | RouterChainEnd) {
     .where(eq(schema.routingDecisions.messageId, message.id));
   expect(seen).toHaveLength(result.skipped || decision?.strategy === "rule:people" ? 0 : 1);
   expect(decision?.selectedAgentIds).toEqual(result.selected);
-  expect(result.runs.map((r) => r.agentId)).toEqual(result.selected ?? []);
+  if (joined) {
+    expect(result.runs).toEqual([]);
+    const [run] = await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.triggerMessageId, joined));
+    if (!run) throw Error("missing joined run");
+    expect(run.pendingMessageIds).toContain(message.id);
+    expect(result.selected).toEqual([run.agentId]);
+  } else expect(result.runs.map((r) => r.agentId)).toEqual(result.selected ?? []);
   return { ...result, input: seen[0], decision };
 }
 
@@ -285,4 +301,257 @@ test("af19b06870 only a person is @mentioned, even when the question discusses a
     }
   }
   expect(unexpected).toEqual([]);
+});
+
+// All offsets refer to one exact database timestamp. Reverse the UUID order independently of the clock.
+async function burst(offsets: number[], reverse = false) {
+  const say = await room([f.agent]);
+  const { orgId, channelId } = await say("Início da conversa.", { agent: f.agent });
+  const ids = offsets.map(() => crypto.randomUUID()).sort();
+  if (reverse) ids.reverse();
+  const rows = await f.db
+    .insert(schema.messages)
+    .values(
+      offsets.map((us, i) => ({
+        orgId,
+        channelId,
+        id: ids[i],
+        body: `parte ${i}?`,
+        authorType: "person" as const,
+        authorUserId: f.owner.id,
+        createdAt: sql`date_trunc('second',now()) - interval '30 seconds' + ${us}::int * interval '1 microsecond'`,
+      })),
+    )
+    .returning();
+  return rows;
+}
+const silent = { agents: [], needsAgent: 0 };
+
+test("788160ab91 15c70eedb8 — a burst has one routing decision even inside a millisecond or at an exact tie", async () => {
+  for (const offsets of [
+    [0, 0, 0],
+    [1, 17, 999],
+    [500, 100500, 200500],
+  ]) {
+    for (const reverse of [false, true]) {
+      const rows = await burst(offsets, reverse);
+      if (reverse && offsets[0] === offsets[1]) rows.reverse();
+      for (const m of rows.slice(0, -1)) expect((await route(m, silent, 100)).skipped).toBe("continued");
+      const last = rows.at(-1);
+      if (!last) throw Error("missing final message");
+      const { input } = await route(last, silent, 100);
+      expect(input?.message.body).toBe(rows.map((m) => m.body).join("\n"));
+    }
+  }
+});
+
+test("788160ab91 — one microsecond beyond the quiet window separates both decisions", async () => {
+  for (const reverse of [false, true]) {
+    const rows = await burst([103, 100104], reverse);
+    for (const m of rows) expect((await route(m, silent, 100)).input?.message.body).toBe(m.body);
+  }
+});
+
+test("7a1f0667c2 — at zero quiet time each decision sees only its strict predecessors in timeline order", async () => {
+  for (const offsets of [
+    [0, 0, 0],
+    [1, 17, 999],
+  ]) {
+    for (const reverse of [false, true]) {
+      const rows = await burst(offsets, reverse);
+      if (reverse && offsets[0] === offsets[1]) rows.reverse();
+      for (const [i, m] of rows.entries()) {
+        const { input } = await route(m, silent);
+        expect(input?.message.body).toBe(m.body);
+        expect(input?.thread.map((row) => row.body)).toEqual([
+          "Início da conversa.",
+          ...rows.slice(0, i).map((r) => r.body),
+        ]);
+      }
+    }
+  }
+});
+
+test("the receipt, policy and default pick agree on the highest finite score per candidate", async () => {
+  const qa = await teammate("qa");
+  for (const high of [0.4, 0.65, 1])
+    for (const bad of [0, NaN, Infinity, -Infinity]) {
+      const say = await room([f.agent, qa]);
+      const { selected, decision } = await route(await say("Quem pode revisar o planejamento?"), {
+        agents: [
+          { agentId: f.agent.id, score: 0.3 },
+          { agentId: qa.id, score: bad },
+          { agentId: qa.id, score: high },
+        ],
+        needsAgent: 1,
+      });
+      expect(selected).toEqual([qa.id]);
+      expect(decision?.candidates.find((c) => c.agentId === qa.id)?.score).toBe(high);
+    }
+});
+
+test("50e3ecffa5 — released work can only reach a named remaining agent regardless of scores or channel lead", async () => {
+  const qa = await teammate("qa");
+  const ops = await teammate("ops");
+  for (const lead of [undefined, ops])
+    for (const target of [undefined, qa, f.agent])
+      for (const explicit of [true, false]) {
+        const say = await room([f.agent, qa, ops], { lead });
+        const result = await route(
+          await say(`${!explicit && target ? target.handle : "Equipe"}, pode revisar o texto?`),
+          {
+            agents: [{ agentId: ops.id, score: 1 }],
+            needsAgent: 1,
+            needsCoordination: 1,
+            addressee: explicit ? target?.id : undefined,
+          },
+          0,
+          { except: [f.agent.id], forSomeoneElse: true },
+        );
+        expect(result.selected).toEqual(target === qa ? [qa.id] : []);
+        expect(result.seenBy).not.toContain(f.agent.id);
+      }
+});
+
+test("8a8a7d960d 4b19fd41de a9c09cf37c 207aca1742 d9601bff80 — prior conversation settles eligible near ties only", async () => {
+  const qa = await teammate("qa");
+  for (const minutes of [5, 23, 31])
+    for (const confidence of [CLEAR_CHOICE - 0.01, CLEAR_CHOICE])
+      for (const score of [0.49, 0.5])
+        for (const named of [false, true]) {
+          const say = await room([f.agent, qa]);
+          const earlier = await say("@qa, como está a revisão?");
+          const reply = await say("Ainda estou conferindo.", { agent: qa });
+          const msg = await say(
+            `${named ? "Dev, " : ""}agende um lembrete para eu verificar a evolução desse trabalho amanhã depois do almoço.`,
+          );
+          for (const [i, m] of [earlier, reply].entries())
+            await f.db
+              .update(schema.messages)
+              .set({ createdAt: new Date(msg.createdAt.getTime() - minutes * 60000 + i) })
+              .where(eq(schema.messages.id, m.id));
+          const { selected } = await route(msg, {
+            agents: [
+              { agentId: qa.id, score },
+              { agentId: f.agent.id, score: 0.61 },
+            ],
+            needsAgent: 0.7,
+            best: { agentId: f.agent.id, confidence },
+          });
+          const resumes = minutes <= 30 && !named && score >= 0.5 && confidence < CLEAR_CHOICE;
+          expect(selected, JSON.stringify({ minutes, confidence, score, named })).toEqual([
+            resumes ? qa.id : f.agent.id,
+          ]);
+        }
+});
+
+test("13200382aa dd1cba73ab 6925e70160 3f1abbb0f6 34e1ff6755 f2ca2b0604 — only an actual talk in this conversation outranks the lead", async () => {
+  const qa = await teammate("qa");
+  for (const state of ["working", "other worker", "answered", "passed", "pending", "coordinator", "default", "alone"])
+    for (const otherThread of [false, true]) {
+      const say = await room([f.agent, qa], { lead: f.agent });
+      const root = await say("Assunto da conversa.", { agent: f.agent });
+      const threadId = otherThread ? root.id : undefined;
+      const previous = await say("Pode fazer a revisão?", { threadId });
+      const answer = state === "answered" ? await say("Texto revisado.", { agent: qa, threadId }) : null;
+      if (state !== "pending")
+        await f.db.insert(schema.routingDecisions).values({
+          orgId: f.org.id,
+          channelId: previous.channelId,
+          messageId: previous.id,
+          candidates: [],
+          selectedAgentIds: [qa.id],
+          strategy:
+            state === "coordinator"
+              ? "rule:coordinator"
+              : state === "default" || state === "alone"
+                ? "rule:lead"
+                : "fixed",
+          reason: `lead; ${state}`,
+        });
+      if (!["pending", "passed", "answered"].includes(state))
+        await f.db.transaction((tx) =>
+          createAgentRuns(tx, previous, [state === "other worker" ? f.agent.id : qa.id], "router"),
+        );
+      const msg = await say("Qual o resultado do trabalho?");
+      for (const [i, m] of [root, previous, answer].entries())
+        if (m)
+          await f.db
+            .update(schema.messages)
+            .set({ createdAt: new Date(msg.createdAt.getTime() - 20 * 60000 + i) })
+            .where(eq(schema.messages.id, m.id));
+      const result = await route(
+        msg,
+        { agents: [], needsAgent: 1 },
+        0,
+        {},
+        ["working", "other worker"].includes(state) && !otherThread ? previous.id : undefined,
+      );
+      expect(result.selected, JSON.stringify({ state, otherThread })).toEqual([
+        !otherThread && ["working", "answered"].includes(state) ? qa.id : f.agent.id,
+      ]);
+    }
+});
+
+test("92d1bd16a6 d2bf66b77c a07d488c6b — a reply stays with its author until another addressee clears the continuity bar", async () => {
+  const qa = await teammate("qa");
+  for (const [author, other] of [
+    [qa, f.agent],
+    [f.agent, qa],
+  ] as const)
+    for (const addressee of [undefined, other.id])
+      for (const score of [0.29, 0.3, 0.65]) {
+        const say = await room([qa, f.agent]);
+        const root = await say("A etapa terminou.", { agent: author });
+        const msg = await say("Qual foi o prazo original?", { threadId: root.id });
+        const result = await route(msg, {
+          agents: [{ agentId: other.id, score }],
+          needsAgent: 1,
+          alreadyAnswered: 1,
+          addressee,
+        });
+        expect(result.selected).toEqual([addressee && score >= 0.3 ? other.id : author.id]);
+      }
+});
+
+test("routing scores are read once per row even for a fallback and its persisted explanation", async () => {
+  const agents = await Promise.all(["qa", "ops", "docs", "writer"].map(teammate));
+  const say = await room(agents);
+  let reads = 0;
+  const rows = agents.flatMap((agent, i) =>
+    Array.from({ length: 10 }, () => ({
+      get agentId() {
+        reads++;
+        return agent.id;
+      },
+      score: 0.1 * i,
+    })),
+  );
+  const result = await route(await say("Qual o andamento das tarefas?"), { agents: rows, needsAgent: 1 });
+  expect(result.selected).toEqual([agents.at(-1)?.id ?? ""]);
+  expect(reads).toBe(rows.length);
+});
+
+test("the quiet window groups consecutive app posts only for the same app", async () => {
+  for (const same of [true, false]) {
+    const say = await room([f.agent]);
+    const { orgId, channelId } = await say("Início.", { agent: f.agent });
+    const id = crypto.randomUUID();
+    const start = Date.now() - 40000;
+    const post = (appId: string, body: string, offset: number) =>
+      insertMessage(f.db, {
+        orgId,
+        channelId,
+        body,
+        createdAt: new Date(start + offset),
+        author: { type: "app", appId },
+        meta: { app: { id: appId, name: "Build" } },
+      });
+    const a = await post(id, "first", 0);
+    const b = await post(same ? id : crypto.randomUUID(), "last", 1);
+    const earlier = await route(a, silent, 20);
+    expect(earlier.skipped).toBe(same ? "continued" : undefined);
+    const later = await route(b, silent, 20);
+    expect(later.input?.message.body).toBe(same ? "first\nlast" : "last");
+  }
 });

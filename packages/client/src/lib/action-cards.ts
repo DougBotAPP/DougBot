@@ -28,10 +28,11 @@ import { type AppPage, isAppPage } from "./app-pages";
 import type { ConnectedItem } from "./connected";
 import { isHttpsUrl, serverCovers } from "./custom-tools";
 import { formatUsd, joinNames } from "./format";
-import { emailNotOut } from "./join-requests";
+import { emailNotOut, invitationExpired, pendingEmails } from "./join-requests";
 import { aiStateOf, PLAN_BRAIN } from "./no-ai";
 import type { Permission } from "./permissions";
 import { COMPUTER_KEYS, COMPUTERS_ROW } from "./roles";
+import { rowIndex, rowLookup } from "./row-lookup";
 import { type TeamWeekCard, teamWeekCardOf } from "./team-week";
 import { type UsagePauseCard, usagePauseCardOf } from "./usage-pause";
 
@@ -447,9 +448,15 @@ export function agentProposalOf(meta: Record<string, unknown> | null | undefined
 /** The right hand's team card (ADR 0137 §10), or null. */
 export function teamProposalOf(meta: Record<string, unknown> | null | undefined): TeamProposalCard | null {
   const raw = meta?.actionCard as Partial<TeamProposalCard> | undefined;
-  return raw?.kind === "team_proposal" && Array.isArray(raw.params?.agents) && typeof raw.expiresAt === "string"
-    ? (raw as TeamProposalCard)
-    : null;
+  if (raw?.kind !== "team_proposal" || !Array.isArray(raw.params?.agents) || typeof raw.expiresAt !== "string")
+    return null;
+  const card = raw as TeamProposalCard;
+  const made = card.created;
+  if (!made) return card;
+  // A partial receipt cannot tell us whose agents would be archived by Undo.
+  if (!Array.isArray(made.agentIds) || !made.agentIds.every((id) => typeof id === "string" && id.length > 0))
+    return { ...card, created: undefined };
+  return Array.isArray(made.skipped) ? card : { ...card, created: { ...made, skipped: [] } };
 }
 
 /**
@@ -793,9 +800,17 @@ export const rolesAfter = (row: { addRoleIds: string[]; removeRoleIds: string[] 
 ];
 
 /** Done once every address is invited (an invitation open or accepted), by the invitations the viewer may list. */
-export const inviteDone = (card: InviteCard, invited: readonly string[]) => {
-  const have = new Set(invited.map((e) => e.toLowerCase()));
-  return card.emails.every((e) => have.has(e.toLowerCase()));
+export const inviteDone = (
+  card: InviteCard,
+  members: readonly string[],
+  invitations?: readonly InvitationWithStatus[],
+) => {
+  const known = new Set(members.map((e) => e.toLowerCase()));
+  const waiting = invitations && pendingEmails(invitations);
+  return card.emails.every((email) => {
+    const key = email.toLowerCase();
+    return known.has(key) || waiting?.has(key);
+  });
 };
 
 /**
@@ -834,6 +849,23 @@ export function cardInstallOf(raw: string | null | undefined): CardInstall | nul
  */
 export const cardInstallAgent = (from: CardInstall | null | undefined, url?: string, agent?: string) =>
   from && agent && from.agentId === agent && from.url === url?.trim() ? agent : undefined;
+
+type UpdateSkill = Pick<Skill, "id" | "name" | "checkedAt" | "pendingUpdate">;
+const skillIndex = rowIndex<UpdateSkill>((s) => s.id, "first", { onReuse: true });
+export function skillUpdateRows(ids: readonly string[], library: readonly UpdateSkill[] | undefined, postedAt: string) {
+  // A card asks for at most ten IDs. Build an index only on reuse of an immutable library.
+  const index = skillIndex(library);
+  const rows = ids.map((id) => {
+    const skill = index ? index.get(id) : library?.find((s) => s.id === id);
+    return { id, name: skill?.name ?? "", state: skillUpdateState(skill, postedAt) };
+  });
+  const names = rows
+    .map((r) => r.name)
+    .filter(Boolean)
+    .join(", ");
+  const next = rows.find((r) => r.state === "waiting") ?? rows.find((r) => r.state === "open");
+  return { rows, names, next };
+}
 
 /**
  * Where a skill of an update card stands: `waiting` (its update changes files that run), `done` (its link was read
@@ -885,6 +917,22 @@ export interface CardMailRow {
 
 export { cardSendsMail };
 
+const lookupMail = rowLookup<InvitationWithStatus>((i) => i.email.toLowerCase(), "first");
+// One recipient is common. Build a full index only for a batch or a second distinct lookup.
+const firstMail = new WeakMap<readonly InvitationWithStatus[], { key: string; row?: InvitationWithStatus }>();
+function mailByAddress(list: readonly InvitationWithStatus[], key: string, single: boolean) {
+  if (single) {
+    const prior = firstMail.get(list);
+    if (prior?.key === key) return prior.row;
+    if (!prior) {
+      const row = list.find((i) => i.email.toLowerCase() === key);
+      firstMail.set(list, { key, row });
+      return row;
+    }
+  }
+  return lookupMail(list, key);
+}
+
 /**
  * The addresses whose email didn't go (or hasn't yet, or never will on a server that sends none), so the card never
  * reads as sent what wasn't. As the card recorded it; with `live` (the invitations as the app lists them now, for who
@@ -895,16 +943,24 @@ export function cardMailRows(
   live?: { invitations: readonly InvitationWithStatus[]; emails: boolean; workspaceUrl: string },
 ): CardMailRow[] {
   const words = card.params.words;
-  const recorded = (email: string) =>
-    (["failed", "none", "sending"] as const).find((state) => listed(words[`mail_${state}`]).includes(email)) ?? null;
-  return mailedBy(card).flatMap((email): CardMailRow[] => {
-    const stored = recorded(email);
-    if (!live) return stored ? [{ email, state: stored, url: null }] : [];
-    const invitation = live.invitations.find((i) => i.email.toLowerCase() === email.toLowerCase());
-    // Someone a request let in has no invitation: what went wrong with the email telling them stays.
-    if (!invitation) return stored && words.joined ? [{ email, state: stored, url: live.workspaceUrl }] : [];
-    if (invitation.status === "expired") return [];
-    const state: CardMailState | null = !live.emails
+  const emails = mailedBy(card);
+  const now = live ? new Date() : undefined;
+  const states = ["failed", "none", "sending"] as const;
+  const recorded = emails.length > 1 && (!live || words.joined) ? new Map<string, CardMailState>() : undefined;
+  if (recorded) {
+    for (const state of states) {
+      for (const email of listed(words[`mail_${state}`])) if (!recorded.has(email)) recorded.set(email, state);
+    }
+  }
+  return emails.flatMap((email): CardMailRow[] => {
+    const invitation = live && mailByAddress(live.invitations, email.toLowerCase(), emails.length === 1);
+    if (!invitation) {
+      if (live && !words.joined) return [];
+      const state = recorded ? recorded.get(email) : states.find((s) => listed(words[`mail_${s}`]).includes(email));
+      return state ? [{ email, state, url: live?.workspaceUrl ?? null }] : [];
+    }
+    if (invitationExpired(invitation, now)) return [];
+    const state: CardMailState | null = !live?.emails
       ? "none"
       : emailNotOut(invitation.delivery)
         ? "failed"

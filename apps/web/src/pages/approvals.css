@@ -407,9 +407,6 @@ html:not([data-pointer]) .ap-row:focus-visible {
 .ap-row.is-selected {
   background: color-mix(in srgb, var(--sunken) 80%, transparent);
 }
-.ap-row.is-fresh {
-  animation: ap-in 0.6s var(--spring) both;
-}
 .ap-row__sub {
   font-size: 12.5px;
   color: var(--muted);
@@ -460,8 +457,11 @@ html:not([data-pointer]) .ap-mi__mission:focus-visible {
 
 /* ── Details (in the DetailsDialog) ────────────────────────────────────── */
 /* It uses the window's sides (what it will do beside why and how), and stays clear of the notice island on top. */
-.ac-details.ap-dialog {
-  width: min(1180px, calc(100% - 48px));
+/* On phones keep the kit's full-width sheet. */
+@media (min-width: 641px) {
+  .ac-details.ap-dialog {
+    width: min(1180px, calc(100% - 48px));
+  }
 }
 @media (min-width: 761px) and (min-height: 720px) {
   .ac-details.ap-dialog {
@@ -513,7 +513,6 @@ html:not([data-pointer]) .ap-link:focus-visible {
 }
 @media (prefers-reduced-motion: reduce) {
   .ap-card,
-  .ap-row.is-fresh,
   .ap-card__running::after {
     animation: none;
   }

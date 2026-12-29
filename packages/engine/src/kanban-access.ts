@@ -17,6 +17,26 @@ export type KanbanActor =
 
 export type BoardAudience = KanbanBoardAudience;
 
+export const boardAuthor = (actor: KanbanActor) =>
+  actor.type === "person" ? { type: actor.type, id: actor.userId } : { type: actor.type, id: actor.agentId };
+
+/** Shared workspace access for boards and CRM. Board-specific visibility is checked separately. */
+export async function requireKanbanReader(db: Executor, actor: KanbanActor, orgId: string) {
+  if (actor.type === "person") return requireActiveMembership(db, actor.userId, orgId);
+  const { agents } = schema;
+  const [agent] = await db
+    .select({ id: agents.id })
+    .from(agents)
+    .where(and(eq(agents.id, actor.agentId), eq(agents.orgId, orgId)));
+  if (!agent) throw new ForbiddenError();
+  return null;
+}
+
+export async function requireKanbanWriter(db: Executor, actor: KanbanActor, orgId: string) {
+  const member = await requireKanbanReader(db, actor, orgId);
+  if (member && !can(member, "post")) throw new ForbiddenError();
+}
+
 export interface BoardPrivacyRow {
   id: string;
   orgId: string;

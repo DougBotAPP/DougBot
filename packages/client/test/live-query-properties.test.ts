@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
-import { QueryCache, QueryObserver } from "@tanstack/react-query";
-import { LiveQueryClient } from "../src/lib/live-query-client";
+import { matchQuery, QueryCache, QueryObserver } from "@tanstack/react-query";
+import { keys } from "../src/api/keys";
+import { isMessageList, LiveQueryClient } from "../src/lib/live-query-client";
 
 class CountedCache extends QueryCache {
   scans = 0;
@@ -134,6 +135,173 @@ test("3240e151a9: clients sharing a cache coalesce the same invalidation and rel
       expect(cache.hasListeners()).toBe(false);
       off();
       cache.clear();
+    }
+  }
+});
+
+// d7f92442e0, 3240e151a9. An early people read can predate our socket.
+// The server remains authoritative even if it still reports hidden or offline.
+test("presence on first connect and reconnect converges to the latest people list", async () => {
+  const choices = ["online", "busy", "away", "hidden", "out", "offline"];
+  for (const before of choices)
+    for (const after of choices)
+      for (const reconnect of [false, true]) {
+        const qc = new LiveQueryClient();
+        const gate = Promise.withResolvers<void>();
+        let reads = 0;
+        const observer = new QueryObserver(qc, {
+          queryKey: keys.people("o"),
+          queryFn: async () => {
+            if (++reads === 1) {
+              await gate.promise;
+              return [{ userId: "me", presence: before }];
+            }
+            return [
+              { userId: "me", presence: after },
+              { userId: "new", presence: "online" },
+            ];
+          },
+        });
+        const stop = observer.subscribe(() => {});
+        try {
+          for (let i = 0; i < 3; i++) {
+            if (reconnect) qc.refreshAll();
+            else void qc.invalidateQueries({ queryKey: keys.people("o") });
+          }
+          gate.resolve();
+          await observer.getCurrentQuery().promise;
+          await observer.getCurrentQuery().promise;
+          expect(reads).toBe(2);
+          expect(observer.getCurrentResult().data).toEqual([
+            { userId: "me", presence: after },
+            { userId: "new", presence: "online" },
+          ]);
+        } finally {
+          stop();
+          qc.clear();
+        }
+      }
+});
+
+test("221ffaf013: returning to chat considers only observed pages in original cache order, even after reattachment", () => {
+  for (const count of [1, 8, 61]) {
+    const qc = new LiveQueryClient();
+    const cache = qc.getQueryCache();
+    const active = { type: "active", predicate: isMessageList } as const;
+    const observers = Array.from({ length: count }, (_, i) => {
+      const key =
+        i % 3 === 0
+          ? keys.messages("a", String(i))
+          : i % 3 === 1
+            ? keys.thread("b", "c", String(i))
+            : keys.channels(String(i));
+      qc.setQueryData(key, i);
+      return new QueryObserver(qc, {
+        queryKey: key,
+        enabled: i % 4 !== 1,
+        staleTime: Infinity,
+        queryFn: async () => i,
+      });
+    });
+    const check = () => {
+      for (const filters of [active, { ...active, stale: true }, { predicate: isMessageList }]) {
+        const full = cache.getAll().filter((q) => matchQuery(filters, q));
+        expect(cache.findAll(filters).map((q) => q.queryHash)).toEqual(full.map((q) => q.queryHash));
+      }
+    };
+    const stop = observers.toReversed().map((o) => o.subscribe(() => {}));
+    check();
+    for (const [i, off] of stop.entries()) if (i % 2 === 0) off();
+    check();
+    for (const [i, o] of observers.entries()) o.setOptions({ ...o.options, enabled: i % 3 === 0 });
+    const again = observers.map((o) => o.subscribe(() => {}));
+    check();
+    for (const [i, q] of cache.getAll().entries())
+      if (i % 4 === 0) {
+        cache.remove(q);
+        qc.setQueryData(q.queryKey, "replacement");
+      }
+    check();
+    for (const off of [...stop, ...again]) off();
+    check();
+    let nested = false;
+    const unsubscribe = cache.subscribe((e) => {
+      if (e.type === "removed" && !nested) {
+        nested = true;
+        qc.setQueryData(keys.messages("in", "clear"), true);
+        check();
+      }
+    });
+    qc.clear();
+    check();
+    unsubscribe();
+    qc.clear();
+  }
+});
+
+test("a foreground chat refresh and a global viewer refresh never scan dormant workspace entries", () => {
+  const qc = new LiveQueryClient();
+  const cache = qc.getQueryCache();
+  for (let i = 0; i < 200; i++) qc.setQueryData(keys.thread("o", "c", String(i)), i);
+  qc.setQueryData(keys.me, "me");
+  const original = cache.getAll.bind(cache);
+  let scans = 0;
+  cache.getAll = () => {
+    scans++;
+    return original();
+  };
+  qc.refreshOpenChat();
+  void qc.invalidateQueries({ queryKey: keys.me });
+  expect(qc.getQueryState(keys.me)?.isInvalidated).toBe(true);
+  expect(scans).toBe(0);
+  qc.clear();
+});
+
+test("focus order survives a nested clear, identical keys with custom hashes and legacy workspace identifiers", () => {
+  for (const legacy of [false, true]) {
+    const qc = new LiveQueryClient();
+    const cache = qc.getQueryCache();
+    const key = keys.thread("o", "c", "t");
+    const filters = { type: "active", predicate: isMessageList } as const;
+    const check = () => {
+      const expected = cache.getAll().filter((q) => matchQuery(filters, q));
+      const actual = cache.findAll(filters);
+      expect(actual.length).toBe(expected.length);
+      for (const [i, q] of expected.entries()) expect(actual[i]).toBe(q);
+    };
+    const subscribe = (hash: string, queryKey: readonly unknown[]) => {
+      const observer = new QueryObserver(qc, {
+        queryKey,
+        queryKeyHashFn: () => hash,
+        initialData: [],
+        staleTime: Infinity,
+        queryFn: async () => [],
+      });
+      return observer.subscribe(() => {});
+    };
+    const stops = [subscribe("old", key), subscribe("prior", key)];
+    let added = false;
+    const off = cache.subscribe((event) => {
+      if (event.type === "removed" && !added) {
+        added = true;
+        cache.clear();
+        stops.push(subscribe("new", key), subscribe("other", legacy ? ["org", 42, "channel", "c", "messages"] : key));
+        check();
+      }
+    });
+    try {
+      check();
+      qc.clear();
+      check();
+      expect(cache.findAll(filters).map((q) => q.queryHash)).toEqual(["new", "other"]);
+      for (const stop of stops) {
+        stop();
+        check();
+      }
+    } finally {
+      off();
+      for (const stop of stops) stop();
+      qc.clear();
     }
   }
 });

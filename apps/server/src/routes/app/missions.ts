@@ -61,14 +61,13 @@ import {
   type AppDeps,
   aiCheckOf,
   body,
-  createAppRouter,
-  errors,
-  json,
-  noContent,
+  described,
   OrgParams,
-  requireSession,
+  objectBody,
+  organizationRoutes,
+  returns,
+  scalar,
   security,
-  sessionRoutes,
 } from "./context";
 import { devDeps } from "./dev";
 import { AgentBrain, BrainKind, CommandApproval, MissionBrain, RoutineBrainInputSchema } from "./schemas";
@@ -86,14 +85,14 @@ const WorktreeState = z.enum(["none", "preparing", "ready", "failed", "removed"]
     "The mission's copy of the project (ADR 0044): none (not made yet), preparing (made, setup running: work waits), ready, failed (the mission paused; retry with …/worktree/retry), removed (closed).",
 });
 const PlanItem = z.object({
-  id: z.string(),
-  title: z.string(),
+  id: scalar.text,
+  title: scalar.text,
   status: z.enum(["todo", "doing", "waiting_you", "done", "dropped"]),
-  note: z.string().optional(),
+  note: scalar.optionalText,
 });
 
 const Teammate = z.object({
-  agentId: z.uuid(),
+  agentId: scalar.uuid,
   job: z.enum(DEV_JOBS),
   delivers: z.enum(DEV_DELIVERIES).openapi({
     description: "`advice`: a written opinion. `code`: a patch or a branch the lead reviews and applies.",
@@ -102,267 +101,244 @@ const Teammate = z.object({
 });
 
 const MissionAi = AgentBrain.extend({
-  apiModel: z.string().openapi({ description: "The API model the picker marks." }),
-  fullAccess: z
-    .boolean()
-    .openapi({ description: "The caller owns or manages the agent: every plan and account is theirs to pick." }),
+  apiModel: described.text("The API model the picker marks."),
+  fullAccess: described.boolean("The caller owns or manages the agent: every plan and account is theirs to pick."),
 }).openapi("MissionAi");
 
 const Mission = z
   .object({
-    id: z.uuid(),
-    threadId: z.uuid().openapi({ description: "The home thread (root message id)." }),
-    channelId: z.uuid(),
-    agentId: z.uuid(),
-    ownerId: z.string().nullable(),
-    executor: z.string(),
-    ai: z
-      .object({ brain: BrainKind, model: z.string().nullable(), provider: z.string().nullable() })
-      .nullable()
-      .openapi({
-        description:
-          "The AI the person picked to program, whose `model` and `provider` (the API model's maker, or the coding plan's) name it; null: the executor alone says it.",
-      }),
-    title: z.string(),
-    goal: z.string(),
+    id: scalar.uuid,
+    threadId: described.uuid("The home thread (root message id)."),
+    channelId: scalar.uuid,
+    agentId: scalar.uuid,
+    ownerId: scalar.nullableText,
+    executor: scalar.text,
+    ai: z.object({ brain: BrainKind, model: scalar.nullableText, provider: scalar.nullableText }).nullable().openapi({
+      description:
+        "The AI the person picked to program, whose `model` and `provider` (the API model's maker, or the coding plan's) name it; null: the executor alone says it.",
+    }),
+    title: scalar.text,
+    goal: scalar.text,
     findings: z
       .array(
         z.object({
           kind: z.enum(["read", "data", "decision"]),
-          text: z.string(),
-          refs: z.array(z.string()).optional(),
+          text: scalar.text,
+          refs: z.array(scalar.text).optional(),
         }),
       )
       .openapi({
         description:
           "What the agent found before proposing it (read only): `read` = code or files it read, `data` = numbers from analytics, logs, errors, `decision` = the one open question for the person. `refs`: files with lines, links, ids. Empty when a person started it and the planning hasn't recorded any yet.",
       }),
-    openQuestion: z
-      .string()
-      .nullable()
-      .openapi({ description: "The `decision` finding's text: the one question left for the person (null: none)." }),
+    openQuestion: described.nullableText(
+      "The `decision` finding's text: the one question left for the person (null: none).",
+    ),
     status: Status,
-    repoDir: z.string(),
-    branch: z.string().nullable().openapi({
-      description:
-        "The mission's own branch (`agentes/<id>/<slug>`), its copy of the project works on it; null before Start and for a folder without git.",
-    }),
-    baseBranch: z.string().nullable().openapi({ description: 'The branch it started from ("a partir de main").' }),
-    baseSha: z
-      .string()
-      .nullable()
-      .openapi({ description: "That branch's tip at Start: the whole change is baseSha..branch." }),
+    repoDir: scalar.text,
+    branch: described.nullableText(
+      "The mission's own branch (`agentes/<id>/<slug>`), its copy of the project works on it; null before Start and for a folder without git.",
+    ),
+    baseBranch: described.nullableText('The branch it started from ("a partir de main").'),
+    baseSha: described.nullableText("That branch's tip at Start: the whole change is baseSha..branch."),
     worktreeState: WorktreeState,
-    worktreeError: z
-      .string()
-      .nullable()
-      .openapi({ description: "The last lines of a failed setup, or why the copy couldn't be made." }),
+    worktreeError: described.nullableText("The last lines of a failed setup, or why the copy couldn't be made."),
     worktreeFailReason: z.enum(["setup", "ensure", "branch_missing"]).nullable().openapi({
       description:
         "Why the copy is `failed`: setup (the install failed), ensure (it couldn't be made), branch_missing (the mission's branch is gone: trying again starts over); null otherwise.",
     }),
-    repo: z
-      .string()
-      .nullable()
-      .openapi({ description: "The GitHub repository of its folder (`owner/name`), once read." }),
+    repo: described.nullableText("The GitHub repository of its folder (`owner/name`), once read."),
     pull: z
       .object({
-        number: z.number(),
-        title: z.string(),
-        url: z.string(),
+        number: scalar.number,
+        title: scalar.text,
+        url: scalar.text,
         state: z.enum(["open", "closed", "merged"]),
-        draft: z.boolean(),
+        draft: scalar.boolean,
         checks: z.enum(["none", "running", "passed", "failed"]),
         merge: z.enum(["ready", "conflict", "behind", "blocked", "checking"]).optional(),
       })
       .nullable()
       .openapi({ description: "Its branch's pull request, as last read from GitHub (the DEV area)." }),
     team: z.array(Teammate).openapi({ description: "The agents who help the lead, as the person chose them." }),
-    resumeTasks: z.boolean(),
+    resumeTasks: scalar.boolean,
     commandApproval: CommandApproval,
     plan: z.object({
-      version: z.number(),
-      done: z.number(),
-      total: z.number(),
-      waiting: z.number(),
-      doing: z.number(),
+      version: scalar.number,
+      done: scalar.number,
+      total: scalar.number,
+      waiting: scalar.number,
+      doing: scalar.number,
       items: z
         .array(PlanItem.omit({ note: true }))
         .openapi({ description: "The latest plan in order (at most 40), for the strip." }),
     }),
     pending: z.object({
-      decisions: z.number(),
-      provisional: z.number(),
-      reviews: z.number(),
-      suggestions: z.number(),
-      joinRequests: z.number().openapi({ description: "Requests to join (0 unless you can answer them)." }),
-      commands: z
-        .number()
-        .openapi({ description: "Command cards waiting for an answer (0 unless you can answer them)." }),
-      deliveries: z
-        .number()
-        .openapi({ description: "Delivery cards waiting to be concluded (0 unless you can answer them)." }),
+      decisions: scalar.number,
+      provisional: scalar.number,
+      reviews: scalar.number,
+      suggestions: scalar.number,
+      joinRequests: described.number("Requests to join (0 unless you can answer them)."),
+      commands: described.number("Command cards waiting for an answer (0 unless you can answer them)."),
+      deliveries: described.number("Delivery cards waiting to be concluded (0 unless you can answer them)."),
     }),
-    joinRequested: z.boolean().openapi({ description: "You asked to join and nobody answered yet." }),
-    runningTasks: z.number(),
+    joinRequested: described.boolean("You asked to join and nobody answered yet."),
+    runningTasks: scalar.number,
     machine: z
       .object({
-        id: z.uuid(),
-        name: z.string(),
-        online: z.boolean(),
-        lentBy: z.string().nullable(),
+        id: scalar.uuid,
+        name: scalar.text,
+        online: scalar.boolean,
+        lentBy: scalar.nullableText,
         executors: z.array(Executor).openapi({ description: "Who can program on that computer." }),
       })
       .nullable(),
-    needsComputer: z.boolean().openapi({ description: "Handed over without a computer: the owner sets one." }),
+    needsComputer: described.boolean("Handed over without a computer: the owner sets one."),
     role: Role.openapi({ description: "Your role in it." }),
-    canAct: z.boolean().openapi({ description: "You may start work, decide, review, pause and stop." }),
-    canManage: z.boolean().openapi({ description: "You may close it and change who takes part." }),
-    createdAt: z.string(),
-    startedAt: z.string().nullable(),
-    pausedAt: z.string().nullable(),
-    closedAt: z.string().nullable(),
-    closeReason: z.string().nullable(),
-    wikiPageId: z.string().nullable(),
+    canAct: described.boolean("You may start work, decide, review, pause and stop."),
+    canManage: described.boolean("You may close it and change who takes part."),
+    createdAt: scalar.text,
+    startedAt: scalar.nullableText,
+    pausedAt: scalar.nullableText,
+    closedAt: scalar.nullableText,
+    closeReason: scalar.nullableText,
+    wikiPageId: scalar.nullableText,
   })
   .openapi("Mission");
 
 const Decision = z
   .object({
-    id: z.uuid(),
-    missionId: z.uuid(),
-    taskId: z.string().nullable(),
-    messageId: z.string().nullable(),
-    question: z.string(),
-    options: z.array(z.string()),
-    recommendation: z.string().nullable(),
-    why: z.string().nullable(),
-    impact: z.string().nullable(),
-    blocking: z.boolean(),
+    id: scalar.uuid,
+    missionId: scalar.uuid,
+    taskId: scalar.nullableText,
+    messageId: scalar.nullableText,
+    question: scalar.text,
+    options: z.array(scalar.text),
+    recommendation: scalar.nullableText,
+    why: scalar.nullableText,
+    impact: scalar.nullableText,
+    blocking: scalar.boolean,
     status: z.enum(["pending", "provisional", "taken"]),
-    chosen: z.string().nullable(),
-    chosenBy: z.string().nullable(),
-    chosenAt: z.string().nullable(),
-    opinions: z.array(z.object({ userId: z.string(), option: z.string(), at: z.string() })),
-    createdAt: z.string(),
+    chosen: scalar.nullableText,
+    chosenBy: scalar.nullableText,
+    chosenAt: scalar.nullableText,
+    opinions: z.array(z.object({ userId: scalar.text, option: scalar.text, at: scalar.text })),
+    createdAt: scalar.text,
   })
   .openapi("MissionDecision");
 
 const Review = z
   .object({
-    id: z.uuid(),
-    missionId: z.uuid(),
-    taskId: z.string().nullable(),
-    messageId: z.string().nullable(),
-    title: z.string(),
-    summary: z.string(),
-    prUrl: z.string().nullable(),
-    artifactIds: z.array(z.string()),
+    id: scalar.uuid,
+    missionId: scalar.uuid,
+    taskId: scalar.nullableText,
+    messageId: scalar.nullableText,
+    title: scalar.text,
+    summary: scalar.text,
+    prUrl: scalar.nullableText,
+    artifactIds: z.array(scalar.text),
     status: z.enum(["pending", "approved", "changes_requested"]),
-    note: z.string().nullable(),
-    decidedBy: z.string().nullable(),
-    decidedAt: z.string().nullable(),
-    createdAt: z.string(),
+    note: scalar.nullableText,
+    decidedBy: scalar.nullableText,
+    decidedAt: scalar.nullableText,
+    createdAt: scalar.text,
   })
   .openapi("MissionReview");
 
 const Delivery = z
   .object({
-    id: z.uuid(),
-    missionId: z.uuid(),
-    taskId: z.string().nullable(),
-    messageId: z.string().nullable(),
-    auto: z.boolean().openapi({ description: "Made by us: every plan item done and no complete_mission call." }),
-    summary: z.string(),
-    artifactIds: z.array(z.string()),
-    paths: z.array(z.string()),
-    checklist: z.array(z.object({ id: z.string(), text: z.string(), checkedBy: z.array(z.string()) })).openapi({
+    id: scalar.uuid,
+    missionId: scalar.uuid,
+    taskId: scalar.nullableText,
+    messageId: scalar.nullableText,
+    auto: described.boolean("Made by us: every plan item done and no complete_mission call."),
+    summary: scalar.text,
+    artifactIds: z.array(scalar.text),
+    paths: z.array(scalar.text),
+    checklist: z.array(z.object({ id: scalar.text, text: scalar.text, checkedBy: z.array(scalar.text) })).openapi({
       description: '"O que conferir": each item with the people who checked it (each person checks alone).',
     }),
     status: z.enum(["pending", "accepted", "changes_requested", "superseded"]),
-    note: z.string().nullable(),
-    saveToWiki: z.boolean(),
-    decidedBy: z.string().nullable(),
-    decidedAt: z.string().nullable(),
-    createdAt: z.string(),
+    note: scalar.nullableText,
+    saveToWiki: scalar.boolean,
+    decidedBy: scalar.nullableText,
+    decidedAt: scalar.nullableText,
+    createdAt: scalar.text,
   })
   .openapi("MissionDelivery");
 
 const Participants = z.object({
-  owner: z.object({ userId: z.string(), name: z.string() }).nullable(),
+  owner: z.object({ userId: scalar.text, name: scalar.text }).nullable(),
   participants: z.array(
     z.object({
-      userId: z.string(),
-      name: z.string(),
+      userId: scalar.text,
+      name: scalar.text,
       role: z.enum(["decide", "comment"]),
-      addedBy: z.string().nullable(),
-      createdAt: z.string(),
+      addedBy: scalar.nullableText,
+      createdAt: scalar.text,
     }),
   ),
 });
 
 const Task = z
   .object({
-    id: z.uuid(),
-    agentId: z.uuid(),
-    machineId: z.uuid(),
-    channelId: z.uuid(),
-    threadId: z.string().nullable(),
-    missionId: z.string().nullable(),
-    title: z.string(),
-    executor: z.string(),
+    id: scalar.uuid,
+    agentId: scalar.uuid,
+    machineId: scalar.uuid,
+    channelId: scalar.uuid,
+    threadId: scalar.nullableText,
+    missionId: scalar.nullableText,
+    title: scalar.text,
+    executor: scalar.text,
     status: z.enum(["queued", "running", "interrupted", "done", "failed", "canceled"]),
-    exitCode: z.number().nullable(),
-    seconds: z.number().nullable(),
-    lastLine: z.string().nullable(),
-    files: z.array(z.string()),
-    prUrl: z.string().nullable().openapi({ description: "A pull request it opened." }),
-    branch: z.string().nullable(),
-    cwd: z.string().nullable(),
+    exitCode: scalar.nullableNumber,
+    seconds: scalar.nullableNumber,
+    lastLine: scalar.nullableText,
+    files: z.array(scalar.text),
+    prUrl: described.nullableText("A pull request it opened."),
+    branch: scalar.nullableText,
+    cwd: scalar.nullableText,
     mode: z.enum(["write", "read", "setup"]).nullable().openapi({
       description:
         "A mission task's kind: write (one at a time, ends in a commit), read (in parallel, read only), setup (prepares the copy of the project); null for other tasks. status queued = waiting its turn or a free slot.",
     }),
-    startSha: z.string().nullable().openapi({ description: "A write item's HEAD when it started." }),
-    endSha: z
-      .string()
-      .nullable()
-      .openapi({ description: "Its HEAD after its commit at the end (equal to startSha: nothing changed)." }),
-    resumedFromId: z.string().nullable(),
-    resumedTaskId: z.string().nullable(),
-    startedAt: z.string().nullable(),
-    endedAt: z.string().nullable(),
-    lastEventAt: z.string().nullable(),
-    createdAt: z.string(),
+    startSha: described.nullableText("A write item's HEAD when it started."),
+    endSha: described.nullableText("Its HEAD after its commit at the end (equal to startSha: nothing changed)."),
+    resumedFromId: scalar.nullableText,
+    resumedTaskId: scalar.nullableText,
+    startedAt: scalar.nullableText,
+    endedAt: scalar.nullableText,
+    lastEventAt: scalar.nullableText,
+    createdAt: scalar.text,
   })
   .openapi("MachineTask");
 
 const JoinRequest = z
   .object({
-    id: z.uuid(),
-    missionId: z.uuid(),
-    userId: z.string(),
-    name: z.string(),
+    id: scalar.uuid,
+    missionId: scalar.uuid,
+    userId: scalar.text,
+    name: scalar.text,
     status: z.enum(["pending", "accepted", "declined"]),
     role: z.enum(["decide", "comment"]).nullable(),
-    decidedBy: z.string().nullable(),
-    decidedAt: z.string().nullable(),
-    createdAt: z.string(),
+    decidedBy: scalar.nullableText,
+    decidedAt: scalar.nullableText,
+    createdAt: scalar.text,
   })
   .openapi("MissionJoinRequest");
 
 const EligibleAgent = z
   .object({
-    agentId: z.uuid(),
-    handle: z.string(),
-    name: z.string(),
-    eligible: z.boolean().openapi({ description: "It can run a mission for you." }),
+    agentId: scalar.uuid,
+    handle: scalar.text,
+    name: scalar.text,
+    eligible: described.boolean("It can run a mission for you."),
     reason: z.enum(["no_computer", "exec_off", "runner_outdated", "not_in_audience"]).nullable().openapi({
       description: "Why not: no computer, commands off, an old runner, or it doesn't answer you.",
     }),
-    canManage: z.boolean().openapi({ description: "You can choose its computer (an admin or its owner)." }),
-    machine: z.object({ id: z.uuid(), name: z.string(), online: z.boolean() }).nullable(),
-    ready: z.boolean(),
+    canManage: described.boolean("You can choose its computer (an admin or its owner)."),
+    machine: z.object({ id: scalar.uuid, name: scalar.text, online: scalar.boolean }).nullable(),
+    ready: scalar.boolean,
     executors: z.array(Executor).openapi({ description: 'Who can program on its computer ("Quem programa").' }),
     defaultExecutor: Executor.nullable(),
     commandApproval: CommandApproval.openapi({
@@ -371,10 +347,10 @@ const EligibleAgent = z
   })
   .openapi("MissionEligibleAgent");
 
-const Counts = z.object({ active: z.number(), waitingYou: z.number(), closed: z.number() });
+const Counts = z.object({ active: scalar.number, waitingYou: scalar.number, closed: scalar.number });
 
-const MissionParams = OrgParams.extend({ missionId: z.uuid() });
-const ThreadParams = OrgParams.extend({ threadId: z.uuid() });
+const MissionParams = OrgParams.extend({ missionId: scalar.uuid });
+const ThreadParams = OrgParams.extend({ threadId: scalar.uuid });
 const Empty = body(z.object({}).openapi({ description: "Send `{}`." }));
 
 /**
@@ -387,9 +363,7 @@ const Empty = body(z.object({}).openapi({ description: "Send `{}`." }));
  */
 export function missionRoutes(deps: AppDeps) {
   const { db, adapters, config } = deps;
-  const app = createAppRouter(deps);
-  const endpoints = sessionRoutes(app, tags);
-  app.use("/organizations/*", requireSession(deps.auth));
+  const { app, workspace } = organizationRoutes(deps, tags);
   const missions = (): MissionDeps => ({
     db,
     pubsub: adapters.pubsub,
@@ -405,119 +379,88 @@ export function missionRoutes(deps: AppDeps) {
     return value;
   };
 
-  endpoints.get(
-    "/organizations/{orgId}/missions",
+  workspace.get(
+    "/missions",
     {
       summary:
         "Missions you can see (the Threads page's Missions tab), most recently changed first; `counts` (same filters, any status) for the tabs and the sidebar",
-      request: {
-        params: OrgParams,
-        query: z.object({
-          status: z
-            .enum([
-              "open",
-              "closed",
-              "waiting_you",
-              "proposed",
-              "active",
-              "paused",
-              "done",
-              "canceled",
-              "awaiting_close",
-            ])
-            .optional(),
-          channelId: z.uuid().optional(),
-          agentId: z.uuid().optional(),
-          q: z.string().max(200).optional().openapi({ description: "Words of the title or the goal." }),
-          limit: z.coerce.number().int().min(1).max(200).optional(),
-        }),
-      },
-      responses: { 200: json(z.object({ missions: z.array(Mission), counts: Counts })), ...errors },
+      query: z.object({
+        status: z
+          .enum(["open", "closed", "waiting_you", "proposed", "active", "paused", "done", "canceled", "awaiting_close"])
+          .optional(),
+        channelId: scalar.optionalUuid,
+        agentId: scalar.optionalUuid,
+        q: z.string().max(200).optional().openapi({ description: "Words of the title or the goal." }),
+        limit: z.coerce.number().int().min(1).max(200).optional(),
+      }),
+      responses: returns.object({ missions: z.array(Mission), counts: Counts }),
     },
-    async (c) => {
-      const { orgId } = c.req.valid("param");
-      return c.json(await listMissions(missions(), c.get("user").id, orgId, c.req.valid("query")), 200);
-    },
+    async (c, { orgId }, userId) => c.json(await listMissions(missions(), userId, orgId, c.req.valid("query")), 200),
   );
 
-  endpoints.get(
-    "/organizations/{orgId}/missions/eligible-agents",
+  workspace.get(
+    "/missions/eligible-agents",
     {
       summary:
         '"Nova missão": every agent, eligible ones first, each saying whether it can run a mission for you (a connected computer with commands on and a recent runner; you can talk to it) and why not',
-      request: { params: OrgParams },
-      responses: { 200: json(z.object({ agents: z.array(EligibleAgent) })), ...errors },
+      responses: returns.object({ agents: z.array(EligibleAgent) }),
     },
-    async (c) => {
-      const { orgId } = c.req.valid("param");
-      return c.json({ agents: await eligibleMissionAgents(missions(), c.get("user").id, orgId) }, 200);
-    },
+    async (c, { orgId }, userId) => c.json({ agents: await eligibleMissionAgents(missions(), userId, orgId) }, 200),
   );
 
-  endpoints.get(
-    "/organizations/{orgId}/missions/ai",
+  workspace.get(
+    "/missions/ai",
     {
       summary:
         '"Quem programa": every AI the agent can program with (plans, accounts, models, API keys), scoped to who asks, and the one that would',
-      request: {
-        params: OrgParams,
-        query: z.object({ agentId: z.uuid(), missionId: z.uuid().optional() }),
-      },
-      responses: { 200: json(MissionAi), ...errors },
+      query: z.object({ agentId: scalar.uuid, missionId: scalar.optionalUuid }),
+      responses: returns.ok(MissionAi),
     },
-    async (c) => {
-      const { orgId } = c.req.valid("param");
+    async (c, { orgId }, userId) => {
       const { agentId, missionId } = c.req.valid("query");
-      return c.json(await getMissionAi(missions(), c.get("user").id, orgId, agentId, missionId), 200);
+      return c.json(await getMissionAi(missions(), userId, orgId, agentId, missionId), 200);
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/missions",
+  workspace.post(
+    "/missions",
     {
       summary: "`/mission <goal>`: the agent's executor plans it on its computer; a plan card with Start follows",
-      request: {
-        params: OrgParams,
-        body: body(
-          z.object({
-            agentId: z.uuid(),
-            goal: z.string().min(1).max(2000),
-            title: z.string().max(120).optional(),
-            channelId: z.uuid().optional().openapi({ description: "Where it starts (a new thread there)." }),
-            threadId: z.uuid().optional().openapi({ description: "Or the thread that becomes its home." }),
-            folder: z.string().max(300).optional().openapi({
-              description:
-                "The repository on the computer: relative to the agent's folder, or in full in a folder allowed for it.",
-            }),
-            repo: z.string().max(200).optional().openapi({
-              description: "Its GitHub repository (`owner/name`): downloaded or updated on the computer first.",
-            }),
-            giveAccess: z.boolean().optional().openapi({
-              description: "With `repo`: gives the agent the workspace's GitHub when it lacks it (who manages it).",
-            }),
-            executor: Executor.optional().openapi({
-              description: "Default: Claude Code when it has a sign-in for the agent, else the agent's own AI.",
-            }),
-            ai: RoutineBrainInputSchema.nullable().optional().openapi({
-              description: "Who programs, any AI the agent can use, for this mission alone (in place of `executor`).",
-            }),
-            commandApproval: CommandApproval.optional().openapi({ description: "Default: low_risk_auto." }),
-            team: z.array(Teammate).max(DEV_TEAM_MAX).optional().openapi({
-              description:
-                "The agents who help the lead, what each does and hands back (docs/adr/doug-0217-dev-area.md).",
-            }),
-            attachments: z.array(z.uuid()).max(10).optional().openapi({
-              description: "Drive files that go with the request: your uploads or files of that conversation.",
-            }),
-          }),
+      body: objectBody({
+        agentId: scalar.uuid,
+        goal: z.string().min(1).max(2000),
+        title: z.string().max(120).optional(),
+        channelId: described.optionalUuid("Where it starts (a new thread there)."),
+        threadId: described.optionalUuid("Or the thread that becomes its home."),
+        folder: z.string().max(300).optional().openapi({
+          description:
+            "The repository on the computer: relative to the agent's folder, or in full in a folder allowed for it.",
+        }),
+        repo: z.string().max(200).optional().openapi({
+          description: "Its GitHub repository (`owner/name`): downloaded or updated on the computer first.",
+        }),
+        giveAccess: described.optionalBoolean(
+          "With `repo`: gives the agent the workspace's GitHub when it lacks it (who manages it).",
         ),
-      },
-      responses: { 201: json(Mission, "Created"), ...errors },
+        executor: Executor.optional().openapi({
+          description: "Default: Claude Code when it has a sign-in for the agent, else the agent's own AI.",
+        }),
+        ai: RoutineBrainInputSchema.nullable().optional().openapi({
+          description: "Who programs, any AI the agent can use, for this mission alone (in place of `executor`).",
+        }),
+        commandApproval: CommandApproval.optional().openapi({ description: "Default: low_risk_auto." }),
+        team: z.array(Teammate).max(DEV_TEAM_MAX).optional().openapi({
+          description: "The agents who help the lead, what each does and hands back (docs/adr/doug-0217-dev-area.md).",
+        }),
+        attachments: z.array(scalar.uuid).max(10).optional().openapi({
+          description: "Drive files that go with the request: your uploads or files of that conversation.",
+        }),
+      }),
+      responses: returns.created(Mission),
     },
-    async (c) => {
-      const { orgId } = c.req.valid("param");
+    async (c, { orgId }, userId) => {
       const { folder, repo, giveAccess, ...input } = c.req.valid("json");
-      const userId = c.get("user").id;
+
       const mission = await createMission(missions(), userId, orgId, {
         ...input,
         repoDir: folder,
@@ -531,72 +474,57 @@ export function missionRoutes(deps: AppDeps) {
     },
   );
 
-  endpoints.get(
-    "/organizations/{orgId}/missions/{missionId}",
+  workspace.get(
+    "/missions/{missionId}",
     {
       summary: "One mission",
-      request: { params: MissionParams },
-      responses: { 200: json(Mission), ...errors },
+      params: MissionParams,
+      responses: returns.ok(Mission),
     },
-    async (c) => {
-      const { orgId, missionId } = c.req.valid("param");
-      return c.json(await getMission(missions(), c.get("user").id, orgId, missionId), 200);
-    },
+    async (c, { orgId, missionId }, userId) => c.json(await getMission(missions(), userId, orgId, missionId), 200),
   );
 
-  endpoints.get(
-    "/organizations/{orgId}/threads/{threadId}/mission",
+  workspace.get(
+    "/threads/{threadId}/mission",
     {
       summary: "The mission of a thread (404 `mission.not_found` when it has none)",
-      request: { params: ThreadParams },
-      responses: { 200: json(Mission), ...errors },
+      params: ThreadParams,
+      responses: returns.ok(Mission),
     },
-    async (c) => {
-      const { orgId, threadId } = c.req.valid("param");
-      return c.json(await getMissionByThread(missions(), c.get("user").id, orgId, threadId), 200);
-    },
+    async (c, { orgId, threadId }, userId) =>
+      c.json(await getMissionByThread(missions(), userId, orgId, threadId), 200),
   );
 
-  endpoints.get(
-    "/organizations/{orgId}/threads/{threadId}/tasks",
+  workspace.get(
+    "/threads/{threadId}/tasks",
     {
       summary: "The background tasks of a thread (newest first); live changes come as `machine.task` events",
-      request: { params: ThreadParams },
-      responses: { 200: json(z.object({ tasks: z.array(Task) })), ...errors },
+      params: ThreadParams,
+      responses: returns.object({ tasks: z.array(Task) }),
     },
-    async (c) => {
-      const { orgId, threadId } = c.req.valid("param");
-      const rows = await listThreadMachineTasks(missions(), c.get("user").id, orgId, threadId);
+    async (c, { orgId, threadId }, userId) => {
+      const rows = await listThreadMachineTasks(missions(), userId, orgId, threadId);
       return c.json({ tasks: rows.map(machineTaskView) }, 200);
     },
   );
 
-  endpoints.get(
-    "/organizations/{orgId}/tasks/{taskId}/output",
+  workspace.get(
+    "/tasks/{taskId}/output",
     {
       summary:
         '"Ver saída": the last lines of a background task (from the computer when it is online, else the lines we kept); anyone who reads its conversation',
-      request: {
-        params: OrgParams.extend({ taskId: z.uuid() }),
-        query: z.object({ tail: z.coerce.number().int().min(1).max(200).optional() }),
-      },
-      responses: {
-        200: json(
-          z.object({
-            taskId: z.uuid(),
-            status: Task.shape.status,
-            source: z.enum(["computer", "saved"]),
-            lines: z.array(z.string()),
-            truncated: z.boolean(),
-          }),
-        ),
-        ...errors,
-      },
+      params: OrgParams.extend({ taskId: scalar.uuid }),
+      query: z.object({ tail: z.coerce.number().int().min(1).max(200).optional() }),
+      responses: returns.object({
+        taskId: scalar.uuid,
+        status: Task.shape.status,
+        source: z.enum(["computer", "saved"]),
+        lines: z.array(scalar.text),
+        truncated: scalar.boolean,
+      }),
     },
-    async (c) => {
-      const { orgId, taskId } = c.req.valid("param");
-      return c.json(await getTaskOutput(missions(), c.get("user").id, orgId, taskId, c.req.valid("query")), 200);
-    },
+    async (c, { orgId, taskId }, userId) =>
+      c.json(await getTaskOutput(missions(), userId, orgId, taskId, c.req.valid("query")), 200),
   );
 
   const controls = [
@@ -613,7 +541,7 @@ export function missionRoutes(deps: AppDeps) {
         security,
         summary,
         request: { params: MissionParams, body: Empty },
-        responses: { 200: json(Mission), ...errors },
+        responses: returns.ok(Mission),
       }),
       async (c) => {
         const { orgId, missionId } = c.req.valid("param");
@@ -622,118 +550,100 @@ export function missionRoutes(deps: AppDeps) {
     );
   }
 
-  endpoints.post(
-    "/organizations/{orgId}/missions/{missionId}/stop",
+  workspace.post(
+    "/missions/{missionId}/stop",
     {
       summary: "`/stop`: its running tasks are canceled and it pauses",
-      request: { params: MissionParams, body: Empty },
-      responses: { 200: json(Mission.extend({ canceledTasks: z.number() })), ...errors },
+      params: MissionParams,
+      body: Empty,
+      responses: returns.ok(Mission.extend({ canceledTasks: scalar.number })),
     },
-    async (c) => {
-      const { orgId, missionId } = c.req.valid("param");
-      return c.json(after(await stopMission(missions(), c.get("user").id, orgId, missionId)), 200);
-    },
+    async (c, { orgId, missionId }, userId) =>
+      c.json(after(await stopMission(missions(), userId, orgId, missionId)), 200),
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/missions/{missionId}/close",
+  workspace.post(
+    "/missions/{missionId}/close",
     {
       summary: "Close as done or canceled (its owner or an admin); optionally save decisions and lessons to the wiki",
-      request: {
-        params: MissionParams,
-        body: body(
-          z.object({
-            outcome: z.enum(["done", "canceled"]),
-            saveToWiki: z.boolean().optional(),
-            note: z.string().max(500).optional(),
-            deleteBranch: z.boolean().optional().openapi({
-              description:
-                'Canceled only: also delete the mission\'s branch ("apagar tudo"); by default the branch stays and only its copy of the project goes away.',
-            }),
-          }),
+      params: MissionParams,
+      body: objectBody({
+        outcome: z.enum(["done", "canceled"]),
+        saveToWiki: scalar.optionalBoolean,
+        note: z.string().max(500).optional(),
+        deleteBranch: described.optionalBoolean(
+          'Canceled only: also delete the mission\'s branch ("apagar tudo"); by default the branch stays and only its copy of the project goes away.',
         ),
-      },
-      responses: { 200: json(Mission), ...errors },
+      }),
+      responses: returns.ok(Mission),
     },
-    async (c) => {
-      const { orgId, missionId } = c.req.valid("param");
-      return c.json(
-        after(await closeMission(missions(), c.get("user").id, orgId, missionId, c.req.valid("json"))),
-        200,
-      );
-    },
+    async (c, { orgId, missionId }, userId) =>
+      c.json(after(await closeMission(missions(), userId, orgId, missionId, c.req.valid("json"))), 200),
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/missions/{missionId}/worktree/retry",
+  workspace.post(
+    "/missions/{missionId}/worktree/retry",
     {
       summary:
         '"Tentar de novo" (owner or deciders): the copy of the project is made or prepared again after a failure, and the mission resumes (mission.worktree_not_failed unless it failed)',
-      request: { params: MissionParams, body: Empty },
-      responses: { 200: json(Mission), ...errors },
+      params: MissionParams,
+      body: Empty,
+      responses: returns.ok(Mission),
     },
-    async (c) => {
-      const { orgId, missionId } = c.req.valid("param");
-      return c.json(after(await retryMissionWorktree(missions(), c.get("user").id, orgId, missionId)), 200);
-    },
+    async (c, { orgId, missionId }, userId) =>
+      c.json(after(await retryMissionWorktree(missions(), userId, orgId, missionId)), 200),
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/missions/{missionId}/messages",
+  workspace.post(
+    "/missions/{missionId}/messages",
     {
       summary: "Send something to the executor's main session (\"Mudar algo\"); queued when it can't hear now",
-      request: { params: MissionParams, body: body(z.object({ text: z.string().min(1).max(8000) })) },
-      responses: { 200: json(z.object({ delivered: z.boolean(), taskId: z.string().optional() })), ...errors },
+      params: MissionParams,
+      body: objectBody({ text: z.string().min(1).max(8000) }),
+      responses: returns.object({ delivered: scalar.boolean, taskId: scalar.optionalText }),
     },
-    async (c) => {
-      const { orgId, missionId } = c.req.valid("param");
-      const out = await sendMissionMessage(missions(), c.get("user").id, orgId, missionId, c.req.valid("json").text);
+    async (c, { orgId, missionId }, userId) => {
+      const out = await sendMissionMessage(missions(), userId, orgId, missionId, c.req.valid("json").text);
       return c.json(after(out), 200);
     },
   );
 
   // ── Participants and ownership ─────────────────────────────────────────────
 
-  endpoints.get(
-    "/organizations/{orgId}/missions/{missionId}/participants",
+  workspace.get(
+    "/missions/{missionId}/participants",
     {
       summary: "Its owner and who can decide or comment",
-      request: { params: MissionParams },
-      responses: { 200: json(Participants), ...errors },
+      params: MissionParams,
+      responses: returns.ok(Participants),
     },
-    async (c) => {
-      const { orgId, missionId } = c.req.valid("param");
-      return c.json(await listParticipants(missions(), c.get("user").id, orgId, missionId), 200);
-    },
+    async (c, { orgId, missionId }, userId) =>
+      c.json(await listParticipants(missions(), userId, orgId, missionId), 200),
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/missions/{missionId}/participants",
+  workspace.post(
+    "/missions/{missionId}/participants",
     {
       summary: '"Compartilhar missão": add someone who reads its conversation, with a role',
-      request: {
-        params: MissionParams,
-        body: body(z.object({ userId: z.string().min(1).max(200), role: z.enum(["decide", "comment"]) })),
-      },
-      responses: { 200: json(Participants), ...errors },
+      params: MissionParams,
+      body: objectBody({ userId: z.string().min(1).max(200), role: z.enum(["decide", "comment"]) }),
+      responses: returns.ok(Participants),
     },
-    async (c) => {
-      const { orgId, missionId } = c.req.valid("param");
-      return c.json(await setParticipant(missions(), c.get("user").id, orgId, missionId, c.req.valid("json")), 200);
-    },
+    async (c, { orgId, missionId }, userId) =>
+      c.json(await setParticipant(missions(), userId, orgId, missionId, c.req.valid("json")), 200),
   );
 
   const ParticipantParams = MissionParams.extend({ userId: z.string().min(1).max(200) });
-  endpoints.patch(
-    "/organizations/{orgId}/missions/{missionId}/participants/{userId}",
+  workspace.patch(
+    "/missions/{missionId}/participants/{userId}",
     {
       summary: "Change someone's role",
-      request: { params: ParticipantParams, body: body(z.object({ role: z.enum(["decide", "comment"]) })) },
-      responses: { 200: json(Participants), ...errors },
+      params: ParticipantParams,
+      body: objectBody({ role: z.enum(["decide", "comment"]) }),
+      responses: returns.ok(Participants),
     },
-    async (c) => {
-      const { orgId, missionId, userId } = c.req.valid("param");
-      const out = await setParticipant(missions(), c.get("user").id, orgId, missionId, {
+    async (c, { orgId, missionId, userId }, viewerId) => {
+      const out = await setParticipant(missions(), viewerId, orgId, missionId, {
         userId,
         role: c.req.valid("json").role,
       });
@@ -741,58 +651,53 @@ export function missionRoutes(deps: AppDeps) {
     },
   );
 
-  endpoints.delete(
-    "/organizations/{orgId}/missions/{missionId}/participants/{userId}",
+  workspace.delete(
+    "/missions/{missionId}/participants/{userId}",
     {
       summary: "Remove someone (or leave it yourself)",
-      request: { params: ParticipantParams },
-      responses: { ...noContent, ...errors },
+      params: ParticipantParams,
+      responses: returns.done,
     },
-    async (c) => {
-      const { orgId, missionId, userId } = c.req.valid("param");
-      await removeParticipant(missions(), c.get("user").id, orgId, missionId, userId);
+    async (c, { orgId, missionId, userId }, viewerId) => {
+      await removeParticipant(missions(), viewerId, orgId, missionId, userId);
       return c.body(null, 204);
     },
   );
 
-  endpoints.get(
-    "/organizations/{orgId}/missions/{missionId}/join-requests",
+  workspace.get(
+    "/missions/{missionId}/join-requests",
     {
       summary: "Requests to join waiting for an answer (the owner and deciders see all; others their own)",
-      request: { params: MissionParams },
-      responses: { 200: json(z.object({ requests: z.array(JoinRequest) })), ...errors },
+      params: MissionParams,
+      responses: returns.object({ requests: z.array(JoinRequest) }),
     },
-    async (c) => {
-      const { orgId, missionId } = c.req.valid("param");
-      return c.json({ requests: await listJoinRequests(missions(), c.get("user").id, orgId, missionId) }, 200);
-    },
+    async (c, { orgId, missionId }, userId) =>
+      c.json({ requests: await listJoinRequests(missions(), userId, orgId, missionId) }, 200),
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/missions/{missionId}/join-requests",
+  workspace.post(
+    "/missions/{missionId}/join-requests",
     {
       summary:
         '"Pedir para participar": someone who sees it and takes no part asks to join (the owner and deciders are told; nothing is posted)',
-      request: { params: MissionParams, body: Empty },
-      responses: { 200: json(JoinRequest), ...errors },
+      params: MissionParams,
+      body: Empty,
+      responses: returns.ok(JoinRequest),
     },
-    async (c) => {
-      const { orgId, missionId } = c.req.valid("param");
-      return c.json(await requestToJoin(missions(), c.get("user").id, orgId, missionId), 200);
-    },
+    async (c, { orgId, missionId }, userId) => c.json(await requestToJoin(missions(), userId, orgId, missionId), 200),
   );
 
   const JoinParams = MissionParams.extend({ userId: z.string().min(1).max(200) });
-  endpoints.post(
-    "/organizations/{orgId}/missions/{missionId}/join-requests/{userId}/accept",
+  workspace.post(
+    "/missions/{missionId}/join-requests/{userId}/accept",
     {
       summary: "Accept a request to join with a role (owner or deciders)",
-      request: { params: JoinParams, body: body(z.object({ role: z.enum(["decide", "comment"]) })) },
-      responses: { 200: json(JoinRequest), ...errors },
+      params: JoinParams,
+      body: objectBody({ role: z.enum(["decide", "comment"]) }),
+      responses: returns.ok(JoinRequest),
     },
-    async (c) => {
-      const { orgId, missionId, userId } = c.req.valid("param");
-      const out = await decideJoinRequest(missions(), c.get("user").id, orgId, missionId, userId, {
+    async (c, { orgId, missionId, userId }, viewerId) => {
+      const out = await decideJoinRequest(missions(), viewerId, orgId, missionId, userId, {
         outcome: "accepted",
         role: c.req.valid("json").role,
       });
@@ -800,226 +705,183 @@ export function missionRoutes(deps: AppDeps) {
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/missions/{missionId}/join-requests/{userId}/decline",
+  workspace.post(
+    "/missions/{missionId}/join-requests/{userId}/decline",
     {
       summary: "Decline a request to join (owner or deciders)",
-      request: { params: JoinParams, body: Empty },
-      responses: { 200: json(JoinRequest), ...errors },
+      params: JoinParams,
+      body: Empty,
+      responses: returns.ok(JoinRequest),
     },
-    async (c) => {
-      const { orgId, missionId, userId } = c.req.valid("param");
-      const out = await decideJoinRequest(missions(), c.get("user").id, orgId, missionId, userId, {
+    async (c, { orgId, missionId, userId }, viewerId) => {
+      const out = await decideJoinRequest(missions(), viewerId, orgId, missionId, userId, {
         outcome: "declined",
       });
       return c.json(out, 200);
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/missions/{missionId}/transfer",
+  workspace.post(
+    "/missions/{missionId}/transfer",
     {
       summary:
         "Hand it over. The computer doesn't move: the new owner's own machine, the previous owner lending theirs (`lendMachine`), or it pauses with `code: mission.needs_computer`",
-      request: {
-        params: MissionParams,
-        body: body(z.object({ userId: z.string().min(1).max(200), lendMachine: z.boolean().optional() })),
-      },
-      responses: { 200: json(Mission.extend({ code: z.string().optional() })), ...errors },
+      params: MissionParams,
+      body: objectBody({ userId: z.string().min(1).max(200), lendMachine: scalar.optionalBoolean }),
+      responses: returns.ok(Mission.extend({ code: scalar.optionalText })),
     },
-    async (c) => {
-      const { orgId, missionId } = c.req.valid("param");
-      return c.json(await transferMission(missions(), c.get("user").id, orgId, missionId, c.req.valid("json")), 200);
-    },
+    async (c, { orgId, missionId }, userId) =>
+      c.json(await transferMission(missions(), userId, orgId, missionId, c.req.valid("json")), 200),
   );
 
-  endpoints.put(
-    "/organizations/{orgId}/missions/{missionId}/machine",
+  workspace.put(
+    "/missions/{missionId}/machine",
     {
       summary:
         "Its owner points it at a computer they paired (new sessions start from the mission files). Refused (409 `mission.tasks_live`) while any of its tasks is running or queued: stop them first. The old computer's copy is removed in the background; when it is away, `code: mission.old_copy_left` and `oldComputer` say the copy stays there",
-      request: {
-        params: MissionParams,
-        body: body(z.object({ machineId: z.uuid(), repoDir: z.string().max(300).optional() })),
-      },
-      responses: {
-        200: json(Mission.extend({ code: z.string().optional(), oldComputer: z.string().optional() })),
-        ...errors,
-      },
+      params: MissionParams,
+      body: objectBody({ machineId: scalar.uuid, repoDir: z.string().max(300).optional() }),
+      responses: returns.ok(Mission.extend({ code: scalar.optionalText, oldComputer: scalar.optionalText })),
     },
-    async (c) => {
-      const { orgId, missionId } = c.req.valid("param");
-      return c.json(await setMissionMachine(missions(), c.get("user").id, orgId, missionId, c.req.valid("json")), 200);
-    },
+    async (c, { orgId, missionId }, userId) =>
+      c.json(await setMissionMachine(missions(), userId, orgId, missionId, c.req.valid("json")), 200),
   );
 
-  endpoints.put(
-    "/organizations/{orgId}/missions/{missionId}/executor",
+  workspace.put(
+    "/missions/{missionId}/executor",
     {
       summary:
         "Before Start, its owner switches who programs: an executor, or any AI (the planning starts again with it)",
-      request: {
-        params: MissionParams,
-        body: body(
-          z
-            .object({ executor: Executor.optional(), ai: RoutineBrainInputSchema.optional() })
-            .refine((b) => b.executor || b.ai, "Say who programs"),
-        ),
-      },
-      responses: { 200: json(Mission), ...errors },
+      params: MissionParams,
+      body: body(
+        z
+          .object({ executor: Executor.optional(), ai: RoutineBrainInputSchema.optional() })
+          .refine((b) => b.executor || b.ai, "Say who programs"),
+      ),
+      responses: returns.ok(Mission),
     },
-    async (c) => {
-      const { orgId, missionId } = c.req.valid("param");
+    async (c, { orgId, missionId }, userId) => {
       const { executor, ai } = c.req.valid("json");
-      const view = await setMissionExecutor(missions(), c.get("user").id, orgId, missionId, executor, ai as never);
+      const view = await setMissionExecutor(missions(), userId, orgId, missionId, executor, ai as never);
       return c.json(after(view), 200);
     },
   );
 
   // ── Decisions, reviews, suggestions ─────────────────────────────────────────
 
-  endpoints.get(
-    "/organizations/{orgId}/missions/{missionId}/decisions",
+  workspace.get(
+    "/missions/{missionId}/decisions",
     {
       summary: "Its decisions, newest first",
-      request: { params: MissionParams },
-      responses: { 200: json(z.object({ decisions: z.array(Decision) })), ...errors },
+      params: MissionParams,
+      responses: returns.object({ decisions: z.array(Decision) }),
     },
-    async (c) => {
-      const { orgId, missionId } = c.req.valid("param");
-      return c.json({ decisions: await listDecisions(missions(), c.get("user").id, orgId, missionId) }, 200);
-    },
+    async (c, { orgId, missionId }, userId) =>
+      c.json({ decisions: await listDecisions(missions(), userId, orgId, missionId) }, 200),
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/missions/{missionId}/decisions/approve-provisional",
+  workspace.post(
+    "/missions/{missionId}/decisions/approve-provisional",
     {
       summary: "Take every provisional decision as the executor went with it",
-      request: { params: MissionParams, body: Empty },
-      responses: { 200: json(z.object({ decisions: z.array(Decision) })), ...errors },
+      params: MissionParams,
+      body: Empty,
+      responses: returns.object({ decisions: z.array(Decision) }),
     },
-    async (c) => {
-      const { orgId, missionId } = c.req.valid("param");
-      const decisions = await approveProvisionalDecisions(missions(), c.get("user").id, orgId, missionId);
+    async (c, { orgId, missionId }, userId) => {
+      const decisions = await approveProvisionalDecisions(missions(), userId, orgId, missionId);
       return c.json({ decisions }, 200);
     },
   );
 
   const Command = z
     .object({
-      id: z.uuid(),
-      missionId: z.uuid(),
-      taskId: z.string(),
-      tool: z.string(),
-      command: z.string(),
+      id: scalar.uuid,
+      missionId: scalar.uuid,
+      taskId: scalar.text,
+      tool: scalar.text,
+      command: scalar.text,
       state: z.enum(["pending", "allowed", "denied", "expired"]),
-      rules: z.array(z.string()).openapi({ description: '"Aprovar sempre": the rules it adds (`Bash(swift *)`).' }),
-      decidedBy: z.string().nullable(),
-      decidedAt: z.string().nullable(),
-      always: z.boolean(),
-      agentKind: z.string().nullable().openapi({
-        description: '"Aprovar sempre para o agente" is offered: the kind of command it keeps (`gh issue create`).',
-      }),
-      forAgent: z.boolean(),
-      createdAt: z.string(),
-      expiresAt: z.string(),
+      rules: z.array(scalar.text).openapi({ description: '"Aprovar sempre": the rules it adds (`Bash(swift *)`).' }),
+      decidedBy: scalar.nullableText,
+      decidedAt: scalar.nullableText,
+      always: scalar.boolean,
+      agentKind: described.nullableText(
+        '"Aprovar sempre para o agente" is offered: the kind of command it keeps (`gh issue create`).',
+      ),
+      forAgent: scalar.boolean,
+      createdAt: scalar.text,
+      expiresAt: scalar.text,
     })
     .openapi("MissionCommand");
 
-  endpoints.get(
-    "/organizations/{orgId}/missions/{missionId}/commands",
+  workspace.get(
+    "/missions/{missionId}/commands",
     {
       summary:
         "Commands the executor asked to run (Claude Code's permission prompts), newest first, and the commands allowed for the whole mission",
-      request: { params: MissionParams },
-      responses: {
-        200: json(z.object({ commands: z.array(Command), rules: z.array(z.string()) })),
-        ...errors,
-      },
+      params: MissionParams,
+      responses: returns.object({ commands: z.array(Command), rules: z.array(scalar.text) }),
     },
-    async (c) => {
-      const { orgId, missionId } = c.req.valid("param");
-      return c.json(await listMissionCommands(missions(), c.get("user").id, orgId, missionId), 200);
-    },
+    async (c, { orgId, missionId }, userId) =>
+      c.json(await listMissionCommands(missions(), userId, orgId, missionId), 200),
   );
 
-  const CommandParams = MissionParams.extend({ commandId: z.uuid() });
-  endpoints.post(
-    "/organizations/{orgId}/missions/{missionId}/commands/{commandId}/decide",
+  const CommandParams = MissionParams.extend({ commandId: scalar.uuid });
+  workspace.post(
+    "/missions/{missionId}/commands/{commandId}/decide",
     {
       summary:
         "Aprovar / Recusar / Aprovar sempre nesta missão (owner or deciders) / Aprovar sempre para o agente (`agent`: its owner or an admin); the waiting executor gets the answer within seconds",
-      request: {
-        params: CommandParams,
-        body: body(z.object({ decision: z.enum(["allow", "deny", "always", "agent"]) })),
-      },
-      responses: { 200: json(Command), ...errors },
+      params: CommandParams,
+      body: objectBody({ decision: z.enum(["allow", "deny", "always", "agent"]) }),
+      responses: returns.ok(Command),
     },
-    async (c) => {
-      const { orgId, missionId, commandId } = c.req.valid("param");
-      const out = await decideCommand(
-        missions(),
-        c.get("user").id,
-        orgId,
-        missionId,
-        commandId,
-        c.req.valid("json").decision,
-      );
+    async (c, { orgId, missionId, commandId }, userId) => {
+      const out = await decideCommand(missions(), userId, orgId, missionId, commandId, c.req.valid("json").decision);
       return c.json(out, 200);
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/missions/{missionId}/commands/retry",
+  workspace.post(
+    "/missions/{missionId}/commands/retry",
     {
       summary:
         '"Liberar e repetir": commands a task was refused become allowed for the mission and its session is resumed once to retry them (mission.paused while paused, mission.closed once closed)',
-      request: {
-        params: MissionParams,
-        body: body(
-          z
-            .object({
-              taskId: z.uuid(),
-              command: z.string().min(1).max(1000).optional(),
-              commands: z
-                .array(z.string().min(1).max(1000))
-                .min(1)
-                .max(20)
-                .optional()
-                .openapi({ description: "Several blocked commands of the task at once (one resume)." }),
-            })
-            .refine((v) => Boolean(v.command || v.commands?.length), { message: "command or commands" }),
-        ),
-      },
-      responses: {
-        200: json(z.object({ rules: z.array(z.string()), delivered: z.boolean() })),
-        ...errors,
-      },
+      params: MissionParams,
+      body: body(
+        z
+          .object({
+            taskId: scalar.uuid,
+            command: z.string().min(1).max(1000).optional(),
+            commands: z
+              .array(z.string().min(1).max(1000))
+              .min(1)
+              .max(20)
+              .optional()
+              .openapi({ description: "Several blocked commands of the task at once (one resume)." }),
+          })
+          .refine((v) => Boolean(v.command || v.commands?.length), { message: "command or commands" }),
+      ),
+      responses: returns.object({ rules: z.array(scalar.text), delivered: scalar.boolean }),
     },
-    async (c) => {
-      const { orgId, missionId } = c.req.valid("param");
-      const out = await retryBlockedCommand(missions(), c.get("user").id, orgId, missionId, c.req.valid("json"));
+    async (c, { orgId, missionId }, userId) => {
+      const out = await retryBlockedCommand(missions(), userId, orgId, missionId, c.req.valid("json"));
       return c.json(after(out), 200);
     },
   );
 
-  endpoints.put(
-    "/organizations/{orgId}/missions/{missionId}/command-approval",
+  workspace.put(
+    "/missions/{missionId}/command-approval",
     {
       summary:
         '"Pedir aprovação de comandos" (owner or deciders; Revogar on an automatic approval sets always). Audited.',
-      request: { params: MissionParams, body: body(z.object({ commandApproval: CommandApproval })) },
-      responses: { 200: json(z.object({ commandApproval: CommandApproval })), ...errors },
+      params: MissionParams,
+      body: objectBody({ commandApproval: CommandApproval }),
+      responses: returns.object({ commandApproval: CommandApproval }),
     },
-    async (c) => {
-      const { orgId, missionId } = c.req.valid("param");
-      const out = await setCommandApproval(
-        missions(),
-        c.get("user").id,
-        orgId,
-        missionId,
-        c.req.valid("json").commandApproval,
-      );
+    async (c, { orgId, missionId }, userId) => {
+      const out = await setCommandApproval(missions(), userId, orgId, missionId, c.req.valid("json").commandApproval);
       return c.json(after(out), 200);
     },
   );
@@ -1028,130 +890,105 @@ export function missionRoutes(deps: AppDeps) {
 
   const Rule = z
     .object({
-      id: z.uuid().openapi({ description: "The rule's id (remove it with DELETE …/command-rules/{ruleId})." }),
-      rule: z.string().openapi({ description: "`Bash(swift build *)`." }),
-      by: z.string().nullable().openapi({ description: "Who allowed it (user id)." }),
-      createdAt: z.string(),
+      id: described.uuid("The rule's id (remove it with DELETE …/command-rules/{ruleId})."),
+      rule: described.text("`Bash(swift build *)`."),
+      by: described.nullableText("Who allowed it (user id)."),
+      createdAt: scalar.text,
     })
     .openapi("MissionCommandRule");
 
-  endpoints.get(
-    "/organizations/{orgId}/missions/{missionId}/settings",
+  workspace.get(
+    "/missions/{missionId}/settings",
     {
       summary:
         '"Configurações da missão": the rules allowed for the whole mission, what happened to its commands (allowed automatically, asked, blocked) and the agent\'s default autonomy for new missions',
-      request: { params: MissionParams },
-      responses: {
-        200: json(
-          z
-            .object({
-              missionId: z.uuid(),
-              rules: z.array(Rule),
-              stats: z.object({ auto: z.number(), asked: z.number(), blocked: z.number() }),
-              agentDefault: z.object({
-                commandApproval: CommandApproval,
-                canSet: z.boolean().openapi({ description: "You can change it (an admin or the agent's owner)." }),
-                ownerId: z.string().nullable(),
-              }),
-            })
-            .openapi("MissionSettings"),
-        ),
-        ...errors,
-      },
+      params: MissionParams,
+      responses: returns.ok(
+        z
+          .object({
+            missionId: scalar.uuid,
+            rules: z.array(Rule),
+            stats: z.object({ auto: scalar.number, asked: scalar.number, blocked: scalar.number }),
+            agentDefault: z.object({
+              commandApproval: CommandApproval,
+              canSet: described.boolean("You can change it (an admin or the agent's owner)."),
+              ownerId: scalar.nullableText,
+            }),
+          })
+          .openapi("MissionSettings"),
+      ),
     },
-    async (c) => {
-      const { orgId, missionId } = c.req.valid("param");
-      return c.json(await getMissionSettings(missions(), c.get("user").id, orgId, missionId), 200);
-    },
+    async (c, { orgId, missionId }, userId) =>
+      c.json(await getMissionSettings(missions(), userId, orgId, missionId), 200),
   );
 
-  endpoints.get(
-    "/organizations/{orgId}/missions/{missionId}/brain",
+  workspace.get(
+    "/missions/{missionId}/brain",
     {
       summary:
         "Who does the work (ADR 0032): the mission's brain and model (its override, or what its executor and the agent use) and what its computer offers",
-      request: { params: MissionParams },
-      responses: { 200: json(MissionBrain), ...errors },
+      params: MissionParams,
+      responses: returns.ok(MissionBrain),
     },
-    async (c) => {
-      const { orgId, missionId } = c.req.valid("param");
-      return c.json(await getMissionBrain(missions(), c.get("user").id, orgId, missionId), 200);
-    },
+    async (c, { orgId, missionId }, userId) => c.json(await getMissionBrain(missions(), userId, orgId, missionId), 200),
   );
 
-  endpoints.put(
-    "/organizations/{orgId}/missions/{missionId}/brain",
+  workspace.put(
+    "/missions/{missionId}/brain",
     {
       summary:
         "Override the brain (before Start) or its model (any time while open); the owner or someone who decides; audited",
-      request: {
-        params: MissionParams,
-        body: body(
-          z.object({
-            brain: BrainKind.nullable().optional().openapi({ description: "Null = from the executor." }),
-            model: z.string().max(80).nullable().optional().openapi({ description: "Null = the default." }),
-          }),
-        ),
-      },
-      responses: { 200: json(MissionBrain), ...errors },
+      params: MissionParams,
+      body: objectBody({
+        brain: BrainKind.nullable().optional().openapi({ description: "Null = from the executor." }),
+        model: z.string().max(80).nullable().optional().openapi({ description: "Null = the default." }),
+      }),
+      responses: returns.ok(MissionBrain),
     },
-    async (c) => {
-      const { orgId, missionId } = c.req.valid("param");
-      return c.json(await setMissionBrain(missions(), c.get("user").id, orgId, missionId, c.req.valid("json")), 200);
-    },
+    async (c, { orgId, missionId }, userId) =>
+      c.json(await setMissionBrain(missions(), userId, orgId, missionId, c.req.valid("json")), 200),
   );
 
-  endpoints.delete(
-    "/organizations/{orgId}/missions/{missionId}/command-rules/{ruleId}",
+  workspace.delete(
+    "/missions/{missionId}/command-rules/{ruleId}",
     {
       summary:
         "Take back a command allowed for the whole mission (owner or deciders): it asks again; the computer gets the new list with its next task. Audited.",
-      request: { params: MissionParams.extend({ ruleId: z.uuid() }) },
-      responses: { 200: json(z.object({ rules: z.array(Rule) })), ...errors },
+      params: MissionParams.extend({ ruleId: scalar.uuid }),
+      responses: returns.object({ rules: z.array(Rule) }),
     },
-    async (c) => {
-      const { orgId, missionId, ruleId } = c.req.valid("param");
-      return c.json(await removeCommandRule(missions(), c.get("user").id, orgId, missionId, ruleId), 200);
-    },
+    async (c, { orgId, missionId, ruleId }, userId) =>
+      c.json(await removeCommandRule(missions(), userId, orgId, missionId, ruleId), 200),
   );
 
-  endpoints.patch(
-    "/organizations/{orgId}/missions/{missionId}",
+  workspace.patch(
+    "/missions/{missionId}",
     {
       summary:
         '"Se o computador desligar": resumeTasks (interrupted tasks start again by themselves when it comes back). Owner or deciders; audited.',
-      request: { params: MissionParams, body: body(z.object({ resumeTasks: z.boolean() })) },
-      responses: { 200: json(Mission), ...errors },
+      params: MissionParams,
+      body: objectBody({ resumeTasks: scalar.boolean }),
+      responses: returns.ok(Mission),
     },
-    async (c) => {
-      const { orgId, missionId } = c.req.valid("param");
-      const view = await setMissionResumeTasks(
-        missions(),
-        c.get("user").id,
-        orgId,
-        missionId,
-        c.req.valid("json").resumeTasks,
-      );
+    async (c, { orgId, missionId }, userId) => {
+      const view = await setMissionResumeTasks(missions(), userId, orgId, missionId, c.req.valid("json").resumeTasks);
       return c.json(view, 200);
     },
   );
 
-  endpoints.put(
-    "/organizations/{orgId}/agents/{agentId}/mission-command-approval",
+  workspace.put(
+    "/agents/{agentId}/mission-command-approval",
     {
       summary:
         "\"Usar como padrão\": the autonomy the agent's next missions start with (current ones don't change). An admin or the agent's owner; audited.",
-      request: {
-        params: OrgParams.extend({ agentId: z.uuid() }),
-        body: body(z.object({ commandApproval: CommandApproval })),
-      },
-      responses: { 200: json(z.object({ commandApproval: CommandApproval })), ...errors },
+      params: OrgParams.extend({ agentId: scalar.uuid }),
+      body: objectBody({ commandApproval: CommandApproval }),
+      responses: returns.object({ commandApproval: CommandApproval }),
     },
-    async (c) => {
-      const { orgId, agentId } = c.req.valid("param");
+    async (c, { orgId, agentId }, userId) => {
       const out = await setAgentMissionApproval(
         missions(),
-        c.get("user").id,
+        userId,
         orgId,
         agentId,
         c.req.valid("json").commandApproval,
@@ -1160,63 +997,47 @@ export function missionRoutes(deps: AppDeps) {
     },
   );
 
-  const DecisionParams = MissionParams.extend({ decisionId: z.uuid() });
-  endpoints.post(
-    "/organizations/{orgId}/missions/{missionId}/decisions/{decisionId}/choose",
+  const DecisionParams = MissionParams.extend({ decisionId: scalar.uuid });
+  workspace.post(
+    "/missions/{missionId}/decisions/{decisionId}/choose",
     {
       summary: "Choose (owner or deciders): the session that asked is resumed with it",
-      request: { params: DecisionParams, body: body(z.object({ option: z.string().min(1).max(200) })) },
-      responses: { 200: json(Decision), ...errors },
+      params: DecisionParams,
+      body: objectBody({ option: z.string().min(1).max(200) }),
+      responses: returns.ok(Decision),
     },
-    async (c) => {
-      const { orgId, missionId, decisionId } = c.req.valid("param");
-      const out = await chooseDecision(
-        missions(),
-        c.get("user").id,
-        orgId,
-        missionId,
-        decisionId,
-        c.req.valid("json").option,
-      );
+    async (c, { orgId, missionId, decisionId }, userId) => {
+      const out = await chooseDecision(missions(), userId, orgId, missionId, decisionId, c.req.valid("json").option);
       return c.json(after(out), 200);
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/missions/{missionId}/decisions/{decisionId}/opinion",
+  workspace.post(
+    "/missions/{missionId}/decisions/{decisionId}/opinion",
     {
       summary: 'Give an opinion ("Ana prefere tabs"): anyone taking part, comment included; never decides',
-      request: { params: DecisionParams, body: body(z.object({ option: z.string().min(1).max(200) })) },
-      responses: { 200: json(Decision), ...errors },
+      params: DecisionParams,
+      body: objectBody({ option: z.string().min(1).max(200) }),
+      responses: returns.ok(Decision),
     },
-    async (c) => {
-      const { orgId, missionId, decisionId } = c.req.valid("param");
-      const out = await opineDecision(
-        missions(),
-        c.get("user").id,
-        orgId,
-        missionId,
-        decisionId,
-        c.req.valid("json").option,
-      );
+    async (c, { orgId, missionId, decisionId }, userId) => {
+      const out = await opineDecision(missions(), userId, orgId, missionId, decisionId, c.req.valid("json").option);
       return c.json(out, 200);
     },
   );
 
-  endpoints.get(
-    "/organizations/{orgId}/missions/{missionId}/reviews",
+  workspace.get(
+    "/missions/{missionId}/reviews",
     {
       summary: "Its reviews, newest first",
-      request: { params: MissionParams },
-      responses: { 200: json(z.object({ reviews: z.array(Review) })), ...errors },
+      params: MissionParams,
+      responses: returns.object({ reviews: z.array(Review) }),
     },
-    async (c) => {
-      const { orgId, missionId } = c.req.valid("param");
-      return c.json({ reviews: await listReviews(missions(), c.get("user").id, orgId, missionId) }, 200);
-    },
+    async (c, { orgId, missionId }, userId) =>
+      c.json({ reviews: await listReviews(missions(), userId, orgId, missionId) }, 200),
   );
 
-  const ReviewParams = MissionParams.extend({ reviewId: z.uuid() });
+  const ReviewParams = MissionParams.extend({ reviewId: scalar.uuid });
   const reviewActions = [
     ["approve", "approved", z.object({ note: z.string().max(4000).optional() }), "Approve: the session goes on"],
     [
@@ -1235,7 +1056,7 @@ export function missionRoutes(deps: AppDeps) {
         security,
         summary,
         request: { params: ReviewParams, body: body(schema) },
-        responses: { 200: json(Review), ...errors },
+        responses: returns.ok(Review),
       }),
       async (c) => {
         const { orgId, missionId, reviewId } = c.req.valid("param");
@@ -1246,35 +1067,29 @@ export function missionRoutes(deps: AppDeps) {
     );
   }
 
-  endpoints.get(
-    "/organizations/{orgId}/missions/{missionId}/deliveries",
+  workspace.get(
+    "/missions/{missionId}/deliveries",
     {
       summary: "Its delivery cards (complete_mission, or the automatic one when every item is done), newest first",
-      request: { params: MissionParams },
-      responses: { 200: json(z.array(Delivery)), ...errors },
+      params: MissionParams,
+      responses: returns.ok(z.array(Delivery)),
     },
-    async (c) => {
-      const { orgId, missionId } = c.req.valid("param");
-      return c.json(await listDeliveries(missions(), c.get("user").id, orgId, missionId), 200);
-    },
+    async (c, { orgId, missionId }, userId) => c.json(await listDeliveries(missions(), userId, orgId, missionId), 200),
   );
 
-  const DeliveryParams = MissionParams.extend({ deliveryId: z.uuid() });
-  endpoints.put(
-    "/organizations/{orgId}/missions/{missionId}/deliveries/{deliveryId}/checks/{itemId}",
+  const DeliveryParams = MissionParams.extend({ deliveryId: scalar.uuid });
+  workspace.put(
+    "/missions/{missionId}/deliveries/{deliveryId}/checks/{itemId}",
     {
       summary: '"O que conferir": check or uncheck one item for yourself (owner or deciders)',
-      request: {
-        params: DeliveryParams.extend({ itemId: z.string().min(1).max(40) }),
-        body: body(z.object({ checked: z.boolean() })),
-      },
-      responses: { 200: json(Delivery), ...errors },
+      params: DeliveryParams.extend({ itemId: z.string().min(1).max(40) }),
+      body: objectBody({ checked: scalar.boolean }),
+      responses: returns.ok(Delivery),
     },
-    async (c) => {
-      const { orgId, missionId, deliveryId, itemId } = c.req.valid("param");
+    async (c, { orgId, missionId, deliveryId, itemId }, userId) => {
       const out = await checkDeliveryItem(
         missions(),
-        c.get("user").id,
+        userId,
         orgId,
         missionId,
         deliveryId,
@@ -1285,42 +1100,35 @@ export function missionRoutes(deps: AppDeps) {
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/missions/{missionId}/deliveries/{deliveryId}/accept",
+  workspace.post(
+    "/missions/{missionId}/deliveries/{deliveryId}/accept",
     {
       summary: '"Concluir missão" (owner or deciders): the mission closes as done, optionally its lessons in the wiki',
-      request: { params: DeliveryParams, body: body(z.object({ saveToWiki: z.boolean().optional() })) },
-      responses: { 200: json(Mission), ...errors },
+      params: DeliveryParams,
+      body: objectBody({ saveToWiki: scalar.optionalBoolean }),
+      responses: returns.ok(Mission),
     },
-    async (c) => {
-      const { orgId, missionId, deliveryId } = c.req.valid("param");
-      const out = await acceptDelivery(missions(), c.get("user").id, orgId, missionId, deliveryId, c.req.valid("json"));
+    async (c, { orgId, missionId, deliveryId }, userId) => {
+      const out = await acceptDelivery(missions(), userId, orgId, missionId, deliveryId, c.req.valid("json"));
       return c.json(after(out), 200);
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/missions/{missionId}/deliveries/{deliveryId}/changes",
+  workspace.post(
+    "/missions/{missionId}/deliveries/{deliveryId}/changes",
     {
       summary: '"Pedir ajustes" (owner or deciders): the mission is active again and the note goes to its main session',
-      request: { params: DeliveryParams, body: body(z.object({ note: z.string().min(1).max(4000) })) },
-      responses: { 200: json(Mission), ...errors },
+      params: DeliveryParams,
+      body: objectBody({ note: z.string().min(1).max(4000) }),
+      responses: returns.ok(Mission),
     },
-    async (c) => {
-      const { orgId, missionId, deliveryId } = c.req.valid("param");
-      const out = await requestDeliveryChanges(
-        missions(),
-        c.get("user").id,
-        orgId,
-        missionId,
-        deliveryId,
-        c.req.valid("json"),
-      );
+    async (c, { orgId, missionId, deliveryId }, userId) => {
+      const out = await requestDeliveryChanges(missions(), userId, orgId, missionId, deliveryId, c.req.valid("json"));
       return c.json(after(out), 200);
     },
   );
 
-  const SuggestionParams = MissionParams.extend({ messageId: z.uuid() });
+  const SuggestionParams = MissionParams.extend({ messageId: scalar.uuid });
   for (const [action, outcome] of [
     ["accept", "accepted"],
     ["decline", "declined"],
@@ -1336,10 +1144,7 @@ export function missionRoutes(deps: AppDeps) {
             ? "Accept a suggestion (owner or deciders): forwarded to the main session"
             : "Decline a suggestion",
         request: { params: SuggestionParams, body: Empty },
-        responses: {
-          200: json(z.object({ messageId: z.uuid(), status: z.enum(["accepted", "declined"]) })),
-          ...errors,
-        },
+        responses: returns.object({ messageId: scalar.uuid, status: z.enum(["accepted", "declined"]) }),
       }),
       async (c) => {
         const { orgId, missionId, messageId } = c.req.valid("param");
@@ -1351,82 +1156,64 @@ export function missionRoutes(deps: AppDeps) {
 
   // ── Reading: files, summary, plan ───────────────────────────────────────────
 
-  endpoints.get(
-    "/organizations/{orgId}/missions/{missionId}/files",
+  workspace.get(
+    "/missions/{missionId}/files",
     {
       summary: "The `.dougbot/` files (latest content) and the edits found on the machine",
-      request: { params: MissionParams },
-      responses: {
-        200: json(
+      params: MissionParams,
+      responses: returns.object({
+        files: z.array(
           z.object({
-            files: z.array(
-              z.object({
-                name: z.string(),
-                content: z.string().nullable(),
-                source: z.string().nullable(),
-                writtenAt: z.string().nullable(),
-                updatedAt: z.string().nullable(),
-              }),
-            ),
-            editedOnMachine: z.array(z.record(z.string(), z.unknown())),
+            name: scalar.text,
+            content: scalar.nullableText,
+            source: scalar.nullableText,
+            writtenAt: scalar.nullableText,
+            updatedAt: scalar.nullableText,
           }),
         ),
-        ...errors,
-      },
+        editedOnMachine: z.array(z.record(scalar.text, z.unknown())),
+      }),
     },
-    async (c) => {
-      const { orgId, missionId } = c.req.valid("param");
-      return c.json(await getMissionFiles(missions(), c.get("user").id, orgId, missionId), 200);
-    },
+    async (c, { orgId, missionId }, userId) => c.json(await getMissionFiles(missions(), userId, orgId, missionId), 200),
   );
 
-  endpoints.get(
-    "/organizations/{orgId}/missions/{missionId}/summary",
+  workspace.get(
+    "/missions/{missionId}/summary",
     {
       summary: "`/summary`: where it stands, from the database (no model)",
-      request: { params: MissionParams },
-      responses: {
-        200: json(
-          z.object({
-            missionId: z.uuid(),
-            text: z.string(),
-            plan: z.object({ done: z.number(), total: z.number(), doing: z.number(), waiting: z.number() }),
-            running: z.number(),
-            pendingDecisions: z.number(),
-            provisionalDecisions: z.number(),
-            pendingReviews: z.number(),
-          }),
-        ),
-        ...errors,
-      },
+      params: MissionParams,
+      responses: returns.object({
+        missionId: scalar.uuid,
+        text: scalar.text,
+        plan: z.object({ done: scalar.number, total: scalar.number, doing: scalar.number, waiting: scalar.number }),
+        running: scalar.number,
+        pendingDecisions: scalar.number,
+        provisionalDecisions: scalar.number,
+        pendingReviews: scalar.number,
+      }),
     },
-    async (c) => {
-      const { orgId, missionId } = c.req.valid("param");
-      return c.json(await missionSummary(missions(), c.get("user").id, orgId, missionId), 200);
-    },
+    async (c, { orgId, missionId }, userId) => c.json(await missionSummary(missions(), userId, orgId, missionId), 200),
   );
 
   const PlanVersion = z.object({
-    version: z.number(),
+    version: scalar.number,
     items: z.array(PlanItem),
-    source: z.string(),
-    taskId: z.string().nullable(),
-    createdAt: z.string(),
+    source: scalar.text,
+    taskId: scalar.nullableText,
+    createdAt: scalar.text,
   });
-  endpoints.get(
-    "/organizations/{orgId}/missions/{missionId}/plan",
+  workspace.get(
+    "/missions/{missionId}/plan",
     {
       summary: "`/plan`: the latest version and the history",
-      request: { params: MissionParams },
-      responses: {
-        200: json(z.object({ missionId: z.uuid(), current: PlanVersion.nullable(), history: z.array(PlanVersion) })),
-        ...errors,
-      },
+      params: MissionParams,
+      responses: returns.object({
+        missionId: scalar.uuid,
+        current: PlanVersion.nullable(),
+        history: z.array(PlanVersion),
+      }),
     },
-    async (c) => {
-      const { orgId, missionId } = c.req.valid("param");
-      return c.json(await getMissionPlan(missions(), c.get("user").id, orgId, missionId), 200);
-    },
+    async (c, { orgId, missionId }, userId) => c.json(await getMissionPlan(missions(), userId, orgId, missionId), 200),
   );
 
   return app;

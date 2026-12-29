@@ -205,9 +205,6 @@
     font-variant-numeric: tabular-nums;
   }
 }
-.tm-here.ac-chip {
-  flex: none;
-}
 
 /* "Parar todas" confirmed in one line (an agent's panel's foot): the question, the reason, Cancelar and Parar. */
 .tm-cfm {

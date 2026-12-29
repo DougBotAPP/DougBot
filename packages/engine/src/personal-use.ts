@@ -3,8 +3,8 @@ import { getAgent } from "./agents";
 import { namesLabel, namesOf } from "./approvals";
 import { keptFor } from "./audience";
 import { accountablePerson, type RunAuthority, runChain, steeredByOthers } from "./authority";
-import { cachesEnabled, hasOrgResource } from "./cache";
 import { auditLabel } from "./connectors/personal";
+import { mayHaveRows } from "./org-rows";
 import { getMembership } from "./organizations";
 import { routineCreatorOf } from "./requester";
 import { isRightHandId, rightHandReader } from "./right-hand";
@@ -75,17 +75,7 @@ async function othersSpoke(db: Database, orgId: string, personId: string, runId:
 }
 
 export async function answeredByOthers(db: Database, orgId: string, personId: string, runIds: string[]) {
-  if (cachesEnabled()) {
-    const any = await hasOrgResource(orgId, "agentQuestions", async () => {
-      const [row] = await db
-        .select({ id: schema.agentQuestions.id })
-        .from(schema.agentQuestions)
-        .where(eq(schema.agentQuestions.orgId, orgId))
-        .limit(1);
-      return Boolean(row);
-    });
-    if (!any) return false;
-  }
+  if (!(await mayHaveRows(db, orgId, "agentQuestions"))) return false;
   const [answered] = await db
     .select({ id: schema.agentQuestions.id })
     .from(schema.agentQuestions)

@@ -19,6 +19,9 @@ function Draft({ initial, links = true }: { initial: string; links?: boolean }) 
   const checks = useSendChecks({ orgId: ORG_ID, channelId: CHANNEL, draft, onDraft: setDraft, links });
   return (
     <div>
+      <button type="button" onClick={() => setDraft("https://changed.example")}>
+        Replace draft
+      </button>
       <output data-testid="draft">{draft}</output>
       {checks}
     </div>
@@ -47,7 +50,7 @@ test("a promise on a full day: one quiet line, and a tap moves only the deadline
   };
   await renderPage(<Draft initial="Entrego a arte amanhã, combinado?" />, { api, org: true });
   await waitFor(() => expect(screen().getByText(/4 compromissos/)).toBeTruthy(), { timeout: 3000 });
-  expect(screen().getByText(new RegExp(tomorrowName(), "i"))).toBeTruthy();
+  expect(screen().getByText(/4 compromissos/).textContent).toMatch(new RegExp(tomorrowName(), "i"));
   expect(asked).toEqual([{ day: ymd(1), time: null, timezone: expect.any(String) }]);
   const offer = screen().getByRole("button", { name: /Prometer/ });
   await act(async () => fireEvent.click(offer));
@@ -96,5 +99,30 @@ test("a DM with an agent: no link line at all", async () => {
   const api = createFakeApi();
   await renderPage(<Draft initial="olha https://docs.example/d/1" links={false} />, { api, org: true });
   await settle(6);
+  expect(screen().queryByRole("button", { name: /Testar/ })).toBeNull();
+});
+
+test("the Drive's link is checked as a path, and an unchecked file never gets an all-open receipt", async () => {
+  const api = createFakeApi();
+  const calls: string[][] = [];
+  api.sendChecks.links = async (_org, _channel, urls) => {
+    calls.push(urls);
+    return urls.map((url) => ({ url, verdict: "unchecked" as const }));
+  };
+  const path = `/org/${CHANNEL}/drive?artifact=00000000-0000-4000-8000-0000000000a1&v=2`;
+  await renderPage(<Draft initial={`${window.location.origin}${path}#detail`} />, { api, org: true });
+  await waitFor(() => expect(screen().getByText(/Não deu para testar/)).toBeTruthy());
+  expect(calls).toEqual([[path]]);
+  expect(screen().queryByText(/abre para quem receber/)).toBeNull();
+});
+
+test("an edit immediately retires an old receipt and its action, even during the typing delay", async () => {
+  const api = createFakeApi();
+  api.sendChecks.links = async (_org, _channel, urls) => urls.map((url) => ({ url, verdict: "open" as const }));
+  await renderPage(<Draft initial="https://first.example" />, { api, org: true });
+  await act(async () => fireEvent.click(screen().getByRole("button", { name: /Testar/ })));
+  await waitFor(() => expect(screen().getByText(/abre para quem receber/)).toBeTruthy());
+  await act(async () => fireEvent.click(screen().getByRole("button", { name: "Replace draft" })));
+  expect(screen().queryByText(/abre para quem receber/)).toBeNull();
   expect(screen().queryByRole("button", { name: /Testar/ })).toBeNull();
 });

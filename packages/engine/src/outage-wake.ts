@@ -1,4 +1,4 @@
-import { and, type Database, type Executor, eq, inArray, schema, sql } from "@dougbot/db";
+import { and, type Database, type Executor, eq, inArray, rowsOf, schema, sql } from "@dougbot/db";
 import { forgetSpentModels } from "./model-quota";
 import { enqueue } from "./outbox";
 import { type AgentRun, outageParkedOf, outageParkedSql } from "./runs";
@@ -18,62 +18,36 @@ type Parked = Record<string, unknown> & {
 export async function wakeParkedOnAiChange(db: Executor, orgId: string, agentIds?: string[]): Promise<string[]> {
   if (!agentIds) forgetSpentModels(orgId);
   if (agentIds && agentIds.length === 0) return [];
-  return db.transaction(async (tx) => {
-    const rows = await tx
-      .select()
-      .from(agentRuns)
-      .where(
-        and(
-          eq(agentRuns.orgId, orgId),
-          outageParkedSql,
-          agentIds ? inArray(agentRuns.agentId, agentIds) : undefined,
-          sql`jsonb_typeof(${agentRuns.transcript}->'outage'->'waitId') = 'string'
-            and ${agentRuns.transcript}->'outage'->>'waitId' <> ''`,
-        ),
-      )
-      .limit(200)
-      .for("update");
-    for (const run of rows) {
-      const t = { ...(run.transcript as Parked) };
-      const outage = t.outage;
-      if (!outage) continue;
-      for (const key of [
-        "autoModel",
-        "failoverTried",
-        "customFallbackTried",
-        "activeFallbackSlotKey",
-        "failedTries",
-        "standInRefused",
-        "keyStandInRefused",
-        "houseStandInRefused",
-        "house",
-        "fallback",
-        "planStandIn",
-        "modelSwap",
-        "lackedModel",
-        "modelStandIn",
-      ])
-        delete t[key];
-      t.outage = {
-        since: Date.now(),
-        n: Math.max(outage.n, 1),
-        waitId: outage.waitId,
-        ...(outage.noteId ? { noteId: outage.noteId } : {}),
-      };
-      await tx
-        .update(agentRuns)
-        .set({ transcript: t, waitingMachineId: null })
-        .where(and(eq(agentRuns.orgId, orgId), eq(agentRuns.id, run.id)));
-      await enqueue(tx, {
-        orgId,
-        kind: "agent_run.execute",
-        payload: { runId: run.id, wait: outage.waitId },
-        dedupeKey: `agent_run.execute:${run.id}:ai-changed:${Bun.randomUUIDv7()}`,
-        maxAttempts: 4,
-      });
-    }
-    return rows.map((r) => r.id);
-  });
+  // One update locks and rechecks every eligible wait. Feed its exact tokens into the
+  // outbox in the same statement so a failed insert rolls back every reset.
+  const outage = sql`(${agentRuns.transcript}->'outage')`;
+  const eligible = and(
+    eq(agentRuns.orgId, orgId),
+    outageParkedSql,
+    agentIds ? inArray(agentRuns.agentId, agentIds) : undefined,
+    sql`jsonb_typeof(${outage}->'waitId') = 'string' and ${outage}->>'waitId' <> ''`,
+  );
+  const result = await db.execute(sql`
+    with changed as (
+      update ${agentRuns} set transcript = (transcript - array[
+        'autoModel','failoverTried','customFallbackTried','activeFallbackSlotKey','failedTries',
+        'standInRefused','keyStandInRefused','houseStandInRefused','house','fallback','planStandIn',
+        'modelSwap','lackedModel','modelStandIn'
+      ]::text[]) || jsonb_build_object('outage', jsonb_strip_nulls(jsonb_build_object(
+        'since', ${Date.now()}::bigint,
+        'n', case when jsonb_typeof(${outage}->'n') = 'number'
+          then greatest(1, (${outage}->>'n')::numeric) else 1 end,
+        'waitId', ${outage}->>'waitId',
+        'noteId', nullif(${outage}->>'noteId','')
+      )))
+      where ${eligible}
+      returning id, org_id, ${outage}->>'waitId' as token
+    )
+    insert into ${schema.outbox} (id,org_id,kind,payload,dedupe_key,max_attempts)
+    select gen_random_uuid(), org_id, 'agent_run.execute', jsonb_build_object('runId',id,'wait',token),
+      'agent_run.execute:' || id || ':ai-changed:' || gen_random_uuid(), 4 from changed
+    returning payload->>'runId' as id`);
+  return rowsOf<{ id: string }>(result).map((r) => r.id);
 }
 
 /**

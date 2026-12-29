@@ -1,11 +1,23 @@
+import { addToGroup, groupBy } from "@dougbot/ui/groups";
 import type { TFunction } from "i18next";
-import type { ChannelEvent, ConnectIntent, DecidedBy, Message, MessageReceipts, RunStatus } from "../api/types";
+import type { ChannelEvent, ConnectIntent, DecidedBy, Message, MessageReceipts } from "../api/types";
+import type { AgentUnavailableEvent } from "../lib/audience";
 import { PLATFORM_CAP } from "../lib/limits";
 import { isMediaAfterReply } from "../lib/media";
 import { NO_AI } from "../lib/no-ai";
 import { usageWhen } from "../lib/plan-usage";
 import type { SteerPhase, SteerState } from "./steer";
-import type { RunSteeredEvent } from "./streams";
+import {
+  applyChannelEvent,
+  dismissRun,
+  expectReply,
+  guessedFrom,
+  type LiveRun,
+  provisionalId,
+  type RunSteeredEvent,
+  type StreamsState,
+  staleProvisional,
+} from "./streams";
 
 /**
  * Agent receipts under a person's message, or an agent's that mentions agents (ADR 0089: whom it handed work to, and
@@ -22,24 +34,24 @@ import type { RunSteeredEvent } from "./streams";
  * budget to renew. `asking`: it asked the person something. `passed`: its run ended without answering (it passed and
  * posted nothing, or was canceled before it started); `canceled`: a person stopped it once it had started.
  */
-export type ReceiptPhase =
-  | "seen"
-  | "picked"
-  | "claimed"
-  | "waiting"
-  | "asking"
-  | "outage"
-  | "queued"
-  | "away"
-  | "plan"
-  | "budget"
-  /** Long work waiting in the agent's line of work (ADR 0121): nobody is asked anything. */
-  | "line"
-  | "handled"
-  | "passed"
-  | "canceled"
-  | "failed"
-  | "no_ai";
+// Earlier phases win the summary. "line" waits for work, without asking the person.
+const PRIORITY = [
+  "failed",
+  "outage",
+  "away",
+  "queued",
+  "plan",
+  "budget",
+  "line",
+  "asking",
+  "waiting",
+  "claimed",
+  "picked",
+  "handled",
+  "canceled",
+  "passed",
+] as const;
+export type ReceiptPhase = (typeof PRIORITY)[number] | "seen" | "no_ai";
 
 /** An `outage` that is a spent quota (docs/adr/doug-0122), with when it renews if the provider said. */
 export interface QuotaWait {
@@ -107,150 +119,122 @@ const MENTION_NEEDED = "mention_needed";
 
 export type ReceiptsState = Record<string, MessageReceipt>;
 
-const phaseOf = (
-  status: RunStatus | "done" | "failed" | "waiting_approval" | "waiting_input" | "canceled",
-  outage?: boolean,
-  computer?: "queued" | "away" | "line",
-  passed?: boolean,
-  usage?: "plan" | "budget",
-): ReceiptPhase =>
-  passed
-    ? "passed"
-    : outage && status === "waiting_input"
-      ? "outage"
-      : computer && status === "waiting_input"
-        ? computer
-        : usage && status === "waiting_input"
-          ? usage
-          : status === "canceled"
-            ? "canceled"
-            : status === "queued"
-              ? "picked"
-              : status === "running"
-                ? "claimed"
-                : status === "waiting_approval"
-                  ? "waiting"
-                  : status === "waiting_input"
-                    ? "asking"
-                    : status === "failed"
-                      ? "failed"
-                      : "handled";
+type Handling = Partial<MessageReceipts["handled"][number]>;
 
-const RANK: Record<ReceiptPhase, number> = {
-  seen: 0,
-  picked: 1,
-  claimed: 2,
-  waiting: 2,
-  asking: 2,
-  outage: 2,
-  queued: 2,
-  away: 2,
-  plan: 2,
-  budget: 2,
-  line: 2,
-  handled: 3,
-  passed: 3,
-  canceled: 3,
-  failed: 3,
-  no_ai: 3,
-};
-
-function set(
-  state: ReceiptsState,
-  messageId: string,
-  agentId: string,
-  phase: ReceiptPhase,
-  force = false,
-  confirmed = true,
-): ReceiptsState {
-  const base = state[messageId];
-  const nextConfirmed = Boolean(base?.confirmed || confirmed);
-  const existing = base?.agents.find(([id]) => id === agentId);
-  if (existing && existing[1] === phase && Boolean(base?.confirmed) === nextConfirmed) return state;
-  // Never move back (a late "seen" doesn't undo "respondeu"), except a new run starting again.
-  if (existing && !force && RANK[phase] < RANK[existing[1]]) {
-    return nextConfirmed === base?.confirmed
-      ? state
-      : { ...state, [messageId]: { ...(base as MessageReceipt), confirmed: nextConfirmed } };
+function phaseOf({ status, reason, outage, computer, passed, usage }: Handling): ReceiptPhase {
+  if (reason === NO_AI) return "no_ai";
+  if (passed) return "passed";
+  switch (status) {
+    case "waiting_input":
+      return outage ? "outage" : (computer ?? usage ?? "asking");
+    case "waiting_approval":
+      return "waiting";
+    case "running":
+      return "claimed";
+    case "queued":
+      return "picked";
+    case "failed":
+    case "canceled":
+      return status;
+    default:
+      return "handled";
   }
-  const current = base
-    ? { ...base, confirmed: nextConfirmed }
-    : { routed: false, agents: [], confirmed: nextConfirmed };
-  const agents = existing
-    ? current.agents.map(([id, p]) => [id, id === agentId ? phase : p] as [string, ReceiptPhase])
-    : [...current.agents, [agentId, phase] as [string, ReceiptPhase]];
-  return { ...state, [messageId]: { ...current, agents } };
 }
 
-/** Sets or clears the quota behind an agent's outage on these messages (a park without one: the provider is down). */
-function withQuota(state: ReceiptsState, ids: string[], agentId: string, quota: QuotaWait | undefined): ReceiptsState {
-  let next = state;
-  for (const id of ids) {
-    const receipt = next[id];
-    if (!receipt?.agents.some(([a]) => a === agentId)) continue;
-    const held = receipt.quota?.[agentId];
-    if (quota ? held && held.until === quota.until : !held) continue;
-    const { [agentId]: _before, ...rest } = receipt.quota ?? {};
-    next = { ...next, [id]: { ...receipt, quota: quota ? { ...rest, [agentId]: quota } : rest } };
-  }
-  return next;
-}
-
-/** Why an agent's run failed, kept beside its phase. */
-function withFailure(
-  state: ReceiptsState,
-  messageId: string,
-  agentId: string,
-  failure: { errorCode?: string; errorParams?: Record<string, string> },
-): ReceiptsState {
-  const receipt = state[messageId];
-  if (!failure.errorCode || !receipt) return state;
-  const why = { code: failure.errorCode, ...(failure.errorParams ? { params: failure.errorParams } : {}) };
-  return { ...state, [messageId]: { ...receipt, failures: { ...receipt.failures, [agentId]: why } } };
-}
-
-/**
- * Remembers that `runId` answers `messageId` (so its events land there, not on the thread's root), and that it is
- * the run `agentId`'s receipt there follows.
- */
-function linkRun(
-  state: ReceiptsState,
-  messageId: string,
-  runId: string | null | undefined,
-  agentId?: string,
-): ReceiptsState {
-  if (!runId) return state;
-  const base = state[messageId] ?? { routed: false, agents: [] };
-  const runs = base.runs?.includes(runId) ? base.runs : [...(base.runs ?? []), runId];
-  const runOf = agentId && base.runOf?.[agentId] !== runId ? { ...base.runOf, [agentId]: runId } : base.runOf;
-  if (runs === base.runs && runOf === base.runOf) return state;
-  return { ...state, [messageId]: { ...base, runs, ...(runOf ? { runOf } : {}) } };
-}
+const ACTED: ReadonlySet<ReceiptPhase> = new Set(["handled", "passed", "canceled", "failed", "no_ai"]);
+const rank = (p: ReceiptPhase) => (p === "seen" ? 0 : p === "picked" ? 1 : ACTED.has(p) ? 3 : 2);
 
 const runIndexCache = new WeakMap<ReceiptsState, Map<string, string[]>>();
 
 function messageIdsForRun(state: ReceiptsState, runId: string): string[] {
-  let idx = runIndexCache.get(state);
-  if (!idx) {
-    idx = new Map();
+  let index = runIndexCache.get(state);
+  if (!index) {
+    index = new Map();
     for (const id in state) {
-      const runs = state[id]?.runs;
-      if (!runs) continue;
-      for (const r of runs) {
-        let list = idx.get(r);
-        if (!list) {
-          list = [];
-          idx.set(r, list);
-        }
-        list.push(id);
+      for (const run of state[id]?.runs ?? []) {
+        addToGroup(index, run, id);
       }
     }
-    runIndexCache.set(state, idx);
+    runIndexCache.set(state, index);
   }
-  return idx.get(runId) ?? [];
+  return index.get(runId) ?? [];
 }
 
-/** A run's event: on every message that run answers; an unknown run falls back to `threadId`. */
+/** One copy per page or event, only on the first change. Phase changes can share the run index. */
+function patch<T extends string | Message>(
+  state: ReceiptsState,
+  items: readonly T[],
+  change: (base: MessageReceipt | undefined, item: T) => MessageReceipt | undefined,
+) {
+  let next = state;
+  let index = runIndexCache.get(state);
+  for (const item of items) {
+    const id = typeof item === "string" ? item : item.id;
+    const base = next[id];
+    const updated = change(base, item);
+    if (!updated || updated === base) continue;
+    if (next === state) next = { ...state };
+    next[id] = updated;
+    if (base?.runs !== updated.runs) index = undefined;
+  }
+  if (index && next !== state) runIndexCache.set(next, index);
+  return next;
+}
+
+const empty = (): MessageReceipt => ({ routed: false, agents: [] });
+
+/** A late lower phase cannot undo an answer. Only a new run or an explicit transition can restart it. */
+function setAgent(
+  base: MessageReceipt,
+  id: string,
+  phase: ReceiptPhase,
+  force = false,
+  detail?: Handling,
+  confirmed = true,
+): MessageReceipt {
+  const at = base.agents.findIndex(([a]) => a === id);
+  const prior = base.agents[at]?.[1];
+  confirmed ||= !!base.confirmed;
+  if (prior && !force && rank(phase) < rank(prior))
+    return confirmed === !!base.confirmed ? base : { ...base, confirmed };
+  const quota = phase === "outage" ? detail?.quota : undefined;
+  const old = base.quota?.[id];
+  const quotaChanged = quota ? !old || old.until !== quota.until : !!old;
+  const failed = phase === "failed" ? detail?.errorCode : undefined;
+  const clearFailure = base.failures?.[id] && (phase !== "failed" || force);
+  if (phase === prior && confirmed === !!base.confirmed && !quotaChanged && !failed && !clearFailure) return base;
+  const next = { ...base, confirmed };
+  if (prior !== phase) {
+    next.agents = base.agents.slice();
+    next.agents[at < 0 ? next.agents.length : at] = [id, phase];
+  }
+  if (quotaChanged) {
+    next.quota = { ...base.quota };
+    if (quota) next.quota[id] = quota;
+    else delete next.quota[id];
+  }
+  if (failed || clearFailure) {
+    next.failures = { ...base.failures };
+    if (failed) next.failures[id] = { code: failed, ...(detail?.errorParams ? { params: detail.errorParams } : {}) };
+    else delete next.failures[id];
+  }
+  return next;
+}
+
+/** Keep earlier run ids so a delayed event can be recognized after a retry. */
+function linkRun(base: MessageReceipt, runId?: string, agentId?: string): MessageReceipt {
+  if (!runId) return base;
+  const runs = base.runs?.includes(runId) ? base.runs : [...(base.runs ?? []), runId];
+  const runOf = agentId && base.runOf?.[agentId] !== runId ? { ...base.runOf, [agentId]: runId } : base.runOf;
+  if (runs === base.runs && runOf === base.runOf) return base;
+  return { ...base, runs, ...(runOf ? { runOf } : {}) };
+}
+
+function superseded(base: MessageReceipt, agentId: string, runId?: string) {
+  const follows = base.runOf?.[agentId];
+  return runId && follows && follows !== runId && base.runs?.includes(runId);
+}
+
 function setForRun(
   state: ReceiptsState,
   runId: string | null | undefined,
@@ -258,268 +242,224 @@ function setForRun(
   agentId: string,
   phase: ReceiptPhase,
   force = false,
-): ReceiptsState {
+  detail?: Handling,
+) {
   const targets = runId ? messageIdsForRun(state, runId) : [];
-  if (targets.length === 0) return threadId ? set(state, threadId, agentId, phase, force) : state;
-  let next = state;
-  for (const id of targets) next = set(next, id, agentId, phase, force);
-  return next;
+  const ids = targets.length ? targets : threadId ? [threadId] : [];
+  return patch(state, ids, (base = empty()) => {
+    const follows = base.runOf?.[agentId];
+    return runId && follows && runId !== follows ? base : setAgent(base, agentId, phase, force, detail);
+  });
 }
 
-/**
- * Seeds a person's message: server receipts, else the agents it mentions (they will answer). Server receipts
- * replace a local guess, and a confirmed receipt when the read is `fresh`: nothing changed that receipt since the
- * read was asked for, so the read is the newest word on it.
- */
-export function seedReceipt(state: ReceiptsState, message: Message, fresh = false): ReceiptsState {
+/** A routing decision replaces guesses, never an agent's actual work. Keep first appearance order. */
+function routedAgents(seen: string[], picked: string[], prior?: MessageReceipt["agents"]) {
+  const phases = new Map<string, ReceiptPhase>();
+  if (prior) for (const [id, p] of prior) phases.set(id, p === "picked" ? "seen" : p);
+  for (const id of seen) if (!phases.has(id)) phases.set(id, "seen");
+  for (const id of picked) if ((phases.get(id) ?? "seen") === "seen") phases.set(id, "picked");
+  return [...phases];
+}
+
+function fromMessage(existing: MessageReceipt | undefined, message: Message, fresh: boolean) {
   const mentioned = message.mentionedAgentIds ?? [];
-  // An agent's message has one only for the agents it mentions: the judge decides whom it hands off to.
   const byAgent = message.author?.type === "agent";
-  if (message.author?.type !== "person" && !(byAgent && mentioned.length > 0)) return state;
-  const existing = state[message.id];
+  if (message.author?.type !== "person" && !(byAgent && mentioned.length)) return existing;
   const r = message.receipts;
-  const metaReferenced = message.meta?.referencedAgentIds;
-  const referenced = r?.referenced ?? (Array.isArray(metaReferenced) ? (metaReferenced as string[]) : []);
-  // The mentions stay on the receipt: "nobody will answer" needs the server to say they can't.
-  const withMentions = (s: ReceiptsState): ReceiptsState => {
-    const current = s[message.id];
-    if (!current || mentioned.length === 0) return s;
-    const next = {
+  const meta = message.meta?.referencedAgentIds;
+  const referenced = r?.referenced ?? (Array.isArray(meta) ? meta : []);
+  const withMentions = (current: MessageReceipt) => {
+    if (
+      !mentioned.length ||
+      (current.mentioned && (!referenced.length || current.referenced) && (!byAgent || current.byAgent))
+    )
+      return current;
+    return {
       ...current,
-      ...(current.mentioned ? {} : { mentioned }),
-      ...(referenced.length > 0 && !current.referenced ? { referenced } : {}),
-      ...(byAgent && !current.byAgent ? { byAgent: true as const } : {}),
+      mentioned: current.mentioned ?? mentioned,
+      ...(referenced.length && !current.referenced ? { referenced } : {}),
+      ...(byAgent ? { byAgent: true as const } : {}),
     };
-    return next.mentioned === current.mentioned &&
-      next.referenced === current.referenced &&
-      next.byAgent === current.byAgent
-      ? s
-      : { ...s, [message.id]: next };
   };
-  // The list seeds again each time it changes: a read already seeded changes nothing (events may be ahead of it).
-  if (existing && (!r || existing.server === r)) return withMentions(state);
-  // Otherwise the read may be older than events heard since it was asked for: it only ends the run each agent's
-  // receipt follows (a run's end is final), never one a newer run replaced. That shows a run end that was missed.
-  if (r && existing?.confirmed && !fresh) {
-    let next = state;
-    for (const h of r.handled) {
-      const phase = h.reason === NO_AI ? "no_ai" : phaseOf(h.status, h.outage, h.computer, h.passed, h.usage);
-      const follows = existing.runOf?.[h.agentId];
-      if (RANK[phase] < RANK.handled || (follows && h.runId && h.runId !== follows)) continue;
-      next = linkRun(set(next, message.id, h.agentId, phase), message.id, h.runId, h.agentId);
-      next = withFailure(next, message.id, h.agentId, h);
-    }
-    return withMentions({ ...next, [message.id]: { ...(next[message.id] ?? existing), server: r } });
-  }
-  let next: ReceiptsState = existing
-    ? { ...state, [message.id]: { routed: false, agents: [], ...(existing.runs ? { runs: existing.runs } : {}) } }
-    : state;
-  if (r) {
-    for (const id of r.seenBy) next = set(next, message.id, id, "seen");
-    for (const id of r.pickedBy) next = set(next, message.id, id, "picked");
-    for (const h of r.handled) {
-      next = set(
-        next,
-        message.id,
-        h.agentId,
-        h.reason === NO_AI ? "no_ai" : phaseOf(h.status, h.outage, h.computer, h.passed, h.usage),
-      );
-      next = linkRun(next, message.id, h.runId, h.agentId);
-      next = withFailure(next, message.id, h.agentId, h);
-      next = withQuota(next, [message.id], h.agentId, h.quota);
-    }
-    // Receipts come from the router's decision: "nobody picked it" is final. A read with none (the router is
-    // still on it) keeps "Picking who answers", and a `message.routing` after it still counts.
-    const current = next[message.id] ?? { routed: false, agents: [] };
-    const decided =
-      r.seenBy.length > 0 || r.handled.length > 0 || Boolean(r.noAi || r.platformCap || r.reason || r.decidedBy);
+  if (existing && (!r || existing.server === r)) return withMentions(existing);
+  if (!r) {
+    if (!mentioned.length) return existing;
+    const refs = new Set(referenced);
     return withMentions({
-      ...next,
-      [message.id]: {
-        ...current,
-        routed: decided,
-        ...(!decided && existing?.picking ? { picking: true as const } : {}),
-        blocked: r.blocked ?? [],
-        // The Connect step `message.routed` asked for stays while the server still says "no AI".
-        ...(r.noAi ? { noAi: existing?.noAi ?? {} } : {}),
-        ...(r.platformCap ? { platformCap: true as const } : {}),
-        ...(r.decidedBy ? { decidedBy: r.decidedBy } : {}),
-        ...(r.reason === MENTION_NEEDED ? { mentionNeeded: true as const } : {}),
-        server: r,
-      },
+      routed: false,
+      confirmed: false,
+      agents: [...new Set(mentioned)].map((id) => [id, byAgent || refs.has(id) ? "seen" : "picked"]),
     });
   }
-  // A person's mention: the server resolved it, so that agent will answer (unless the message only references it). An
-  // agent's waits for the judge.
-  for (const id of mentioned)
-    next = set(next, message.id, id, byAgent || referenced.includes(id) ? "seen" : "picked", false, false);
+  // An older HTTP read may fill in a missed ending, never a wait or the outcome of a replaced run.
+  if (existing?.confirmed && !fresh) {
+    let next = existing;
+    for (const h of r.handled) {
+      const phase = phaseOf(h);
+      const follows = existing.runOf?.[h.agentId];
+      if (!ACTED.has(phase) || (follows && h.runId && follows !== h.runId)) continue;
+      next = linkRun(setAgent(next, h.agentId, phase, false, h), h.runId, h.agentId);
+    }
+    return withMentions({ ...next, server: r });
+  }
+  const agents = routedAgents(r.seenBy, r.pickedBy);
+  const routed = !!(r.seenBy.length || r.handled.length || r.noAi || r.platformCap || r.reason || r.decidedBy);
+  let next: MessageReceipt = {
+    agents,
+    routed,
+    server: r,
+    blocked: r.blocked ?? [],
+    ...(agents.length ? { confirmed: true } : {}),
+    ...(existing?.runs ? { runs: existing.runs } : {}),
+    ...(!routed && existing?.picking ? { picking: true } : {}),
+    ...(r.noAi ? { noAi: existing?.noAi ?? {} } : {}),
+    ...(r.platformCap ? { platformCap: true } : {}),
+    ...(r.decidedBy ? { decidedBy: r.decidedBy } : {}),
+    ...(r.reason === MENTION_NEEDED ? { mentionNeeded: true } : {}),
+  };
+  for (const h of r.handled) next = linkRun(setAgent(next, h.agentId, phaseOf(h), false, h), h.runId, h.agentId);
   return withMentions(next);
 }
 
-/**
- * A read of messages. `before`: the receipts when it was asked for; one that hasn't changed since takes the read as it
- * is (`seedReceipt`), so a run that moved while nobody listened reads as it is now.
- */
+export function seedReceipt(state: ReceiptsState, message: Message, fresh = false) {
+  return patch(state, [message], (base) => fromMessage(base, message, fresh));
+}
+
+/** Take a read as current only if nothing changed that message since the request began. */
 export function seedReceipts(state: ReceiptsState, messages: readonly Message[], before?: ReceiptsState) {
-  let next = state;
-  for (const m of messages) next = seedReceipt(next, m, before !== undefined && next[m.id] === before[m.id]);
-  return next;
+  return patch(state, messages, (base, m) => fromMessage(base, m, before !== undefined && base === before[m.id]));
 }
 
-/** The client's guess right after an explicit @mention or an agent DM (not confirmed; times out). */
-export function guessReceipt(state: ReceiptsState, messageId: string, agentIds: string[]): ReceiptsState {
-  let next = state;
-  for (const id of agentIds) next = set(next, messageId, id, "picked", false, false);
-  return next;
+export function guessReceipt(state: ReceiptsState, messageId: string, agentIds: string[]) {
+  if (!agentIds.length) return state;
+  return patch(state, [messageId], (base) => {
+    if (!base) return { routed: false, confirmed: false, agents: routedAgents([], agentIds) };
+    for (const id of agentIds) base = setAgent(base, id, "picked", false, undefined, false);
+    return base;
+  });
 }
 
-export function applyReceiptEvent(
-  state: ReceiptsState,
-  event: ChannelEvent | (RunSteeredEvent & { agentId?: string }),
-): ReceiptsState {
-  const next = applyPhase(state, event);
-  if (event.type !== "agent.run" && event.type !== "run.finished" && event.type !== "message.handled") return next;
-  if (!event.outage) return next;
-  const answers = event.runId ? messageIdsForRun(next, event.runId) : [];
-  const own =
-    event.type === "message.handled"
-      ? event.messageId
-      : ((event.type === "agent.run" ? event.triggerMessageId : undefined) ?? event.threadId);
-  return withQuota(next, answers.length > 0 || !own ? answers : [own], event.agentId, event.quota);
-}
-
-function applyPhase(
-  state: ReceiptsState,
-  event: ChannelEvent | (RunSteeredEvent & { agentId?: string }),
-): ReceiptsState {
+export function applyReceiptEvent(state: ReceiptsState, event: ChannelEvent | RunSteeredEvent): ReceiptsState {
   switch (event.type) {
-    case "message.routing": {
-      const current = state[event.messageId] ?? { routed: false, agents: [] };
-      if (current.routed || current.picking) return state;
-      return { ...state, [event.messageId]: { ...current, picking: true } };
-    }
+    case "message.routing":
+      return patch(state, [event.messageId], (base = empty()) =>
+        base.routed || base.picking ? base : { ...base, picking: true },
+      );
     case "message.routed": {
-      // The router's decision wins over any guess: agents not picked only "saw" it.
-      const picked = new Set(event.pickedBy);
-      const before = state[event.messageId];
-      let next: ReceiptsState = before
-        ? {
-            ...state,
-            [event.messageId]: {
-              ...before,
-              agents: before.agents.map(([id, p]) => [id, p === "picked" && !picked.has(id) ? "seen" : p]),
-            },
+      return patch(state, [event.messageId], (base = empty()) => {
+        const next = { ...base, agents: routedAgents(event.seenBy, event.pickedBy, base.agents) };
+        if (event.runs?.length) {
+          // A delayed routing decision may repeat an old run. Link first appearances only.
+          const known = new Set(base.runs);
+          const runOf = { ...base.runOf };
+          for (const { agentId, runId } of event.runs) {
+            if (!runId || (runOf[agentId] && known.has(runId))) continue;
+            known.add(runId);
+            if (agentId) runOf[agentId] = runId;
           }
-        : state;
-      for (const id of event.seenBy) next = set(next, event.messageId, id, "seen");
-      for (const id of event.pickedBy) next = set(next, event.messageId, id, "picked");
-      for (const r of event.runs ?? []) next = linkRun(next, event.messageId, r.runId, r.agentId);
-      const {
-        noAi: _before,
-        platformCap: _capped,
-        picking: _picking,
-        decidedBy: _decidedBy,
-        mentionNeeded: _mentionNeeded,
-        ...current
-      } = next[event.messageId] ?? { routed: false, agents: [] };
-      // Mentioned agents that got nothing: said explicitly, or the whole decision was "nobody".
-      const blocked = event.blocked ?? (event.strategy === "none" ? event.seenBy : current.blocked);
-      const referenced = event.referenced ?? current.referenced;
-      return {
-        ...next,
-        [event.messageId]: {
+          if (known.size !== (base.runs?.length ?? 0)) next.runs = [...known];
+          if (Object.keys(runOf).length) next.runOf = runOf;
+        }
+        const {
+          noAi: _before,
+          platformCap: _capped,
+          picking: _picking,
+          decidedBy: _decidedBy,
+          mentionNeeded: _mentionNeeded,
+          ...current
+        } = next;
+        const blocked = event.blocked ?? (event.strategy === "none" ? event.seenBy : current.blocked);
+        const referenced = event.referenced ?? current.referenced;
+        return {
           ...current,
           routed: true,
           confirmed: true,
           ...(blocked ? { blocked } : {}),
           ...(referenced ? { referenced } : {}),
-          // Routed again once an AI is connected: the decision that replaces it says what happens now.
           ...(event.reason === NO_AI ? { noAi: { intent: event.intent, provider: event.provider } } : {}),
           ...(event.reason === PLATFORM_CAP ? { platformCap: true as const } : {}),
           ...(event.decidedBy ? { decidedBy: event.decidedBy } : {}),
           ...(event.reason === MENTION_NEEDED ? { mentionNeeded: true as const } : {}),
-        },
-      };
+        };
+      });
     }
     case "message.claimed":
-      // A run the receipt didn't follow yet (Tentar de novo starts a new one on the same message): it is the news.
-      return set(
-        linkRun(state, event.messageId, event.runId, event.agentId),
-        event.messageId,
-        event.agentId,
-        "claimed",
-        state[event.messageId]?.runOf?.[event.agentId] !== event.runId,
-      );
     case "message.handled":
-      return withFailure(
-        set(
-          linkRun(state, event.messageId, event.runId, event.agentId),
-          event.messageId,
-          event.agentId,
-          event.reason === NO_AI
-            ? "no_ai"
-            : event.status
-              ? phaseOf(event.status, event.outage, event.computer, event.passed, event.usage)
-              : "handled",
-        ),
-        event.messageId,
-        event.agentId,
-        event,
-      );
     case "agent.run.steered": {
-      // Went into the agent's task in progress: that agent is on it (a "stop" ends it). A task other than the run the
-      // receipt follows (Tentar de novo after a failure joins one) is the news, as `message.claimed`'s is.
-      const linked = linkRun(state, event.messageId, event.runId, event.agentId);
-      const phase = event.stop ? "handled" : (event.computer ?? event.usage ?? "claimed");
-      const moved = Boolean(event.agentId && state[event.messageId]?.runOf?.[event.agentId] !== event.runId);
-      return event.agentId ? set(linked, event.messageId, event.agentId, phase, moved) : linked;
+      const { runId, agentId, messageId } = event;
+      const peers = event.type === "message.handled" && event.outage && runId ? messageIdsForRun(state, runId) : [];
+      const ids = peers.includes(messageId) ? peers : [messageId, ...peers];
+      return patch(state, ids, (base = empty(), id) => {
+        if (!agentId) return linkRun(base, runId);
+        if (superseded(base, agentId, runId)) return base;
+        if (id !== messageId && event.type === "message.handled") {
+          return base.agents.some(([a, p]) => a === agentId && p === "outage")
+            ? setAgent(base, agentId, "outage", false, event)
+            : base;
+        }
+        const next = linkRun(base, runId, agentId);
+        const moved = !!runId && base.runOf?.[agentId] !== runId;
+        if (event.type === "message.handled") return setAgent(next, agentId, phaseOf(event), moved, event);
+        const phase =
+          event.type === "message.claimed"
+            ? "claimed"
+            : event.stop
+              ? "handled"
+              : (event.computer ?? event.usage ?? "claimed");
+        return setAgent(next, agentId, phase, moved);
+      });
     }
+    case "agent.run.redispatched":
+      return patch(state, event.messageIds, (base = empty()) => {
+        const { agentId, runId, newRunId } = event;
+        const follows = base.runOf?.[agentId];
+        if (follows && follows !== runId) return base;
+        return setAgent(linkRun(linkRun(base, runId), newRunId, agentId), agentId, "picked", true);
+      });
     case "agent.run.released": {
-      // Not for that agent after all (the triage): it saw it, and its run's news is no longer this message's.
-      const base = state[event.messageId];
-      if (!base) return state;
-      const runOf = base.runOf?.[event.agentId] === event.runId ? { ...base.runOf } : base.runOf;
-      if (runOf && runOf !== base.runOf) delete runOf[event.agentId];
-      const unlinked = {
-        ...state,
-        [event.messageId]: {
-          ...base,
-          ...(base.runs ? { runs: base.runs.filter((r) => r !== event.runId) } : {}),
-          ...(runOf ? { runOf } : {}),
-        },
-      };
-      return set(unlinked, event.messageId, event.agentId, "seen", true);
+      const { agentId, runId } = event;
+      return patch(state, [event.messageId], (base) => {
+        if (!base || (base.runOf?.[agentId] && base.runOf[agentId] !== runId)) return base;
+        const next = { ...base };
+        if (base.runs) next.runs = base.runs.filter((r) => r !== runId);
+        if (base.runOf) {
+          next.runOf = { ...base.runOf };
+          delete next.runOf[agentId];
+        }
+        return setAgent(next, agentId, "seen", true);
+      });
     }
     case "agent.run":
+    case "run.finished":
       return setForRun(
         state,
         event.runId,
-        event.triggerMessageId ?? event.threadId,
+        (event.type === "agent.run" ? event.triggerMessageId : undefined) ?? event.threadId,
         event.agentId,
-        phaseOf(event.status, event.outage, event.computer, false, event.usage),
-        event.status === "running",
+        phaseOf(event),
+        event.type === "agent.run" ? event.status === "running" : event.status === "waiting_approval",
+        event,
       );
     case "agent.thinking":
-      // Announced at post time = picked; a run thinking = answering.
-      return event.runId === null
-        ? set(state, event.threadId, event.agentId, "picked")
-        : setForRun(state, event.runId, event.threadId, event.agentId, "claimed", true);
     case "agent.typing":
-      return setForRun(state, event.runId, event.threadId, event.agentId, "claimed", true);
-    case "run.finished":
       return setForRun(
         state,
         event.runId,
         event.threadId,
         event.agentId,
-        phaseOf(event.status, event.outage, event.computer, event.passed, event.usage),
-        event.status === "waiting_approval",
+        event.runId === null ? "picked" : "claimed",
+        event.type === "agent.thinking" && event.runId !== null,
       );
     case "question.asked":
-      // The agent waits for a person: "Theo está esperando uma resposta" (on the message its run answers).
-      return setForRun(state, event.question.runId, event.threadId, event.question.agentId, "asking", true);
     case "question.answered":
-      return setForRun(state, event.question.runId, event.threadId, event.question.agentId, "claimed", true);
+      return setForRun(
+        state,
+        event.question.runId,
+        event.threadId,
+        event.question.agentId,
+        event.type === "question.asked" ? "asking" : "claimed",
+        true,
+      );
     case "message.created": {
       const m = event.message;
       // An agent's sticker after its reply (ADR 0091) answers nobody: a newer message's receipt stays. Neither does its
@@ -545,27 +485,128 @@ function applyPhase(
   }
 }
 
+export const PROVISIONAL_TTL_MS = 20_000;
+
+interface Replies {
+  receipts: ReceiptsState;
+  streams: StreamsState;
+}
+
+/** Once routed, only agents still waiting to start may have a thinking placeholder. */
+export function pendingPicks(receipt: MessageReceipt | undefined) {
+  if (!receipt?.routed) return;
+  const picked = new Set<string>();
+  for (const [id, phase] of receipt.agents) if (phase === "picked") picked.add(id);
+  return picked;
+}
+
+/** Start the same optimistic rows and receipt in both clients. */
+export function expectReplies(
+  { streams, receipts }: Replies,
+  request: { channelId: string; threadId: string; messageId: string; agentIds: string[]; direct?: boolean },
+  now: number,
+  notices?: readonly Refusal[],
+): Replies {
+  const { channelId, threadId, messageId, agentIds, direct } = request;
+  const picked = pendingPicks(receipts[messageId]);
+  const candidates = picked ? agentIds.filter((id) => picked.has(id)) : agentIds;
+  const next = expectReply(streams, { channelId, threadId, messageId, direct, agentIds: candidates }, now);
+  // Only an actual placeholder can expire its receipt. A busy agent or another
+  // message already using the thread's slot must leave no orphan "picked".
+  if (!picked) {
+    const fresh = agentIds.filter((id) => {
+      const row = next.runs[provisionalId(id, threadId)];
+      return row?.provisional && row.channelId === channelId && guessedFrom(row) === messageId;
+    });
+    receipts = guessReceipt(receipts, messageId, fresh);
+  }
+  const replies = { streams: next, receipts };
+  return notices?.length ? unavailableReplies(replies, channelId, notices, messageId) : replies;
+}
+
+type Refusal = Pick<AgentUnavailableEvent, "messageId" | "threadId" | "agentId">;
+
+/** A thread shares a slot across messages. Only the message that created it may withdraw it.
+ * A notice can also beat the POST response, so replay that message's notices once its id is known. */
+export function unavailableReplies(
+  { streams, receipts }: Replies,
+  channelId: string,
+  notices: readonly Refusal[],
+  messageId?: string,
+): Replies {
+  const stale: LiveRun[] = [];
+  for (const n of notices) {
+    if (messageId !== undefined && n.messageId !== messageId) continue;
+    const thread = n.threadId ?? n.messageId;
+    const row = streams.runs[provisionalId(n.agentId, thread)];
+    if (
+      row?.provisional &&
+      row.channelId === channelId &&
+      row.agentId === n.agentId &&
+      row.threadId === thread &&
+      guessedFrom(row) === n.messageId
+    )
+      stale.push(row);
+  }
+  return stale.length ? removeGuesses({ streams, receipts }, stale) : { streams, receipts };
+}
+
+/** Expire only guesses whose own deadline passed. Another reply in the thread can still be fresh. */
+export function expireReplies({ streams, receipts }: Replies, now: number, ttl = PROVISIONAL_TTL_MS) {
+  const stale = staleProvisional(streams, now, ttl);
+  if (!stale.length) return null;
+  return { ...removeGuesses({ streams, receipts }, stale), channels: [...new Set(stale.map((r) => r.channelId))] };
+}
+
+function removeGuesses({ streams, receipts }: Replies, stale: LiveRun[]): Replies {
+  const runs = { ...streams.runs };
+  let next = receipts;
+  for (const run of stale) delete runs[run.runId];
+  for (const [id, rows] of groupBy(stale, guessedFrom)) {
+    const receipt = receipts[id];
+    if (!receipt || receipt.confirmed) continue;
+    if (next === receipts) next = { ...receipts };
+    const expired = new Set(rows.map((r) => r.agentId));
+    const agents = receipt.agents.filter(([agent]) => !expired.has(agent));
+    if (agents.length) next[id] = { ...receipt, agents };
+    else delete next[id];
+  }
+  return { streams: { ...streams, runs }, receipts: next };
+}
+
+/** A retry replaces a failed row only when the receipt accepts the new run. */
+export function applyReplyEvent(state: Replies, event: ChannelEvent | RunSteeredEvent, now: number): Replies {
+  const seeded =
+    event.type === "message.created" && event.message ? seedReceipt(state.receipts, event.message) : state.receipts;
+  const receipts = applyReceiptEvent(seeded, event);
+  if (
+    event.type === "agent.run.steered" &&
+    event.agentId &&
+    receipts[event.messageId]?.runOf?.[event.agentId] !== event.runId
+  )
+    return { receipts, streams: state.streams };
+  // The old run's final failure can arrive after a retry already dismissed its row.
+  if (event.type === "run.finished" && event.status === "failed" && state.streams.finished[event.runId] !== undefined) {
+    const ids = messageIdsForRun(receipts, event.runId);
+    if (ids.length && ids.every((id) => receipts[id]?.runOf?.[event.agentId] !== event.runId))
+      return { receipts, streams: state.streams };
+  }
+  let streams = applyChannelEvent(state.streams, event, now);
+  if ((event.type === "message.claimed" || event.type === "agent.run.steered") && event.agentId) {
+    const before = state.receipts[event.messageId]?.runOf?.[event.agentId];
+    const after = receipts[event.messageId]?.runOf?.[event.agentId];
+    if (before && after && before !== after && streams.runs[before]?.status === "failed")
+      streams = dismissRun(streams, before);
+  }
+  return { streams, receipts };
+}
+
 /** The receipt row's words, e.g. "Ada vai responder" / "Nenhum agente vai responder". */
 export interface ReceiptView {
   seen: string[];
   /** Main status, or null when there is nothing to say yet. */
   status:
-    | {
-        kind:
-          | "picked"
-          | "claimed"
-          | "waiting"
-          | "asking"
-          | "away"
-          | "queued"
-          | "plan"
-          | "budget"
-          | "line"
-          | "handled"
-          | "canceled"
-          | "failed";
-        agents: string[];
-      }
+    | { kind: Exclude<ReceiptPhase, "seen" | "no_ai" | "outage" | "passed">; agents: string[] }
     /** Parked on its provider: `quota` when every one of them waits on a spent quota rather than an outage. */
     | { kind: "outage"; agents: string[]; quota?: QuotaWait }
     /** Every agent it was for ended without answering: "No one replied", and a person can call one. */
@@ -599,43 +640,31 @@ export function receiptView(receipt: MessageReceipt | undefined): ReceiptView {
   if (!receipt || (receipt.agents.length === 0 && !receipt.noAi && !receipt.platformCap))
     return { seen: [], status: null, done: false, referenced: [] };
   const decided = receipt.decidedBy ? { decidedBy: receipt.decidedBy } : {};
-  const seen = receipt.agents.map(([id]) => id);
-  const referenced = (receipt.referenced ?? []).filter((id) => seen.includes(id));
-  const with_ = (phase: ReceiptPhase) => receipt.agents.filter(([, p]) => p === phase).map(([id]) => id);
-  // "Ninguém vai responder: falta uma IA" only while no other agent answers it.
-  const noAi = with_("no_ai");
-  if ((noAi.length > 0 || receipt.noAi) && receipt.agents.every(([, p]) => p === "seen" || p === "no_ai"))
-    return { seen, status: { kind: "no_ai", agents: noAi }, done: false, referenced };
-  for (const kind of [
-    "failed",
-    "outage",
-    "away",
-    "queued",
-    "plan",
-    "budget",
-    "line",
-    "asking",
-    "waiting",
-    "claimed",
-    "picked",
-  ] as const) {
-    const agents = with_(kind);
-    if (agents.length && kind === "outage") {
-      const quotas = agents.flatMap((id) => receipt.quota?.[id] ?? []);
-      const until = quotas.flatMap((q) => q.until ?? []).sort()[0];
-      const quota = quotas.length === agents.length ? { quota: until ? { until } : {} } : {};
-      return { seen, status: { kind, agents, ...quota }, done: false, referenced, ...decided };
-    }
-    if (agents.length) return { seen, status: { kind, agents }, done: false, referenced, ...decided };
+  const seen: string[] = [];
+  const byPhase = new Map<ReceiptPhase, string[]>();
+  for (const [id, phase] of receipt.agents) {
+    seen.push(id);
+    if (phase !== "seen") addToGroup(byPhase, phase, id);
   }
-  // One answer is an answer, whoever else passed.
-  const handled = with_("handled");
-  if (handled.length) return { seen, status: { kind: "handled", agents: handled }, done: true, referenced, ...decided };
-  const canceled = with_("canceled");
-  if (canceled.length)
-    return { seen, status: { kind: "canceled", agents: canceled }, done: true, referenced, ...decided };
-  const passed = with_("passed");
-  if (passed.length) return { seen, status: { kind: "passed", agents: passed }, done: true, referenced, ...decided };
+  const visible = receipt.referenced?.length ? new Set(seen) : undefined;
+  const referenced = visible ? (receipt.referenced?.filter((id) => visible.has(id)) ?? []) : [];
+  for (const kind of PRIORITY) {
+    const agents = byPhase.get(kind);
+    if (!agents) continue;
+    if (kind !== "outage") {
+      const done = kind === "handled" || kind === "passed" || kind === "canceled";
+      return { seen, status: { kind, agents }, done, referenced, ...decided };
+    }
+    let until: string | undefined;
+    for (const id of agents) {
+      const quota = receipt.quota?.[id];
+      if (!quota) return { seen, status: { kind, agents }, done: false, referenced, ...decided };
+      if (quota.until !== undefined && (until === undefined || quota.until < until)) until = quota.until;
+    }
+    return { seen, status: { kind, agents, quota: until ? { until } : {} }, done: false, referenced, ...decided };
+  }
+  const noAi = byPhase.get("no_ai") ?? [];
+  if (noAi.length || receipt.noAi) return { seen, status: { kind: "no_ai", agents: noAi }, done: false, referenced };
   if (receipt.platformCap) return { seen, status: { kind: "platform_cap" }, done: false, referenced };
   // A mention always gets an answer unless the server said that agent can't, or that the message only
   // references it (never "nobody" on a guess).
@@ -660,12 +689,16 @@ export function receiptView(receipt: MessageReceipt | undefined): ReceiptView {
  */
 export type ReceiptTicks = "clock" | "check" | "checks";
 
-const ACTED: ReadonlySet<ReceiptPhase> = new Set(["handled", "passed", "canceled", "failed", "no_ai"]);
-
 export function receiptTicks(receipt: MessageReceipt | undefined): ReceiptTicks {
   if (!receipt || (receipt.picking && !receipt.routed)) return "clock";
-  const expected = receipt.agents.filter(([id, p]) => p !== "seen" && !receipt.referenced?.includes(id));
-  if (expected.length === 0) return receipt.routed ? "checks" : "clock";
-  if (expected.every(([, p]) => ACTED.has(p))) return "checks";
-  return expected.some(([, p]) => p !== "picked") ? "check" : "clock";
+  const refs = receipt.referenced?.length ? new Set(receipt.referenced) : undefined;
+  let acted = false,
+    picked = false;
+  for (const [id, phase] of receipt.agents) {
+    if (phase === "seen" || refs?.has(id)) continue;
+    if (phase === "picked") picked = true;
+    else if (ACTED.has(phase)) acted = true;
+    else return "check";
+  }
+  return picked ? (acted ? "check" : "clock") : acted || receipt.routed ? "checks" : "clock";
 }

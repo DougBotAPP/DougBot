@@ -4,7 +4,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createFakeS3, createMemoryStorageHost } from "@dougbot/adapters";
-import { schema } from "@dougbot/db";
+import { rowsOf, schema, sql } from "@dougbot/db";
 import { storagePlatform } from "../src/routes/app/storage";
 import { browser, createTestServer, seedOrg, signUp, type TestServer } from "./harness";
 
@@ -293,6 +293,17 @@ test("Drive API: pages with a cursor in the order asked; the first page counts e
   // Quem fez looks at every file, not a page.
   expect(await read("who=agents")).toMatchObject({ artifacts: [], nextCursor: null, counts: {} });
   expect((await read("who=people&limit=1")).counts).toEqual({ table: 3, document: 2 });
+
+  const legacy = await read("limit=2&sort=name&cursor=2");
+  expect(titles(legacy)).toEqual(titles(second));
+  expect(legacy.counts).toBeUndefined();
+  expect(legacy.nextCursor).toMatch(/^v1\./);
+  expect((await api(`/artifacts?sort=kind&cursor=${first.nextCursor}`)).status).toBe(400);
+  expect((await api("/artifacts?cursor=v1.bad.bad.bad")).status).toBe(400);
+  const added = { title: "Ab", content: { kind: "document", markdown: "# Ab" } };
+  expect((await api("/artifacts", { json: added })).status).toBe(201);
+  expect(titles(await read(`limit=2&sort=name&cursor=${first.nextCursor}`))).toEqual(["Cc", "Dd"]);
+  expect(titles(await read(`limit=2&sort=name&cursor=${legacy.nextCursor}`))).toEqual(["Ee"]);
 });
 
 test("Drive API: canDelete and who can see it on each file; the trash deletes for good", async () => {
@@ -334,9 +345,23 @@ test("Entregas da semana: seven counts in the person's time zone, and an unknown
     const offset = await owner(`/api/app/organizations/${orgId}/artifacts/week?tz=${encodeURIComponent(tz)}`);
     expect(offset.status).toBe(400);
   }
-  // Every name Postgres knows, its legacy aliases too (pg_timezone_names).
-  for (const tz of ["UTC", "Asia/Kolkata", "America/Argentina/Buenos_Aires", "Etc/GMT+3", "EST5EDT", "GMT", "Japan"]) {
+  // Some distributions omit the legacy aliases. The endpoint must follow this server's catalog.
+  const aliases = rowsOf<{ name: string }>(
+    await t.db.execute(sql`select name from pg_timezone_names where name in ('EST5EDT', 'Japan')`),
+  );
+  for (const tz of [
+    "UTC",
+    "Asia/Kolkata",
+    "America/Argentina/Buenos_Aires",
+    "Etc/GMT+3",
+    "America/New_York",
+    "Asia/Tokyo",
+    "GMT",
+    "EST5EDT",
+    "Japan",
+  ]) {
     const named = await owner(`/api/app/organizations/${orgId}/artifacts/week?tz=${encodeURIComponent(tz)}`);
-    expect(named.status).toBe(200);
+    const supported = !["EST5EDT", "Japan"].includes(tz) || aliases.some((r) => r.name === tz);
+    expect(named.status).toBe(supported ? 200 : 400);
   }
 });

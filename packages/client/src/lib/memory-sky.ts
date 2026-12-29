@@ -1,3 +1,4 @@
+import { groupBy } from "@dougbot/ui/groups";
 /*
  * Memória's constellation (docs/adr/doug-0055-redesign-vidro.md): each agent with what it learned, drawn smooth on
  * glass. Pure, for the web and the phone. Every position and every name's box is decided here, so no two names ever
@@ -109,8 +110,7 @@ export function memorySky(
   let height = options.height;
   const known = new Map(agents.map((a) => [a.id, a]));
   const shown = skyMemories(memories, new Set(known.keys()));
-  const byAgent = new Map<string, Memory[]>();
-  for (const m of shown) byAgent.set(m.agentId, [...(byAgent.get(m.agentId) ?? []), m]);
+  const byAgent = groupBy(shown, (m) => m.agentId);
   // The agent with the most memories first: it takes the top of the ellipse.
   const order = [...byAgent.keys()].sort(
     (a, b) => (byAgent.get(b)?.length ?? 0) - (byAgent.get(a)?.length ?? 0) || a.localeCompare(b),

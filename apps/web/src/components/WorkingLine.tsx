@@ -170,7 +170,9 @@ export function CalmTyping({
     isRightHand(agent) ||
     agent.name.trim().toLowerCase() === "doug" ||
     agent.handle?.toLowerCase() === "doug";
-  const summary = liveRun ? liveCalmSummary(t, liveRun, i18n.language, simpleScreens(org), now ?? Date.now()) : null;
+  const summary = liveRun
+    ? liveCalmSummary(t, liveRun, i18n.language, simpleScreens(org), now ?? Date.now(), open)
+    : null;
   const plan = liveRun?.plan ?? [];
   return (
     <div className="calm-typing-wrap">

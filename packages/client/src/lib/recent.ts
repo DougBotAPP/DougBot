@@ -1,3 +1,4 @@
+import { compareUtc } from "@dougbot/ui/session-roots";
 import type { Channel, DirectMessage } from "../api/types";
 import { hiddenDm } from "./audience";
 import { frontOf, unreadOf } from "./dm-tabs";
@@ -22,7 +23,7 @@ export function recentConversations(
     if (front.lastMessage) all.set(front.channelId, { at: front.lastMessage.createdAt, unread: unreadOf(d) });
   }
   return [...all]
-    .sort(([, a], [, b]) => Number(b.unread > 0) - Number(a.unread > 0) || b.at.localeCompare(a.at))
+    .sort(([, a], [, b]) => Number(b.unread > 0) - Number(a.unread > 0) || compareUtc(b.at, a.at))
     .slice(0, count)
     .map(([id]) => id);
 }
@@ -49,4 +50,4 @@ export const recentDms = <D extends Pick<DirectMessage, "with" | "lastMessage" |
         !hiddenDm(d, hiddenAgents) &&
         (d.lastMessage !== null || now - Date.parse(d.openedAt ?? "") < EMPTY_DM_SHOWN_MS),
     )
-    .sort((a, b) => (dmActivityAt(b) ?? "").localeCompare(dmActivityAt(a) ?? ""));
+    .sort((a, b) => compareUtc(dmActivityAt(b) ?? "", dmActivityAt(a) ?? ""));

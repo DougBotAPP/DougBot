@@ -9,12 +9,12 @@ import {
   pgTable,
   primaryKey,
   text,
-  timestamp,
   unique,
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 import { users } from "./auth";
+import { cascadeUuid, timestampNow, timestamptz, uuidV7PrimaryKey } from "./columns";
 import { connectorConnections } from "./connectors";
 import { organizations } from "./tenancy";
 import { routines } from "./work";
@@ -31,12 +31,8 @@ import { routines } from "./work";
 export const mailAccounts = pgTable(
   "mail_accounts",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    orgId: cascadeUuid(() => organizations.id),
     /** `gmail`, `outlook` or `imap`. */
     provider: text().notNull(),
     /** `composio` or `imap`. */
@@ -90,9 +86,9 @@ export const mailAccounts = pgTable(
      * person's mailbox (`EXTRA_COLUMNS`).
      */
     agentId: uuid(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    revokedAt: timestamp({ withTimezone: true }),
+    createdAt: timestampNow(),
+    updatedAt: timestampNow(),
+    revokedAt: timestamptz(),
   },
   (t) => [
     index().on(t.orgId),
@@ -113,9 +109,7 @@ export const mailAgentPolicies = pgTable(
   {
     orgId: uuid().notNull(),
     agentId: uuid().notNull(),
-    accountId: uuid()
-      .notNull()
-      .references(() => mailAccounts.id, { onDelete: "cascade" }),
+    accountId: cascadeUuid(() => mailAccounts.id),
     /** Folders it may read and move into (names as the server says them); empty = all. */
     folders: text().array().notNull().default(sql`'{}'::text[]`),
     /** It only reads mail from these addresses or `@domains`; empty = any sender. */
@@ -134,7 +128,7 @@ export const mailAgentPolicies = pgTable(
      */
     fromAddress: text(),
     updatedByUserId: text(),
-    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestampNow(),
   },
   (t) => [primaryKey({ columns: [t.agentId, t.accountId] }), index().on(t.orgId)],
 );
@@ -143,14 +137,10 @@ export const mailAgentPolicies = pgTable(
 export const mailSends = pgTable(
   "mail_sends",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
+    id: uuidV7PrimaryKey(),
     orgId: uuid().notNull(),
     agentId: uuid().notNull(),
-    accountId: uuid()
-      .notNull()
-      .references(() => mailAccounts.id, { onDelete: "cascade" }),
+    accountId: cascadeUuid(() => mailAccounts.id),
     runId: uuid(),
     /** `send`, `reply` or `forward`. */
     kind: text().notNull(),
@@ -158,7 +148,7 @@ export const mailSends = pgTable(
     subject: text().notNull().default(""),
     /** The provider's id of the sent message, when it gives one. */
     providerMessageId: text(),
-    sentAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    sentAt: timestampNow(),
   },
   (t) => [index().on(t.agentId, t.accountId, t.sentAt), index().on(t.orgId)],
 );
@@ -173,16 +163,10 @@ export const mailSends = pgTable(
 export const mailWatches = pgTable(
   "mail_watches",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
+    id: uuidV7PrimaryKey(),
     orgId: uuid().notNull(),
-    routineId: uuid()
-      .notNull()
-      .references(() => routines.id, { onDelete: "cascade" }),
-    accountId: uuid()
-      .notNull()
-      .references(() => mailAccounts.id, { onDelete: "cascade" }),
+    routineId: cascadeUuid(() => routines.id),
+    accountId: cascadeUuid(() => mailAccounts.id),
     folder: text().notNull().default("INBOX"),
     /** `{ from?: string[], subject?: string, text?: string }` (from: addresses or `@domains`). */
     filter: jsonb().$type<{ from?: string[]; subject?: string; text?: string }>().notNull().default({}),
@@ -192,13 +176,13 @@ export const mailWatches = pgTable(
     /** Gmail API `historyId` cursor (`via = google`, `EXTRA_COLUMNS`). */
     cursor: text(),
     /** Gmail `users.watch` expiration (`EXTRA_COLUMNS`). */
-    pushExpiresAt: timestamp({ withTimezone: true }),
-    lastCheckedAt: timestamp({ withTimezone: true }),
+    pushExpiresAt: timestamptz(),
+    lastCheckedAt: timestamptz(),
     /** `active`, `needs_reconnect` or `error`. */
     status: text().notNull().default("active"),
     lastError: text(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
+    updatedAt: timestampNow(),
   },
   (t) => [unique().on(t.routineId), index().on(t.accountId), index().on(t.orgId)],
 );
@@ -208,12 +192,10 @@ export const mailSeen = pgTable(
   "mail_seen",
   {
     orgId: uuid().notNull(),
-    watchId: uuid()
-      .notNull()
-      .references(() => mailWatches.id, { onDelete: "cascade" }),
+    watchId: cascadeUuid(() => mailWatches.id),
     /** The provider's message id (Gmail/Graph id, or `uidValidity:uid` on IMAP). */
     messageKey: text().notNull(),
-    seenAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    seenAt: timestampNow(),
   },
   (t) => [primaryKey({ columns: [t.watchId, t.messageKey] }), index().on(t.orgId), index().on(t.seenAt)],
 );
@@ -226,15 +208,9 @@ export const mailSeen = pgTable(
 export const agentMailMessages = pgTable(
   "agent_mail_messages",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
-    accountId: uuid()
-      .notNull()
-      .references(() => mailAccounts.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    orgId: cascadeUuid(() => organizations.id),
+    accountId: cascadeUuid(() => mailAccounts.id),
     /** The Worker's delivery id (received) or ours (sent): a retried delivery is kept once. */
     deliveryId: text().notNull(),
     folder: text().notNull().default("inbox"),
@@ -246,7 +222,7 @@ export const agentMailMessages = pgTable(
     replyTo: jsonb().$type<{ name?: string; address: string }[]>().notNull().default([]),
     subject: text().notNull().default(""),
     /** The message's own date. */
-    sentAt: timestamp({ withTimezone: true }).notNull(),
+    sentAt: timestamptz().notNull(),
     text: text().notNull().default(""),
     snippet: text().notNull().default(""),
     messageIdHeader: text(),
@@ -261,7 +237,7 @@ export const agentMailMessages = pgTable(
     size: integer().notNull().default(0),
     unread: boolean().notNull().default(true),
     flagged: boolean().notNull().default(false),
-    receivedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    receivedAt: timestampNow(),
   },
   (t) => [
     uniqueIndex("agent_mail_messages_delivery").on(t.accountId, t.deliveryId),
@@ -281,35 +257,29 @@ export const agentMailMessages = pgTable(
 
 /** An installation registered at the mail relay: an id and a secret, of which only the SHA-256 is kept. */
 export const agentMailRelayInstallations = pgTable("agent_mail_relay_installations", {
-  id: uuid()
-    .primaryKey()
-    .$defaultFn(() => Bun.randomUUIDv7()),
+  id: uuidV7PrimaryKey(),
   /** SHA-256 (hex) of the installation's secret. */
   secretHash: text().notNull().unique(),
   /** Its `PUBLIC_URL`, as it last said. */
   publicUrl: text(),
   version: text(),
-  createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  createdAt: timestampNow(),
   /** Last time it called the relay (moved at most once a minute). */
-  lastSeenAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  lastSeenAt: timestampNow(),
   /** Set by the relay's operator: its requests are refused from then on and mail to its addresses bounces. */
-  blockedAt: timestamp({ withTimezone: true }),
+  blockedAt: timestamptz(),
 });
 
 /** A workspace part (`acme` in `rosa.acme@…`) an installation holds for one of its workspaces. */
 export const agentMailRelayWorkspaces = pgTable(
   "agent_mail_relay_workspaces",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    installationId: uuid()
-      .notNull()
-      .references(() => agentMailRelayInstallations.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    installationId: cascadeUuid(() => agentMailRelayInstallations.id),
     /** The workspace's id on the installation. */
     remoteOrgId: text().notNull(),
     workspacePart: text().notNull().unique(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
   },
   (t) => [unique("agent_mail_relay_workspaces_org").on(t.installationId, t.remoteOrgId)],
 );
@@ -318,17 +288,13 @@ export const agentMailRelayWorkspaces = pgTable(
 export const agentMailRelayAddresses = pgTable(
   "agent_mail_relay_addresses",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    installationId: uuid()
-      .notNull()
-      .references(() => agentMailRelayInstallations.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    installationId: cascadeUuid(() => agentMailRelayInstallations.id),
     remoteOrgId: text().notNull(),
     /** Lowercase. */
     address: text().notNull(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    revokedAt: timestamp({ withTimezone: true }),
+    createdAt: timestampNow(),
+    revokedAt: timestamptz(),
   },
   (t) => [
     uniqueIndex("agent_mail_relay_addresses_active").on(t.address).where(sql`${t.revokedAt} is null`),
@@ -340,12 +306,8 @@ export const agentMailRelayAddresses = pgTable(
 export const agentMailRelayInbox = pgTable(
   "agent_mail_relay_inbox",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    installationId: uuid()
-      .notNull()
-      .references(() => agentMailRelayInstallations.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    installationId: cascadeUuid(() => agentMailRelayInstallations.id),
     address: text().notNull(),
     /** The Worker's delivery id: a retried delivery is kept once. */
     deliveryId: text().notNull(),
@@ -354,11 +316,11 @@ export const agentMailRelayInbox = pgTable(
     /** The raw message in the relay's blob store. */
     rawKey: text().notNull(),
     size: integer().notNull(),
-    receivedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    receivedAt: timestampNow(),
     /** When the installation said it had it: the row and its blob go at the next purge. */
-    ackedAt: timestamp({ withTimezone: true }),
+    ackedAt: timestamptz(),
     /** Never taken by then: dropped. */
-    expiresAt: timestamp({ withTimezone: true }).notNull(),
+    expiresAt: timestamptz().notNull(),
   },
   (t) => [
     unique("agent_mail_relay_inbox_delivery").on(t.installationId, t.address, t.deliveryId),
@@ -379,7 +341,7 @@ export const instanceAgentMailRelay = pgTable(
     /** What the relay last said: the domain addresses are at, and whether it sends mail. */
     domain: text().notNull(),
     sends: boolean().notNull().default(false),
-    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestampNow(),
   },
   (t) => [check("instance_agent_mail_relay_one_row", sql`${t.id} = 1`)],
 );

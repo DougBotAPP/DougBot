@@ -4,6 +4,14 @@
     "tabTitle": "DougBot · Timmu dan agenmu, dalam percakapan yang sama"
   },
   "common": {
+    "open": "Buka",
+    "undo": "Urungkan",
+    "edit": "Ubah",
+    "send": "Kirim",
+    "connect": "Hubungkan",
+    "copyLink": "Salin tautan",
+    "download": "Unduh",
+    "selectAll": "Pilih semua",
     "close": "Tutup",
     "joinSentences": "{{a}} {{b}}",
     "cantUndo": "Ini tidak bisa diurungkan.",
@@ -630,7 +638,6 @@
       "writing": "menulis"
     },
     "more": "Tindakan pesan lainnya",
-    "copyLink": "Salin tautan",
     "linkCopied": "Tautan disalin.",
     "reply": "Balas",
     "quoteOf": "Balasan untuk {{name}}: {{excerpt}}. Lihat pesannya",
@@ -650,7 +657,6 @@
       "annotatingTitle": "Mode anotasi visual",
       "annotating": "Memberi anotasi halaman ({{count}}/{{max}})",
       "finishAnnotate": "Selesai",
-      "cancelAnnotate": "Batal",
       "clickToPin": "Klik elemen di halaman untuk menandainya (Esc untuk keluar).",
       "annotationsList": "Elemen yang diberi anotasi",
       "annotationsCount_other": "{{count}} anotasi",
@@ -850,13 +856,8 @@
       "channels": "Sebuah kanal"
     },
     "ask": {
-      "title": "Tanya agen",
-      "placeholder": "Tanyakan sesuatu ke {{name}}",
-      "placeholder_female": "Tanyakan sesuatu ke {{name}}",
       "label": "Pesan untuk {{name}}",
-      "label_female": "Pesan untuk {{name}}",
-      "agent": "Agen",
-      "send": "Kirim"
+      "label_female": "Pesan untuk {{name}}"
     },
     "waiting": {
       "title": "Menunggumu"
@@ -904,10 +905,6 @@
       "nextWeek": "Minggu berikutnya",
       "noneDay": "Tidak ada tenggat hari itu.",
       "noneWeek": "Tidak ada tenggat minggu itu.",
-      "now": "Sekarang",
-      "late": "Terlambat",
-      "today": "Hari ini · {{day}}",
-      "tomorrow": "Besok · {{day}}",
       "wasDue": "Tenggat {{when}}",
       "due": "Tenggat {{when}}",
       "by": "Paling lambat {{when}}",
@@ -997,7 +994,6 @@
     "aiUsageCreditsOf": "{{name}}: {{credits}} kredit",
     "apps": "Aplikasi",
     "help": "Bantuan",
-    "edit": "Ubah",
     "clear": "Hapus isian",
     "memoryNew": "Catatan baru",
     "memorySearch": "Cari catatan",
@@ -2566,7 +2562,6 @@
       "url": "Alamat layanan",
       "token": "Token layanan",
       "sealed": "Diperiksa dengan layanan dan disimpan tersegel. Tidak ada yang melihatnya lagi.",
-      "save": "Hubungkan",
       "footer": "Saluran ini milikmu, bukan milik workspace ini: berlaku untuk setiap workspace milikmu. Setiap panggilan ditagih oleh layananmu.",
       "removeTitle": "Putuskan saluran teleponmu?",
       "removeText": "Doug di workspace milikmu berhenti menelepon lewat saluran ini.",
@@ -3146,7 +3141,6 @@
       "footer": "Perubahan langsung berlaku untuk misi ini",
       "savedNow": "Baru saja disimpan",
       "saved": "Tersimpan",
-      "undo": "Urungkan",
       "readOnly": "Hanya pengelola misi yang bisa mengubah pengaturan ini.",
       "autonomy": {
         "sub": "Kapan misi berhenti dan bertanya padamu.",
@@ -4126,8 +4120,7 @@
       "move": "Berpindah antar-notifikasi",
       "done": "Tandai selesai",
       "unread": "Tandai sudah atau belum dibaca",
-      "reply": "Balas",
-      "open": "Buka"
+      "reply": "Balas"
     },
     "day": {
       "today": "Hari ini",
@@ -4142,31 +4135,13 @@
     "speaker": "{{name}}:",
     "wait": {
       "title": "Menunggumu",
-      "stuckF": "{{names}} berhenti sampai kamu menjawab.",
-      "stuckM": "{{names}} berhenti sampai kamu menjawab.",
-      "stuckMany": "{{names}} berhenti sampai kamu menjawab.",
-      "asks": "bertanya",
       "stoppedForF": "Berhenti selama {{time}}",
       "stoppedForM": "Berhenti selama {{time}}",
       "openThread": "Buka percakapan",
-      "approval": "meminta persetujuan",
-      "decide": "Putuskan di Persetujuan",
       "wants": "<b>{{name}}</b> ingin <b>{{action}}</b>",
-      "why": "Kenapa?",
-      "hideWhy": "Sembunyikan alasan",
-      "openApprovals": "Buka di Persetujuan",
       "joinRequest_other": "{{name}} dan lainnya meminta bergabung",
       "joinRequestNames": "{{names}} meminta bergabung",
       "joinSuggestion": "{{by}} mengusulkan {{name}}",
-      "doing": {
-        "merge": "merge",
-        "deploy": "deploy",
-        "rollback": "rollback",
-        "publish": "menerbitkan",
-        "delete": "menghapus data",
-        "send": "mengirim pesan ke luar",
-        "draft": "menyimpan draf"
-      },
       "resolved": "{{name}} menerima jawabanmu dan kembali bekerja",
       "resolved_female": "{{name}} menerima jawabanmu dan kembali bekerja"
     },
@@ -4306,7 +4281,6 @@
     "restoreTip": "Kembalikan · E",
     "snooze": "Ingatkan nanti",
     "snoozeShort": "Ingatkan",
-    "open": "Buka",
     "openTip": "Buka · ↵",
     "composer": {
       "replyTo": "Balas ke {{name}}",
@@ -4318,9 +4292,7 @@
       "reply": "Balas",
       "sends": "kirim",
       "closes": "tutup",
-      "escKey": "esc",
-      "cancel": "Batal",
-      "send": "Kirim"
+      "escKey": "esc"
     },
     "snoozeMenu": {
       "heading": "Ingatkan lagi",
@@ -4338,7 +4310,6 @@
       "doneQuestion": "{{name}} masih menunggu. Pertanyaannya tetap ada di percakapan.",
       "doneApproval": "Permintaannya tetap ada di Persetujuan.",
       "restored": "Kembali ke kotak masukmu",
-      "undo": "Urungkan",
       "readAll_other": "{{count}} ditandai sudah dibaca",
       "doneAll_other": "{{count}} dipindahkan ke Selesai",
       "sent": "Balasan terkirim",
@@ -5905,7 +5876,6 @@
       "note": "Kamu bisa kembali ke {{name}} nanti.",
       "cancel": "Nanti saja",
       "submit_other": "Pindahkan {{count}} agen",
-      "close": "Tutup",
       "none": "Saat ini tidak ada komputer lain yang bisa menjalankan agen-agen ini. Hubungkan komputer lain atau tunggu komputer ini kembali.",
       "on": "Di",
       "has": "Punya {{brains}}",
@@ -5968,7 +5938,6 @@
     "deleteDesc": "Kanalnya pindah ke atas",
     "deleted_other": "{{name}} dihapus. {{count}} kanal pindah ke atas.",
     "deletedEmpty": "{{name}} dihapus.",
-    "undo": "Urungkan",
     "collapseAll": "Tutup semua",
     "expandAll": "Buka semua",
     "newChannelHere": "Kanal baru di sini",
@@ -6359,13 +6328,8 @@
     "base": "Dasar",
     "everyoneName": "Semua orang",
     "orderHint": "Yang lebih tinggi mengelola peran dan orang di bawahnya. Warna nama tiap orang berasal dari peran tertingginya. Seret untuk mengubah urutan.",
-    "reorder": "Atur urutan",
-    "reorderDone": "Selesai",
-    "moveUp": "Naikkan {{name}}",
-    "moveDown": "Turunkan {{name}}",
     "back": "Peran",
     "people_other": "{{count}} orang",
-    "canDo": "Yang bisa dilakukan {{name}}",
     "administrator": "Administrator",
     "administratorDesc": "Bisa melakukan apa saja kecuali yang hanya bisa dilakukan pemilik.",
     "levels": {
@@ -6375,31 +6339,8 @@
       "manage": "Kelola",
       "custom": "Kustom"
     },
-    "levelsOf": "Tingkat di {{area}}",
-    "adjust": "Atur {{area}} satu per satu",
-    "areaFoot": "Di tiap area, apa yang ditambahkan ke yang sudah bisa dilakukan Semua orang. “Atur” menampilkan tiap item.",
-    "areaFootBase": "Satu tingkat di tiap area. “Atur” menampilkan tiap item.",
-    "fromEveryone": "Dari Semua orang",
-    "fromAdmin": "Dari Administrator",
-    "viaAdmin": "Semuanya, sebagai Administrator",
-    "nothing": "Tidak ada",
     "computer": {
       "title": "Komputer agen",
-      "levels": {
-        "none": "Tidak ada",
-        "browser": "Hanya browser",
-        "full": "Seluruh komputer"
-      },
-      "every": {
-        "none": "Hanya yang sudah bisa dilakukan Semua orang",
-        "browser": "Browser agen mana pun dan permintaan login, tidak pernah layar penuh atau terminal",
-        "full": "Layar penuh, kendali, dan terminal agen mana pun"
-      },
-      "own": {
-        "none": "Tidak ada yang bisa melihat atau memakai komputer atau browser agen, termasuk permintaan login",
-        "browser": "Browser agen miliknya sendiri dan permintaan login untuknya, tidak pernah layar penuh",
-        "full": "Layar penuh dan terminal agen miliknya sendiri dan komputer yang ia hubungkan"
-      },
       "steps": {
         "off": "Tanpa akses",
         "ownBrowser": "Peramban agen sendiri",
@@ -6443,12 +6384,10 @@
       "foot": "Setiap ruang kerja punya setidaknya satu pemilik."
     },
     "peopleTitle": "Orang",
-    "peopleSub_other": "{{count}} orang dengan {{name}}",
     "addPeople": "Tambah orang",
     "remove": "Keluarkan",
     "removeOf": "Keluarkan {{person}} dari {{name}}",
     "nobody": "Belum ada yang punya {{name}}.",
-    "everyonePeople": "Setiap orang di ruang kerja punya Semua orang.",
     "soleOwner": "Satu-satunya pemilik tidak bisa keluar dari peran ini: jadikan orang lain pemilik dulu.",
     "lookTitle": "Nama, warna, dan ikon",
     "name": "Nama",
@@ -6475,7 +6414,6 @@
       "everyone": "Semua orang selalu memakai nama dan ikon ini."
     },
     "newTitle": "Buat peran",
-    "newSub": "Kamu bisa mengubah semuanya nanti.",
     "namePlaceholder": "Mis.: Dukungan",
     "startFrom": "Mulai dari",
     "templates": {
@@ -6496,7 +6434,6 @@
     "add": "Tambah",
     "addCount_other": "Tambah {{count}}",
     "added_other": "{{count}} orang dengan {{name}}",
-    "rolesOf": "Peran {{name}}",
     "rolesCta": "Peran",
     "aboveYou": "Di atas peranmu",
     "search": "Cari peran",
@@ -6586,7 +6523,6 @@
     "holders": {
       "agent": "{{name}} adalah agen. Agen tidak punya peran.",
       "removed": "{{person}} tidak lagi punya {{name}}",
-      "undo": "Urungkan",
       "selfTitle": "Keluarkan dirimu dari {{name}}?",
       "selfText": "Kamu kehilangan apa yang hanya diberikan {{name}}. Hanya orang di atasmu yang bisa mengembalikannya.",
       "noMatch": "Tidak ada orang dengan “{{q}}”."
@@ -7241,18 +7177,9 @@
     }
   },
   "invite": {
-    "invitedYou": "{{name}} mengundangmu ke {{org}}",
-    "invitedYouNoName": "Kamu diundang ke {{org}}",
-    "joinAs": "Kamu bergabung sebagai <b>{{role}}</b>.",
     "getApp": "Dapatkan aplikasi ponsel",
     "emailHelp": "Undangan ini hanya berlaku untuk email ini.",
     "createPassword": "Buat kata sandi",
-    "accept": "Terima dan bergabung ke {{org}}",
-    "haveAccountWithEmail": "Sudah punya akun dengan email ini?",
-    "signedInAs": "Kamu masuk sebagai {{email}}.",
-    "wrongAccount": "Undangan ini dikirim ke {{email}}. Keluar lalu masuk dengan email itu untuk menerimanya.",
-    "expiredTitle": "Undangan ini sudah kedaluwarsa",
-    "expiredText": "Undangan berlaku 7 hari.",
     "askNew": "Minta undangan baru",
     "askedNew": "Permintaan terkirim",
     "askNewFailed": "Kami tidak bisa memintanya dari sini: tautan ini mungkin sudah diganti undangan yang lebih baru atau dibatalkan. Cari email undangan terbaru, atau tanyakan ke orang yang mengundangmu.",
@@ -7429,31 +7356,8 @@
       "customer": "Tulis balasan untuk pelanggan",
       "competition": "Teliti pesaing saya"
     },
-    "stepsLabel": "Langkah untuk memulai",
     "deleteLink": "Hapus ruang kerja ini",
-    "optionalTag": "opsional",
     "stepDone": "(selesai)",
-    "stepNames": {
-      "workspace": "Ruang kerja",
-      "context": "Konteks",
-      "import": "Bawa agenmu",
-      "agents": "Agen",
-      "brand": "Merekmu",
-      "computer": "Komputer",
-      "ai": "AI",
-      "team": "Tim",
-      "done": "Selesai"
-    },
-    "hosts": {
-      "ada": "Hai, aku Ada. Aku akan menyiapkan semuanya bersamamu.",
-      "lia": "Hai, aku Lia. Aku melakukan riset.",
-      "theo": "Senang berkenalan, aku Theo. Aku mengatur tugas tim.",
-      "atlas": "Halo, ini Atlas. Aku mengurus komputer."
-    },
-    "progress": {
-      "left_other": "{{count}} langkah lagi",
-      "done": "Semua siap"
-    },
     "company": {
       "title": "Ceritakan tentang perusahaan Anda",
       "lead": "Namanya, apa yang dikerjakan, dan di mana orang menemukannya. Tim membacanya sebelum bekerja.",
@@ -7470,62 +7374,12 @@
     },
     "flow": {
       "steps": {
-        "name": "Perusahaan Anda",
-        "business": "Apa yang kalian lakukan",
-        "you": "Tentang kamu",
-        "team": "Timmu",
-        "who": "Siapa yang masuk",
-        "brand": "Merek Anda",
         "plan": "Nyalakan tim",
-        "ai": "AI",
-        "people": "Undang orang",
-        "namePersonal": "Untuk apa",
-        "teamPersonal": "Agenmu",
-        "whoPersonal": "Siapa yang masuk",
-        "brandPersonal": "Merek Anda",
-        "planPersonal": "Nyalakan agen",
-        "aiPersonal": "Hubungkan AI"
+        "planPersonal": "Nyalakan agen"
       },
       "stepOf": "Langkah {{n}} dari {{total}}",
       "lodi": {
-        "name": "Hai, {{first}}. Aku {{name}}. Aku akan menyusun tim bersamamu dalam sekitar dua menit.",
-        "business": "Dengan ini aku tahu siapa yang perlu masuk tim.",
-        "team": "Ini tim yang akan aku susun. Kamu bisa mengubah semuanya nanti.",
-        "teamMade": "Timnya sudah tersusun. Kita lanjut kapan pun kamu siap.",
-        "teamMadePersonal": "Agenmu sudah di sini. Kita lanjut kapan pun kamu siap.",
-        "who": "Tim Doug sudah tahu keahliannya. Pilih siapa yang masuk sekarang, sisanya bisa menyusul.",
-        "brand": "Sebelum mereka mulai: ajari mereka merek Anda. ROSA dan SONY membacanya sebelum setiap karya.",
-        "plan": "Setelah paketnya, tinggal hubungkan AI. Nanti aku tunjukkan di mana.",
-        "planThen": "Setelah paketnya aktif, layar berikutnya untuk menghubungkan AI-mu.",
-        "you": "Sebelum tim, sedikit tentang kamu.",
-        "youPersonal": "Sebelum agen-agenmu, sedikit tentang kamu.",
-        "ask": "Sudah punya tim di tempat lain? Aku bawa semuanya ke sini.",
-        "start": "Aku punya tim yang siap untuk pekerjaan kalian. Atau kita mulai berdua saja.",
-        "askPersonal": "Sudah memakai agen di tempat lain? Aku bawa semuanya ke sini.",
-        "bring": "Salin permintaannya, tempel di {{app}}, lalu bawa jawabannya. Sisanya urusanku.",
-        "bringFiles": "Taruh di sini apa yang diekspor aplikasinya. Sisanya urusanku.",
-        "bringMcp": "Ikuti langkahnya di aplikasi, lalu aplikasinya sendiri yang membuat agen di sini. Aku pantau kedatangannya.",
-        "found": "Timmu sudah ketemu. Cek apakah semuanya ada.",
-        "foundPersonal": "Agenmu sudah ketemu. Cek apakah semuanya ada.",
-        "ai": "Langkah terakhir. Pilih AI yang sudah kamu pakai dan timmu bangun.",
-        "aiPersonal": "Langkah terakhir. Pilih AI yang sudah kamu pakai dan aku bangun.",
-        "aiThen": "Pilih AI yang sudah kamu pakai dan timmu bangun. Setelah itu, tinggal mengundang orang-orangnya.",
-        "aiThenAlone": "Pilih AI yang sudah kamu pakai dan aku bangun. Setelah itu, tinggal mengundang orang-orangnya.",
-        "connected": "Nah, beres. Panggil aku di ruang kerja dan aku tunjukkan sisanya.",
-        "connectedThen": "Nah, beres. Tinggal mengundang orang-orang yang bekerja denganmu.",
-        "people": "Sekarang orang-orangnya. Kasih tahu email mereka dan aku kirim undangannya.",
-        "peopleLink": "Sekarang orang-orangnya. Kirim tautannya ke mereka dan aku tunjukkan tiap permintaan."
-      },
-      "you": {
-        "title": "Sekarang, tentang kamu",
-        "lead": "Nama dan fotomu terlihat oleh tim dan para agen.",
-        "leadPersonal": "Nama dan fotomu terlihat oleh agen-agenmu.",
-        "photo": "Fotomu",
-        "build": "Buat avatar",
-        "edit": "Ubah avatar",
-        "upload": "Unggah foto",
-        "area": "Kamu mengurus bidang apa?",
-        "areaHint": "Opsional. Hanya supaya kami tahu siapa yang memakai DougBot."
+        "plan": "Setelah paketnya, tinggal hubungkan AI. Nanti aku tunjukkan di mana."
       },
       "area": {
         "options": {
@@ -7538,114 +7392,8 @@
           "other": "Lainnya"
         }
       },
-      "preview": {
-        "label": "Ruang kerjamu, saat kamu menjawab",
-        "name": "Ruang kerjamu",
-        "ghost": "Timmu muncul di sini",
-        "ghostPersonal": "Agenmu muncul di sini"
-      },
-      "team": {
-        "title": "Timmu",
-        "madeLead": "Mereka sudah ada di ruang kerja. Kamu bisa menyesuaikan masing-masing nanti.",
-        "start": {
-          "title": "Bagaimana kamu mau memulai tim?",
-          "lead": "Semuanya bisa diubah nanti, tidak ada yang hilang.",
-          "template": "Mulai dengan tim siap pakai",
-          "templateText_other": "{{count}} agen dari template {{template}}, masing-masing di kanalnya sendiri, dengan rutinitas yang sudah siap.",
-          "scratch": "Mulai dari nol",
-          "scratchText": "Hanya {{name}}, tangan kananmu. Setiap agen kamu buat nanti, dengan caramu sendiri.",
-          "scratchWho": "{{name}} dan agen yang kamu buat",
-          "see": "Lihat tim siap pakai",
-          "scratchGo": "Lanjut hanya dengan {{name}}",
-          "doug": "Mulai dengan Tim Doug",
-          "dougBadge": "Disarankan",
-          "dougText": "Tim yang menjalankan operasi Doug: desain, video, iklan, strategi, media sosial, kode, dan keuangan. Mereka datang tanpa memori apa pun, siap mempelajari perusahaan Anda.",
-          "dougWho_other": "{{count}} agen",
-          "dougGo": "Pilih siapa yang masuk"
-        },
-        "ask": {
-          "title": "Sudah punya agen di aplikasi lain?",
-          "lead": "Kalau ada, aku bawa seluruh timnya: instruksi, skill, dan rutinitas.",
-          "leadPersonal": "Kalau ada, aku bawa semuanya: instruksi, skill, dan rutinitas.",
-          "none": "Belum pakai satu pun",
-          "noneText": "Aku susun tim untuk {{org}} berdasarkan apa yang kalian lakukan.",
-          "noneTextPersonal": "Kita mulai berdua saja. Agen bisa menyusul nanti, kapan pun kamu mau.",
-          "from": "Bawa dari {{app}}",
-          "fresh": "Susun tim baru",
-          "freshPersonal": "Lanjut tanpa agen",
-          "skip": "Lewati langkah ini",
-          "skipText": "Kamu bisa membuat agen nanti, satu per satu."
-        },
-        "bring": {
-          "title": "Bawa timmu dari {{app}}",
-          "titlePersonal": "Bawa agenmu dari {{app}}",
-          "titleOther": "Bawa timmu dari aplikasi lain",
-          "titleOtherPersonal": "Bawa agenmu dari aplikasi lain",
-          "lead": "Cuma semenit. Di sana tidak ada yang berubah.",
-          "ask": "Minta {{app}} mengekspor",
-          "paste": "Tempel di obrolanmu dengan {{app}}.",
-          "reply": "Ia menjawab dengan JSON: salin seluruh jawabannya dan tempel di kolom bawah.",
-          "field": "Tempel jawaban dari {{app}} di sini",
-          "placeholder": "JSON jawabannya",
-          "read": "Baca jawabannya",
-          "fresh": "Aku lebih suka menyusun tim baru"
-        },
-        "found": {
-          "title_other": "Ketemu {{count}} agen di {{app}}",
-          "lead": "Mereka datang dengan instruksi, skill, dan rutinitas yang sudah mereka punya. Kamu bisa mengubah semuanya nanti.",
-          "bring": "Bawa timnya",
-          "bringPersonal": "Bawa agennya"
-        }
-      },
-      "who": {
-        "title": "Siapa yang masuk ke tim Anda?",
-        "lead": "Hapus centang siapa yang belum Anda butuhkan sekarang. Anda bisa memanggil siapa pun nanti, di Tim › Agen baru.",
-        "fixed": "Tetap",
-        "teamOf_other": "{{count}} di timnya",
-        "countAgents_other": "agen di tim",
-        "countSkills_other": "skill keahlian",
-        "countRoutines_other": "rutinitas siap, dijeda sampai Anda menyalakannya",
-        "skillsCount_other": "{{count}} skill keahlian",
-        "note": "Tidak ada yang datang dengan memori, klien, atau berkas dari perusahaan lain.",
-        "qg": "di {{channel}}",
-        "needsComputer": "butuh komputer yang terhubung",
-        "connectComputer": "Pakai komputer",
-        "computerPending": "Masih perlu komputer terhubung: {{names}}.",
-        "create": "Buat tim",
-        "required": "Wajib"
-      },
-      "brand": {
-        "title": "Ajarkan merek Anda ke tim",
-        "lead": "Dari sini ROSA mengambil identitas, SONY gaya videonya, dan Media Sosial nadanya. Semuanya hanya ada di ruang kerja Anda.",
-        "company": "Nama perusahaan",
-        "companyPlaceholder": "Toko Roti Aurora",
-        "site": "Situs web",
-        "instagram": "Instagram",
-        "instagramPlaceholder": "@perusahaan",
-        "audience": "Audiens",
-        "audiencePlaceholder": "Siapa yang membeli dari Anda?",
-        "tone": "Nada bicara",
-        "toneOwn": "Tulis sendiri",
-        "tonePlaceholder": "Dengan kata-kata Anda: bagaimana merek berbicara",
-        "manual": "Panduan merek, logo, font, dan warna",
-        "manualText": "PDF, Figma, gambar, atau tautan. Menjadi skill «Merek {{company}}» untuk seluruh tim.",
-        "manualPick": "Pilih berkas",
-        "manualLink": "Tempel tautan",
-        "manualLinkPlaceholder": "https://drive.google.com/…",
-        "manualAdd": "Tambah",
-        "required": "Wajib",
-        "saved": "Terunggah",
-        "failed": "Gagal diunggah: {{reason}}",
-        "missingCompany": "Sebutkan nama perusahaan.",
-        "missingTone": "Pilih nada bicara atau tulis dengan kata-katamu.",
-        "removeSaved": "Ikut hilang dari merek tersimpan. Hapus?",
-        "madeTitle": "Tim sudah mempelajari merek Anda",
-        "made": "«Merek {{company}}» kini menjadi skill yang dibaca ROSA, SONY, Media Sosial, dan CHESS."
-      },
       "plan": {
         "title": "Nyalakan timmu",
-        "lead": "Timmu sudah siap. Dengan paketnya dan sebuah AI, tim mulai hari ini.",
-        "leadAlone": "Dengan paketnya dan sebuah AI, tangan kananmu mulai hari ini. Agen lainnya bisa kamu buat nanti.",
         "asleep": "Tidur sampai ada paket",
         "price": "<b>Paket {{name}}</b> · {{price}} per bulan",
         "name": "<b>Paket {{name}}</b>",
@@ -7656,27 +7404,13 @@
         "skip": "Nyalakan nanti dan lihat-lihat ruang kerja dulu",
         "next": "Berikutnya: hubungkan AI-mu.",
         "titlePersonal": "Nyalakan agenmu",
-        "leadPersonal": "Dengan paketnya dan sebuah AI, mereka mulai hari ini.",
         "asleepPersonal": "Tidur sampai ada paket",
         "ctaPersonal": "Nyalakan agen"
       },
       "ai": {
-        "titlePersonal": "Hubungkan AI supaya agenmu bisa berpikir",
-        "titleAlone": "Hubungkan AI supaya {{name}} bisa berpikir",
         "later": "Hubungkan nanti",
-        "doneTitle": "Beres. Tim {{org}} sudah berpikir.",
-        "doneTitlePersonal": "Beres. {{name}} sudah berpikir.",
-        "doneLead": "{{label}}-mu menjawab untuk semua agen. Nanti bisa diganti satu per satu.",
-        "doneLeadAny": "AI yang kamu hubungkan menjawab untuk semua agen. Nanti bisa diganti satu per satu.",
         "connected": "Terhubung",
-        "enter": "Masuk ke ruang kerja",
-        "awake": "Timmu sudah bangun",
-        "answer_other": "{{names}} sudah bisa menjawab.",
-        "readyPersonal": "Agenmu sudah siap",
-        "readyAlone": "{{name}} sudah siap",
-        "wakePersonal": "Tinggal butuh AI untuk bangun.",
-        "awakePersonal": "Agenmu sudah bangun",
-        "awakeAlone": "{{name}} sudah bangun"
+        "enter": "Masuk ke ruang kerja"
       },
       "people": {
         "title": "Siapa yang bekerja denganmu?",
@@ -7686,90 +7420,18 @@
       },
       "account": "Akunmu"
     },
-    "railValue": {
-      "context": "Sudah ditulis",
-      "skipped": "Dilewati",
-      "later": "Nanti",
-      "on": "Aktif",
-      "ai": "Terhubung",
-      "invites_other": "{{count}} undangan"
-    },
     "back": "Kembali",
     "leave": "Kembali ke {{name}}",
     "actions": {
-      "continue": "Lanjut",
-      "create_other": "Buat {{count}} agen",
-      "saveAndContinue": "Simpan dan lanjut",
-      "invite_other": "Undang {{count}} orang"
-    },
-    "yourCompany": "perusahaanmu",
-    "purpose": {
-      "title": "Untuk apa kamu akan memakai DougBot?",
-      "lead": "Bisa diubah nanti, tidak ada yang hilang.",
-      "personal": "Untukku",
-      "personalText": "Agen yang mengurus harimu.",
-      "team": "Untuk timku",
-      "teamText": "Orang dan agen bekerja bersama, dengan kanal, peran, dan persetujuan.",
-      "personalExamples": "Harimu jam 7 · Tagihan · Latihan",
-      "teamExamples": "Layanan pelanggan · Keuangan · Laporan",
-      "personalLine": "Agen yang mengurus harimu.",
-      "teamLine": "Orang dan agen di satu tempat.",
-      "activities": {
-        "agenda": "Agenda harian",
-        "home": "Rumah",
-        "bills": "Tagihan",
-        "studies": "Belajar",
-        "travel": "Perjalanan",
-        "support": "Layanan pelanggan",
-        "finance": "Keuangan",
-        "reports": "Laporan",
-        "sales": "Penjualan"
-      }
+      "continue": "Lanjut"
     },
     "personal": {
       "name": "Pribadi"
     },
     "workspace": {
-      "title": "Apa nama ruang kerjamu?",
-      "lead": "Tempat tim dan agen berbicara.",
-      "zone": "Zona waktu: {{zone}}",
-      "zoneChange": "ubah",
-      "logoHelp": "PNG dengan latar transparan terlihat paling bagus. Logo tampil di bilah samping untuk semua orang.",
-      "logoPick": "Pilih logo",
-      "logoChange": "Ganti logo",
-      "name": "Nama",
       "namePlaceholder": "Misalnya, Acme",
-      "timezone": "Zona waktu",
-      "timezoneHelp": "Untuk rutinitas dan pengingat. Terdeteksi dari browsermu.",
       "inviteOnly": "Ruang kerja baru perlu undangan untuk saat ini.",
       "inviteOnlyAsk": "Ruang kerja baru perlu undangan untuk saat ini. Minta undangan di {{email}}."
-    },
-    "vault": {
-      "title": "Sudah punya dokumentasi di Obsidian?",
-      "text": "Itu akan menjadi wiki ruang kerja.",
-      "ready": "Siap",
-      "optional": "opsional",
-      "when": "Masuk ke wiki saat kamu lanjut."
-    },
-    "context": {
-      "title": "Apa yang dilakukan perusahaanmu?",
-      "lead": "Aku dan agen lain membacanya sebelum menjawab.",
-      "starters": {
-        "sell": {
-          "label": "Apa yang kamu jual",
-          "text": "Yang kami jual: "
-        },
-        "who": {
-          "label": "Untuk siapa",
-          "text": "Pelanggan kami: "
-        },
-        "rules": {
-          "label": "Aturan internal",
-          "text": "Aturan internal: "
-        }
-      },
-      "label": "Konteks",
-      "placeholder": "Misalnya, {{org}} menjual perangkat lunak inventaris untuk peritel. Kami berbicara dengan pelanggan dalam bahasa Inggris. Deploy hanya di hari Selasa, disetujui oleh John."
     },
     "import": {
       "title": "Sudah memakai agen di aplikasi lain?",
@@ -8002,45 +7664,13 @@
         "tooMany": "Terlalu banyak item sekaligus. Hapus centang beberapa, impor, lalu bawa sisanya."
       }
     },
-    "agents": {
-      "title": "Pertahankan tim ini?",
-      "lead": "Aku sudah masuk: hapus centang siapa pun yang tidak kamu inginkan.",
-      "listLabel": "Agen siap pakai",
-      "importedTitle": "Agenmu, dan siapa lagi?",
-      "importedLabel": "Agen yang diimpor"
-    },
     "brain": {
-      "title": "Siapa yang berpikir",
       "failed": "Beberapa agen tidak bisa beralih ke akun {{brand}} di {{computer}}. Kamu bisa mengalihkan masing-masing di halamannya."
-    },
-    "presets": {
-      "theo": {
-        "name": "Theo",
-        "role": "PM",
-        "desc": "Mengatur tugas dan menjaga roadmap tetap terkini."
-      },
-      "ada": {
-        "name": "Ada",
-        "role": "Dev",
-        "desc": "Menulis kode di branch, meninjau PR, dan menyelidiki bug."
-      },
-      "lia": {
-        "name": "Lia",
-        "role": "Riset",
-        "desc": "Meneliti pasar, pesaing, dan masukan.",
-        "instructions": "Meneliti pasar, pesaing, dan masukan.\nMelihat sumbernya dulu (masukan, analitik, web, riset sebelumnya) dan mengutipnya: tautan, angka, dan tanggal.\nDiakhiri dengan rekomendasi, bukan sekadar ringkasan."
-      },
-      "atlas": {
-        "name": "Atlas",
-        "role": "Ops",
-        "desc": "Memantau galat, antrean, dan deploy."
-      }
     },
     "keyStep": {
       "title": "AI mana yang akan mereka pakai?",
       "lead": "Masuk dengan paket AI-mu: tidak perlu kunci API.",
       "paid": "Paket DougBot-mu sudah aktif. Komputer mereka sedang disiapkan.",
-      "confirming": "Mengonfirmasi pembayaran untuk paket DougBot ruang kerja ini.",
       "leadNoComputer": "Agenmu berpikir dengan kunci API, atau dengan paket AI-mu di komputer yang kamu hubungkan."
     },
     "jev": {
@@ -8048,11 +7678,7 @@
       "lead": "Jev, dari TypeSafe, membuat keputusan cepat untuk mereka."
     },
     "budget": {
-      "title": "Batas pengeluaran per agen",
-      "label": "Batas bulanan per agen, dalam dolar",
-      "perMonth": "/bulan",
-      "noteKey": "Hanya untuk penggunaan API, ditagih oleh penyedia kunci, bukan oleh DougBot. Saat agen mencapainya, agen berhenti dan memberitahumu. Paket tidak dihitung di sini.",
-      "notePlatform": "Hanya untuk penggunaan API. Saat agen mencapainya, agen berhenti dan memberitahumu."
+      "noteKey": "Hanya untuk penggunaan API, ditagih oleh penyedia kunci, bukan oleh DougBot. Saat agen mencapainya, agen berhenti dan memberitahumu. Paket tidak dihitung di sini."
     },
     "keySite": "Buat kunci di {{site}}.",
     "keyNotPlan": "Pakai kunci bayar sesuai pemakaian: kunci dari paket langganan hanya berfungsi di alat coding.",
@@ -8105,20 +7731,8 @@
       }
     },
     "team": {
-      "title": "Siapa lagi yang bekerja denganmu?",
-      "payment": "Kamu bisa mengundang timmu setelah memilih paket DougBot.",
-      "lead": "Undang mereka lewat email, atau bagikan tautannya.",
-      "leadLink": "Bagikan tautan undangan kepada mereka.",
-      "emails": "Email",
       "placeholder": "nama@perusahaan.com",
-      "more": "Email lainnya…",
-      "emailsHint": "Tiap orang menerima undangan lewat email dan langsung bergabung.",
-      "invalidHelp": "Periksa email yang ditandai: mereka tidak akan diundang.",
-      "sent": "diundang",
-      "link": "Tautan undangan",
-      "linkHint": "Berlaku 30 hari. Matikan di Anggota.",
-      "linkHelp": "Kamu menyetujui tiap orang yang meminta.",
-      "meet": "Mereka akan bertemu di #general:"
+      "emailsHint": "Tiap orang menerima undangan lewat email dan langsung bergabung."
     },
     "done": {
       "title": "Selamat datang di {{org}}",
@@ -8150,7 +7764,6 @@
         "skip": "Buka #general tanpa mengirim"
       }
     },
-    "skip": "Lewati langkah ini",
     "confirmation": {
       "sent": "Kami mengirim tautan konfirmasi ke {{email}}.",
       "first": "Sudah diundang? Konfirmasi email-mu dulu."
@@ -8431,7 +8044,6 @@
     "dropHere": "Seret agen ke sini",
     "moved": "{{name}} pindah ke {{group}}",
     "movedOut": "{{name}} keluar dari {{group}}",
-    "undo": "Urungkan",
     "instructionsLabel": "Instruksi tetap untuk departemen ini",
     "instructionsPlaceholder": "Aturan opsional yang diikuti semua agen di departemen ini.",
     "instructionsEmpty": "Belum ada instruksi tetap untuk departemen ini."
@@ -8563,7 +8175,6 @@
       "lodi": "Menata tim bersamamu",
       "hint": "Seret agen ke kanal lain dan {{name}} menyiapkan perubahan untuk kamu terapkan",
       "proposed": "{{name}} menyiapkan perubahan di percakapanmu. Terapkan di sana.",
-      "open": "Buka",
       "reasonMove": "Pindahkan {{agent}} dari #{{from}} ke #{{to}}, dari peta tim.",
       "reasonJoin": "Tambahkan {{agent}} ke #{{to}}, dari peta tim.",
       "waiting_other": "{{count}} permintaan menunggu persetujuan",
@@ -10104,7 +9715,6 @@
   "inlineProposal": {
     "group": "Perubahan yang diusulkan {{name}}",
     "groupMany": "Usulan perubahan dari {{name}} untuk {{count}} agen",
-    "edit": "Ubah",
     "open": "Buka di Usulan"
   },
   "newChannel": {
@@ -11336,16 +10946,6 @@
     "going": "sedang dikerjakan",
     "failed": "tidak selesai"
   },
-  "agentProfile": {
-    "works": "Cara kerjanya",
-    "asks": "Minta persetujuanmu",
-    "knows": "Yang sudah diketahui",
-    "knowsCount_other": "{{count}} hal",
-    "uses": "{{name}} boleh memakai {{app}}",
-    "revokeTitle": "Cabut {{app}} dari {{name}}?",
-    "revokeText": "{{name}} berhenti memakai {{app}} sekarang. Kamu bisa memberikannya lagi kapan saja.",
-    "revoke": "Cabut"
-  },
   "teamOffice": {
     "search": "Cari agen atau tugas",
     "layout": "Tampilan",
@@ -11975,7 +11575,6 @@
       "mail": "Surel"
     },
     "changed": "Diubah",
-    "undo": "Urungkan",
     "undoLabel": "Urungkan: {{what}}",
     "before": "Sebelumnya:",
     "change": "Ubah",
@@ -12149,10 +11748,7 @@
       "learnedEmptyTitle": "Belajar dari setiap koreksi",
       "howTo": "Cara melakukan",
       "disputed": "Diperdebatkan",
-      "edit": "Ubah",
       "forget": "Lupakan",
-      "save": "Simpan",
-      "cancel": "Batal",
       "forgotten": "Dilupakan. Ada di Arsip jika kamu ingin mengembalikannya.",
       "saved": "Tersimpan. Sekarang dihitung terverifikasi.",
       "reachAll": "Di semua workspace",
@@ -13281,8 +12877,6 @@
     },
     "filters": "Filter orang",
     "rolesOf": "Peran {{name}}",
-    "rolesAdd": "Tambah peran",
-    "rolesChange": "Ubah peran",
     "moreOf": "Lainnya untuk {{name}}",
     "passwordLink": {
       "item": "Buat tautan kata sandi baru",
@@ -13290,8 +12884,7 @@
       "title": "Tautan kata sandi baru untuk {{name}}",
       "lead": "Berlaku sekali, selama 1 jam. Kirim lewat tempat kalian biasa mengobrol.",
       "label": "Tautan",
-      "making": "Membuat tautan…",
-      "copy": "Salin tautan"
+      "making": "Membuat tautan…"
     },
     "everyoneNote": "Semua berlaku untuk setiap orang di ruang kerja.",
     "everyoneNotePersonal": "Tanpa peran, orang itu memakai agen. Dengan {{role}}, ia membantumu mengelolanya.",
@@ -13357,14 +12950,10 @@
       "checkMarked": "Periksa email yang ditandai: mereka tidak akan menerima undangan.",
       "pasteHelp": "Tempel daftar kalau mau: koma, spasi, atau satu per baris.",
       "leftOut": "Yang sudah ada atau sudah diundang tidak ikut.",
-      "withNote": "dengan catatan",
-      "alsoJoin": "Mereka juga bergabung ke",
-      "generalAlways": "Semua orang bergabung ke #{{channel}}",
       "note": "Catatan di email",
       "optional": "(opsional)",
       "notePlaceholder": "Hai. Ayo bergabung ke {{org}}: tim dan agen semuanya ada di sini.",
       "notePlaceholderPersonal": "Hai. Gabung di sini: agen-agenku juga bisa membantumu.",
-      "or": "atau kirim tautannya",
       "send_other": "Undang {{count}} orang",
       "sent": "Undangan terkirim ke {{email}}.",
       "sentMany": "{{count}} undangan terkirim.",
@@ -13377,46 +12966,29 @@
         "open": "Lihat tautan"
       },
       "role": {
-        "titleOnePersonal": "Apa yang bisa dilakukan {{name}} di sini?",
-        "leadPersonal": "Bisa diubah nanti.",
         "uses": "Memakai agen",
         "usesText": "Mengobrol dengan agen dan memakai apa yang dibagikan.",
         "helps": "Membantumu mengelolanya",
         "helpsText": "Bisa mengubah agen, pengaturan, dan siapa yang ada di sini, sepertimu. Melihat semua yang dibagikan di sini, kecuali pesan langsungmu."
       },
       "where": {
-        "titleOne": "Grup mana yang langsung diikuti {{name}}?",
-        "titleMany": "Grup mana yang langsung diikuti orang-orang ini?",
-        "titleOnePersonal": "Percakapan grup mana yang langsung diikuti {{name}}?",
-        "titleManyPersonal": "Percakapan grup mana yang langsung diikuti orang-orang ini?",
-        "lead": "Semua orang mulai di #{{channel}}. Sisanya kamu yang pilih.",
-        "label": "Grup",
-        "labelPersonal": "Percakapan grup",
-        "everyone": "Semua orang ikut",
         "private": "Privat · kamu ada di sini",
         "people_other": "{{count}} orang"
       },
       "again": "Undang orang lain",
       "finish": "Selesai",
       "linkStep": {
-        "title": "Ini tautan {{org}}.",
-        "titlePersonal": "Ini tautan ruang kerjamu.",
         "lead": "Yang membukanya meminta bergabung. Aku tunjukkan tiap permintaan, dan kamu menyetujui.",
         "how1": "Orang itu membuka tautan dan menyebutkan siapa dirinya.",
         "how2": "Permintaan sampai ke yang bisa mengundang, di sini dan di ponsel.",
-        "how3": "Kamu menyetujui dan memilih peran orang itu saat bergabung.",
-        "waiting_other": "{{count}} permintaan menunggumu",
-        "seeRequests": "Lihat permintaan",
-        "byEmail": "Undang lewat email"
+        "how3": "Kamu menyetujui dan memilih peran orang itu saat bergabung."
       }
     },
     "invitations": {
-      "title": "Undangan terkirim",
       "empty": "Tidak ada undangan yang terbuka.",
       "label": "Undangan untuk {{email}}",
       "mine": "undanganmu",
       "by": "undangan dari {{name}}",
-      "sentWhen": "dikirim {{when}}",
       "expires": "Berakhir dalam {{left}}",
       "expired": "Berakhir {{when}}",
       "renewedState": "Diperpanjang · berlaku sampai {{date}}",
@@ -13436,13 +13008,10 @@
       "drop": "Hapus",
       "dropped": "{{email}} sudah dihapus dari daftar.",
       "more": "Lainnya untuk {{email}}",
-      "changeRole": "Ubah peran",
       "cancel": "Batalkan undangan",
       "linkStays": "Mengirim ulang tidak mengubah tautan. Jika terkirim ke orang yang salah, batalkan lalu undang lagi.",
       "cancelled": "Undangan {{email}} dibatalkan.",
-      "roleTitle": "Peran {{email}}",
-      "roleText": "Mengubah apa yang mereka dapat saat bergabung. Tautannya tetap sama.",
-      "roleSaved": "{{email}} bergabung sebagai {{roles}}."
+      "roleText": "Mengubah apa yang mereka dapat saat bergabung. Tautannya tetap sama."
     },
     "suggest": {
       "title": "Mau mengajak seseorang ke {{org}}?",
@@ -13489,7 +13058,6 @@
     },
     "activeNow": "Aktif sekarang",
     "joined": "Bergabung {{when}}",
-    "roleOf": "Peran {{name}}",
     "agents": "Agen",
     "requests": {
       "title": "Permintaan bergabung",
@@ -13521,7 +13089,6 @@
     },
     "link": {
       "title": "Tautan undangan",
-      "help": "Admin menyetujui tiap orang yang meminta. Berlaku sampai {{date}}.",
       "make": "Buat tautan",
       "turnOff": "Matikan",
       "turnOffTitle": "Matikan tautan?",
@@ -13529,8 +13096,6 @@
       "earlier": "Tautan sebelumnya, dibuat oleh {{name}} {{when}}. Berlaku sampai {{date}}.",
       "earlierNoName": "Tautan sebelumnya, dibuat {{when}}. Berlaku sampai {{date}}.",
       "until": "Berlaku sampai {{date}}",
-      "renew": "Perpanjang",
-      "renewed": "Tautan berlaku sampai {{date}}. Tautannya masih sama.",
       "none": "Tidak ada tautan aktif."
     },
     "ownerLine": "Pemilik: {{name}}",
@@ -13924,7 +13489,6 @@
     "emptyTitle": "Beri pekerjaan penanggung jawab dan tanggal",
     "panelLabel": "Tugas #{{number}}",
     "openPage": "Buka halaman tugas",
-    "close": "Tutup",
     "moved": "#{{number}} di {{status}}.",
     "movedTo": "Dipindahkan ke {{column}}",
     "newIn": "Tugas baru di {{column}}",
@@ -14048,7 +13612,6 @@
         "canceled": "Tugas yang dibatalkan pindah ke kolom pertama Dibatalkan."
       },
       "create": "Tambah kolom",
-      "cancel": "Batal",
       "created": "Kolom {{name}} dibuat",
       "createdDetail": "Di {{stage}}",
       "renamed": "Nama kolom diganti menjadi {{name}}",
@@ -14061,7 +13624,6 @@
       "deleted": "Kolom {{name}} dihapus",
       "deletedDetail_other": "{{count}} tugas dipindahkan ke {{name}}"
     },
-    "undo": "Urungkan",
     "criteriaLabel": "{{done}} dari {{total}} kriteria penerimaan",
     "checkedBy": "Dicentang oleh {{name}}",
     "auto": "otomatis",
@@ -14163,7 +13725,6 @@
       "due": "Tenggat (opsional)",
       "dueHelp": "{{example}} atau {{exampleYear}}.",
       "dueInvalid": "Pakai {{example}} atau {{exampleYear}}.",
-      "cancel": "Batal",
       "create": "Buat tugas",
       "created": "Tugas #{{number}} dibuat.",
       "notStarted": "Tugas #{{number}} dibuat, tapi {{name}} belum mulai.",
@@ -14225,7 +13786,6 @@
       "toggle_other": "Percakapan, {{count}} pesan",
       "title": "Percakapan tugas",
       "messages_other": "{{count}} pesan",
-      "open": "Buka",
       "start": "Bicarakan tugas ini",
       "close": "Tutup percakapan"
     },
@@ -14777,7 +14337,6 @@
     "resume": "Lanjutkan",
     "pause": "Jeda",
     "edit": "Ubah",
-    "editName": "Ubah {{name}}",
     "editTitle": "Ubah rutinitas",
     "more": "Tindakan lainnya: {{name}}",
     "duplicate": "Duplikat",
@@ -14896,8 +14455,6 @@
     "once": "Sekali · {{weekday}}, {{date}} pukul {{time}}{{zone}}",
     "reminder": "Pengingat",
     "onceChip": "Tugas sekali jalan",
-    "recurringChip": "Berulang",
-    "fired": "Terkirim",
     "canceled": "Dibatalkan",
     "done": "Selesai",
     "doneToggle": "Selesai ({{count}})",
@@ -14927,12 +14484,8 @@
     "next": "Berikutnya: {{when}}",
     "waitingEvent": "Menunggu peristiwa berikutnya",
     "paused": "Dijeda",
-    "last": "Terakhir: {{when}} · {{summary}}",
-    "never": "Terakhir: belum pernah jalan",
     "runNow": "Jalankan sekarang",
-    "running": "Berjalan…",
     "runs": "Lihat proses",
-    "runsTitle": "Riwayat proses: {{name}}",
     "noRuns": "Belum pernah jalan.",
     "statusWord": {
       "ok": "menjawab",
@@ -15000,8 +14553,6 @@
       "agentRoutines_other": "{{count}} rutinitas",
       "andMore": "{{name}} dan {{count}} lainnya",
       "pick": "Lihat rutinitas {{name}}",
-      "restLater_other": "{{count}} agen lagi berjalan nanti",
-      "restIdle_other": "{{count}} tanpa jadwal dalam {{hours}} jam ke depan",
       "showAll": "Tampilkan semua",
       "legend": {
         "ok": "menjawab",
@@ -15020,15 +14571,12 @@
       "when": "Kapan",
       "where": "Dikirim ke mana",
       "runs": "Riwayat proses",
-      "runningBy": "{{name}} sedang mengerjakannya",
-      "runningBy_female": "{{name}} sedang mengerjakannya",
       "firstRun": "Yang pertama {{when}}.",
       "eventEvery": "Berjalan setiap kali peristiwanya datang.",
       "state": {
         "live": "Berjalan",
         "paused": "Dijeda",
-        "done": "Selesai",
-        "running": "Sedang berjalan"
+        "done": "Selesai"
       },
       "report": "Kapan dia memposting",
       "runsOn": "Tempat berjalan",
@@ -15294,7 +14842,6 @@
         "prompt": "Periksa tugas yang melewati tenggat. Lihat apa yang menghambat kemajuannya dan usulkan langkah nyata berikutnya atau penjadwalan ulang untuk penanggung jawabnya."
       }
     },
-    "close": "Tutup",
     "event": {
       "sentry": {
         "issue_created": "Error Sentry baru"
@@ -15383,13 +14930,9 @@
         "notMcpRoutine": "Rutinitas ini tidak dimulai oleh peristiwa MCP."
       }
     },
-    "when": {
-      "event": "Kapan: {{event}}"
-    },
     "form": {
       "active": "Aktif: berjalan sesuai jadwal",
       "title": "Judul",
-      "save": "Simpan",
       "saved": "Rutinitas disimpan. {{next}}",
       "savedNoNext": "Rutinitas disimpan.",
       "utcHint": "Rutinitas ini berjalan dalam UTC. Pakai {{zone}} saja?",
@@ -15410,7 +14953,6 @@
         "connector": "Email MillionSend"
       },
       "frequency": "Frekuensi",
-      "frequencyPlaceholder": "Misalnya: setiap Senin pukul 9 pagi",
       "onceWhen": "Kapan",
       "oncePlaceholder": "Mis. besok jam 17.00",
       "onceRepeats": "Itu berulang. Pilih Rutinitas berulang.",
@@ -15423,7 +14965,6 @@
       "timezone": "Zona waktu",
       "event": "Peristiwa",
       "eventHelp": "Datang lewat konektor {{org}}. Agen menerima peristiwa itu sebagai konteks.",
-      "cancel": "Batal",
       "create": "Buat rutinitas",
       "created": "Rutinitas dibuat.",
       "required": "Sebutkan apa yang harus dikerjakan agen.",
@@ -15742,7 +15283,6 @@
     "occurrences": "kali",
     "timezone": "Zona waktu",
     "upcoming": "Berikutnya",
-    "phrase": "Atau ketik saja",
     "phrasePlaceholder": "Misalnya setiap 2 minggu, Senin dan Rabu pukul 9 pagi",
     "s": {
       "once": "Sekali, pada {{date}}",
@@ -15871,7 +15411,6 @@
     "allDay": "Sepanjang hari",
     "now": "Sekarang",
     "recurring": "Acara berulang",
-    "edit": "Ubah",
     "delete": "Hapus",
     "deleted": "Acara dihapus.",
     "moved": "Acara dipindahkan.",
@@ -15911,10 +15450,8 @@
       "location": "Lokasi atau tautan",
       "locationPlaceholder": "Ruangan, alamat, atau tautan panggilan",
       "description": "Deskripsi",
-      "cancel": "Batal",
       "create": "Buat acara",
-      "created": "Acara dibuat.",
-      "save": "Simpan"
+      "created": "Acara dibuat."
     }
   },
   "skills": {
@@ -19526,7 +19063,6 @@
       "unknown": "Tidak bisa terhubung sekarang. Coba lagi sebentar lagi.",
       "no_databases": "Pengguna ini tidak bisa membuka database apa pun di server ini. Periksa izinnya atau awalan namanya."
     },
-    "connect": "Hubungkan",
     "connectedToast": "{{name}} terhubung.",
     "connectedToastAll_other": "{{name}} terhubung dengan {{count}} database.",
     "count_other": "{{count}} database",
@@ -21529,7 +21065,6 @@
     },
     "webhook": "Alamat webhook",
     "webhookHelp": "Balasan agen di sini dikirim ke alamat ini, ditandatangani. Kosong: app membacanya lewat API.",
-    "save": "Simpan",
     "create": "Hubungkan",
     "edit": "Edit",
     "actions": "Tindakan untuk {{name}}",
@@ -23792,7 +23327,6 @@
     "readOnlyDrive": "Hanya pembuat file dan admin yang bisa mengubah siapa yang bisa melihatnya.",
     "savedOnlyYou": "Sekarang hanya kamu yang bisa melihat file ini.",
     "savedOnlyMaker": "Sekarang hanya {{name}} yang bisa melihat file ini.",
-    "undo": "Urungkan",
     "fileRef": "File {{title}}",
     "fileRefNone": "File tanpa akses",
     "also": "{{text}}. Juga dibagikan dengan {{who}}."
@@ -24453,7 +23987,6 @@
     "lead": "Setiap klien menyetujui postinganmu lewat tautannya sendiri, tanpa akun. Kontak klien diberi tahu lewat email dan WhatsApp saat ada postingan menunggu mereka.",
     "add": "Tambah klien",
     "addTitle": "Klien baru",
-    "edit": "Ubah",
     "editTitle": "Klien",
     "remove": "Hapus",
     "removeTitle": "Hapus klien ini?",
@@ -24469,7 +24002,6 @@
     "addContact": "Tambah kontak",
     "dropContact": "Hapus kontak",
     "link": "Tautan klien",
-    "copy": "Salin tautan",
     "copied": "Tautan disalin",
     "copyFailed": "Tautan gagal disalin",
     "revoked": "Tautan telah dicabut",
@@ -24521,7 +24053,6 @@
       },
       "tools": {
         "label": "Alat presentasi",
-        "undo": "Urungkan",
         "redo": "Ulangi",
         "newSlide": "Slide baru",
         "newSlideLayout": "Slide baru dengan tata letak",
@@ -24672,8 +24203,7 @@
         "addSeries": "Tambah seri",
         "notNumber": "Ketik angka",
         "fix": "Isi setiap nilai dengan angka untuk melihat grafiknya",
-        "insert": "Sisipkan grafik",
-        "save": "Simpan"
+        "insert": "Sisipkan grafik"
       },
       "table": {
         "size": "Ukuran tabel",
@@ -24712,12 +24242,10 @@
       },
       "menu": {
         "cut": "Potong",
-        "copy": "Salin",
         "paste": "Tempel",
         "duplicate": "Duplikat",
         "editText": "Ubah teks",
         "editTable": "Ubah sel",
-        "selectAll": "Pilih semua",
         "delete": "Hapus"
       },
       "clipboard": {
@@ -24745,7 +24273,6 @@
       "title": "Judul dokumen",
       "placeholder": "Mulai menulis, atau minta bantuan agen di percakapan",
       "toolbar": "Alat dokumen",
-      "undo": "Urungkan",
       "redo": "Ulangi",
       "style": {
         "label": "Gaya teks",
@@ -24851,7 +24378,6 @@
         "closing": "Ruang kerja ini sedang dihapus. File-nya hanya bisa dibaca."
       },
       "present": "Presentasikan",
-      "download": "Unduh",
       "formats": {
         "xlsx": "Excel (.xlsx)",
         "csv": "CSV (.csv, lembar pertama)",
@@ -24867,7 +24393,6 @@
         "saveVersion": "Simpan versi…",
         "duplicate": "Duplikat",
         "showInDrive": "Tampilkan di Drive",
-        "copyLink": "Salin tautan",
         "trash": "Pindahkan ke sampah",
         "shortcuts": "Pintasan keyboard"
       },
@@ -24884,7 +24409,6 @@
       "notHere": "Jenis file ini belum bisa dibuka di sini.",
       "copyTitle": "{{title}} (salinan)",
       "duplicated": "Salinan dibuat: {{title}}",
-      "open": "Buka",
       "notFound": {
         "title": "File ini tidak ada atau tidak dibagikan denganmu",
         "back": "Kembali ke Drive"
@@ -24947,7 +24471,6 @@
       "shortcuts": {
         "title": "Pintasan keyboard",
         "general": "Umum",
-        "undo": "Urungkan",
         "redo": "Ulangi",
         "saveVersion": "Simpan sebuah versi",
         "show": "Tampilkan pintasan",
@@ -24961,7 +24484,6 @@
         "italic": "Miring",
         "fillDown": "Isi ke bawah",
         "clear": "Kosongkan sel",
-        "selectAll": "Pilih semua",
         "slides": "Di presentasi",
         "duplicate": "Duplikat",
         "remove": "Hapus",
@@ -25024,8 +24546,6 @@
         "button": "Komentar",
         "placeholder": "Minta perubahan di sini",
         "who": "{{name}} membuat perubahannya",
-        "send": "Kirim",
-        "cancel": "Batal",
         "failed": "Komentar tidak terkirim. Coba lagi.",
         "open": "Komentar terbuka",
         "done": "Diselesaikan oleh {{name}}",
@@ -25136,7 +24656,6 @@
       },
       "actions": {
         "cut": "Potong",
-        "copy": "Salin",
         "paste": "Tempel",
         "duplicate": "Duplikat",
         "delete": "Hapus",
@@ -25145,8 +24664,7 @@
         "editText": "Ubah teks",
         "openFile": "Buka file",
         "addNote": "Catatan baru",
-        "addText": "Teks baru",
-        "selectAll": "Pilih semua"
+        "addText": "Teks baru"
       },
       "arrange": {
         "label": "Atur",
@@ -25309,7 +24827,6 @@
       "inspector": {
         "title": "Gambar",
         "generated": "Gambar buatan AI",
-        "close": "Tutup",
         "prompt": "Deskripsi",
         "model": "Model",
         "askedBy": "Diminta oleh",
@@ -25317,9 +24834,7 @@
         "references": "Dibuat dari",
         "variations": "Variasi",
         "edit": "Ubah dengan AI",
-        "download": "Unduh",
         "copy": "Salin gambar",
-        "open": "Buka",
         "size": "{{w}} × {{h}} piksel",
         "uploaded": "Diunggah ke kanvas ini"
       }
@@ -25356,7 +24871,6 @@
       "toolbar": "Alat spreadsheet",
       "readOnly": "Hanya baca",
       "empty": "Spreadsheet ini kosong",
-      "undo": "Urungkan",
       "redo": "Ulangi",
       "numberFormat": "Format angka",
       "formats": {
@@ -26006,7 +25520,6 @@
     "seeTip": "Lihat detailnya",
     "open": "Buka",
     "act": {
-      "connect": "Hubungkan",
       "see": "Lihat",
       "fold": "Tutup",
       "portal": "Kirim ke portal",
@@ -26337,7 +25850,6 @@
       }
     },
     "readOnly": "Kamu bisa melihat pengaturan ini. Yang mengatur ruang kerja bisa mengubahnya.",
-    "save": "Simpan",
     "saved": "Tersimpan.",
     "saveError": "Tidak bisa menyimpan. Coba lagi.",
     "discard": "Buang perubahan",
@@ -27136,7 +26648,6 @@
     "selected_other": "{{count}} dipilih",
     "clearSelection": "Hapus pilihan",
     "someone": "Seseorang",
-    "undo": "Urungkan",
     "adjustAction": "Sesuaikan",
     "status": {
       "needsYou": "Menunggumu",
@@ -27217,7 +26728,6 @@
       "moved_other": "{{count}} pesan dipindahkan ke utas {{title}}",
       "by": "oleh {{name}} · {{time}}",
       "open": "Buka utas",
-      "openShort": "Buka",
       "reply": "Balas",
       "replies_other": "{{count}} balasan",
       "replying_other": "{{names}} sedang membalas di utas",
@@ -28462,10 +27972,8 @@
     "label": "Tindakan",
     "react": "Beri reaksi",
     "reply": "Balas",
-    "copy": "Salin",
     "copyText": "Salin teks",
     "textCopied": "Teks disalin.",
-    "copyLink": "Salin tautan",
     "openComputer": "Buka komputer",
     "linkCopied": "Tautan disalin.",
     "saveToWiki": "Simpan ke Wiki",
@@ -28477,14 +27985,11 @@
     "unpin": "Lepas sematan pesan",
     "pinned": "Pesan disematkan.",
     "unpinned": "Sematan pesan dilepas.",
-    "open": "Buka",
     "openInBrowser": "Buka di browser",
-    "download": "Unduh",
     "conversation": "Kirim pesan",
     "agentPage": "Lihat halaman",
     "back": "Kembali",
     "forward": "Maju",
-    "reload": "Muat ulang",
     "search": "Cari atau tanya…",
     "look": "Klik kanan",
     "lookOurs": "DougBot",
@@ -28596,7 +28101,6 @@
     },
     "menu": {
       "label": "Lainnya",
-      "open": "Buka",
       "refresh": "Perbarui sekarang",
       "change": "Minta {{name}} mengubahnya",
       "schedule": "Ubah kapan diperbarui",
@@ -28705,8 +28209,7 @@
       "label": "Sematkan ke dasbor",
       "done": "Disematkan ke {{where}}",
       "doneUpdating": "Disematkan ke {{where}} · {{name}} membuatnya ulang {{schedule}}",
-      "subtitle": "Data grafiknya tetap tersimpan. Agennya juga bisa menjaganya tetap terbaru.",
-      "open": "Buka"
+      "subtitle": "Data grafiknya tetap tersimpan. Agennya juga bisa menjaganya tetap terbaru."
     },
     "home": "Berandaku",
     "seeMore": "Lihat lainnya",
@@ -29255,8 +28758,7 @@
       "pause": "Jeda",
       "resume": "Lanjutkan",
       "stop": "Hentikan",
-      "empty": "Tidak ada misi aktif di percakapan ini.",
-      "open": "Buka"
+      "empty": "Tidak ada misi aktif di percakapan ini."
     }
   },
   "houseAi": {
@@ -30745,7 +30247,6 @@
     },
     "chat": {
       "openWorkspace": "Buka ruang kerja",
-      "back": "Kembali",
       "switchTo": "Bicara dengan Doug di {{workspace}}",
       "empty": "Belum ada pesan dengan Doug ini. Sapa dulu.",
       "noDm": "Percakapan dengan Doug ini belum siap. Buka ruang kerja untuk memulainya.",

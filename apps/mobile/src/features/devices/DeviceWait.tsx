@@ -1,4 +1,5 @@
 import { type Message, sendHelpers, usePostMessage } from "@dougbot/client";
+import { otherDevices, waitEndedText } from "@dougbot/client/lib/devices";
 import { errorText } from "@dougbot/client/lib/errors";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -6,7 +7,7 @@ import { EventPillAction, EventPillText, Text, useToast } from "@/ui";
 import { AskDone, AskWaiting } from "../chat/asks";
 import { useMeId, useOrgId, useWhen } from "../shared/hooks";
 import { pickOne } from "../shared/PickerSheet";
-import { deviceWaitOf, isUp, reasonText, statusView } from "./logic";
+import { deviceWaitOf, reasonText, statusView } from "./logic";
 import { useDeviceMutation, useDevices } from "./queries";
 
 type WaitMessage = Pick<Message, "meta" | "agentRunId" | "channelId" | "threadId">;
@@ -17,7 +18,9 @@ type WaitMessage = Pick<Message, "meta" | "agentRunId" | "channelId" | "threadId
  * the waiting run reads) and Stop waiting; once the device is back, a decided pill. Not a device wait: `fallback`.
  */
 export function DeviceWait({ message, fallback }: { message: WaitMessage; fallback: ReactNode }) {
+  const { t } = useTranslation();
   const info = deviceWaitOf(message.meta);
+  if (info?.over) return <AskDone done words={waitEndedText(t, { state: info.state, deviceName: info.device })} />;
   return info ? <DeviceWaitPill message={message} info={info} /> : fallback;
 }
 
@@ -39,13 +42,10 @@ function DeviceWaitPill({
   const act = useDeviceMutation((api, org, action: "retry" | "stop") =>
     api.devices.deviceWait(org, runId ?? "", action),
   );
-  if (info.over) return <AskDone done words={t("mobile.devices.wait.back", { device: info.device })} />;
   const run = (action: "retry" | "stop") =>
     act.mutate(action, { onError: (err) => toast({ title: errorText(t, err), icon: "x" }) });
   const other = async () => {
-    const usable = (devices.data?.devices ?? [])
-      .flatMap((d) => [d, ...d.phones])
-      .filter((d) => d.mayUse && isUp(d.status) && d.name !== info.device);
+    const usable = otherDevices(devices.data?.devices ?? [], info.deviceId, info.device);
     if (usable.length === 0) {
       toast({ title: t("mobile.devices.wait.none"), icon: "info" });
       return;

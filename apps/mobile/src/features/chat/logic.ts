@@ -5,7 +5,6 @@ import type {
   LiveRun,
   Message,
   MessageCard,
-  MessageConsultation,
   MessagePin,
   ReactionCount,
   RunConsultation,
@@ -18,12 +17,15 @@ import {
   type barWords,
   markedPieces,
   markInk,
+  soloAgent,
+  turnAtWork,
   waitsForWords,
 } from "@dougbot/client/lib/activity";
 import { splitChannelRefs } from "@dougbot/client/lib/channel-refs";
 import type { ChatStyle, ChatTextSize } from "@dougbot/client/lib/chat-look";
 import type { RelayedAnswer } from "@dougbot/client/lib/consult-group";
 import { consultsForLine } from "@dougbot/client/lib/consult-group";
+import { consultationsOf } from "@dougbot/client/lib/consultations";
 import { agentsByAnyHandle } from "@dougbot/client/lib/directory";
 import { type GenerationLook, generationLookOf } from "@dougbot/client/lib/generation-look";
 import { loneIdRef, splitIdRefs } from "@dougbot/client/lib/id-refs";
@@ -31,29 +33,29 @@ import { issueWorkOf } from "@dougbot/client/lib/issues";
 import { detailsAt, MENTION, plainLine, type TableAlign, tableAt } from "@dougbot/client/lib/markdown";
 import { messageMediaOf } from "@dougbot/client/lib/media";
 import { parseMessageLink } from "@dougbot/client/lib/message-links";
-import { missionCommandOf } from "@dougbot/client/lib/missions";
-import {
-  answeredNotices,
-  isAgentOnlyNotice,
-  isAnsweredNotice,
-  isEventLine,
-  isTalkerReply,
-  type NoticeView,
-  noticeOf,
-  noticeView,
-  settledNotices,
-} from "@dougbot/client/lib/notices";
+import { ordered } from "@dougbot/client/lib/message-order";
+import { MISSION_COMMANDS, missionCardRef, missionCommandOf } from "@dougbot/client/lib/missions";
+import { isEventLine, isTalkerReply, type NoticeView, noticeOf, noticeView } from "@dougbot/client/lib/notices";
 import { replyOf } from "@dougbot/client/lib/reply";
-import { isRoutineCall, routineReplyOf } from "@dougbot/client/lib/routines";
+import { routineReplyOf } from "@dougbot/client/lib/routines";
 import { secretRequestOf } from "@dougbot/client/lib/secret-requests";
+import { chatCommandNames } from "@dougbot/client/lib/slash-commands";
 import type { TableColumnKind } from "@dougbot/client/lib/table";
+import {
+  dayKeyOfMs,
+  messageKey,
+  groupsWith as sameAuthor,
+  timelineDays,
+  timelineRowKeys,
+} from "@dougbot/client/lib/timeline";
 import { usagePauseCardOf } from "@dougbot/client/lib/usage-pause";
 import { voiceOf } from "@dougbot/client/lib/voice";
 import { type AgentColorName, gradientOf, mentionTone, mixHex } from "@dougbot/ui/agent/engine";
 import { type AnswerDirective, parseAnswerDirective, shownWhileWriting } from "@dougbot/ui/answer/cards";
+import { BoundedMap } from "@dougbot/ui/bounded-map";
 import { opensWithBigNumber } from "@dougbot/ui/markdown";
 import type { TFunction } from "i18next";
-import { agentLook, previewOf } from "../shared/logic";
+import { agentLook } from "../shared/logic";
 import { continuesReply } from "./media";
 
 /**
@@ -148,8 +150,8 @@ export const chatCodeOf = (text: ChatText) => ({
 export const chatCellOf = (cell: { fontSize?: number; lineHeight?: number }, text: ChatText) => {
   const by = text.fontSize - CHAT_TEXT.md.fontSize;
   return {
-    fontSize: (cell.fontSize ?? text.fontSize) + by,
-    lineHeight: (cell.lineHeight ?? text.lineHeight) + Math.round(by * 1.4),
+    fontSize: cell.fontSize === undefined ? text.fontSize : cell.fontSize + by,
+    lineHeight: cell.lineHeight === undefined ? text.lineHeight : cell.lineHeight + Math.round(by * 1.4),
   };
 };
 
@@ -165,30 +167,15 @@ export const rowFrame = (block: number, gap: number) => ({
 
 // ── Timeline ─────────────────────────────────────────────────────────────────
 
-export const byTime = (a: Pick<Message, "createdAt" | "id">, b: Pick<Message, "createdAt" | "id">) =>
-  a.createdAt === b.createdAt ? a.id.localeCompare(b.id) : a.createdAt < b.createdAt ? -1 : 1;
+export { byTime } from "@dougbot/client/lib/message-order";
+export { GROUP_WINDOW_MS, mergeTimeline } from "@dougbot/client/lib/timeline";
+export { messageKey };
 
-/** Top-level messages plus loaded thread replies (agents answer inside the thread of the message that called them). */
-export function mergeTimeline(topLevel: Message[], threads: (Message[] | undefined)[]): Message[] {
-  const seen = new Map<string, Message>();
-  for (const m of topLevel) seen.set(m.id, m);
-  for (const list of threads) for (const m of list ?? []) seen.set(m.id, m);
-  return [...seen.values()].sort(byTime);
-}
-
-export const GROUP_WINDOW_MS = 5 * 60_000;
-
-/** Same author again within 5 minutes, nothing special in between: the row drops its name and avatar. */
 export function groupsWith(prev: Pick<Message, "author" | "createdAt"> | null | undefined, m: Message) {
-  if (!prev) return false;
-  const gap = new Date(m.createdAt).getTime() - new Date(prev.createdAt).getTime();
-  return prev.author.type === m.author.type && prev.author.id === m.author.id && gap >= 0 && gap < GROUP_WINDOW_MS;
+  return sameAuthor(prev, m.author, m.createdAt);
 }
 
-const dayKey = (iso: string) => {
-  const d = new Date(iso);
-  return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
-};
+const dayKey = (iso: string) => dayKeyOfMs(Date.parse(iso));
 
 export type ChatRow =
   | { kind: "day"; key: string; iso: string }
@@ -206,9 +193,6 @@ export type ChatRow =
       /** A consulted agent's words no message of its asker quotes: its question's pair row in their place. */
       standIn?: RunConsultation;
     };
-
-/** A row's key: an optimistic message keeps it when the server copy (same `clientId`) replaces it. */
-export const messageKey = (m: Pick<Message, "id" | "clientId">) => (m.clientId ? `c:${m.clientId}` : m.id);
 
 /** A message that stands on its own (cards, consultations): nothing groups under it and it never groups. */
 export function standsAlone(m: Message) {
@@ -235,18 +219,6 @@ export function standsAlone(m: Message) {
   );
 }
 
-/** An approval's card with no words of its own, right after its agent's own words (that agent, minutes apart). */
-export function cardUnderWords(prev: Message | null, m: Message): boolean {
-  return Boolean(
-    prev &&
-      m.meta?.approvalId &&
-      !(m.body ?? "").trim() &&
-      m.author.type === "agent" &&
-      !standsAlone(prev) &&
-      groupsWith(prev, m),
-  );
-}
-
 /**
  * Day dividers and messages, oldest first (the list draws them newest at the bottom). What a routine
  * found, told by its agent, stands alone with its own header; the report it answers folds into it, and a
@@ -255,39 +227,33 @@ export function cardUnderWords(prev: Message | null, m: Message): boolean {
  */
 export function buildRows(messages: Message[], hidden: (m: Message) => boolean = () => false): ChatRow[] {
   const rows: ChatRow[] = [];
-  let lastDay = "";
+  const advance = timelineDays(rows);
+  let previousStandalone = false;
   let prev: Message | null = null;
-  const answered = answeredNotices(messages);
-  // A return's line (the dock holds it), a mention its message's own line explains.
-  const settled = settledNotices(messages);
-  for (const m of [...messages].sort(byTime)) {
-    if (
-      hidden(m) ||
-      settled.has(m.id) ||
-      isRoutineCall(m) ||
-      isAnsweredNotice(m, answered) ||
-      isAgentOnlyNotice(m.meta)
-    )
-      continue;
-    const day = dayKey(m.createdAt);
-    if (day !== lastDay) {
-      rows.push({ kind: "day", key: `day-${day}`, iso: m.createdAt });
-      lastDay = day;
-      prev = null;
-    }
+  const rowKey = timelineRowKeys(messages);
+  for (const m of ordered(messages)) {
+    if (hidden(m)) continue;
+    const key = rowKey(m);
+    if (key === null) continue;
+    const gap = advance(m);
+    const standalone = standsAlone(m);
+    const card = m.meta?.approvalId && m.author.type === "agent" && !(m.body ?? "").trim();
     // A fast reply while its task works keeps its header ("enquanto trabalha"), and a reply to a message starts its
     // own block under its quote, as on the web. An approval's card with no words of its own, right after its agent's
     // words, sits under them in their column (the mockups' card under "Só preciso de um ok seu:"); nothing groups under
     // a card.
     const grouped =
       !replyOf(m.meta) &&
+      gap !== null &&
       (continuesReply(prev, m) ||
-        cardUnderWords(prev, m) ||
-        (!standsAlone(m) && !(prev && standsAlone(prev)) && !isTalkerReply(m.meta) && groupsWith(prev, m)));
+        (!previousStandalone &&
+          (card || (!standalone && !isTalkerReply(m.meta))) &&
+          sameAuthor(prev, m.author, m.createdAt, gap)));
     const last = rows.at(-1);
     const above = grouped && last?.kind === "message" ? last : undefined;
     if (above) above.continued = true;
-    rows.push({ kind: "message", key: messageKey(m), message: m, grouped, ...(above && { above: above.message }) });
+    rows.push({ kind: "message", key, message: m, grouped, ...(above && { above: above.message }) });
+    previousStandalone = standalone;
     prev = m;
   }
   return rows;
@@ -297,7 +263,9 @@ export function buildRows(messages: Message[], hidden: (m: Message) => boolean =
 function shallowSame(a: object, b: object): boolean {
   const keys = Object.keys(a);
   if (keys.length !== Object.keys(b).length) return false;
-  return keys.every((k) => (a as Record<string, unknown>)[k] === (b as Record<string, unknown>)[k]);
+  return keys.every(
+    (k) => Object.hasOwn(b, k) && (a as Record<string, unknown>)[k] === (b as Record<string, unknown>)[k],
+  );
 }
 
 /**
@@ -306,16 +274,33 @@ function shallowSame(a: object, b: object): boolean {
  * changed, not every row each time the conversation's rows are rebuilt (a message arriving, an agent's run event).
  */
 export function keepSameRows<T extends { key: string }>(prev: readonly T[], next: readonly T[]): readonly T[] {
-  if (prev.length === 0) return next;
-  const byKey = new Map(prev.map((r) => [r.key, r]));
-  let changed = prev.length !== next.length;
-  const out = next.map((r, i) => {
-    const was = byKey.get(r.key);
-    const kept = was !== undefined && shallowSame(was, r) ? was : r;
-    if (kept !== prev[i]) changed = true;
-    return kept;
-  });
-  return changed ? out : prev;
+  if (!prev.length || prev === next) return next;
+  let byKey: Map<string, T> | undefined;
+  let out: T[] | undefined;
+  for (let i = 0; i < next.length; i++) {
+    const row = next[i] as T;
+    const at = prev[i];
+    if (row === at) {
+      out?.push(row);
+      continue;
+    }
+    if (!byKey && at && at.key !== row.key) {
+      byKey = new Map();
+      for (const item of prev) byKey.set(item.key, item);
+    }
+    const was = byKey ? byKey.get(row.key) : at;
+    const kept = was && (was === row || shallowSame(was, row)) ? was : row;
+    if (!out && kept !== prev[i]) out = prev.slice(0, i);
+    out?.push(kept);
+  }
+  return out ?? (prev.length === next.length ? prev : prev.slice(0, next.length));
+}
+
+/** Any top-level message can have a thread, including an agent calling another agent. */
+export function threadRoots(messages: readonly Pick<Message, "id" | "threadId">[]) {
+  const ids = new Set<string>();
+  for (const m of messages) if (!m.threadId) ids.add(m.id);
+  return ids;
 }
 
 /** `prev` when `next` holds the same items in the same order (each by reference), else `next`: memos over it keep. */
@@ -359,49 +344,14 @@ const str = (v: unknown) => (typeof v === "string" ? v : "");
 
 export const approvalIdOf = (meta: Message["meta"]) => str(meta?.approvalId) || null;
 
-const STATUSES = new Set(["answered", "expired", "failed"]);
-
-/** `meta.consulted`: the agents it asked before answering (bad entries left out). */
-export function consultationsOf(meta: Message["meta"]): MessageConsultation[] {
-  const list = meta?.consulted;
-  if (!Array.isArray(list)) return [];
-  return list.flatMap((v): MessageConsultation[] => {
-    const o = obj(v);
-    if (!o || !str(o.agentId)) return [];
-    const raw = str(o.status);
-    const status = (STATUSES.has(raw) ? raw : "failed") as MessageConsultation["status"];
-    const answer = status === "answered" && str(o.answer).trim() ? str(o.answer) : null;
-    return [
-      {
-        agentId: str(o.agentId),
-        consultationId: str(o.consultationId) || `${str(o.agentId)}:${status}`,
-        status: status === "answered" && !answer ? "failed" : status,
-        question: str(o.question),
-        answer,
-      },
-    ];
-  });
-}
-
-/** `meta.missionReview` / `missionDecision` / `missionDelivery`: the card's id and mission. */
-export function missionCardRef(
-  meta: Message["meta"],
-  key: "missionDecision" | "missionReview" | "missionDelivery",
-): { id: string; missionId: string } | null {
-  const p = obj(meta?.[key]);
-  return p && str(p.id) && str(p.missionId) ? { id: str(p.id), missionId: str(p.missionId) } : null;
-}
+export { offersOptions, openPickOf, pickOf, savedFilesOf } from "@dougbot/client/lib/file-pick";
+export { missionLinkOf } from "@dougbot/client/lib/missions";
+export { consultationsOf, missionCardRef };
 
 /** `meta.missionPlan`: the plan card (Começar / Mudar algo). */
 export function missionPlanOf(meta: Message["meta"]): { missionId: string; title: string; goal: string } | null {
   const p = obj(meta?.missionPlan);
   return p && str(p.missionId) ? { missionId: str(p.missionId), title: str(p.title), goal: str(p.goal) } : null;
-}
-
-/** `meta.missionLink`: the mission an agent's reply proposed, whose thread lives elsewhere. */
-export function missionLinkOf(meta: Message["meta"]): { missionId: string; threadId: string } | null {
-  const p = obj(meta?.missionLink);
-  return p && str(p.missionId) && str(p.threadId) ? { missionId: str(p.missionId), threadId: str(p.threadId) } : null;
 }
 
 /** `meta.work`: how many tools the run used (its saved tool block shows only when it used some). */
@@ -558,8 +508,9 @@ export function liveHandoffsOf(list: readonly RunConsultation[], liveTurns: Read
  * Still working (thinking, queued, running a tool or writing): what "Parar" stops, right away, also while
  * the words arrive. A guessed "pensando…" has no run to stop yet.
  */
-export const stoppableInLine = (runs: LiveRun[]) =>
-  runs.filter((r) => !r.provisional && (r.status === "thinking" || r.status === "queued" || r.status === "running"));
+const stoppable = (r: LiveRun) =>
+  !r.provisional && (r.status === "thinking" || r.status === "queued" || r.status === "running");
+export const stoppableInLine = (runs: LiveRun[]) => runs.filter(stoppable);
 
 /**
  * What the line above the composer stops with its own "Parar" (the working line, or the requests' line while it
@@ -567,9 +518,8 @@ export const stoppableInLine = (runs: LiveRun[]) =>
  * box's own stop stops them all).
  */
 export function lineStops(entries: ActivityEntry[], runs: LiveRun[], canStop: (run: LiveRun) => boolean): LiveRun[] {
-  const agents = entries.filter((e) => e.type === "agent");
-  const solo = agents.length === 1 ? agents[0] : undefined;
-  return solo ? stoppableInLine(runs).filter((r) => r.agentId === solo.id && canStop(r)) : [];
+  const solo = soloAgent(entries);
+  return solo ? runs.filter((r) => r.agentId === solo.id && stoppable(r) && canStop(r)) : [];
 }
 
 /**
@@ -577,29 +527,18 @@ export function lineStops(entries: ActivityEntry[], runs: LiveRun[], canStop: (r
  * a long task, up to three). A guess before its run has no run of its own yet, so it isn't counted.
  */
 export const agentRunsAtWork = (runs: LiveRun[], agentId: string) =>
-  runs.filter(
-    (r) =>
-      r.agentId === agentId &&
-      !r.provisional &&
-      (r.status === "thinking" || r.status === "queued" || r.status === "running"),
-  );
+  runs.filter((r) => r.agentId === agentId && stoppable(r));
 
 /**
  * The one agent the working line speaks for: its run, for its step and its time. None with several agents (a question
  * it asks keeps its phrase in the line), nor with one agent on two things at once (doug-0038): the line can't say
  * whose step or time, so it says how many (`soloRunCount`), as the web's activity bar leaves them out.
  */
-export function awayRun(entries: ActivityEntry[], runs: LiveRun[]): LiveRun | undefined {
-  const agents = entries.filter((e) => e.type === "agent");
-  const solo = agents.length === 1 ? agents[0] : undefined;
-  if (!solo || agentRunsAtWork(runs, solo.id).length > 1) return undefined;
-  return runs.find((r) => r.agentId === solo.id && r.status !== "failed");
-}
+export const awayRun = turnAtWork;
 
 /** How many things the one agent at work here does at once (0 with several agents or none). */
 export function soloRunCount(entries: ActivityEntry[], runs: LiveRun[]): number {
-  const agents = entries.filter((e) => e.type === "agent");
-  const solo = agents.length === 1 ? agents[0] : undefined;
+  const solo = soloAgent(entries);
   return solo ? agentRunsAtWork(runs, solo.id).length : 0;
 }
 
@@ -633,7 +572,12 @@ export function runRequest(
  */
 export function mayStopRun(
   run: Pick<LiveRun, "agentId" | "threadId" | "triggerMessageId">,
-  who: { meId: string | null; manageAgents: boolean; agentOwnerId: string | null | undefined; messages: Message[] },
+  who: {
+    meId: string | null;
+    manageAgents: boolean;
+    agentOwnerId: string | null | undefined;
+    messages: readonly Message[];
+  },
 ): boolean {
   if (who.manageAgents) return true;
   if (!who.meId) return false;
@@ -841,37 +785,7 @@ export function pinTarget(
 // ── Composer ─────────────────────────────────────────────────────────────────
 
 /** Slash commands (English identifiers in every language). */
-export const SLASH_COMMANDS = [
-  "mission",
-  "summary",
-  "remind",
-  "plan",
-  "pause",
-  "resume",
-  "stop",
-  "compact",
-  "autocompact",
-  "context",
-  "skill",
-  "reload-skills",
-  "reload-plugins",
-  "fast",
-  "mcp",
-  "watch",
-  "model",
-  "effort",
-  "clear",
-  "new",
-  "nova",
-  "side",
-  "btw",
-  "usage",
-  "usage-limits",
-  "cost",
-  "goal",
-  "bug",
-  "feedback",
-] as const;
+export const SLASH_COMMANDS = [...MISSION_COMMANDS, "remind", ...chatCommandNames] as const;
 export type SlashCommand = (typeof SLASH_COMMANDS)[number];
 
 export function parseSlash(text: string): { command: SlashCommand; arg: string } | null {
@@ -880,28 +794,6 @@ export function parseSlash(text: string): { command: SlashCommand; arg: string }
   const command = m[1] as SlashCommand;
   if (!SLASH_COMMANDS.includes(command)) return null;
   return { command, arg: (m[2] ?? "").trim() };
-}
-
-/** The title of a new thread from the message it starts at: its first words. */
-export function threadTitleFrom(body: string, words = 6) {
-  const text = previewOf(body);
-  const cut = text.split(" ").slice(0, words).join(" ");
-  return cut.replace(/[.,:;!?]+$/, "");
-}
-
-/** Faces of a thread link: distinct people and agents who wrote, up to `max`. */
-export function threadFaces<T extends { type: string; id: string | null }>(participants: T[], max = 2): T[] {
-  const seen = new Set<string>();
-  const out: T[] = [];
-  for (const p of participants) {
-    if (!p.id) continue;
-    const k = `${p.type}:${p.id}`;
-    if (seen.has(k)) continue;
-    seen.add(k);
-    out.push(p);
-    if (out.length === max) break;
-  }
-  return out;
 }
 
 // ── Markdown (what agents write) ─────────────────────────────────────────────
@@ -967,10 +859,12 @@ export function tableColumnWidths(
   const scale = Math.min(2, Math.max(1, fontScale));
   const max = TABLE_COL_MAX * scale;
   return header.map((h, col) => {
-    const guess =
-      Math.max(cellChars(h), ...rows.map((r) => cellChars(r[col] ?? []))) * TABLE_GUESS_PER_CHAR * scale +
-      TABLE_CELL_PAD;
-    const natural = drawn[col] ?? guess;
+    let natural = drawn[col];
+    if (natural == null) {
+      let chars = cellChars(h);
+      for (const row of rows) chars = Math.max(chars, cellChars(row[col] ?? []));
+      natural = chars * TABLE_GUESS_PER_CHAR * scale + TABLE_CELL_PAD;
+    }
     return Math.min(max, Math.max(TABLE_COL_MIN, Math.ceil(natural) + 1));
   });
 }
@@ -1016,7 +910,7 @@ export function fitTableColumns(
     spread(widths, text.length > 0 ? text : all.filter((i) => kinds[i] !== "index"), Math.floor(frame - total));
     return { widths, scrolls: false };
   }
-  let over = Math.ceil(total - frame);
+  let over = total - frame;
   for (const [kind, least] of [
     ["text", TABLE_TEXT_MIN],
     ["link", TABLE_LINK_MIN],
@@ -1025,15 +919,18 @@ export function fitTableColumns(
     const columns = all.filter((i) => kinds[i] === kind && (widths[i] ?? 0) > floor);
     const room = columns.reduce((sum, i) => sum + (widths[i] ?? 0) - floor, 0);
     if (room <= 0) continue;
-    const take = Math.min(over, room);
-    let taken = 0;
-    columns.forEach((i, at) => {
+    // Split the remaining cut over the remaining room. Rounding each independent share down
+    // can leave more than the final column can give up, producing an unnecessary scrollbar.
+    let left = Math.min(Math.ceil(over), room);
+    over -= left;
+    let available = room;
+    for (const i of columns) {
       const own = (widths[i] ?? 0) - floor;
-      const cut = at === columns.length - 1 ? Math.min(own, take - taken) : Math.floor((take * own) / room);
-      widths[i] = (widths[i] ?? 0) - cut;
-      taken += cut;
-    });
-    over -= taken;
+      const cut = Math.min(own, Math.max(left - (available - own), Math.floor((left * own) / available)));
+      widths[i] = floor + (own - cut);
+      left -= cut;
+      available -= own;
+    }
     if (over <= 0) return { widths, scrolls: false };
   }
   return { widths, scrolls: true };
@@ -1066,11 +963,11 @@ export function tableKey(header: Inline[][], rows: Inline[][][]): string {
  * stayed narrow and the title wrapped in it for the rest of the session; such a table keeps measuring.
  */
 export function tableResolvesLate(header: Inline[][], rows: Inline[][][]): boolean {
-  return [header, ...rows].some((r) =>
+  const resolves = (r: Inline[][]) =>
     r.some((cell) =>
       cell.some((s) => s.kind === "link" || s.kind === "id" || s.kind === "channel" || s.kind === "mention"),
-    ),
-  );
+    );
+  return resolves(header) || rows.some(resolves);
 }
 
 /** Which sides of a table scrolled sideways hide columns (`x`: the scroll, `frame`: the box, `total`: the table). */
@@ -1213,7 +1110,7 @@ export function parseBlocks(body: string): Block[] {
 /** Texts whose blocks are kept, and the longest one kept (a longer one is parsed each time, never held). */
 export const BLOCKS_KEPT = 400;
 const BLOCKS_KEPT_CHARS = 20_000;
-const blocksKept = new Map<string, Block[]>();
+const blocksKept = new BoundedMap<string, Block[]>(BLOCKS_KEPT);
 
 /**
  * `parseBlocks`, kept for the texts read lately (read only: nothing changes them). The conversation's list mounts a row
@@ -1230,10 +1127,6 @@ export function blocksOf(body: string): Block[] {
   const blocks = parseBlocks(body);
   if (body.length > BLOCKS_KEPT_CHARS) return blocks;
   blocksKept.set(body, blocks);
-  if (blocksKept.size > BLOCKS_KEPT) {
-    const oldest = blocksKept.keys().next();
-    if (!oldest.done) blocksKept.delete(oldest.value);
-  }
   return blocks;
 }
 
@@ -1333,11 +1226,17 @@ export function dayInView(
   rows: readonly { index: number; item: { kind: string; iso?: string; message?: Pick<Message, "createdAt"> } }[],
   prev: string | null = null,
 ): string | null {
-  if (rows.some((r) => r.index === 0)) return null;
-  const top = [...rows]
-    .sort((a, b) => a.index - b.index)
-    .find(({ item }) => (item.kind === "day" && item.iso) || (item.kind === "message" && item.message));
-  const next = top ? (top.item.kind === "day" ? (top.item.iso ?? null) : (top.item.message?.createdAt ?? null)) : null;
+  let at = Infinity;
+  let next: string | null = null;
+  for (const { index, item } of rows) {
+    if (index === 0) return null;
+    if (index >= at) continue;
+    const iso = item.kind === "day" ? item.iso : item.kind === "message" ? item.message?.createdAt : undefined;
+    if (iso) {
+      at = index;
+      next = iso;
+    }
+  }
   return prev && next && dayKey(prev) === dayKey(next) ? prev : next;
 }
 
@@ -1410,54 +1309,6 @@ export function arrivalOf(args: {
     host: order[0]?.id ?? null,
     alsoIn: args.channels.filter((c) => c.isMember && c.name !== "general").map((c) => `#${c.name}`),
   };
-}
-
-/**
- * Whether an agent's reply offers its files as options: only when it marked the one it would use (`suggest_file`,
- * `meta.pick`) among two or more it carries. Several files alone are a delivery (a video and its high-quality copy, a
- * contact sheet), never a choice: reading every reply with two files as one put "Usar a 1ª" under deliveries.
- */
-export function offersOptions(meta: Message["meta"] | null | undefined): boolean {
-  const m = meta as { artifacts?: unknown; pick?: { artifactId?: unknown } } | null | undefined;
-  const files = Array.isArray(m?.artifacts) ? (m.artifacts as { id?: unknown }[]) : [];
-  const pick = m?.pick?.artifactId;
-  return files.length >= 2 && typeof pick === "string" && files.some((f) => f?.id === pick);
-}
-
-/**
- * The conversation's open offer: the newest agent message that offers its files as options (`offersOptions`) (options to pick from, the mockups'
- * covers) that no person has answered since. Only it shows "Usar a 1ª" and "Mudar algo": an older offer was answered.
- */
-export function openPickOf(messages: readonly Pick<Message, "id" | "author" | "meta" | "createdAt">[]): string | null {
-  const sorted = [...messages].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-  for (let i = sorted.length - 1; i >= 0; i--) {
-    const m = sorted[i] as (typeof sorted)[number];
-    if (m.author.type === "person") return null;
-    if (m.author.type === "agent" && offersOptions(m.meta)) return m.id;
-  }
-  return null;
-}
-
-/** The file an agent marked among its options (`meta.pick`, `suggest_file`); null: the apps take the first picture. */
-export function pickOf(meta: Message["meta"] | null | undefined): string | null {
-  const pick = meta?.pick as { artifactId?: unknown } | undefined;
-  return typeof pick?.artifactId === "string" ? pick.artifactId : null;
-}
-
-/**
- * How many of a message's own files its proof says were saved in the Drive (docs/adr/doug-0040-proof-on-delivery.md,
- * `meta.proof` files): the "Salvei as 3 em Arquivos" line under its pictures.
- */
-export function savedFilesOf(meta: Message["meta"] | null | undefined): number {
-  const files = new Set(
-    (Array.isArray(meta?.artifacts) ? (meta.artifacts as { id?: unknown }[]) : []).flatMap((a) =>
-      typeof a?.id === "string" ? [a.id] : [],
-    ),
-  );
-  const proof = Array.isArray(meta?.proof) ? (meta.proof as { kind?: unknown; ref?: unknown }[]) : [];
-  return new Set(
-    proof.filter((p) => p?.kind === "file" && typeof p.ref === "string" && files.has(p.ref)).map((p) => p.ref),
-  ).size;
 }
 
 /**

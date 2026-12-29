@@ -51,7 +51,7 @@ import {
 } from "../src";
 import { fileInputs } from "../src/connectors/composio-files";
 import { withStoredFiles } from "../src/connectors/mcp";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, type Fixture, mentionContext, setup } from "./fixtures";
 
 let f: Fixture;
 afterEach(() => {
@@ -133,28 +133,7 @@ async function runOf(fx: Fixture, author = fx.owner.id): Promise<ToolContext> {
   const msg = await postPersonMessage({ db: fx.db, pubsub: fx.pubsub }, author, fx.org.id, fx.general.id, {
     body: "organize a pasta do cliente",
   });
-  const [run] = await fx.db
-    .insert(schema.agentRuns)
-    .values({
-      orgId: fx.org.id,
-      agentId: fx.agent.id,
-      channelId: fx.general.id,
-      threadRootId: msg.id,
-      triggerMessageId: msg.id,
-      trigger: "mention",
-      hop: 1,
-    })
-    .returning();
-  if (!run) throw new Error("no run");
-  return {
-    db: fx.db,
-    orgId: fx.org.id,
-    agentId: fx.agent.id,
-    runId: run.id,
-    channelId: fx.general.id,
-    threadRootId: msg.id,
-    triggerMessageId: msg.id,
-  };
+  return mentionContext(fx, msg.id);
 }
 
 let seq = 0;

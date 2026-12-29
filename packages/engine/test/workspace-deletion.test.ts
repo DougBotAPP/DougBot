@@ -77,7 +77,7 @@ import {
   type ToolContext,
   unfinishedWorkspaces,
 } from "../src";
-import { addMember, addUser, type Fixture, SECRET, setup } from "./fixtures";
+import { addMember, addUser, type Fixture, mentionContext, SECRET, setup } from "./fixtures";
 import { pairMachine, RUNNER } from "./machine-fixtures";
 import { agentRunRow, channelRoutine, fire, routineRunRow } from "./routine-fixtures";
 
@@ -116,29 +116,7 @@ async function runContext(): Promise<ToolContext> {
     author: { type: "person", userId: f.owner.id },
     body: "forget that",
   });
-  const [run] = await f.db
-    .insert(schema.agentRuns)
-    .values({
-      orgId: f.org.id,
-      agentId: f.agent.id,
-      channelId: f.general.id,
-      threadRootId: trigger.id,
-      triggerMessageId: trigger.id,
-      trigger: "mention",
-      hop: 1,
-      status: "running",
-    })
-    .returning();
-  if (!run) throw new Error("no run");
-  return {
-    db: f.db,
-    orgId: f.org.id,
-    agentId: f.agent.id,
-    runId: run.id,
-    channelId: f.general.id,
-    threadRootId: trigger.id,
-    triggerMessageId: trigger.id,
-  };
+  return mentionContext(f, trigger.id, { status: "running" });
 }
 
 describe("a workspace being deleted is read-only", () => {

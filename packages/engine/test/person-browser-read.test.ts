@@ -2,15 +2,10 @@ import { afterEach, expect, test } from "bun:test";
 import { userTopic } from "@dougbot/adapters";
 import { answerTabCall, createPersonBrowserToolSource, setTabLink } from "../src";
 import type { Judge } from "../src/judge";
-import { type Fixture, setup } from "./fixtures";
+import { setupEach } from "./fixtures";
 import { runContext } from "./mail-fixtures";
 
-let f: Fixture;
-afterEach(async () => {
-  const current = f;
-  f = undefined as unknown as Fixture;
-  await current?.close();
-});
+const setup = setupEach(afterEach);
 
 const SNAPSHOT = [
   '- grid "Lista de conversas":',
@@ -35,7 +30,7 @@ function bannerJudge(asked: string[]): Judge {
 }
 
 async function readTool(judge: Judge) {
-  f = await setup();
+  const f = await setup();
   const ctx = await runContext(f);
   await setTabLink(f.db, {
     orgId: f.org.id,

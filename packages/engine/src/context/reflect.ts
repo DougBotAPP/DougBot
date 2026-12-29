@@ -2,6 +2,7 @@ import { and, type Database, desc, eq, inArray, isNull, schema, sql } from "@dou
 import { currentHandles } from "../agents";
 import { UsageCapExceededError } from "../errors";
 import { cutText, cutTextEnd } from "../format";
+import { groupBy } from "../groups";
 import { checkGuardrailPause } from "../guardrails";
 import { announceMessageMemories } from "../message-memories";
 import { isRightHand } from "../right-hand";
@@ -207,9 +208,12 @@ export async function reflectThread(
   const handleOf = new Map(orgAgents.map((a) => [a.id, a.handle]));
 
   const refs = new Map<string, { message?: (typeof thread.messages)[number]; outcome?: Outcome }>();
+  const votes = groupBy(reactions, (x) =>
+    x.userId && (x.reaction === "+1" || x.reaction === "-1") ? x.messageId : undefined,
+  );
   const lines = thread.messages.map((m, i) => {
     refs.set(`m${i + 1}`, { message: m });
-    const r = reactions.filter((x) => x.messageId === m.id && x.userId && (x.reaction === "+1" || x.reaction === "-1"));
+    const r = votes.get(m.id) ?? [];
     const reacted = r.length
       ? ` (${r.map((x) => `${x.reaction === "+1" ? "👍" : "👎"} by ${thread.names.get(x.userId ?? "") ?? "someone"}`).join(", ")})`
       : "";

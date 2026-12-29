@@ -2,7 +2,7 @@ import { modelQuota, type PlanLevel, planState, planWindows } from "@dougbot/ui/
 import type { TFunction } from "i18next";
 import type { Agent, AiAccounts, Credential, OrgPlanUsage, PlanUsage } from "../api/types";
 import { groupPlans } from "./ai-accounts";
-import { accountName, accountOwner, connectedPlanLines, groupUsageAccounts } from "./plan-usage";
+import { accountName, accountOwner, connectedPlanLines, groupUsageAccounts, planNames } from "./plan-usage";
 import { modelLimitOf, planOf } from "./plans";
 import { providerLabel } from "./providers";
 
@@ -80,12 +80,12 @@ export function hasModelLimits(usage: PlanUsage | null, provider: string | null,
 
 export function rowLevel(row: RailAiRow, now = Date.now()): PlanLevel {
   if (!row.usage) return "ok";
-  const windows = planWindows(row.usage, now);
-  const hasOwn = windows.some((w) => w.kind !== "other");
+  const hasOwn = row.usage.windows.some((w) => w.kind !== "other");
   if (hasOwn || row.usage.limited === true) {
     const { state, used } = planState(row.usage, now);
     return ringLevel(used, state === "limited");
   }
+  const windows = planWindows(row.usage, now);
   if (windows[0]) return ringLevel(windows[0].used);
   return hasModelLimits(row.usage, row.provider, now) ? "limited" : "ok";
 }
@@ -100,9 +100,11 @@ export const worstRowLevel = (rows: readonly RailAiRow[], now = Date.now()): Pla
 
 function keyRows(keys: readonly Credential[]): RailAiRow[] {
   const live = keys.filter((k) => !k.revokedAt && !k.copyOf);
+  const counts = new Map<string, number>();
+  for (const k of live) counts.set(k.provider, (counts.get(k.provider) ?? 0) + 1);
   return live.map((k) => {
     const maker = providerLabel(k.provider);
-    const twins = live.filter((o) => o.provider === k.provider).length > 1;
+    const twins = (counts.get(k.provider) ?? 0) > 1;
     const name = k.provider === "custom" ? k.label : twins && k.label !== maker ? `${maker} · ${k.label}` : maker;
     return {
       key: `key:${k.id}`,
@@ -131,8 +133,17 @@ export function buildRailUsageRows({
   meUserId: string;
   credentials: readonly Credential[];
 }): RailAiRow[] {
-  const grouped = planUsage ? groupUsageAccounts(planUsage.accounts, mine).filter((a) => !a.signedOut) : [];
-  const baseNames = grouped.map((a) => accountName(t, a));
+  const planGroups = groupPlans(mine?.accounts ?? []);
+  const grouped = planUsage ? groupUsageAccounts(planUsage.accounts, mine, planGroups).filter((a) => !a.signedOut) : [];
+  const names = planNames(
+    t,
+    grouped.map((a) => ({
+      name: accountName(t, a),
+      computer: a.machineName,
+      machineId: a.machineId,
+      detail: a.mine && a.email ? a.email : accountOwner(t, a),
+    })),
+  );
   const seenKeys = new Set<string>();
   const seenAccountIds = new Set<string>();
   const seenOwn = new Set<string>();
@@ -141,26 +152,11 @@ export function buildRailUsageRows({
     seenKeys.add(a.key);
     if (a.accountId) seenAccountIds.add(a.accountId);
     else seenOwn.add(`${a.machineId}:${a.kind}`);
-    const base = baseNames[idx] as string;
-    const twins = grouped.filter((_, j) => baseNames[j] === base);
-    let name = base;
-    if (twins.length > 1) {
-      const sameComputer = twins.some((o) => o !== a && o.machineId === a.machineId);
-      const detail = a.mine && a.email ? a.email : accountOwner(t, a);
-      name =
-        sameComputer && detail
-          ? `${base} · ${detail}`
-          : a.machineName
-            ? `${base} ${t("aiAccounts.page.on", { computer: a.machineName })}`
-            : detail
-              ? `${base} · ${detail}`
-              : base;
-    }
     return {
       key: a.key,
       logo: a.provider ?? a.kind,
       provider: a.provider ?? null,
-      name,
+      name: names[idx] ?? "",
       plan: a.plan,
       usage: a.usage,
       apiKey: false,
@@ -171,21 +167,19 @@ export function buildRailUsageRows({
     };
   });
 
-  const personal = connectedPlanLines(t, mine, agents, meUserId);
-  const mineAccounts = mine?.accounts ?? [];
-  const planGroups = groupPlans(mineAccounts);
+  const personal = connectedPlanLines(t, mine, agents, meUserId, planGroups);
+  const byKey = new Map(planGroups.map((g) => [g.key, g]));
   const extraPlans: RailAiRow[] = [];
   for (const p of personal) {
-    const ownMatched = seenOwn.has(p.key);
-    const matchedGroup = planGroups.find((g) => g.key === p.key);
-    const matchedAccount = matchedGroup?.logins[0] ?? mineAccounts.find((a) => a.id === p.key);
-    const accountMatched =
+    const group = byKey.get(p.key);
+    if (
+      seenOwn.has(p.key) ||
       seenKeys.has(p.key) ||
       seenAccountIds.has(p.key) ||
-      Boolean(matchedGroup?.logins.some((l) => seenAccountIds.has(l.id))) ||
-      (matchedAccount !== undefined &&
-        grouped.some((g) => g.machineId === matchedAccount.machineId && g.accountId === matchedAccount.id));
-    if (ownMatched || accountMatched) continue;
+      group?.logins.some((l) => seenAccountIds.has(l.id))
+    )
+      continue;
+    const matchedAccount = group?.logins[0];
     extraPlans.push({
       key: p.key,
       logo: p.logo,

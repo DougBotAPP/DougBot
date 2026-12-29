@@ -5,7 +5,7 @@ import { membershipIn, settingUp } from "@dougbot/client/lib/guards";
 import { can } from "@dougbot/client/lib/permissions";
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Outlet, redirect, useNavigate, useRouterState } from "@tanstack/react-router";
-import { lazy, type ReactNode, Suspense, useEffect, useInsertionEffect, useRef, useState } from "react";
+import { type ReactNode, Suspense, useEffect, useInsertionEffect, useRef, useState } from "react";
 import { requireUserIn } from "@/app/guards";
 import { conversationReady, KeptChannels } from "@/chat/channel-keep-alive";
 import { usePageTextSize } from "@/chat/page-text-size";
@@ -32,7 +32,7 @@ import { useServerLocale } from "@/i18n";
 import { useAfterBoot } from "@/lib/after-boot";
 import { inDesktopApp } from "@/lib/desktop-env";
 import { inExtension } from "@/lib/extension-env";
-import { allReady, readyLazy } from "@/lib/ready-lazy";
+import { allReady, lazyNamed, readyLazy } from "@/lib/ready-lazy";
 import { notePlace } from "@/lib/return-to";
 import { rememberNonSettings } from "@/lib/settings-return";
 import { rememberPlace, showWorkspace } from "@/lib/start";
@@ -47,38 +47,26 @@ const LIVE_FILE_PATH = /\/drive\/[^/]+\/?$/;
 /** That page presenting (`?present`): the slide takes the window, the sidebar steps aside (ADR 0196 §9). */
 const PRESENTING = /[?&]present=(true|1)(&|$)/;
 
-const LazySidebar = lazy(() => import("@/components/Sidebar").then((m) => ({ default: m.Sidebar })));
+const LazySidebar = lazyNamed(() => import("@/components/Sidebar"), "Sidebar");
 const LazyLabSidebar = readyLazy(() => import("@/components/lab/LabShell").then((m) => ({ default: m.LabSidebar })));
 /** DEV has its own list in the conversations' place (docs/adr/doug-0217-dev-area.md). */
 const DEV_PATH = /^\/org\/[^/]+\/dev\/?$/;
-const LazyDevSidebar = lazy(() => import("@/components/dev/DevSidebar").then((m) => ({ default: m.DevSidebar })));
+const LazyDevSidebar = lazyNamed(() => import("@/components/dev/DevSidebar"), "DevSidebar");
 const LazyPageRail = readyLazy(() => import("@/components/lab/LabShell").then((m) => ({ default: m.PageRail })));
-const LazyLayoutPanel = lazy(() => import("@/components/lab/LabShell").then((m) => ({ default: m.LayoutPanel })));
-const LazyRailSetup = lazy(() => import("@/components/lab/LabShell").then((m) => ({ default: m.RailSetup })));
-const LazyCommandMenu = lazy(() => import("@/components/CommandMenu").then((m) => ({ default: m.CommandMenu })));
-const LazyTabLinkBridge = lazy(() => import("@/components/PageBits").then((m) => ({ default: m.TabLinkBridge })));
-const LazyLeaveChannelDialog = lazy(() =>
-  import("@/components/LeaveChannelDialog").then((m) => ({ default: m.LeaveChannelDialog })),
-);
-const LazyDesktopTitleBar = lazy(() =>
-  import("@/components/DesktopTitleBar").then((m) => ({ default: m.DesktopTitleBar })),
-);
-const LazyMenuBarActions = lazy(() => import("@/components/DesktopMenus").then((m) => ({ default: m.MenuBarActions })));
-const LazyDesktopDragStrip = lazy(() =>
-  import("@/components/DesktopWindow").then((m) => ({ default: m.DesktopDragStrip })),
-);
-const LazyNotMember = lazy(() => import("@/components/NotMember").then((m) => ({ default: m.NotMember })));
-const LazySuspendedScreen = lazy(() => import("@/components/Standing").then((m) => ({ default: m.SuspendedScreen })));
-const LazyDeletingBanner = lazy(() => import("@/components/Standing").then((m) => ({ default: m.DeletingBanner })));
-const LazyShellTopBanners = lazy(() =>
-  import("@/components/ShellDeferredBanners").then((m) => ({ default: m.ShellTopBanners })),
-);
-const LazyDougCentralOffer = lazy(() =>
-  import("@/components/doug-central/Offer").then((m) => ({ default: m.DougCentralOfferHost })),
-);
-const LazyShellWorkOverlays = lazy(() =>
-  import("@/components/ShellDeferredBanners").then((m) => ({ default: m.ShellWorkOverlays })),
-);
+const LazyLayoutPanel = lazyNamed(() => import("@/components/lab/LabShell"), "LayoutPanel");
+const LazyRailSetup = lazyNamed(() => import("@/components/lab/LabShell"), "RailSetup");
+const LazyCommandMenu = lazyNamed(() => import("@/components/CommandMenu"), "CommandMenu");
+const LazyTabLinkBridge = lazyNamed(() => import("@/components/PageBits"), "TabLinkBridge");
+const LazyLeaveChannelDialog = lazyNamed(() => import("@/components/LeaveChannelDialog"), "LeaveChannelDialog");
+const LazyDesktopTitleBar = lazyNamed(() => import("@/components/DesktopTitleBar"), "DesktopTitleBar");
+const LazyMenuBarActions = lazyNamed(() => import("@/components/DesktopMenus"), "MenuBarActions");
+const LazyDesktopDragStrip = lazyNamed(() => import("@/components/DesktopWindow"), "DesktopDragStrip");
+const LazyNotMember = lazyNamed(() => import("@/components/NotMember"), "NotMember");
+const LazySuspendedScreen = lazyNamed(() => import("@/components/Standing"), "SuspendedScreen");
+const LazyDeletingBanner = lazyNamed(() => import("@/components/Standing"), "DeletingBanner");
+const LazyShellTopBanners = lazyNamed(() => import("@/components/ShellDeferredBanners"), "ShellTopBanners");
+const LazyDougCentralOffer = lazyNamed(() => import("@/components/doug-central/Offer"), "DougCentralOfferHost");
+const LazyShellWorkOverlays = lazyNamed(() => import("@/components/ShellDeferredBanners"), "ShellWorkOverlays");
 
 /** Mounts LabSidebar immediately on desktop and only once the mobile drawer opens on compact viewports. */
 function OrgLabSidebarSlot() {

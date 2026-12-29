@@ -15,7 +15,7 @@ import { leanSystem } from "../src/cli-session/lean";
 import { houseAwayText } from "../src/doug-team/protected";
 import { setDougTeamTexts } from "../src/doug-team/texts";
 import { TEST_DOUG_TEAM_TEXTS } from "./doug-team-texts";
-import { type Fixture, setup } from "./fixtures";
+import { type Fixture, mentionRun, setup } from "./fixtures";
 
 /*
  * A server that made the Doug team and doesn't have the house's texts now
@@ -86,20 +86,7 @@ describe("an agent without the house's texts", () => {
       author: { type: "person", userId: f.owner.id },
       body: "edita o vídeo",
     });
-    const [run] = await f.db
-      .insert(schema.agentRuns)
-      .values({
-        orgId: f.org.id,
-        agentId: sony.id,
-        channelId: dm.id,
-        threadRootId: trigger.id,
-        triggerMessageId: trigger.id,
-        trigger: "mention",
-        hop: 1,
-        status: "running",
-      })
-      .returning();
-    if (!run) throw new Error("no run");
+    const run = await mentionRun(f, trigger.id, { agentId: sony.id, channelId: dm.id, status: "running" });
     const ctx: ToolContext = {
       db: f.db,
       orgId: f.org.id,

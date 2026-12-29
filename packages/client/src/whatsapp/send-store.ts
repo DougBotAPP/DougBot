@@ -1,8 +1,10 @@
+import { compareUtc } from "@dougbot/ui/session-roots";
 import type { InfiniteData, QueryClient } from "@tanstack/react-query";
 import type { ApiClient } from "../api/client";
 import { keys } from "../api/keys";
 import { newClientId } from "../api/queries";
 import type { Me } from "../api/types";
+import { chatLists, refreshChatKey } from "./events";
 import type {
   WhatsAppChat,
   WhatsAppChatPage,
@@ -38,9 +40,7 @@ interface LocalWhatsAppEntry {
   localId: string;
   serverId: string | null;
   phase: LocalEntryPhase;
-  /** True when the server stored a failed row (`keepFailed: true`) and returned `messageId`. */
-  serverFailed: boolean;
-  /** Monotonic lane epoch when the entry moved to `sent` (or `serverFailed`). */
+  /** Only needed for an older server that returned no message id. */
   sentAtEpoch: number | null;
   wireInput: WhatsAppSendInput & { chatId: string };
   message: WhatsAppMessage;
@@ -64,8 +64,6 @@ interface ChatSendLane {
   /** Pending HTTP sends waiting for their FIFO turn in this chat. */
   queue: QueuedSendTask[];
   draining: boolean;
-  /** Monotonic counter for fetch-start vs send-complete ordering (fallback when `messageId` is absent). */
-  epoch: number;
   /** Incremented whenever `entries` changes so subscribed `useWhatsAppMessages` hooks re-select. */
   version: number;
   listeners: Set<() => void>;
@@ -73,6 +71,8 @@ interface ChatSendLane {
 
 interface WhatsAppSendStore {
   lanes: Map<string, ChatSendLane>;
+  /** Outlives individual lanes. A delayed fetch may arrive after the chat closes and reopens. */
+  epoch: number;
   /** Bounded map of recent server message UUID → clientId so React keys stay stable across handoff. */
   serverToClient: Map<string, string>;
 }
@@ -80,12 +80,12 @@ interface WhatsAppSendStore {
 const MAX_REMEMBERED_KEYS = 500;
 const stores = new WeakMap<QueryClient, WhatsAppSendStore>();
 
-const laneKey = (orgId: string, accountId: string, chatId: string) => `${orgId}\0${accountId}\0${chatId}`;
+const laneKey = (orgId: string, accountId: string, chatId: string) => JSON.stringify([orgId, accountId, chatId]);
 
 function storeFor(qc: QueryClient): WhatsAppSendStore {
   let store = stores.get(qc);
   if (!store) {
-    store = { lanes: new Map(), serverToClient: new Map() };
+    store = { epoch: 0, lanes: new Map(), serverToClient: new Map() };
     stores.set(qc, store);
   }
   return store;
@@ -103,7 +103,6 @@ function laneFor(store: WhatsAppSendStore, orgId: string, accountId: string, cha
       entries: [],
       queue: [],
       draining: false,
-      epoch: 0,
       version: 0,
       listeners: new Set(),
     };
@@ -112,8 +111,8 @@ function laneFor(store: WhatsAppSendStore, orgId: string, accountId: string, cha
   return lane;
 }
 
-function rememberClientKey(store: WhatsAppSendStore, serverId: string, clientId: string) {
-  store.serverToClient.set(serverId, clientId);
+function rememberClientKey(store: WhatsAppSendStore, serverId: string, lane: string, clientId: string) {
+  store.serverToClient.set(lane + serverId, clientId);
   if (store.serverToClient.size > MAX_REMEMBERED_KEYS) {
     const oldest = store.serverToClient.keys().next().value;
     if (oldest !== undefined) store.serverToClient.delete(oldest);
@@ -140,30 +139,12 @@ export const isLocalWhatsAppMessage = (m: Pick<WhatsAppMessage, "id" | "local">)
 export const whatsappMessageKey = (m: Pick<WhatsAppMessage, "id" | "clientId">): string =>
   m.clientId ? `c:${m.clientId}` : m.id;
 
-/**
- * Matches only `keys.whatsappChats(orgId, accountId, options?)` list queries, avoiding the `keys.ts` prefix trap where
- * `whatsappMessages`, `whatsappChatDetails`, and `whatsappChatMedia` share `["org", orgId, "whatsapp", accountId, "chats", ...]`.
- */
-export function isWhatsAppChatsListQueryKey(queryKey: readonly unknown[], orgId: string, accountId: string): boolean {
-  if (
-    queryKey[0] !== "org" ||
-    queryKey[1] !== orgId ||
-    queryKey[2] !== "whatsapp" ||
-    queryKey[3] !== accountId ||
-    queryKey[4] !== "chats"
-  ) {
-    return false;
-  }
-  return queryKey.length === 5 || (queryKey.length === 6 && typeof queryKey[5] === "object" && queryKey[5] !== null);
-}
+export { isWhatsAppChatsListKey as isWhatsAppChatsListQueryKey } from "./events";
 
 /** Invalidates only this conversation's messages and the number's chat-list queries (never details/media/overview). */
 export function invalidateWhatsAppChatSend(qc: QueryClient, orgId: string, accountId: string, chatId: string) {
-  void qc.invalidateQueries({ queryKey: keys.whatsappMessages(orgId, accountId, chatId), exact: true });
-  void qc.invalidateQueries({
-    queryKey: keys.whatsappChats(orgId, accountId),
-    predicate: (q) => isWhatsAppChatsListQueryKey(q.queryKey, orgId, accountId),
-  });
+  refreshChatKey(qc, keys.whatsappMessages(orgId, accountId, chatId));
+  void qc.invalidateQueries(chatLists(orgId, accountId));
 }
 
 function errorMessageOf(error: unknown, formatError?: (error: unknown) => string): string | null {
@@ -206,7 +187,7 @@ function patchChatWithLane(chat: WhatsAppChat, lane: ChatSendLane | undefined): 
   const newest = lane?.entries.at(-1);
   if (!newest) return chat;
   // A pending send is always the newest activity; a failed/sent local copy only leads if no newer inbound arrived.
-  if (newest.phase !== "pending" && chat.lastAt && !chat.lastFromMe && chat.lastAt > newest.message.at) {
+  if (newest.phase !== "pending" && chat.lastAt && !chat.lastFromMe && compareUtc(chat.lastAt, newest.message.at) > 0) {
     return chat;
   }
   const lastText = newest.message.body.slice(0, 200);
@@ -231,11 +212,8 @@ function patchChatWithLane(chat: WhatsAppChat, lane: ChatSendLane | undefined): 
   };
 }
 
-function mergePage0(
-  store: WhatsAppSendStore,
-  lane: ChatSendLane | undefined,
-  page: WhatsAppMessagePage,
-): WhatsAppMessagePage {
+function mergePage0(store: WhatsAppSendStore, key: string, page: WhatsAppMessagePage): WhatsAppMessagePage {
+  const lane = store.lanes.get(key);
   const entries = lane?.entries ?? [];
   const activeIds = new Set<string>();
   for (const entry of entries) {
@@ -244,9 +222,9 @@ function mergePage0(
   }
   const base: WhatsAppMessage[] = [];
   for (const m of page.messages) {
-    if (m.id.startsWith("local-") || m.local || activeIds.has(m.id)) continue;
-    const mapped = m.clientId ?? store.serverToClient.get(m.id);
-    base.push(mapped && mapped !== m.clientId ? { ...m, clientId: mapped } : m);
+    if (isLocalWhatsAppMessage(m) || activeIds.has(m.id)) continue;
+    const mapped = !m.clientId && store.serverToClient.get(key + m.id);
+    base.push(mapped ? { ...m, clientId: mapped } : m);
   }
   // Prepend active local entries in reverse enqueue order (newest at index 0) so latest-first pages render FIFO.
   const prepended = entries.length > 0 ? [...entries].reverse().map((e) => e.message) : [];
@@ -266,21 +244,11 @@ function mergePage0(
   };
 }
 
-function hasServerMessageInCache(
-  qc: QueryClient,
-  orgId: string,
-  accountId: string,
-  chatId: string,
-  serverId: string,
-): boolean {
-  const cached = qc.getQueryData<InfiniteData<WhatsAppMessagePage>>(keys.whatsappMessages(orgId, accountId, chatId));
-  if (!cached) return false;
-  for (const page of cached.pages) {
-    for (const m of page.messages) {
-      if (m.id === serverId && !m.local && !m.id.startsWith("local-")) return true;
-    }
-  }
-  return false;
+function hasServerMessageInCache(qc: QueryClient, lane: ChatSendLane, serverId: string) {
+  const cached = qc.getQueryData<InfiniteData<WhatsAppMessagePage>>(
+    keys.whatsappMessages(lane.orgId, lane.accountId, lane.chatId),
+  );
+  return cached?.pages.some((page) => page.messages.some((m) => m.id === serverId && !isLocalWhatsAppMessage(m)));
 }
 
 function previewFromMessage(
@@ -297,13 +265,7 @@ function previewFromMessage(
 
 function syncLaneCaches(qc: QueryClient, store: WhatsAppSendStore, lane: ChatSendLane) {
   const msgKey = keys.whatsappMessages(lane.orgId, lane.accountId, lane.chatId);
-  qc.setQueryData<InfiniteData<WhatsAppMessagePage, string | undefined>>(msgKey, (data) => {
-    if (!data || data.pages.length === 0) return data;
-    const first = data.pages[0] as WhatsAppMessagePage;
-    const nextFirst = mergePage0(store, lane, first);
-    if (nextFirst === first) return data;
-    return { ...data, pages: [nextFirst, ...data.pages.slice(1)] };
-  });
+  qc.setQueryData<MessageData>(msgKey, (data) => data && mergeMessages(store, lane.key, data));
 
   // Update sidebar preview across all cached `whatsappChats` queries for this number.
   const latestAfter =
@@ -311,10 +273,7 @@ function syncLaneCaches(qc: QueryClient, store: WhatsAppSendStore, lane: ChatSen
       ? qc.getQueryData<InfiniteData<WhatsAppMessagePage>>(msgKey)?.pages[0]?.messages[0]
       : undefined;
   qc.setQueriesData<InfiniteData<WhatsAppChatPage, string | undefined>>(
-    {
-      queryKey: keys.whatsappChats(lane.orgId, lane.accountId),
-      predicate: (q) => isWhatsAppChatsListQueryKey(q.queryKey, lane.orgId, lane.accountId),
-    },
+    chatLists(lane.orgId, lane.accountId),
     (data) => {
       if (!data) return data;
       let changed = false;
@@ -348,53 +307,24 @@ async function drainLane(qc: QueryClient, store: WhatsAppSendStore, lane: ChatSe
     while (lane.queue.length > 0) {
       const task = lane.queue.shift() as QueuedSendTask;
       const { entry, api, formatError } = task;
-      const whatsapp = api.whatsapp;
-      if (!whatsapp) {
-        const err = new Error("This server has no WhatsApp");
-        entry.phase = "failed";
-        entry.serverFailed = false;
-        entry.message = {
-          ...entry.message,
-          local: "failed",
-          status: "failed",
-          errorText: errorMessageOf(err, formatError),
-        };
-        syncLaneCaches(qc, store, lane);
-        task.reject(err);
-        continue;
-      }
       try {
-        const res = await whatsapp.send(lane.orgId, lane.accountId, entry.wireInput);
-        if (res.messageId) rememberClientKey(store, res.messageId, entry.clientId);
-        const alreadyInCache = Boolean(
-          res.messageId && hasServerMessageInCache(qc, lane.orgId, lane.accountId, lane.chatId, res.messageId),
-        );
-        if (alreadyInCache) {
-          // Webhook refetch beat the HTTP response: drop the local copy now so the server row takes over cleanly.
+        if (!api.whatsapp) throw new Error("This server has no WhatsApp");
+        const res = await api.whatsapp.send(lane.orgId, lane.accountId, entry.wireInput);
+        const { messageId, failed } = res;
+        if (messageId) rememberClientKey(store, messageId, lane.key, entry.clientId);
+        if (messageId && hasServerMessageInCache(qc, lane, messageId)) {
+          // A webhook refetch beat the send response. Keep only the real row.
           lane.entries = lane.entries.filter((e) => e !== entry);
-        } else if (res.failed) {
-          entry.phase = "failed";
-          entry.serverFailed = Boolean(res.messageId);
-          entry.serverId = res.messageId ?? null;
-          entry.sentAtEpoch = ++lane.epoch;
-          entry.message = {
-            ...entry.message,
-            ...(res.messageId ? { id: res.messageId } : {}),
-            local: res.messageId ? undefined : "failed",
-            status: "failed",
-            errorText: res.error ?? null,
-          };
         } else {
-          entry.phase = "sent";
-          entry.serverFailed = false;
-          entry.serverId = res.messageId ?? null;
-          entry.sentAtEpoch = ++lane.epoch;
+          entry.phase = failed ? "failed" : "sent";
+          entry.serverId = messageId ?? null;
+          if (!failed && !messageId) entry.sentAtEpoch = ++store.epoch;
           entry.message = {
             ...entry.message,
-            ...(res.messageId ? { id: res.messageId } : {}),
-            local: undefined,
-            status: "sent",
-            errorText: null,
+            id: messageId ?? entry.localId,
+            local: failed && !messageId ? "failed" : undefined,
+            status: entry.phase,
+            errorText: failed ? (res.error ?? null) : null,
           };
         }
         syncLaneCaches(qc, store, lane);
@@ -402,7 +332,6 @@ async function drainLane(qc: QueryClient, store: WhatsAppSendStore, lane: ChatSe
         task.resolve(res);
       } catch (error) {
         entry.phase = "failed";
-        entry.serverFailed = false;
         entry.message = {
           ...entry.message,
           local: "failed",
@@ -417,6 +346,28 @@ async function drainLane(qc: QueryClient, store: WhatsAppSendStore, lane: ChatSe
     lane.draining = false;
     maybePruneLane(store, lane);
   }
+}
+
+function enqueue(
+  qc: QueryClient,
+  store: WhatsAppSendStore,
+  lane: ChatSendLane,
+  task: Omit<QueuedSendTask, "resolve" | "reject">,
+) {
+  return new Promise<WhatsAppSendResult>((resolve, reject) => {
+    // A listener can send again synchronously when the optimistic preview changes.
+    lane.queue.push({ ...task, resolve, reject });
+    lane.entries.push(task.entry);
+    syncLaneCaches(qc, store, lane);
+    void drainLane(qc, store, lane);
+  });
+}
+
+function takeFailed(lane: ChatSendLane, id: string) {
+  const index = lane.entries.findIndex(
+    (e) => (e.localId === id || e.clientId === id) && e.phase === "failed" && !e.serverId,
+  );
+  return index < 0 ? undefined : lane.entries.splice(index, 1)[0];
 }
 
 /**
@@ -465,18 +416,11 @@ export function enqueueWhatsAppChatSend(
     localId,
     serverId: null,
     phase: "pending",
-    serverFailed: false,
     sentAtEpoch: null,
     wireInput,
     message,
   };
-  lane.entries.push(entry);
-  syncLaneCaches(qc, store, lane);
-
-  return new Promise<WhatsAppSendResult>((resolve, reject) => {
-    lane.queue.push({ entry, api, formatError: options?.formatError, resolve, reject });
-    void drainLane(qc, store, lane);
-  });
+  return enqueue(qc, store, lane, { entry, api, formatError: options?.formatError });
 }
 
 /** Re-enqueues a local-failed message (`local: "failed"`, no server row) with its saved `WhatsAppSendInput`. */
@@ -492,11 +436,8 @@ export function retryLocalWhatsAppSend(
   const store = stores.get(qc);
   const lane = store?.lanes.get(laneKey(orgId, accountId, chatId));
   if (!store || !lane) return Promise.resolve(undefined);
-  const idx = lane.entries.findIndex(
-    (e) => (e.localId === localId || e.clientId === localId) && e.phase === "failed" && !e.serverFailed,
-  );
-  if (idx === -1) return Promise.resolve(undefined);
-  const [entry] = lane.entries.splice(idx, 1) as [LocalWhatsAppEntry];
+  const entry = takeFailed(lane, localId);
+  if (!entry) return Promise.resolve(undefined);
   entry.phase = "pending";
   entry.sentAtEpoch = null;
   entry.message = {
@@ -506,13 +447,7 @@ export function retryLocalWhatsAppSend(
     errorText: null,
     at: new Date().toISOString(),
   };
-  lane.entries.push(entry);
-  syncLaneCaches(qc, store, lane);
-
-  return new Promise<WhatsAppSendResult>((resolve, reject) => {
-    lane.queue.push({ entry, api, formatError: options?.formatError, resolve, reject });
-    void drainLane(qc, store, lane);
-  });
+  return enqueue(qc, store, lane, { entry, api, formatError: options?.formatError });
 }
 
 /** Removes a local-failed message (`local: "failed"`, no server row) from the conversation. */
@@ -525,23 +460,13 @@ export function dismissLocalWhatsAppSend(
 ): boolean {
   const store = stores.get(qc);
   const lane = store?.lanes.get(laneKey(orgId, accountId, chatId));
-  if (!store || !lane) return false;
-  const before = lane.entries.length;
-  lane.entries = lane.entries.filter(
-    (e) => !((e.localId === localId || e.clientId === localId) && e.phase === "failed" && !e.serverFailed),
-  );
-  if (lane.entries.length === before) return false;
+  if (!store || !lane || !takeFailed(lane, localId)) return false;
   syncLaneCaches(qc, store, lane);
-  if (lane.entries.length === 0) {
-    void qc.invalidateQueries({
-      queryKey: keys.whatsappChats(orgId, accountId),
-      predicate: (q) => isWhatsAppChatsListQueryKey(q.queryKey, orgId, accountId),
-    });
-  }
+  if (!lane.entries.length) void qc.invalidateQueries(chatLists(orgId, accountId));
   return true;
 }
 
-/** Clears a `serverFailed` local entry once the server retry succeeds (avoids a stale frame before refetch). */
+/** Clears a failed server entry once the server retry succeeds (avoids a stale frame before refetch). */
 export function clearServerWhatsAppEntry(
   qc: QueryClient,
   orgId: string,
@@ -561,8 +486,7 @@ export function clearServerWhatsAppEntry(
 export function markWhatsAppFetchStart(qc: QueryClient, orgId: string, accountId: string, chatId: string): number {
   const store = stores.get(qc);
   const lane = store?.lanes.get(laneKey(orgId, accountId, chatId));
-  if (!lane) return 0;
-  return ++lane.epoch;
+  return store && lane ? ++store.epoch : 0;
 }
 
 /**
@@ -580,7 +504,8 @@ export function reconcileWhatsAppPage0(
 ): WhatsAppMessagePage {
   const store = stores.get(qc);
   if (!store) return serverPage;
-  const lane = store.lanes.get(laneKey(orgId, accountId, chatId));
+  const key = laneKey(orgId, accountId, chatId);
+  const lane = store.lanes.get(key);
   if (lane && lane.entries.length > 0 && !aborted) {
     const serverIds = new Set(serverPage.messages.map((m) => m.id));
     const before = lane.entries.length;
@@ -598,7 +523,7 @@ export function reconcileWhatsAppPage0(
     });
     if (lane.entries.length !== before) maybePruneLane(store, lane);
   }
-  return mergePage0(store, lane, serverPage);
+  return mergePage0(store, key, serverPage);
 }
 
 /**
@@ -610,15 +535,22 @@ export function mergeWhatsAppMessagesData(
   orgId: string,
   accountId: string,
   chatId: string,
-  data: InfiniteData<WhatsAppMessagePage, string | undefined>,
-): InfiniteData<WhatsAppMessagePage, string | undefined> {
-  if (data.pages.length === 0) return data;
+  data: MessageData,
+): MessageData {
   const store = stores.get(qc);
   if (!store) return data;
-  const lane = store.lanes.get(laneKey(orgId, accountId, chatId));
+  const key = laneKey(orgId, accountId, chatId);
+  const lane = store.lanes.get(key);
   if ((!lane || lane.entries.length === 0) && store.serverToClient.size === 0) return data;
-  const first = data.pages[0] as WhatsAppMessagePage;
-  const nextFirst = mergePage0(store, lane, first);
+  return mergeMessages(store, key, data);
+}
+
+type MessageData = InfiniteData<WhatsAppMessagePage, string | undefined>;
+
+function mergeMessages(store: WhatsAppSendStore, key: string, data: MessageData) {
+  const first = data.pages[0];
+  if (!first) return data;
+  const nextFirst = mergePage0(store, key, first);
   if (nextFirst === first) return data;
   return { ...data, pages: [nextFirst, ...data.pages.slice(1)] };
 }

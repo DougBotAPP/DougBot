@@ -91,7 +91,7 @@ export function TaskConversationSummary({ issue, onOpen }: { issue: Issue; onOpe
       {line ? (
         <>
           <ConversationLineBody line={line} working={working} />
-          <span className="task-talk__open">{t("issues.conversation.open")}</span>
+          <span className="task-talk__open">{t("common.open")}</span>
         </>
       ) : (
         <span>{t("issues.conversation.start")}</span>

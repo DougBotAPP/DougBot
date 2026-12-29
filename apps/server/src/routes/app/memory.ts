@@ -27,46 +27,45 @@ import {
   ownerDecides,
   type Proposal as ProposalRow,
   proposeMemoryCorrection,
+  readProposalInbox,
   requirePermission,
-  resolveNotifications,
   revertMemoryChange,
   SERVER_REASONS,
   SETTING_GROUP,
   settingsGroup,
   twinReachOf,
   userVisibleChannels,
-  WAITING_GROUP,
 } from "@dougbot/engine";
 import { createRoute, z } from "@hono/zod-openapi";
 import {
   type AppDeps,
-  body,
-  createAppRouter,
-  errors,
-  json,
+  described,
+  isUuid,
   OrgParams,
-  requireSession,
+  objectBody,
+  organizationRoutes,
+  returns,
+  scalar,
   security,
-  sessionRoutes,
 } from "./context";
 
 const tags = ["Knowledge"];
 
 const StrategyVersion = z.object({
-  id: z.uuid(),
-  headline: z.string(),
-  parts: z.array(z.object({ label: z.string(), value: z.string() })),
-  why: z.string().openapi({ description: "Why it took the last one's place; empty when nobody said" }),
-  by: z.string().nullable().openapi({ description: "Who decided it" }),
-  since: z.string(),
-  until: z.string().nullable().openapi({ description: "When another took its place; null: in force" }),
-  endedBecause: z.string(),
+  id: scalar.uuid,
+  headline: scalar.text,
+  parts: z.array(z.object({ label: scalar.text, value: scalar.text })),
+  why: described.text("Why it took the last one's place; empty when nobody said"),
+  by: described.nullableText("Who decided it"),
+  since: scalar.text,
+  until: described.nullableText("When another took its place; null: in force"),
+  endedBecause: scalar.text,
 });
 
 const Strategy = z
   .object({
-    key: z.string(),
-    about: z.string().openapi({ description: "The client or subject" }),
+    key: scalar.text,
+    about: described.text("The client or subject"),
     current: StrategyVersion.nullable(),
     history: z.array(StrategyVersion),
   })
@@ -74,13 +73,13 @@ const Strategy = z
 
 const Memory = z
   .object({
-    id: z.uuid(),
-    agentId: z.uuid(),
+    id: scalar.uuid,
+    agentId: scalar.uuid,
     kind: z.enum(["fact", "decision", "lesson", "preference", "rule"]).openapi({
       description:
         "`rule`: a lasting rule a person gave the agent (a permission, where to send things), followed in every run it does for them; `origin` says who and when.",
     }),
-    text: z.string(),
+    text: scalar.text,
     how: z.enum(["refused", "corrected"]).nullable().optional().openapi({
       description:
         "A lesson from something a person refused or corrected: `text` is what it is about, and the apps say the rest in the person's language.",
@@ -89,43 +88,35 @@ const Memory = z
     origin: z
       .object({
         by: z.enum(["person", "app", "agent", "lesson", "recorded"]),
-        name: z
-          .string()
-          .nullable()
-          .openapi({ description: "The person who wrote it (`by: person`) or sent it through an AI app (`by: app`)." }),
-        channel: z.string().nullable().openapi({ description: "Channel name, without `#`." }),
-        at: z.string(),
+        name: described.nullableText(
+          "The person who wrote it (`by: person`) or sent it through an AI app (`by: app`).",
+        ),
+        channel: described.nullableText("Channel name, without `#`."),
+        at: scalar.text,
       })
       .optional()
       .openapi({ description: "`source` in parts, for the app to say it in its language (`source` is English)." }),
-    uses: z.number(),
-    lastUsedAt: z.string().nullable(),
-    pinned: z.boolean(),
-    archived: z.boolean(),
-    lowTrust: z
-      .boolean()
-      .openapi({ description: "Came from outside the team (webhook, tool output, public comment)." }),
-    verified: z.boolean().openapi({ description: "Backed by an outcome or a person; agent claims alone are not." }),
-    supersedes: z.string().nullable().openapi({ description: "The text this one replaced." }),
-    editedByUserId: z.string().nullable(),
-    learned: z.boolean().optional().openapi({
-      description:
-        'What the agent learned itself ("What it learned", ADR 0120): its own saves, its learning job\'s, and what a person said that it kept.',
-    }),
-    howTo: z.boolean().optional().openapi({ description: "A how-to the agent worked out (`save_how_to`)." }),
+    uses: scalar.number,
+    lastUsedAt: scalar.nullableText,
+    pinned: scalar.boolean,
+    archived: scalar.boolean,
+    lowTrust: described.boolean("Came from outside the team (webhook, tool output, public comment)."),
+    verified: described.boolean("Backed by an outcome or a person; agent claims alone are not."),
+    supersedes: described.nullableText("The text this one replaced."),
+    editedByUserId: scalar.nullableText,
+    learned: described.optionalBoolean(
+      'What the agent learned itself ("What it learned", ADR 0120): its own saves, its learning job\'s, and what a person said that it kept.',
+    ),
+    howTo: described.optionalBoolean("A how-to the agent worked out (`save_how_to`)."),
     summary: z.string().nullable().optional().openapi({
       description:
         "One plain line to show first, written when it was saved; `text` holds the detail. Null when it has none.",
     }),
-    playbook: z.boolean().optional().openapi({
-      description:
-        'The agent\'s own how-tos, lessons and notes ("How it works"): no receipt in the chat, listed only for its owner and who manages agents.',
-    }),
-    disputed: z.boolean().optional().openapi({ description: "Another memory says otherwise, until a person decides." }),
-    removable: z
-      .boolean()
-      .optional()
-      .openapi({ description: "A `rule` the viewer may remove: its giver, the agent's owner or an admin." }),
+    playbook: described.optionalBoolean(
+      'The agent\'s own how-tos, lessons and notes ("How it works"): no receipt in the chat, listed only for its owner and who manages agents.',
+    ),
+    disputed: described.optionalBoolean("Another memory says otherwise, until a person decides."),
+    removable: described.optionalBoolean("A `rule` the viewer may remove: its giver, the agent's owner or an admin."),
     channelId: z.uuid().nullable().optional().openapi({ description: "Where it was learned." }),
     reach: z.enum(["all", "here"]).nullable().optional().openapi({
       description:
@@ -135,18 +126,17 @@ const Memory = z
       description:
         "How this memory enters turns when the background reviewer is active (docs/adr/doug-0096-memory-reviewer.md): `essential` goes in every turn up to budget, `searchable` enters on relevance.",
     }),
-    userControlled: z.boolean().optional().openapi({
-      description:
-        "Whether a person wrote, edited or set this item's inclusion/pin so the background reviewer never changes it.",
-    }),
-    updatedAt: z.string(),
+    userControlled: described.optionalBoolean(
+      "Whether a person wrote, edited or set this item's inclusion/pin so the background reviewer never changes it.",
+    ),
+    updatedAt: scalar.text,
     from: z
       .object({
-        messageId: z.uuid(),
-        channelId: z.uuid(),
-        threadId: z.string().nullable(),
-        dm: z.boolean().openapi({ description: "Said in a direct conversation." }),
-        at: z.string(),
+        messageId: scalar.uuid,
+        channelId: scalar.uuid,
+        threadId: scalar.nullableText,
+        dm: described.boolean("Said in a direct conversation."),
+        at: scalar.text,
       })
       .nullable()
       .optional()
@@ -159,31 +149,31 @@ const Memory = z
 
 const Proposal = z
   .object({
-    id: z.uuid(),
-    agentId: z.string().openapi({ description: "The agent it changes; empty for the org context." }),
-    proposedByAgentId: z.string().openapi({
-      description: "The agent that proposed it; older proposals and memory promotions: the agent it changes.",
-    }),
+    id: scalar.uuid,
+    agentId: described.text("The agent it changes; empty for the org context."),
+    proposedByAgentId: described.text(
+      "The agent that proposed it; older proposals and memory promotions: the agent it changes.",
+    ),
     target: z.union([
-      z.object({ type: z.literal("memory"), agentId: z.string() }),
-      z.object({ type: z.literal("agent_instructions"), agentId: z.string() }),
+      z.object({ type: z.literal("memory"), agentId: scalar.text }),
+      z.object({ type: z.literal("agent_instructions"), agentId: scalar.text }),
       z.object({ type: z.literal("org_context") }),
-      z.object({ type: z.literal("agent_role"), agentId: z.string() }),
-      z.object({ type: z.literal("agent_access"), agentId: z.string() }),
-      z.object({ type: z.literal("agent_settings"), agentId: z.string() }).openapi({
+      z.object({ type: z.literal("agent_role"), agentId: scalar.text }),
+      z.object({ type: z.literal("agent_access"), agentId: scalar.text }),
+      z.object({ type: z.literal("agent_settings"), agentId: scalar.text }).openapi({
         description: "A teammate's settings, from the right hand's card (ADR 0137): the lines in `settings`.",
       }),
       z
         .object({
           type: z.literal("skill"),
-          agentId: z.string(),
-          skillId: z.string(),
-          name: z.string(),
+          agentId: scalar.text,
+          skillId: scalar.text,
+          name: scalar.text,
         })
         .openapi({ description: "A fix to a skill a person made, from the agent `agentId` that used it." }),
     ]),
     access: z
-      .array(z.object({ id: z.string(), label: z.string(), on: z.boolean() }))
+      .array(z.object({ id: scalar.text, label: scalar.text, on: scalar.boolean }))
       .nullable()
       .openapi({
         description:
@@ -195,9 +185,9 @@ const Proposal = z
           field: z.enum(Object.keys(SETTING_GROUP) as [keyof typeof SETTING_GROUP, ...(keyof typeof SETTING_GROUP)[]]),
           from: z.unknown(),
           to: z.unknown(),
-          channelId: z.string().optional(),
-          skillId: z.string().optional(),
-          label: z.object({ from: z.string().optional(), to: z.string().optional() }).optional(),
+          channelId: scalar.optionalText,
+          skillId: scalar.optionalText,
+          label: z.object({ from: scalar.optionalText, to: scalar.optionalText }).optional(),
         }),
       )
       .nullable()
@@ -206,22 +196,21 @@ const Proposal = z
           "`agent_settings`: each setting then (`from`) and proposed (`to`): `model` a model id; `ai_account` `{ brain, accountId, model? }` (null `accountId`: the API; `model`: the one it thinks with there, changed with it); `budget` nano-USD a month or null (the workspace's default); `owner` a user id; `audience` `{ mode, userIds, roleIds }`; `channel_add` / `channel_remove` / `reply_mode` its seat in `channelId` (null: not in it, else whether it answers without a mention); `skill` whether it has the skill in `skillId` on; `archive` / `delete` true (deleting is for good, ADR 0082). `label`: names for ids.",
       }),
     requestedBy: z
-      .object({ userId: z.string(), name: z.string() })
+      .object({ userId: scalar.text, name: scalar.text })
       .nullable()
       .openapi({ description: "The person who asked for it in conversation (null: memory promotions, older rows)." }),
-    askedAt: z.string().nullable().openapi({
-      description: 'When the person who asked sent it to whoever may decide it (`POST …/ask`, "Pedir a um admin").',
-    }),
-    routine: z.object({ name: z.string() }).nullable().openapi({
+    askedAt: described.nullableText(
+      'When the person who asked sent it to whoever may decide it (`POST …/ask`, "Pedir a um admin").',
+    ),
+    routine: z.object({ name: scalar.text }).nullable().openapi({
       description:
         "An idea that is a routine to make (Decisões' team ideas): accepting it makes this routine as you, on the agent, and leaves its text as it is. Null: a change of text, role, access or settings.",
     }),
-    undoActionId: z.string().nullable().openapi({
-      description:
-        "`agent_settings` once applied: its receipt on the card, for Desfazer (`POST …/agent-actions/{id}/undo`).",
-    }),
-    title: z.string(),
-    why: z.string().openapi({ description: "Words of a person or an agent; empty when `whyCode` alone says it." }),
+    undoActionId: described.nullableText(
+      "`agent_settings` once applied: its receipt on the card, for Desfazer (`POST …/agent-actions/{id}/undo`).",
+    ),
+    title: scalar.text,
+    why: described.text("Words of a person or an agent; empty when `whyCode` alone says it."),
     whyCode: z
       .enum(["refused", "corrected", "seen", "skill", "asked", "budget", "no_channel", "idle", "light_work"])
       .nullable()
@@ -231,22 +220,20 @@ const Proposal = z
       }),
     evidence: z.array(
       z.object({
-        where: z.string(),
-        what: z.string(),
+        where: scalar.text,
+        what: scalar.text,
         channelId: z.string().nullable().optional(),
         type: z.enum(["outcome", "human", "agent", "app", "self"]).optional().openapi({
           description: "Where the evidence came from; the app translates it (`where` is the English text).",
         }),
       }),
     ),
-    before: z.string().openapi({ description: "`agent_role`: the role then; `agent_access`: empty." }),
-    after: z.string(),
+    before: described.text("`agent_role`: the role then; `agent_access`: empty."),
+    after: scalar.text,
     status: z.enum(["pending", "accepted", "refused"]),
-    stale: z
-      .boolean()
-      .openapi({ description: "What it was made against changed since (or its agent left); it can't be accepted." }),
+    stale: described.boolean("What it was made against changed since (or its agent left); it can't be accepted."),
     decider: z.union([
-      z.object({ type: z.literal("user"), userId: z.string(), name: z.string() }).openapi({
+      z.object({ type: z.literal("user"), userId: scalar.text, name: scalar.text }).openapi({
         description:
           "The agent's owner, besides who manages it: its instructions, role and skills (who edits it decides them, ADR 0085 addendum of 2026-11-17), or access it only loses.",
       }),
@@ -255,10 +242,10 @@ const Proposal = z
         .object({ type: z.literal("account_owner") })
         .openapi({ description: "`agent_settings` of an AI account: only the account's owner gives it." }),
     ]),
-    canDecide: z.boolean(),
-    createdAt: z.string(),
-    decidedBy: z.object({ userId: z.string(), name: z.string() }).nullable(),
-    decidedAt: z.string().nullable(),
+    canDecide: scalar.boolean,
+    createdAt: scalar.text,
+    decidedBy: z.object({ userId: scalar.text, name: scalar.text }).nullable(),
+    decidedAt: scalar.nullableText,
   })
   .openapi("Proposal");
 
@@ -270,7 +257,7 @@ function proposalWhy(r: ProposalRow, items: ContextItem[]) {
     return { why: words.map((w) => w.text).join(" "), whyCode: words.find((w) => w.how)?.how ?? null };
   if (r.target === "skill") return { why: "", whyCode: "skill" as const };
   if (r.itemIds.length > 0) return { why: "", whyCode: "seen" as const };
-  const whyCode = SERVER_REASONS[r.rationale] ?? null;
+  const whyCode = Object.hasOwn(SERVER_REASONS, r.rationale) ? (SERVER_REASONS[r.rationale] ?? null) : null;
   return { why: whyCode && !LATER_REASONS.has(whyCode) ? "" : r.rationale, whyCode };
 }
 
@@ -443,9 +430,14 @@ const beforeOf = (diff: string) =>
     .join("\n");
 
 async function proposalViews(db: Database, rows: (ProposalRow & { canDecide: boolean })[]) {
+  const orgId = rows[0]?.orgId;
+  if (!orgId) return [];
   const agentIds = [...new Set(rows.flatMap((r) => (r.agentId ? [r.agentId] : [])))];
   const agents = agentIds.length
-    ? await db.select().from(schema.agents).where(inArray(schema.agents.id, agentIds))
+    ? await db
+        .select({ id: schema.agents.id, name: schema.agents.name, ownerUserId: schema.agents.ownerUserId })
+        .from(schema.agents)
+        .where(and(eq(schema.agents.orgId, orgId), inArray(schema.agents.id, agentIds)))
     : [];
   const agentById = new Map(agents.map((a) => [a.id, a]));
   const userIds = [
@@ -466,7 +458,10 @@ async function proposalViews(db: Database, rows: (ProposalRow & { canDecide: boo
   );
   const itemIds = [...new Set(rows.flatMap((r) => r.itemIds))];
   const items = itemIds.length
-    ? await db.select().from(schema.contextItems).where(inArray(schema.contextItems.id, itemIds))
+    ? await db
+        .select()
+        .from(schema.contextItems)
+        .where(and(eq(schema.contextItems.orgId, orgId), inArray(schema.contextItems.id, itemIds)))
     : [];
   const itemById = new Map(items.map((i) => [i.id, i]));
   const applied = rows.filter((r) => r.target === "agent_settings" && r.status === "accepted").map((r) => r.id);
@@ -476,6 +471,7 @@ async function proposalViews(db: Database, rows: (ProposalRow & { canDecide: boo
         .from(schema.agentActions)
         .where(
           and(
+            eq(schema.agentActions.orgId, orgId),
             eq(schema.agentActions.kind, "agent.settings_changed"),
             inArray(sql`${schema.agentActions.params}->>'proposalId'`, applied),
           ),
@@ -560,32 +556,25 @@ async function proposalViews(db: Database, rows: (ProposalRow & { canDecide: boo
 /** "O que a Ada sabe" and improvement proposals, in the shapes the web app uses. */
 export function memoryRoutes(deps: AppDeps) {
   const { db } = deps;
-  const app = createAppRouter(deps);
-  const endpoints = sessionRoutes(app, tags);
-  app.use("/organizations/*", requireSession(deps.auth));
+  const { app, endpoints, workspace } = organizationRoutes(deps, tags);
 
   const citationPath = "/organizations/{orgId}/messages/{messageId}/memories/{memoryId}";
-  const citationParams = OrgParams.extend({ messageId: z.uuid(), memoryId: z.uuid() });
+  const citationParams = OrgParams.extend({ messageId: scalar.uuid, memoryId: scalar.uuid });
   endpoints.get(
     citationPath,
     {
       summary: "Read a cited version under the viewer's current conversation and memory permissions",
       request: { params: citationParams },
-      responses: {
-        200: json(
-          z.object({
-            text: z.string(),
-            agent: z.string().nullable(),
-            personal: z.boolean(),
-            restricted: z.boolean(),
-            copies: z.boolean(),
-            current: z.boolean(),
-            base: z.string().nullable(),
-            pending: z.string().nullable(),
-          }),
-        ),
-        ...errors,
-      },
+      responses: returns.object({
+        text: scalar.text,
+        agent: scalar.nullableText,
+        personal: scalar.boolean,
+        restricted: scalar.boolean,
+        copies: scalar.boolean,
+        current: scalar.boolean,
+        base: scalar.nullableText,
+        pending: scalar.nullableText,
+      }),
     },
     async (c) => {
       c.header("Cache-Control", "private, no-store");
@@ -599,9 +588,9 @@ export function memoryRoutes(deps: AppDeps) {
       summary: "Ask a reviewer to correct the cited memory, keeping its current wording until acceptance",
       request: {
         params: citationParams,
-        body: body(z.object({ text: z.string().trim().min(1).max(8000), base: z.string().length(64) })),
+        body: objectBody({ text: z.string().trim().min(1).max(8000), base: z.string().length(64) }),
       },
-      responses: { 200: json(z.object({ proposalId: z.uuid() })), ...errors },
+      responses: returns.object({ proposalId: scalar.uuid }),
     },
     async (c) => {
       const proposalId = await proposeMemoryCorrection(
@@ -614,51 +603,40 @@ export function memoryRoutes(deps: AppDeps) {
     },
   );
 
-  endpoints.get(
-    "/organizations/{orgId}/memories",
+  workspace.get(
+    "/memories",
     {
       summary: "What all the agents know: the current memories the viewer may see, newest first",
-      request: { params: OrgParams },
-      responses: { 200: json(z.object({ memories: z.array(Memory) })), ...errors },
+      responses: returns.object({ memories: z.array(Memory) }),
     },
-    async (c) => {
-      const { orgId } = c.req.valid("param");
-      const { items, visible } = await listOrgMemoryRows(db, c.get("user").id, orgId);
+    async (c, { orgId }, userId) => {
+      const { items, visible } = await listOrgMemoryRows(db, userId, orgId);
       return c.json({ memories: await memoryViews(db, items, visible) }, 200);
     },
   );
 
-  endpoints.get(
-    "/organizations/{orgId}/agents/{agentId}/memory-scorecard",
+  workspace.get(
+    "/agents/{agentId}/memory-scorecard",
     {
       summary:
         "One agent's memory over the last `days` (ADR 0167): how-to reuse cost, repeated preferences, corrections, what it opened, and the holdout's two arms (the agent's owner or who reviews memory)",
-      request: {
-        params: OrgParams.extend({ agentId: z.uuid() }),
-        query: z.object({ days: z.coerce.number().int().min(1).max(90).optional() }),
-      },
-      responses: {
-        200: json(
-          z.object({
-            days: z.number(),
-            runs: z.number(),
-            howTos: z.object({ runs: z.number(), costNanoUsd: z.number(), writersCostNanoUsd: z.number() }),
-            repeatedPreferences: z.number(),
-            correctionsPer100: z.number(),
-            sent: z.number(),
-            opened: z.number(),
-            arms: z.object({
-              with: z.object({ runs: z.number(), refusedPer100: z.number() }),
-              without: z.object({ runs: z.number(), refusedPer100: z.number() }),
-            }),
-          }),
-        ),
-        ...errors,
-      },
+      params: OrgParams.extend({ agentId: scalar.uuid }),
+      query: z.object({ days: z.coerce.number().int().min(1).max(90).optional() }),
+      responses: returns.object({
+        days: scalar.number,
+        runs: scalar.number,
+        howTos: z.object({ runs: scalar.number, costNanoUsd: scalar.number, writersCostNanoUsd: scalar.number }),
+        repeatedPreferences: scalar.number,
+        correctionsPer100: scalar.number,
+        sent: scalar.number,
+        opened: scalar.number,
+        arms: z.object({
+          with: z.object({ runs: scalar.number, refusedPer100: scalar.number }),
+          without: z.object({ runs: scalar.number, refusedPer100: scalar.number }),
+        }),
+      }),
     },
-    async (c) => {
-      const { orgId, agentId } = c.req.valid("param");
-      const userId = c.get("user").id;
+    async (c, { orgId, agentId }, userId) => {
       const membership = await requirePermission(db, userId, orgId, "read");
       const agent = await getAgent(db, orgId, agentId);
       if (!agent) throw new NotFoundError("Agent not found");
@@ -668,69 +646,60 @@ export function memoryRoutes(deps: AppDeps) {
     },
   );
 
-  endpoints.get(
-    "/organizations/{orgId}/team-memories",
+  workspace.get(
+    "/team-memories",
     {
       summary:
         "Memória do time (ADR 0167): what people asked every agent to keep, newest first, where the viewer reads it",
-      request: { params: OrgParams },
-      responses: { 200: json(z.object({ memories: z.array(Memory) })), ...errors },
+      responses: returns.object({ memories: z.array(Memory) }),
     },
-    async (c) => {
-      const { orgId } = c.req.valid("param");
-      const { items, visible } = await listTeamMemories(db, c.get("user").id, orgId);
+    async (c, { orgId }, userId) => {
+      const { items, visible } = await listTeamMemories(db, userId, orgId);
       return c.json({ memories: await memoryViews(db, items, visible) }, 200);
     },
   );
 
-  endpoints.get(
-    "/organizations/{orgId}/strategies",
+  workspace.get(
+    "/strategies",
     {
       summary:
         "Each client's strategy (docs/adr/doug-0173-strategy-in-force.md): the one in force and the ones before it, where the viewer reads it",
-      request: { params: OrgParams },
-      responses: { 200: json(z.object({ strategies: z.array(Strategy) })), ...errors },
+      responses: returns.object({ strategies: z.array(Strategy) }),
     },
-    async (c) => {
-      const { orgId } = c.req.valid("param");
-      const userId = c.get("user").id;
+    async (c, { orgId }, userId) => {
       await requirePermission(db, userId, orgId, "read");
       return c.json({ strategies: await listStrategies(db, orgId, await userVisibleChannels(db, orgId, userId)) }, 200);
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/memories/{memoryId}/team",
+  workspace.post(
+    "/memories/{memoryId}/team",
     {
       summary:
         "Tornar do time (ADR 0167): an agent's memory becomes the team's, and the copies agents kept of it are archived (who reviews memory)",
-      request: { params: OrgParams.extend({ memoryId: z.uuid() }), body: body(z.object({})) },
-      responses: { 200: json(Memory), ...errors },
+      params: OrgParams.extend({ memoryId: scalar.uuid }),
+      body: objectBody({}),
+      responses: returns.ok(Memory),
     },
-    async (c) => {
-      const { orgId, memoryId } = c.req.valid("param");
-      const row = await makeTeamMemory(db, c.get("user").id, orgId, memoryId);
-      const [view] = await memoryViews(db, [row], await userVisibleChannels(db, orgId, c.get("user").id));
+    async (c, { orgId, memoryId }, userId) => {
+      const row = await makeTeamMemory(db, userId, orgId, memoryId);
+      const [view] = await memoryViews(db, [row], await userVisibleChannels(db, orgId, userId));
       return c.json(view, 200);
     },
   );
 
-  endpoints.get(
-    "/organizations/{orgId}/agents/{agentId}/memories",
+  workspace.get(
+    "/agents/{agentId}/memories",
     {
       summary: "What an agent knows: its notes and lessons (archived included, flagged)",
       description:
         "`about=me`: only what came from the viewer (saved from their messages, or written by them), " +
         "each with `from` (the message it came from).",
-      request: {
-        params: OrgParams.extend({ agentId: z.uuid() }),
-        query: z.object({ about: z.enum(["me"]).optional() }),
-      },
-      responses: { 200: json(z.object({ memories: z.array(Memory) })), ...errors },
+      params: OrgParams.extend({ agentId: scalar.uuid }),
+      query: z.object({ about: z.enum(["me"]).optional() }),
+      responses: returns.object({ memories: z.array(Memory) }),
     },
-    async (c) => {
-      const { orgId, agentId } = c.req.valid("param");
-      const viewerId = c.get("user").id;
+    async (c, { orgId, agentId }, viewerId) => {
       await requirePermission(db, viewerId, orgId, "read");
       if (!(await getAgent(db, orgId, agentId))) throw new NotFoundError("Agent not found");
       // Only what the viewer may see: items learned in a DM or private channel they can't read stay out.
@@ -759,36 +728,31 @@ export function memoryRoutes(deps: AppDeps) {
     },
   );
 
-  endpoints.patch(
-    "/organizations/{orgId}/memories/{memoryId}",
+  workspace.patch(
+    "/memories/{memoryId}",
     {
       summary:
         "Edit (keeps history), pin or archive a memory (agent owner or admin; a rule people gave: its giver too), or confirm it (`confirmed`: trusted and verified, ADR 0167; also the person who said it)",
-      request: {
-        params: OrgParams.extend({ memoryId: z.uuid() }),
-        body: body(
-          z.object({
-            text: z.string().min(1).max(8000).optional(),
-            pinned: z.boolean().optional(),
-            archived: z.boolean().optional(),
-            confirmed: z.literal(true).optional(),
-            reach: z.enum(["all", "here"]).optional().openapi({
-              description:
-                "Where the agent works in other workspaces too (ADR doug-0013): `here` keeps it in this one, `all` sends it to every copy.",
-            }),
-            inclusion: z.enum(["essential", "searchable"]).optional().openapi({
-              description:
-                "Choose whether this memory goes in every turn (`essential`) or only on relevance (`searchable`). Marks the item user-controlled.",
-            }),
-          }),
-        ),
-      },
-      responses: { 200: json(Memory), ...errors },
+      params: OrgParams.extend({ memoryId: scalar.uuid }),
+      body: objectBody({
+        text: z.string().min(1).max(8000).optional(),
+        pinned: scalar.optionalBoolean,
+        archived: scalar.optionalBoolean,
+        confirmed: z.literal(true).optional(),
+        reach: z.enum(["all", "here"]).optional().openapi({
+          description:
+            "Where the agent works in other workspaces too (ADR doug-0013): `here` keeps it in this one, `all` sends it to every copy.",
+        }),
+        inclusion: z.enum(["essential", "searchable"]).optional().openapi({
+          description:
+            "Choose whether this memory goes in every turn (`essential`) or only on relevance (`searchable`). Marks the item user-controlled.",
+        }),
+      }),
+      responses: returns.ok(Memory),
     },
-    async (c) => {
-      const { orgId, memoryId } = c.req.valid("param");
+    async (c, { orgId, memoryId }, userId) => {
       const input = c.req.valid("json");
-      const row = await editContextItem(db, c.get("user").id, orgId, memoryId, {
+      const row = await editContextItem(db, userId, orgId, memoryId, {
         content: input.text,
         pinned: input.pinned,
         archived: input.archived,
@@ -798,78 +762,66 @@ export function memoryRoutes(deps: AppDeps) {
       });
       // The memory mark on the message it came from changes for everyone in the channel.
       await announceMessageMemories({ db, pubsub: deps.adapters.pubsub }, orgId, row).catch(() => {});
-      const [view] = await memoryViews(db, [row], await userVisibleChannels(db, orgId, c.get("user").id));
+      const [view] = await memoryViews(db, [row], await userVisibleChannels(db, orgId, userId));
       return c.json(view, 200);
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/memories/{memoryId}/revert",
+  workspace.post(
+    "/memories/{memoryId}/revert",
     {
       summary: "Undo a memory change made in conversation (forgotten → back, updated → previous, new → archived)",
-      request: { params: OrgParams.extend({ memoryId: z.uuid() }), body: body(z.object({})) },
-      responses: { 200: json(Memory), ...errors },
+      params: OrgParams.extend({ memoryId: scalar.uuid }),
+      body: objectBody({}),
+      responses: returns.ok(Memory),
     },
-    async (c) => {
-      const { orgId, memoryId } = c.req.valid("param");
-      const row = await revertMemoryChange(db, c.get("user").id, orgId, memoryId);
+    async (c, { orgId, memoryId }, userId) => {
+      const row = await revertMemoryChange(db, userId, orgId, memoryId);
       await announceMessageMemories({ db, pubsub: deps.adapters.pubsub }, orgId, row).catch(() => {});
-      const [view] = await memoryViews(db, [row], await userVisibleChannels(db, orgId, c.get("user").id));
+      const [view] = await memoryViews(db, [row], await userVisibleChannels(db, orgId, userId));
       return c.json(view, 200);
     },
   );
 
-  endpoints.get(
-    "/organizations/{orgId}/proposals",
+  workspace.get(
+    "/proposals",
     {
       summary: "Proposed changes to agents' instructions, roles and access, or to the org context",
-      request: {
-        params: OrgParams,
-        query: z.object({
-          status: z.enum(["pending", "accepted", "refused"]).optional(),
-          agentId: z.uuid().optional(),
-          ids: z
-            .string()
-            .max(100 * 37)
-            .optional()
-            .openapi({
-              description:
-                "Comma-separated ids, at most 100: only these (a chat card's `proposalIds`). Without it, the newest 200, pending ones first.",
-            }),
-        }),
-      },
-      responses: { 200: json(z.object({ proposals: z.array(Proposal) })), ...errors },
+      query: z.object({
+        status: z.enum(["pending", "accepted", "refused"]).optional(),
+        agentId: scalar.optionalUuid,
+        ids: z
+          .string()
+          .max(100 * 37)
+          .optional()
+          .openapi({
+            description:
+              "Comma-separated ids, at most 100: only these (a chat card's `proposalIds`). Without it, the newest 200, pending ones first.",
+          }),
+      }),
+      responses: returns.object({ proposals: z.array(Proposal) }),
     },
-    async (c) => {
+    async (c, { orgId }, userId) => {
       const q = c.req.valid("query");
-      const rows = await listProposals(db, c.get("user").id, c.req.valid("param").orgId, {
+      const rows = await readProposalInbox({ db, pubsub: deps.adapters.pubsub }, userId, orgId, {
         agentId: q.agentId,
         status: q.status === "refused" ? "rejected" : q.status,
-        ids: q.ids?.split(",").filter((id) => z.uuid().safeParse(id).success),
+        ids: q.ids?.split(",").filter(isUuid),
       });
-      // An inbox row can outlive what it was for (the text changed by hand, the agent archived): this list ends it,
-      // whole or the open ones alone (both hold every row still to decide; any other filter leaves some out).
-      if (!q.ids && !q.agentId && (!q.status || q.status === "pending") && !rows.some((r) => r.canDecide))
-        await resolveNotifications({ db, pubsub: deps.adapters.pubsub }, c.req.valid("param").orgId, {
-          groupKey: WAITING_GROUP,
-          userIds: [c.get("user").id],
-        });
       return c.json({ proposals: await proposalViews(db, rows) }, 200);
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/proposals/{proposalId}/ask",
+  workspace.post(
+    "/proposals/{proposalId}/ask",
     {
       summary: 'Send a proposal you asked for and can\'t decide to whoever may ("Pedir a um admin")',
       description:
         "Only the person who asked for it (403 `proposal.not_requester`), once (409 `proposal.asked`), while it is open (409 `proposal.decided`) and only when they can't decide it themselves (409 `proposal.yours`). Each person who may decide it gets a waiting inbox entry (`change_request`).",
-      request: { params: OrgParams.extend({ proposalId: z.uuid() }) },
-      responses: { 200: json(Proposal), ...errors },
+      params: OrgParams.extend({ proposalId: scalar.uuid }),
+      responses: returns.ok(Proposal),
     },
-    async (c) => {
-      const { orgId, proposalId } = c.req.valid("param");
-      const actorId = c.get("user").id;
+    async (c, { orgId, proposalId }, actorId) => {
       await askProposal({ db, pubsub: deps.adapters.pubsub }, actorId, orgId, proposalId);
       const [row] = await listProposals(db, actorId, orgId, { ids: [proposalId] });
       if (!row) throw new NotFoundError("Proposal not found");
@@ -890,10 +842,10 @@ export function memoryRoutes(deps: AppDeps) {
             ? "Accept (instructions and the org context: optionally with adjusted text), applied server-side as you: a role or access only as far as you may change them on the agent's page. 409 when what it was made against changed since."
             : "Refuse",
         request: {
-          params: OrgParams.extend({ proposalId: z.uuid() }),
-          body: body(z.object({ text: z.string().max(50_000).optional() })),
+          params: OrgParams.extend({ proposalId: scalar.uuid }),
+          body: objectBody({ text: z.string().max(50_000).optional() }),
         },
-        responses: { 200: json(Proposal), ...errors },
+        responses: returns.ok(Proposal),
       }),
       async (c) => {
         const { orgId, proposalId } = c.req.valid("param");

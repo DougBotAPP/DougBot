@@ -1,8 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
-import { browser, createTestServer, seedOrg, signUp, type TestServer } from "./harness";
+import { browser, seedOrg, serverEach, signUp } from "./harness";
 
-let t: TestServer;
-afterEach(() => t.close());
+const createTestServer = serverEach(afterEach);
 
 interface Sources {
   sources: {
@@ -14,7 +13,7 @@ interface Sources {
 }
 
 test("carry API: what a person can bring into a new workspace, and bringing it", async () => {
-  t = await createTestServer({ env: { ALLOW_SIGNUP: "true" } });
+  const t = await createTestServer({ env: { ALLOW_SIGNUP: "true" } });
   const owner = browser(t);
   await signUp(owner, "owner@example.com");
   const { orgId, agentId } = await seedOrg(owner);

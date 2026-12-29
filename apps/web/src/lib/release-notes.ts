@@ -1,3 +1,4 @@
+import { createSignal } from "@dougbot/client/lib/keyed-listeners";
 /**
  * What a new version brings, shown when an open tab finds the server updated (`app-version.ts`): the commits between
  * the one this tab runs and the server's, from the build's `release.json` (apps/web/vite-release-notes.ts).
@@ -55,10 +56,8 @@ export async function fetchUpdate(loaded: string | null): Promise<UpdateReady | 
 
 let ready: UpdateReady | null = null;
 let dismissed = false;
-const watchers = new Set<() => void>();
-const emit = () => {
-  for (const w of watchers) w();
-};
+const watchers = createSignal();
+const emit = watchers.notify;
 
 /** The card's state: the update, until "Depois" puts it away (the next page change still loads it). */
 export const updateCard = {
@@ -72,10 +71,7 @@ export const updateCard = {
     emit();
   },
   get: () => (dismissed ? null : ready),
-  subscribe(watcher: () => void) {
-    watchers.add(watcher);
-    return () => void watchers.delete(watcher);
-  },
+  subscribe: watchers.subscribe,
 };
 
 export const useUpdateCard = () => useSyncExternalStore(updateCard.subscribe, updateCard.get, updateCard.get);

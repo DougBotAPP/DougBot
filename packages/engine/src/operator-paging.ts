@@ -14,10 +14,7 @@ import { redactCredentials } from "./tool-detail";
 export const ms = (column: unknown) =>
   sql<Date>`date_trunc('milliseconds', ${column})`.mapWith((v: string | Date) => new Date(v));
 
-// The stored time whole, microseconds included, which a JS Date drops: what a cursor carries when a page is ordered
-// and continued by the stored column itself, which an index on it serves and no expression of it does.
-export const micros = (column: unknown) =>
-  sql<string>`to_char(${column} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
+export { micros, olderThan } from "./cursor";
 
 export const UuidCursor = z.tuple([z.iso.datetime(), z.uuid()]);
 
@@ -35,10 +32,6 @@ export function pageOf<T>(rows: T[], limit: number, key: (last: T) => [Date, str
   const [at, id] = key(last);
   return { items, next: encodeCursor([at.toISOString(), id]) };
 }
-
-/** `(at, id)` before a page's cursor, for a list newest first. */
-export const olderThan = (at: unknown, id: unknown, after: [string, string] | null) =>
-  after ? sql`(${at}, ${id}) < (${after[0]}::timestamptz, ${after[1]}::uuid)` : undefined;
 
 /**
  * One page, newest first, of rows read from several tables: each table gave its first `limit + 1` after the cursor,

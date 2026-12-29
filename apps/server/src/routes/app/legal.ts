@@ -1,27 +1,27 @@
 import { LEGAL_SERVICES, legalFacts } from "@dougbot/engine";
 import { createRoute, z } from "@hono/zod-openapi";
-import { type AppDeps, createAppRouter } from "./context";
+import { type AppDeps, createAppRouter, scalar } from "./context";
 
 const tags = ["System"];
 
 const LegalResponse = z
   .object({
-    companyName: z.string().nullable(),
-    taxId: z.string().nullable(),
-    address: z.string().nullable(),
-    dpoName: z.string().nullable(),
-    dpoEmail: z.string().nullable(),
-    serverLocation: z.string().nullable(),
-    logRetention: z.string().nullable(),
-    backupRetentionDays: z.number().int(),
-    voiceRetentionDays: z.number().int(),
-    draft: z.boolean(),
-    backup: z.boolean(),
+    companyName: scalar.nullableText,
+    taxId: scalar.nullableText,
+    address: scalar.nullableText,
+    dpoName: scalar.nullableText,
+    dpoEmail: scalar.nullableText,
+    serverLocation: scalar.nullableText,
+    logRetention: scalar.nullableText,
+    backupRetentionDays: scalar.integer,
+    voiceRetentionDays: scalar.integer,
+    draft: scalar.boolean,
+    backup: scalar.boolean,
     storage: z.enum(["s3", "disk", "database"]),
-    telemetryForced: z.boolean(),
-    companyRequestsRetentionDays: z.number().int().nullable(),
+    telemetryForced: scalar.boolean,
+    companyRequestsRetentionDays: scalar.nullableInteger,
     services: z.object(
-      Object.fromEntries(LEGAL_SERVICES.map((key) => [key, z.boolean()])) as Record<
+      Object.fromEntries(LEGAL_SERVICES.map((key) => [key, scalar.boolean])) as Record<
         (typeof LEGAL_SERVICES)[number],
         z.ZodBoolean
       >,

@@ -5,10 +5,10 @@ setupDom();
 
 import type { AppNotification } from "@dougbot/client";
 import { act, cleanup, fireEvent } from "@testing-library/react";
-import { createI18n } from "@/i18n";
 import { desktopNotice } from "@/lib/desktop";
 import { createFakeApi, seedState } from "./fake-api";
 import { createFakeAuth } from "./fake-auth";
+import { createI18n } from "./i18n";
 import { renderApp, screen, settle } from "./render";
 
 /**

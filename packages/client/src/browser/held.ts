@@ -90,7 +90,7 @@ export function heldRowsIn(
     channelId: string;
     visible: (threadId: string | null) => boolean;
     live: ReadonlySet<string>;
-    landed: ReadonlySet<string>;
+    landed: Pick<ReadonlySet<string>, "has">;
   },
 ): HeldPlace[] {
   return all.filter(

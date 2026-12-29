@@ -13,10 +13,12 @@ import type {
 } from "@dougbot/client";
 import { isRoutineWork } from "@dougbot/client/lib/agent-work";
 import { hiddenAgentIds, hiddenDm } from "@dougbot/client/lib/audience";
-import { dmOfChannel, frontOf, unreadOf } from "@dougbot/client/lib/dm-tabs";
+import { dmLookup, dmOfChannel, frontOf, unreadOf } from "@dougbot/client/lib/dm-tabs";
 import { dmActivityAt } from "@dougbot/client/lib/recent";
 import type { ServerCheck, ServerProblem } from "@dougbot/client/lib/server";
+import { channelSections, splitPinned } from "@dougbot/client/lib/sidebar-view";
 import { looksUnread, unreadTotal } from "@dougbot/client/lib/unread";
+import { compareUtc } from "@dougbot/ui/session-roots";
 import { previewOf } from "../shared/logic";
 
 /**
@@ -134,6 +136,7 @@ export function buildConversations(input: {
   hiddenAgents?: ReadonlySet<string>;
 }): ConversationRow[] {
   const rows: ConversationRow[] = [];
+  const lookup = dmLookup(input.dms);
   for (const t of input.threads) {
     if (!isListedThread(t)) continue;
     const m = t.mission ?? null;
@@ -145,7 +148,7 @@ export function buildConversations(input: {
       title: threadTitle(t),
       channelName: t.channelName,
       channelKind: t.channelKind,
-      dmWith: t.channelKind === "dm" ? (dmOfChannel(input.dms, t.channelId)?.with ?? null) : null,
+      dmWith: t.channelKind === "dm" ? (lookup(t.channelId)?.with ?? null) : null,
       closed: t.state === "closed",
       working: t.working,
       needsYou: t.needsYou,
@@ -198,7 +201,9 @@ export function buildConversations(input: {
       unread: Math.max(0, unreadOf(d)),
       working:
         d.with.type === "agent" &&
-        [d, ...(d.tabs ?? [])].some((one) => Boolean(input.workingChannels?.has(one.channelId))),
+        Boolean(
+          input.workingChannels?.has(d.channelId) || d.tabs?.some((tab) => input.workingChannels?.has(tab.channelId)),
+        ),
     });
   }
   for (const c of input.channels) {
@@ -229,7 +234,7 @@ export function buildConversations(input: {
     });
   }
   return rows.sort((a, b) => {
-    if (a.at && b.at) return b.at.localeCompare(a.at);
+    if (a.at && b.at) return compareUtc(b.at, a.at);
     if (a.at) return -1;
     if (b.at) return 1;
     return rowName(a).localeCompare(rowName(b));
@@ -383,13 +388,6 @@ export function homeLayout(
     people: [],
   },
 ): HomeBlock[] {
-  const known = new Set(categories.map((c) => c.id));
-  const pinnedFirst = (all: ConversationRow[], ids: readonly string[]) => {
-    const top = ids.flatMap((id) => all.filter((r) => pinIdOf(r) === id));
-    return { list: [...top, ...all.filter((r) => !top.includes(r))], pinned: top.length };
-  };
-  const categoryOf = (r: ConversationRow) =>
-    r.kind === "channel" && r.categoryId && known.has(r.categoryId) ? r.categoryId : null;
   const block = (key: HomeKey, all: ConversationRow[], extra: Partial<HomeBlock> = {}): HomeBlock => ({
     key,
     rows: all.slice(0, max),
@@ -399,26 +397,23 @@ export function homeLayout(
     ...extra,
   });
   const pinned = (key: HomeKey, all: ConversationRow[], ids: readonly string[]) => {
-    const { list, pinned: count } = pinnedFirst(all, ids);
-    return block(key, list, count ? { pinned: Math.min(count, max) } : {});
+    const { top, rest } = splitPinned(all, ids, pinIdOf);
+    return block(key, [...top, ...rest], top.length ? { pinned: Math.min(top.length, max) } : {});
   };
-  const allChannels = rowsOfKind(rows, "channels");
-  const topChannels = pins.channels.flatMap((id) => allChannels.filter((r) => pinIdOf(r) === id));
-  const channels = allChannels.filter((r) => !topChannels.includes(r));
+  const { top, loose, inCategory } = channelSections(
+    rows.filter((r) => r.kind === "channel"),
+    categories,
+    pins.channels,
+    (r) => r.channelId,
+  );
   const agents = rowsOfKind(rows, "agents");
   return [
     // No conversation with an agent yet: the team's agents, to start one ("Ver todos" would list none).
     agents.length > 0
       ? pinned("agents", agents, pins.agents)
       : { ...pinned("agents", starters, pins.agents), more: false },
-    pinned("channels", [...topChannels, ...channels.filter((r) => categoryOf(r) === null)], pins.channels),
-    ...categories.map((c) =>
-      block(
-        `category:${c.id}`,
-        channels.filter((r) => categoryOf(r) === c.id),
-        { name: c.name, categoryId: c.id },
-      ),
-    ),
+    block("channels", [...top, ...loose], top.length ? { pinned: Math.min(top.length, max) } : {}),
+    ...categories.map((c) => block(`category:${c.id}`, inCategory(c.id), { name: c.name, categoryId: c.id })),
     pinned("people", rowsOfKind(rows, "people"), pins.people),
   ].filter((b) => b.total > 0);
 }

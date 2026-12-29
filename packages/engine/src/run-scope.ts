@@ -138,8 +138,8 @@ const sessionIdAt = (r: SQL, at: SQL, id?: SQL) =>
     order by cs.started_at desc, cs.id desc limit 1)`;
 
 /** Keep PostgreSQL's microseconds. A run not yet persisted only has its client timestamp. */
-export function runInstant(at: Date, id: string | undefined, orgId: string | SQL, channelId: string | SQL) {
-  const when = sql`${at.toISOString()}::timestamptz`;
+export function runInstant(at: Date | SQL, id: string | SQL | undefined, orgId: string | SQL, channelId: string | SQL) {
+  const when = at instanceof Date ? sql`${at.toISOString()}::timestamptz` : at;
   return id
     ? sql`coalesce((select ref.created_at from agent_runs ref where ref.id = ${id}::uuid
     and ref.org_id = ${orgId}::uuid and ref.channel_id = ${channelId}::uuid), ${when})`
@@ -150,10 +150,14 @@ export function runInstant(at: Date, id: string | undefined, orgId: string | SQL
  * SQL: a thread belongs to itself. For the main timeline compare the actual sessions: two runs held back
  * at the same time may belong to different tabs, and one may be a late continuation of the other.
  */
-export function inSessionOf(r: SQL, at: Date | SQL, ofRunId?: string) {
+export function inSessionOf(r: SQL, at: Date | SQL, ofRunId?: string | SQL) {
+  return sql`(not ${inChannelRun(r)} or ${sameSessionAt(r, sql`${r}.created_at`, sql`${r}.id`, at, ofRunId)})`;
+}
+
+/** Compare a run or a posted card in its own channel, including late arrivals held by a session boundary. */
+export function sameSessionAt(r: SQL, instant: SQL, id: SQL, at: Date | SQL, ofRunId?: string | SQL) {
   const ref = at instanceof Date ? runInstant(at, ofRunId, sql`${r}.org_id`, sql`${r}.channel_id`) : at;
-  return sql`(not ${inChannelRun(r)} or ${sessionIdAt(r, sql`${r}.created_at`, sql`${r}.id`)}
-    is not distinct from ${sessionIdAt(r, ref, ofRunId ? sql`${ofRunId}` : undefined)})`;
+  return sql`(${sessionIdAt(r, instant, id)} is not distinct from ${sessionIdAt(r, ref, ofRunId ? sql`${ofRunId}` : undefined)})`;
 }
 
 /**

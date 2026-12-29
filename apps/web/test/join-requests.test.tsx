@@ -17,10 +17,10 @@ import { errorText } from "@dougbot/client/lib/errors";
 import { icons } from "@dougbot/ui";
 import type { QueryClient } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
-import { createI18n } from "@/i18n";
 import { ADA_ID, ADMIN_ROLE_ID, ATLAS_ID, createFakeApi, ORG_ID, seedRoles, seedState } from "./fake-api";
 import { createFakeAuth } from "./fake-auth";
 import { notification } from "./fakes/notifications";
+import { createI18n } from "./i18n";
 import { renderApp, screen, settle } from "./render";
 
 afterEach(() => {

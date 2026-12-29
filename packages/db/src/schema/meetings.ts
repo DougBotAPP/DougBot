@@ -1,18 +1,8 @@
 import { sql } from "drizzle-orm";
-import {
-  bigint,
-  boolean,
-  index,
-  integer,
-  jsonb,
-  pgTable,
-  text,
-  timestamp,
-  uniqueIndex,
-  uuid,
-} from "drizzle-orm/pg-core";
+import { bigint, boolean, index, integer, jsonb, pgTable, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { agents } from "./agents";
 import { users } from "./auth";
+import { cascadeText, cascadeUuid, timestampNow, timestamptz } from "./columns";
 import { organizations } from "./tenancy";
 
 /**
@@ -57,12 +47,8 @@ export const meetingSessions = pgTable(
   "meeting_sessions",
   {
     id: uuid().primaryKey(),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
-    agentId: uuid()
-      .notNull()
-      .references(() => agents.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
+    agentId: cascadeUuid(() => agents.id),
     channelId: uuid().notNull(),
     threadId: uuid(),
     triggerMessageId: uuid(),
@@ -87,14 +73,14 @@ export const meetingSessions = pgTable(
     status: text().notNull().default("requested"),
     failureReason: text(),
     sessionCode: text().notNull(),
-    transparencyPostedAt: timestamp({ withTimezone: true }),
-    lastTransparencyAt: timestamp({ withTimezone: true }),
+    transparencyPostedAt: timestamptz(),
+    lastTransparencyAt: timestamptz(),
     workerId: text(),
     workerUrl: text(),
     workerBootId: text(),
     /** Row-level pull lease (30 s, outside the outbox so 4 h calls never block SIGUSR2 restart-hold). */
     leaseOwner: text(),
-    leaseExpiresAt: timestamp({ withTimezone: true }),
+    leaseExpiresAt: timestamptz(),
     lastEventSeq: integer().notNull().default(0),
     participants: jsonb().$type<MeetingParticipantRow[]>().notNull().default([]),
     durationSeconds: integer().notNull().default(0),
@@ -104,22 +90,22 @@ export const meetingSessions = pgTable(
     /** Structured summary of the finished call (phase 2 of doug-0127); null until one is written. */
     summaryJson: jsonb().$type<Record<string, unknown>>(),
     /** Minutes still to turn into tasks, then the one check-in on those tasks (doug-0241). */
-    actionCheckAt: timestamp({ withTimezone: true }),
+    actionCheckAt: timestamptz(),
     actionTasksCreated: boolean().notNull().default(false),
     /** Whether the Doug answers aloud when called by name and may share a screen (doug-0238). */
     interactive: boolean().notNull().default(false),
     assistantState: text().$type<MeetingAssistantStateRow>().notNull().default("idle"),
     /** Until when a question needs no name in it: the assistant spoke moments ago. */
-    followUpUntil: timestamp({ withTimezone: true }),
+    followUpUntil: timestamptz(),
     /** The worker's epoch for this session: every media call carries it, so an older session's is refused. */
     workerEpoch: text(),
     mediaCapabilities: jsonb().$type<MeetingMediaCapabilitiesRow>(),
     screenShare: jsonb().$type<MeetingScreenShareRow>(),
-    startedAt: timestamp({ withTimezone: true }),
-    endedAt: timestamp({ withTimezone: true }),
-    finalizedAt: timestamp({ withTimezone: true }),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    startedAt: timestamptz(),
+    endedAt: timestamptz(),
+    finalizedAt: timestamptz(),
+    createdAt: timestampNow(),
+    updatedAt: timestampNow(),
   },
   (t) => [index().on(t.orgId, t.createdAt), index().on(t.orgId, t.status), index().on(t.status, t.leaseExpiresAt)],
 );
@@ -128,12 +114,8 @@ export const meetingSegments = pgTable(
   "meeting_segments",
   {
     id: uuid().primaryKey(),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
-    sessionId: uuid()
-      .notNull()
-      .references(() => meetingSessions.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
+    sessionId: cascadeUuid(() => meetingSessions.id),
     seq: integer().notNull(),
     kind: text().notNull().default("speech"), // "speech" | "assistant" | "gap" | "system"
     speakerName: text().notNull().default(""),
@@ -142,7 +124,7 @@ export const meetingSegments = pgTable(
     startMs: integer().notNull().default(0),
     endMs: integer().notNull().default(0),
     sttProvider: text(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
   },
   (t) => [uniqueIndex().on(t.sessionId, t.seq), index().on(t.orgId, t.sessionId)],
 );
@@ -151,9 +133,7 @@ export const meetingUsage = pgTable(
   "meeting_usage",
   {
     id: uuid().primaryKey(),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
     /** Plain uuid (not FK to `meeting_sessions`) so usage survives workspace reset (`RESET_KEEPS`). */
     sessionId: uuid().notNull(),
     platform: text().notNull(),
@@ -163,8 +143,8 @@ export const meetingUsage = pgTable(
     /** What the assistant said aloud (doug-0238), apart from the transcription's cost. */
     ttsChars: integer().notNull().default(0),
     ttsCostNanoUsd: bigint({ mode: "number" }).notNull().default(0),
-    startedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    startedAt: timestampNow(),
+    createdAt: timestampNow(),
   },
   (t) => [index().on(t.orgId, t.startedAt)],
 );
@@ -178,12 +158,8 @@ export const meetingTurns = pgTable(
   "meeting_turns",
   {
     id: uuid().primaryKey(),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
-    sessionId: uuid()
-      .notNull()
-      .references(() => meetingSessions.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
+    sessionId: cascadeUuid(() => meetingSessions.id),
     triggerSeq: integer().notNull(),
     kind: text().notNull(), // "greeting" | "stop_share" | "share_screen" | "lookup"
     status: text().notNull().default("running"), // "running" | "done" | "cancelled" | "failed"
@@ -193,8 +169,8 @@ export const meetingTurns = pgTable(
     noticeMessageId: uuid(),
     /** The run answering spoke by itself (`meeting_speak`): its written answer isn't said again. */
     spoken: boolean().notNull().default(false),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    finishedAt: timestamp({ withTimezone: true }),
+    createdAt: timestampNow(),
+    finishedAt: timestamptz(),
   },
   (t) => [uniqueIndex().on(t.sessionId, t.triggerSeq), index().on(t.orgId, t.status)],
 );
@@ -204,12 +180,8 @@ export const meetingUtterances = pgTable(
   "meeting_utterances",
   {
     id: uuid().primaryKey(),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
-    sessionId: uuid()
-      .notNull()
-      .references(() => meetingSessions.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
+    sessionId: cascadeUuid(() => meetingSessions.id),
     turnId: uuid(),
     kind: text().notNull().default("answer"), // "greeting" | "holding" | "answer" | "notice" | "tool"
     text: text().notNull(),
@@ -219,9 +191,9 @@ export const meetingUtterances = pgTable(
     segmentSeq: integer(),
     chars: integer().notNull().default(0),
     costNanoUsd: bigint({ mode: "number" }).notNull().default(0),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    startedAt: timestamp({ withTimezone: true }),
-    endedAt: timestamp({ withTimezone: true }),
+    createdAt: timestampNow(),
+    startedAt: timestamptz(),
+    endedAt: timestamptz(),
   },
   (t) => [
     index().on(t.orgId, t.sessionId),
@@ -244,12 +216,8 @@ export const meetingCalendarRules = pgTable(
   "meeting_calendar_rules",
   {
     id: uuid().primaryKey(),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
-    userId: text()
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
+    userId: cascadeText(() => users.id),
     /** `manual` | `ask_before` | `auto_external` | `auto_all`. */
     autoJoinMode: text().notNull().default("manual"),
     /** Zero keeps action tracking off. */
@@ -260,8 +228,8 @@ export const meetingCalendarRules = pgTable(
     leadMinutes: integer().notNull().default(2),
     /** Where the live card and minutes go; null: the person's DM with the Doug. */
     defaultChannelId: uuid(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
+    updatedAt: timestampNow(),
   },
   (t) => [uniqueIndex().on(t.orgId, t.userId)],
 );
@@ -277,19 +245,15 @@ export const meetingScheduledEvents = pgTable(
   "meeting_scheduled_events",
   {
     id: uuid().primaryKey(),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
-    ownerUserId: text()
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
+    ownerUserId: cascadeText(() => users.id),
     /** `internal` | `google_calendar` | `microsoft_teams`. */
     provider: text().notNull(),
     externalEventId: text().notNull(),
     title: text().notNull().default(""),
     description: text().notNull().default(""),
-    startAt: timestamp({ withTimezone: true }).notNull(),
-    endAt: timestamp({ withTimezone: true }).notNull(),
+    startAt: timestamptz().notNull(),
+    endAt: timestamptz().notNull(),
     /** `google_meet` | `microsoft_teams`; null: no call link found. */
     platform: text(),
     /** Redacted label of the call's link (never a passcode). */
@@ -305,9 +269,9 @@ export const meetingScheduledEvents = pgTable(
     linkedSessionId: uuid(),
     /** The pre-call briefing (phase 2 of doug-0127). */
     briefingJson: jsonb().$type<Record<string, unknown>>(),
-    syncedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    syncedAt: timestampNow(),
+    createdAt: timestampNow(),
+    updatedAt: timestampNow(),
   },
   (t) => [
     uniqueIndex().on(t.orgId, t.ownerUserId, t.provider, t.externalEventId),

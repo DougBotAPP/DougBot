@@ -20,7 +20,17 @@ import {
 import { z } from "@hono/zod-openapi";
 import type { Context } from "hono";
 import { apiError, errorResponse } from "../../http/errors";
-import { type AppDeps, body, createAppRouter, errors, json, OrgParams, requireSession, sessionRoutes } from "./context";
+import {
+  type AppDeps,
+  body,
+  errors,
+  json,
+  OrgParams,
+  objectBody,
+  organizationRoutes,
+  pathUuid,
+  scalar,
+} from "./context";
 
 /**
  * The Mídia page (ADR doug-0011): the workspace's credit wallet, its top-ups through Mercado Pago and the images and
@@ -46,65 +56,70 @@ const UNLISTED_MODE = "Esse modo de entrada não existe neste catálogo.";
 const noCredits = errorResponse("Not enough credits (`media.no_credits`)");
 
 const Price = z.union([
-  z.number(),
-  z.object({ perSecond: z.boolean(), credits: z.number(), silentCredits: z.number() }),
+  scalar.number,
+  z.object({ perSecond: scalar.boolean, credits: scalar.number, silentCredits: scalar.number }),
 ]);
 const Model = z.object({
-  id: z.string(),
+  id: scalar.text,
   kind: z.enum(["image", "video"]),
-  label: z.string(),
-  description: z.string(),
-  bestFor: z.string().optional(),
-  isNew: z.boolean().optional(),
-  qualities: z.array(z.string()),
-  defaultQuality: z.string(),
-  aspects: z.array(z.string()),
-  maxRefs: z.number().int().optional(),
+  label: scalar.text,
+  description: scalar.text,
+  bestFor: scalar.optionalText,
+  isNew: scalar.optionalBoolean,
+  qualities: z.array(scalar.text),
+  defaultQuality: scalar.text,
+  aspects: z.array(scalar.text),
+  maxRefs: scalar.optionalInteger,
   durations: z
-    .object({ min: z.number(), max: z.number(), fixed: z.array(z.number()).optional(), default: z.number() })
-    .optional(),
-  audio: z.enum(["optional", "always", "none"]).optional(),
-  firstFrame: z.boolean().optional(),
-  aspectsByQuality: z.record(z.string(), z.array(z.string())).optional(),
-  inputs: z
     .object({
-      images: z.number().int(),
-      videos: z.number().int(),
-      audios: z.number().int(),
-      firstFrame: z.boolean(),
-      lastFrame: z.boolean(),
-      imagesByQuality: z.record(z.string(), z.number().int()).optional(),
-      framesOrRefs: z.boolean().optional(),
-      firstFrameOnly: z.boolean().optional(),
+      min: scalar.number,
+      max: scalar.number,
+      fixed: z.array(scalar.number).optional(),
+      default: scalar.number,
     })
     .optional(),
-  modesByQuality: z.record(z.string(), z.array(z.string())).optional(),
-  prices: z.record(z.string(), Price),
+  audio: z.enum(["optional", "always", "none"]).optional(),
+  firstFrame: scalar.optionalBoolean,
+  aspectsByQuality: z.record(scalar.text, z.array(scalar.text)).optional(),
+  inputs: z
+    .object({
+      images: scalar.integer,
+      videos: scalar.integer,
+      audios: scalar.integer,
+      firstFrame: scalar.boolean,
+      lastFrame: scalar.boolean,
+      imagesByQuality: z.record(scalar.text, scalar.integer).optional(),
+      framesOrRefs: scalar.optionalBoolean,
+      firstFrameOnly: scalar.optionalBoolean,
+    })
+    .optional(),
+  modesByQuality: z.record(scalar.text, z.array(scalar.text)).optional(),
+  prices: z.record(scalar.text, Price),
   // Catalog v2 (docs/adr/doug-0168-media-catalog-in-the-cloud.md): the ways in as data, whose model it is, and what
   // reference pictures add to the price.
   modes: z
     .record(
-      z.string(),
+      scalar.text,
       z.array(
         z.object({
-          id: z.string(),
-          service: z.string(),
-          label: z.record(z.string(), z.string()).optional(),
-          hint: z.record(z.string(), z.string()).optional(),
-          firstFrame: z.boolean(),
-          lastFrame: z.boolean(),
-          video: z.boolean(),
-          images: z.number().int(),
-          videos: z.number().int(),
-          audios: z.number().int(),
-          near: z.array(z.string()).optional(),
+          id: scalar.text,
+          service: scalar.text,
+          label: z.record(scalar.text, scalar.text).optional(),
+          hint: z.record(scalar.text, scalar.text).optional(),
+          firstFrame: scalar.boolean,
+          lastFrame: scalar.boolean,
+          video: scalar.boolean,
+          images: scalar.integer,
+          videos: scalar.integer,
+          audios: scalar.integer,
+          near: z.array(scalar.text).optional(),
         }),
       ),
     )
     .optional(),
-  brand: z.string().optional(),
+  brand: scalar.optionalText,
   refPrices: z
-    .record(z.string(), z.object({ free: z.number().int(), credits: z.number(), base: z.number().optional() }))
+    .record(scalar.text, z.object({ free: scalar.integer, credits: scalar.number, base: scalar.optionalNumber }))
     .optional(),
 });
 const RefToken = z.string().regex(/^ref_[a-f0-9]{48}$/);
@@ -116,7 +131,7 @@ const MediaAsk = z.object({
   aspect: z.string().max(8).optional(),
   // HappyWan reaches 45 s; the service holds each model to its own range.
   seconds: z.number().int().min(1).max(60).optional(),
-  audio: z.boolean().optional(),
+  audio: scalar.optionalBoolean,
   // HappyWan takes 50 pictures; the service holds each model to its own count.
   refs: z.array(RefToken).max(50).optional(),
   firstFrame: RefToken.optional(),
@@ -127,43 +142,50 @@ const MediaAsk = z.object({
   // One of `MEDIA_MODES` or a newer one a catalog v2 names; the service holds each model to its own.
   mode: z.string().regex(MEDIA_MODE_PATTERN).optional(),
 });
-const Pack = z.object({ id: z.string(), brl: z.number(), credits: z.number(), highlight: z.boolean().optional() });
+const Pack = z.object({
+  id: scalar.text,
+  brl: scalar.number,
+  credits: scalar.number,
+  highlight: scalar.optionalBoolean,
+});
 const Generation = z.object({
-  id: z.string(),
+  id: scalar.text,
   kind: z.enum(["image", "video"]),
-  model: z.string(),
-  prompt: z.string(),
-  options: z.object({ quality: z.string(), aspect: z.string(), seconds: z.number(), audio: z.boolean() }).partial(),
-  credits: z.number().int(),
+  model: scalar.text,
+  prompt: scalar.text,
+  options: z
+    .object({ quality: scalar.text, aspect: scalar.text, seconds: scalar.number, audio: scalar.boolean })
+    .partial(),
+  credits: scalar.integer,
   status: z.enum(["running", "succeeded", "failed"]),
-  error: z.string().nullable(),
-  userId: z.string().nullable(),
-  agentId: z.string().nullable(),
-  artifactId: z.string().nullable(),
-  createdAt: z.string(),
-  finishedAt: z.string().nullable(),
+  error: scalar.nullableText,
+  userId: scalar.nullableText,
+  agentId: scalar.nullableText,
+  artifactId: scalar.nullableText,
+  createdAt: scalar.text,
+  finishedAt: scalar.nullableText,
 });
 const Topup = z.object({
-  id: z.string(),
-  pack: z.string(),
-  amountBrl: z.number(),
-  credits: z.number(),
+  id: scalar.text,
+  pack: scalar.text,
+  amountBrl: scalar.number,
+  credits: scalar.number,
   status: z.enum(["pending", "approved", "rejected"]),
-  createdAt: z.string(),
-  approvedAt: z.string().nullable(),
+  createdAt: scalar.text,
+  approvedAt: scalar.nullableText,
 });
 const LedgerRow = z.object({
-  id: z.number(),
+  id: scalar.number,
   kind: z.enum(["topup", "welcome", "reserve", "release", "adjust", "call", "ai", "usage"]),
   /** A `usage` row's service (docs/adr/doug-0135-doug-wallet.md §4). */
   service: z.string().nullable().optional(),
-  credits: z.number(),
-  balanceAfter: z.number(),
-  generationId: z.string().nullable(),
-  note: z.string().nullable(),
-  createdAt: z.string(),
+  credits: scalar.number,
+  balanceAfter: scalar.number,
+  generationId: scalar.nullableText,
+  note: scalar.nullableText,
+  createdAt: scalar.text,
 });
-const GenerationParams = OrgParams.extend({ id: z.uuid().openapi({ param: { name: "id", in: "path" } }) });
+const GenerationParams = OrgParams.extend({ id: pathUuid("id") });
 const TopupParams = OrgParams.extend({
   id: z
     .string()
@@ -176,9 +198,7 @@ export function mediaRoutes(deps: AppDeps) {
   /** A mode no model of the catalog lists: refused here, before any file or credit moves. */
   const unlistedMode = async (zim: ZimMedia | null | undefined, mode: string | undefined) =>
     Boolean(mode && zim && !catalogModeNames((await mediaCatalog(zim, db)).models).includes(mode));
-  const app = createAppRouter(deps);
-  const endpoints = sessionRoutes(app, tags);
-  app.use("/organizations/*", requireSession(deps.auth));
+  const { app, workspace } = organizationRoutes(deps, tags);
 
   const mediaDeps = (): MediaDeps | null =>
     adapters.zimMedia && deps.extras?.artifacts
@@ -209,18 +229,17 @@ export function mediaRoutes(deps: AppDeps) {
     return apiError(c, 502, "media.unavailable", "O serviço de mídia não está respondendo agora. Tente em instantes.");
   };
 
-  endpoints.get(
-    "/organizations/{orgId}/media",
+  workspace.get(
+    "/media",
     {
       summary: "The models, their prices in credits, the top-up packs and the wallet's balance (members)",
-      request: { params: OrgParams },
       responses: {
         200: json(
           z.object({
-            balance: z.number().int(),
+            balance: scalar.integer,
             models: z.array(Model),
             packs: z.array(Pack),
-            canTopUp: z.boolean(),
+            canTopUp: scalar.boolean,
           }),
         ),
         402: noCredits,
@@ -229,9 +248,8 @@ export function mediaRoutes(deps: AppDeps) {
         404: off,
       },
     },
-    async (c) => {
-      const { orgId } = c.req.valid("param");
-      const membership = await requirePermission(db, c.get("user").id, orgId, "read");
+    async (c, { orgId }, userId) => {
+      const membership = await requirePermission(db, userId, orgId, "read");
       const media = mediaDeps();
       if (!media?.zimMedia) return mediaOff(c);
       try {
@@ -251,22 +269,20 @@ export function mediaRoutes(deps: AppDeps) {
     },
   );
 
-  endpoints.get(
-    "/organizations/{orgId}/media/wallet",
+  workspace.get(
+    "/media/wallet",
     {
       summary: "The wallet's history and its top-ups (who manages billing)",
-      request: { params: OrgParams },
       responses: {
-        200: json(z.object({ balance: z.number().int(), ledger: z.array(LedgerRow), topups: z.array(Topup) })),
+        200: json(z.object({ balance: scalar.integer, ledger: z.array(LedgerRow), topups: z.array(Topup) })),
         402: noCredits,
         502: unavailable,
         ...errors,
         404: off,
       },
     },
-    async (c) => {
-      const { orgId } = c.req.valid("param");
-      await requirePermission(db, c.get("user").id, orgId, "manage_billing");
+    async (c, { orgId }, userId) => {
+      await requirePermission(db, userId, orgId, "manage_billing");
       const zim = adapters.zimMedia;
       if (!zim) return mediaOff(c);
       try {
@@ -298,16 +314,14 @@ export function mediaRoutes(deps: AppDeps) {
     },
   );
 
-  endpoints.get(
-    "/organizations/{orgId}/media/generations",
+  workspace.get(
+    "/media/generations",
     {
       summary: "The workspace's latest generations, people's and agents' (members)",
-      request: { params: OrgParams, query: z.object({ mine: z.enum(["1"]).optional() }) },
+      query: z.object({ mine: z.enum(["1"]).optional() }),
       responses: { 200: json(z.object({ generations: z.array(Generation) })), ...errors, 404: off },
     },
-    async (c) => {
-      const { orgId } = c.req.valid("param");
-      const userId = c.get("user").id;
+    async (c, { orgId }, userId) => {
       await requirePermission(db, userId, orgId, "read");
       if (!adapters.zimMedia) return mediaOff(c);
       const mine = c.req.valid("query").mine === "1";
@@ -315,11 +329,11 @@ export function mediaRoutes(deps: AppDeps) {
     },
   );
 
-  endpoints.get(
-    "/organizations/{orgId}/media/generations/{id}",
+  workspace.get(
+    "/media/generations/{id}",
     {
       summary: "One generation, checked with the service while it runs (its file goes to the Drive when done)",
-      request: { params: GenerationParams },
+      params: GenerationParams,
       responses: {
         200: json(z.object({ generation: Generation })),
         402: noCredits,
@@ -328,9 +342,7 @@ export function mediaRoutes(deps: AppDeps) {
         404: off,
       },
     },
-    async (c) => {
-      const { orgId, id } = c.req.valid("param");
-      const userId = c.get("user").id;
+    async (c, { orgId, id }, userId) => {
       await requirePermission(db, userId, orgId, "read");
       const media = mediaDeps();
       if (!media) return mediaOff(c);
@@ -342,24 +354,21 @@ export function mediaRoutes(deps: AppDeps) {
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/media/refs",
+  workspace.post(
+    "/media/refs",
     {
       summary:
         "Send a reference file for a generation, kept for a day: a picture (JPEG, PNG, WebP, up to 12 MB), a video (MP4, MOV, WebM, up to 50 MB) or an audio (MP3, WAV, M4A, AAC, OGG, up to 15 MB)",
-      request: {
-        params: OrgParams,
-        body: {
-          content: {
-            "multipart/form-data": {
-              schema: z.object({ file: z.any().openapi({ type: "string", format: "binary" }) }),
-            },
+      body: {
+        content: {
+          "multipart/form-data": {
+            schema: z.object({ file: z.any().openapi({ type: "string", format: "binary" }) }),
           },
         },
       },
       responses: {
         200: json(
-          z.object({ ref: z.string(), kind: z.enum(["image", "video", "audio"]), seconds: z.number().optional() }),
+          z.object({ ref: scalar.text, kind: z.enum(["image", "video", "audio"]), seconds: scalar.optionalNumber }),
         ),
         413: errorResponse("The file is too large for its kind (`media.ref_too_large`)"),
         402: noCredits,
@@ -368,9 +377,8 @@ export function mediaRoutes(deps: AppDeps) {
         404: off,
       },
     },
-    async (c) => {
-      const { orgId } = c.req.valid("param");
-      await requirePermission(db, c.get("user").id, orgId, "read");
+    async (c, { orgId }, userId) => {
+      await requirePermission(db, userId, orgId, "read");
       const media = mediaDeps();
       if (!media) return mediaOff(c);
       const file: unknown = c.req.valid("form").file;
@@ -394,19 +402,19 @@ export function mediaRoutes(deps: AppDeps) {
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/media/refs/drive",
+  workspace.post(
+    "/media/refs/drive",
     {
       summary:
         "Send a Drive file the person may read (a generation of the workspace) as a reference for a generation, without downloading it first",
-      request: { params: OrgParams, body: body(z.object({ artifactId: z.string().min(1).max(64) })) },
+      body: objectBody({ artifactId: z.string().min(1).max(64) }),
       responses: {
         200: json(
           z.object({
-            ref: z.string(),
+            ref: scalar.text,
             kind: z.enum(["image", "video", "audio"]),
-            seconds: z.number().optional(),
-            name: z.string(),
+            seconds: scalar.optionalNumber,
+            name: scalar.text,
           }),
         ),
         402: noCredits,
@@ -415,9 +423,7 @@ export function mediaRoutes(deps: AppDeps) {
         404: off,
       },
     },
-    async (c) => {
-      const { orgId } = c.req.valid("param");
-      const userId = c.get("user").id;
+    async (c, { orgId }, userId) => {
       await requirePermission(db, userId, orgId, "read");
       const media = mediaDeps();
       if (!media) return mediaOff(c);
@@ -439,22 +445,21 @@ export function mediaRoutes(deps: AppDeps) {
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/media/quote",
+  workspace.post(
+    "/media/quote",
     {
       summary: "A generation's price before it runs, the service's own when a reference video is in it (members)",
-      request: { params: OrgParams, body: body(MediaAsk.extend({ prompt: z.string().max(4000).optional() })) },
+      body: body(MediaAsk.extend({ prompt: z.string().max(4000).optional() })),
       responses: {
-        200: json(z.object({ credits: z.number().int().nullable() })),
+        200: json(z.object({ credits: scalar.nullableInteger })),
         402: noCredits,
         502: unavailable,
         ...errors,
         404: off,
       },
     },
-    async (c) => {
-      const { orgId } = c.req.valid("param");
-      await requirePermission(db, c.get("user").id, orgId, "read");
+    async (c, { orgId }, userId) => {
+      await requirePermission(db, userId, orgId, "read");
       const zim = adapters.zimMedia;
       if (!zim) return mediaOff(c);
       const ask = c.req.valid("json");
@@ -469,21 +474,18 @@ export function mediaRoutes(deps: AppDeps) {
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/media/generations",
+  workspace.post(
+    "/media/generations",
     {
       summary: "Generate an image or a video, paid from the workspace's wallet (members)",
-      request: {
-        params: OrgParams,
-        body: body(
-          MediaAsk.extend({
-            /** The page's id for this click: a retried request doesn't pay twice. */
-            clientId: z.string().min(8).max(64),
-          }),
-        ),
-      },
+      body: body(
+        MediaAsk.extend({
+          /** The page's id for this click: a retried request doesn't pay twice. */
+          clientId: z.string().min(8).max(64),
+        }),
+      ),
       responses: {
-        200: json(z.object({ generation: Generation, balance: z.number().int() })),
+        200: json(z.object({ generation: Generation, balance: scalar.integer })),
         429: errorResponse("Too many generations at once"),
         402: noCredits,
         502: unavailable,
@@ -491,8 +493,7 @@ export function mediaRoutes(deps: AppDeps) {
         404: off,
       },
     },
-    async (c) => {
-      const { orgId } = c.req.valid("param");
+    async (c, { orgId }) => {
       const user = c.get("user");
       await requirePermission(db, user.id, orgId, "read");
       const media = mediaDeps();
@@ -520,32 +521,26 @@ export function mediaRoutes(deps: AppDeps) {
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/media/topups",
+  workspace.post(
+    "/media/topups",
     {
       summary: "Start a credit top-up: the address of Mercado Pago's checkout (who manages billing)",
-      request: {
-        params: OrgParams,
-        body: body(
-          z.object({
-            pack: z.string().max(40),
-            returnTo: z.string().max(300).optional().openapi({
-              description:
-                "The page of this workspace to come back to from the checkout (`/org/{orgId}/…`, docs/adr/doug-0135-doug-wallet.md §9); anything else comes back to the Mídia page.",
-            }),
-          }),
-        ),
-      },
+      body: objectBody({
+        pack: z.string().max(40),
+        returnTo: z.string().max(300).optional().openapi({
+          description:
+            "The page of this workspace to come back to from the checkout (`/org/{orgId}/…`, docs/adr/doug-0135-doug-wallet.md §9); anything else comes back to the Mídia page.",
+        }),
+      }),
       responses: {
-        200: json(z.object({ topup: Topup, checkoutUrl: z.string() })),
+        200: json(z.object({ topup: Topup, checkoutUrl: scalar.text })),
         402: noCredits,
         502: unavailable,
         ...errors,
         404: off,
       },
     },
-    async (c) => {
-      const { orgId } = c.req.valid("param");
+    async (c, { orgId }) => {
       const user = c.get("user");
       await requirePermission(db, user.id, orgId, "manage_billing");
       const zim = adapters.zimMedia;
@@ -569,22 +564,21 @@ export function mediaRoutes(deps: AppDeps) {
     },
   );
 
-  endpoints.get(
-    "/organizations/{orgId}/media/topups/{id}",
+  workspace.get(
+    "/media/topups/{id}",
     {
       summary: "A top-up's state, checked with Mercado Pago while it's pending (members)",
-      request: { params: TopupParams },
+      params: TopupParams,
       responses: {
-        200: json(z.object({ topup: Topup, balance: z.number().int() })),
+        200: json(z.object({ topup: Topup, balance: scalar.integer })),
         402: noCredits,
         502: unavailable,
         ...errors,
         404: off,
       },
     },
-    async (c) => {
-      const { orgId, id } = c.req.valid("param");
-      await requirePermission(db, c.get("user").id, orgId, "read");
+    async (c, { orgId, id }, userId) => {
+      await requirePermission(db, userId, orgId, "read");
       const zim = adapters.zimMedia;
       if (!zim) return mediaOff(c);
       try {

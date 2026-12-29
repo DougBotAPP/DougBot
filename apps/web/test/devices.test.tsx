@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
 import { domWindow, setupDom } from "@dougbot/ui/testing/dom";
 
+import { exhaust } from "@dougbot/ui/testing/property";
+
 setupDom();
 
 import type { ComputerDevice, PhoneDevice } from "@dougbot/client";
@@ -1329,22 +1331,44 @@ describe("A device's page", () => {
     expect(screen().queryByRole("button", { name: "Use this one" })).toBeNull();
   });
 
-  test("Only some people or roles: the picker opens with nobody yet, and the first pick is what saves", async () => {
-    const { state } = await open(`/org/${ORG_ID}/settings/devices/${MAC}`);
-    const select = screen().getByRole("combobox", { name: "Who can use it" });
-    expect(select.textContent).toBe("Only the owner");
-    select.focus();
-    await act(async () => fireEvent.keyDown(select, { key: "Enter" }));
-    await click(screen().getByRole("option", { name: "Only some people or roles" }));
-    // Nobody picked is the owner alone on the server: nothing to save yet, and the choice stays on the page.
-    expect(calls(state, "devices.updateComputer")).toEqual([]);
-    expect(screen().getByRole("combobox", { name: "Who can use it" }).textContent).toBe("Only some people or roles");
-    const picker = document.querySelector(".dv-picker") as HTMLElement;
-    await click(within(picker).getByRole("checkbox", { name: /Ana Costa/ }));
-    expect(calls(state, "devices.updateComputer").map((c) => c.args.at(-1))).toEqual([
-      { audience: { mode: "people", userIds: [ANA], roleIds: [] } },
-    ]);
-  });
+  for (const [device, owner, others] of [
+    [MAC, SAM, [ANA, RUI]],
+    [IMAC, ANA, [SAM, RUI]],
+  ] as const) {
+    for (const picked of others) {
+      test(`7f6233e5ae: ${device} keeps an empty draft until the first pick of ${picked}`, async () => {
+        const { state } = await open(`/org/${ORG_ID}/settings/devices/${device}`, (devices) => {
+          const list = acmeDevices();
+          for (const d of list.devices) if (d.id === IMAC) d.audience = { mode: "everyone", userIds: [], roleIds: [] };
+          devices.set(list);
+        });
+        const select = screen().getByRole("combobox", { name: "Who can use it" });
+        expect(select.textContent).toBe(device === MAC ? "Only the owner" : "Everyone in the workspace");
+        select.focus();
+        await act(async () => fireEvent.keyDown(select, { key: "Enter" }));
+        await click(screen().getByRole("option", { name: "Only some people or roles" }));
+        // Nobody picked is the owner alone on the server: nothing to save yet, and the choice stays on the page.
+        expect(calls(state, "devices.updateComputer")).toEqual([]);
+        expect(screen().getByRole("combobox", { name: "Who can use it" }).textContent).toBe(
+          "Only some people or roles",
+        );
+        const picker = document.querySelector(".dv-picker") as HTMLElement;
+        const names: Record<string, RegExp> = { [SAM]: /Sam Rivera/, [RUI]: /Rui Tanaka/, [ANA]: /Ana Costa/ };
+        const box = (id: string) => within(picker).queryByRole("checkbox", { name: names[id] });
+        exhaust([SAM, ANA, RUI], (id) => {
+          const check = box(id);
+          if (id === owner) expect(check).toBeNull();
+          else expect(check?.getAttribute("aria-checked")).toBe("false");
+        });
+        const first = box(picked);
+        if (!first) throw new Error("Missing first pick");
+        await click(first);
+        expect(calls(state, "devices.updateComputer").map((c) => c.args.at(-1))).toEqual([
+          { audience: { mode: "people", userIds: [picked], roleIds: [] } },
+        ]);
+      });
+    }
+  }
 
   test("an admin on someone's computer may only narrow who can use it", async () => {
     await open(`/org/${ORG_ID}/settings/devices/${IMAC}`);
@@ -1399,6 +1423,14 @@ describe("In the chat and the inbox", () => {
     const card = document.querySelector(".rq-open") as HTMLElement;
     expect(card.textContent).toContain("Waiting for Ana's iPhone 15");
     expect(card.textContent).toContain("Ana's iMac is offline");
+    expect(calls(state, "devices.list")).toHaveLength(0);
+    const choices = await openMenu(within(card).getByRole("button", { name: "Use another device" }));
+    await settle(4);
+    expect(calls(state, "devices.list")).toHaveLength(1);
+    expect(choices.textContent).not.toContain("Ana's iPhone 15");
+    expect(within(choices).getAllByRole("menuitem").length).toBeGreaterThan(0);
+    await act(async () => fireEvent.keyDown(choices, { key: "Escape" }));
+    await settle(3);
     await click(within(card).getByRole("button", { name: "Try now" }));
     expect(calls(state, "devices.deviceWait")[0]?.args).toEqual([ORG_ID, "run-1", "retry"]);
     await click(within(card).getByRole("button", { name: "Stop waiting" }));
@@ -1436,6 +1468,7 @@ describe("In the chat and the inbox", () => {
     await open(`/org/${ORG_ID}/notifications`, undefined, state);
     const row = document.querySelector('[data-n="n-dev"]') as HTMLElement;
     expect(row.textContent).toContain("Lia (for Rui) asks to use Sam's iPhone 16");
+    expect(calls(state, "devices.list")).toHaveLength(0);
     expect(row.textContent).toContain("Devices");
     await click(within(row).getByRole("button", { name: "Allow once" }));
     expect(calls(state, "devices.decideAccess")[0]?.args).toEqual([ORG_ID, "ar-1", "once"]);
@@ -1454,6 +1487,7 @@ describe("In the chat and the inbox", () => {
     await open(`/org/${ORG_ID}/notifications`, undefined, state);
     const row = document.querySelector('[data-n="n-lent"]') as HTMLElement;
     expect(row.textContent).toContain("Agents now open websites through the internet of Sam's MacBook Pro");
+    expect(calls(state, "devices.list")).toHaveLength(0);
     // The line under it says what lending keeps out; its one button is on the row itself.
     expect(row.textContent).toContain("only websites, never anything on its own network");
     expect(row.textContent).not.toContain("GB");

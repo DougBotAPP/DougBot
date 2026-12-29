@@ -19,8 +19,10 @@ import { dirname, join, resolve } from "node:path";
 
 const ROOT = resolve(import.meta.dir, "..");
 
-/** Front-end source folders held at zero orphan modules. */
+/** Sources that generate web styles. */
 export const FRONT_END = ["apps/web/src/", "packages/ui/src/", "packages/client/src/", "apps/desktop/src/"];
+
+const MODULE_ROOTS = [...FRONT_END, "apps/mobile/src/"];
 
 /** Folders whose files count as users of a class, a module or an export. */
 const USER_ROOTS = ["apps/", "packages/", "scripts/", "clients/"];
@@ -40,8 +42,30 @@ export const LIBRARY_CLASSES: RegExp[] = [/^ProseMirror/, /^cm-/, /^yRemote/, /^
 
 export type CssNode =
   | { kind: "rule"; selector: string; start: number; end: number; selStart: number; children: CssNode[] }
-  | { kind: "at"; name: string; prelude: string; start: number; end: number; children: CssNode[] | null }
+  | {
+      kind: "at";
+      name: string;
+      prelude: string;
+      bodyStart?: number;
+      start: number;
+      end: number;
+      children: CssNode[] | null;
+    }
   | { kind: "comment"; start: number; end: number };
+
+/** Exclusive end of a string, comment or escape. Delimiters in them are literal. */
+function literalEnd(text: string, start: number): number {
+  const c = text[start];
+  if (c === "\\") return Math.min(text.length, start + 2);
+  if (c === "/" && text[start + 1] === "*") {
+    const end = text.indexOf("*/", start + 2);
+    return end < 0 ? text.length : end + 2;
+  }
+  if (c !== "'" && c !== '"') return start;
+  let i = start + 1;
+  while (i < text.length && text[i] !== c) i += text[i] === "\\" ? 2 : 1;
+  return Math.min(text.length, i + 1);
+}
 
 /**
  * A stylesheet as a tree of rules, at-rules and comments with their offsets (`end` exclusive, after `}` or `;`).
@@ -49,19 +73,13 @@ export type CssNode =
  */
 export function parseCss(text: string): CssNode[] {
   let i = 0;
-  const skipString = (q: string) => {
-    i++;
-    while (i < text.length && text[i] !== q) i += text[i] === "\\" ? 2 : 1;
-    i++;
-  };
   const block = (): CssNode[] => {
     const nodes: CssNode[] = [];
     let start = -1;
     while (i < text.length) {
       const c = text[i] as string;
       if (c === "/" && text[i + 1] === "*") {
-        const end = text.indexOf("*/", i + 2);
-        const stop = end < 0 ? text.length : end + 2;
+        const stop = literalEnd(text, i);
         if (start < 0) nodes.push({ kind: "comment", start: i, end: stop });
         i = stop;
         continue;
@@ -72,16 +90,18 @@ export function parseCss(text: string): CssNode[] {
         continue;
       }
       if (start < 0) start = i;
-      if (c === '"' || c === "'") {
-        skipString(c);
+      const stop = literalEnd(text, i);
+      if (stop > i) {
+        i = stop;
         continue;
       }
       if (c === "(") {
         let depth = 0;
         while (i < text.length) {
           const d = text[i];
-          if (d === '"' || d === "'") {
-            skipString(d);
+          const end = literalEnd(text, i);
+          if (end > i) {
+            i = end;
             continue;
           }
           if (d === "(") depth++;
@@ -114,11 +134,20 @@ export function parseCss(text: string): CssNode[] {
         i++;
         if (head.startsWith("@")) {
           const name = /^@([\w-]+)/.exec(head)?.[1] ?? "";
+          const bodyStart = i;
           let children: CssNode[] = [];
           if (/^(-[\w]+-)?keyframes$|^(font-face|property|page|counter-style)$/.test(name)) skipBlock();
           else children = block();
           i++;
-          nodes.push({ kind: "at", name, prelude: head.slice(name.length + 1).trim(), start, end: i, children });
+          nodes.push({
+            kind: "at",
+            name,
+            bodyStart,
+            prelude: head.slice(name.length + 1).trim(),
+            start,
+            end: i,
+            children,
+          });
         } else {
           const children = block();
           i++;
@@ -135,13 +164,9 @@ export function parseCss(text: string): CssNode[] {
     let depth = 1;
     while (i < text.length && depth > 0) {
       const c = text[i];
-      if (c === '"' || c === "'") {
-        skipString(c);
-        continue;
-      }
-      if (c === "/" && text[i + 1] === "*") {
-        const end = text.indexOf("*/", i + 2);
-        i = end < 0 ? text.length : end + 2;
+      const stop = literalEnd(text, i);
+      if (stop > i) {
+        i = stop;
         continue;
       }
       if (c === "{") depth++;
@@ -159,6 +184,11 @@ export function splitSelectors(selector: string): { text: string; start: number;
   let from = 0;
   for (let i = 0; i <= selector.length; i++) {
     const c = selector[i];
+    const end = literalEnd(selector, i);
+    if (end > i) {
+      i = end - 1;
+      continue;
+    }
     if (c === "(" || c === "[") depth++;
     if (c === ")" || c === "]") depth--;
     if (i === selector.length || (c === "," && depth === 0)) {
@@ -171,14 +201,25 @@ export function splitSelectors(selector: string): { text: string; start: number;
 
 /** The classes a selector requires: outside every parenthesis (so `:not(.x)` and `:is(.x, .y)` require nothing). */
 export function requiredClasses(selector: string): string[] {
-  let flat = "";
+  const classes: string[] = [];
   let depth = 0;
-  for (const c of selector.replace(/\[[^\]]*\]/g, "")) {
-    if (c === "(") depth++;
-    if (depth === 0) flat += c;
-    if (c === ")") depth--;
+  const name = /\.(-?[_a-zA-Z][\w-]*)(?![\w-]|\\|[\u0080-\uffff])/y;
+  for (let i = 0; i < selector.length; i++) {
+    const end = literalEnd(selector, i);
+    if (end > i) {
+      i = end - 1;
+      continue;
+    }
+    const c = selector[i];
+    if (c === "(" || c === "[") depth++;
+    if (c === ")" || c === "]") depth--;
+    if (!depth && c === ".") {
+      name.lastIndex = i;
+      const match = name.exec(selector);
+      if (match) classes.push(match[1] as string);
+    }
   }
-  return [...flat.matchAll(/\.(-?[_a-zA-Z][\w-]*)/g)].map((m) => m[1] as string);
+  return classes;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -329,7 +370,7 @@ function addTo(map: Map<string, Set<string>>, key: string, value: string) {
 export function usageOf(files: SourceFile[]): Usage {
   const words = new Map<string, Set<string>>();
   const built = new Set<string>();
-  const anyWords = new Map<string, Set<string>>();
+  const sheetWords = new Map<string, Set<string>>();
   for (const file of files) {
     if (SELF.has(file.path)) continue;
     const css = file.path.endsWith(".css");
@@ -337,10 +378,14 @@ export function usageOf(files: SourceFile[]): Usage {
       // `chip${on ? " is-on" : ""}` names the class `chip`: the `$` before the brace is the template's, not the word's.
       const word = m[0].endsWith("$") && file.text[(m.index ?? 0) + m[0].length] === "{" ? m[0].slice(0, -1) : m[0];
       if (!word) continue;
-      addTo(anyWords, word, file.path);
-      if (!css) addTo(words, word, file.path);
+      addTo(css ? sheetWords : words, word, file.path);
     }
     if (buildsClasses(file.path)) for (const p of builtClasses(file.text)) built.add(p);
+  }
+  const anyWords = new Map(words);
+  for (const [word, sheets] of sheetWords) {
+    const users = words.get(word);
+    anyWords.set(word, users ? new Set([...users, ...sheets]) : sheets);
   }
   const pairs = [...built].filter((p) => p.startsWith("^PAIR")).map((p) => p.slice("^PAIR".length));
   const patterns = [...built].filter((p) => !p.startsWith("^PAIR")).map((p) => new RegExp(p));
@@ -387,12 +432,18 @@ export type CssFinding = {
 
 type Edit = { start: number; end: number; text: string };
 
-const lineOf = (text: string, offset: number) => text.slice(0, offset).split("\n").length;
-const squash = (s: string) =>
-  s
-    .replace(/\/\*[\s\S]*?\*\//g, "")
-    .replace(/\s+/g, " ")
-    .trim();
+/** Advance once in source order. A duplicate reports the earlier rule's saved line. */
+function linesOf(text: string) {
+  let line = 1,
+    next = text.indexOf("\n");
+  return (offset: number) => {
+    while (next >= 0 && next < offset) {
+      line++;
+      next = text.indexOf("\n", next + 1);
+    }
+    return line;
+  };
+}
 
 /** What is dead in one stylesheet, and the edits that take it out. */
 export function cssFindings(file: string, text: string, usage: Usage): CssFinding & { edits: Edit[] } {
@@ -406,35 +457,45 @@ export function cssFindings(file: string, text: string, usage: Usage): CssFindin
     edits: [],
   };
   const removed = new Set<CssNode>();
-  const seen = new Map<string, CssNode>();
+  const lineOf = linesOf(text);
+  const replacements = new Map<CssNode, Edit>();
 
-  const visit = (nodes: CssNode[], context: string) => {
+  const visit = (nodes: CssNode[]) => {
+    // Separate siblings in distinct layers or parents. Literal bytes matter in strings and custom properties.
+    const seen = new Map<string, { node: CssNode; line: number }>();
     for (const node of nodes) {
       if (node.kind === "comment") continue;
       if (node.kind === "at") {
         if (/keyframes$/.test(node.name)) {
           const name = node.prelude.trim();
-          const uses = text.split(name).length - 1;
+          if (!/^[a-zA-Z_-][\w-]*$/.test(name)) continue;
+          const uses = text.indexOf(name) !== text.lastIndexOf(name);
           const elsewhere = [...(usage.anyWords.get(name) ?? [])].some((p) => p !== file);
-          if (uses <= 1 && !elsewhere) {
-            finding.deadKeyframes.push({ file, line: lineOf(text, node.start), name });
+          if (!uses && !elsewhere) {
+            finding.deadKeyframes.push({ file, line: lineOf(node.start), name });
             removed.add(node);
           }
           continue;
         }
-        if (node.children) visit(node.children, `${context}@${node.name} ${squash(node.prelude)}{`);
+        if (node.children) visit(node.children);
         continue;
       }
-      const selectors = splitSelectors(node.selector);
-      const verdicts = selectors.map((s) => {
-        const classes = requiredClasses(s.text).map((c) => [c, classVerdict(c, usage, cache)] as const);
-        return {
-          ...s,
-          dead: classes.filter(([, v]) => v === "dead").map(([c]) => c),
-          dynamic: classes.filter(([, v]) => v === "dynamic").map(([c]) => c),
-        };
+      const verdicts = splitSelectors(node.selector).map(({ text }) => {
+        const dead: string[] = [],
+          dynamic: string[] = [];
+        for (const name of requiredClasses(text)) {
+          const verdict = classVerdict(name, usage, cache);
+          if (verdict === "dead") dead.push(name);
+          else if (verdict === "dynamic") dynamic.push(name);
+        }
+        return { text, dead, dynamic };
       });
-      const line = lineOf(text, node.start);
+      // Nested & takes the maximum specificity of the parent selector list, including unmatched selectors.
+      if (node.children.some((child) => child.kind !== "comment") && verdicts.some((v) => !v.dead.length)) {
+        visit(node.children);
+        continue;
+      }
+      const line = lineOf(node.start);
       for (const v of verdicts) {
         if (v.dead.length) finding.dead.push({ file, line, selector: v.text, dead: v.dead });
         else if (v.dynamic.length) finding.dynamic.push({ file, line, selector: v.text, dead: v.dynamic });
@@ -447,23 +508,26 @@ export function cssFindings(file: string, text: string, usage: Usage): CssFindin
       if (alive.length < verdicts.length) {
         // Keep the live selectors, one per line as the formatter writes them.
         const indent = /[ \t]*$/.exec(text.slice(text.lastIndexOf("\n", node.start) + 1, node.start))?.[0] ?? "";
-        finding.edits.push({
+        replacements.set(node, {
           start: node.start,
           end: node.start + node.selector.length,
           text: alive.map((v) => v.text).join(`,\n${indent}`),
         });
       }
-      const key = `${context}${squash(node.selector)}{${squash(text.slice(node.start + node.selector.length, node.end))}`;
+      const replacement = replacements.get(node);
+      const key = replacement
+        ? replacement.text + text.slice(replacement.end, node.end)
+        : text.slice(node.start, node.end);
       const earlier = seen.get(key);
-      if (earlier && !removed.has(earlier)) {
-        finding.duplicates.push({ file, line: lineOf(text, earlier.start), selector: squash(node.selector) });
-        removed.add(earlier);
+      if (earlier) {
+        finding.duplicates.push({ file, line: earlier.line, selector: node.selector });
+        removed.add(earlier.node);
       }
-      seen.set(key, node);
-      visit(node.children, `${context}${squash(node.selector)}{`);
+      seen.set(key, { node, line });
+      visit(node.children);
     }
   };
-  visit(tree, "");
+  visit(tree);
 
   // Whole nodes out, with a comment heading a group (nodes between blank lines) that loses all its rules,
   // and at-rules left empty.
@@ -486,7 +550,16 @@ export function cssFindings(file: string, text: string, usage: Usage): CssFindin
         continue;
       }
       if (node.kind === "at" && node.children && node.children.length && !removed.has(node)) {
-        if (takeOut(node.children)) removed.add(node);
+        // An empty layer still sets cascade order. Nested at-rules can contain raw declarations.
+        if (takeOut(node.children) && /^(media|supports|container)$/.test(node.name)) {
+          let cursor = node.bodyStart ?? node.start;
+          const empty = node.children.every((child) => {
+            const gap = text.slice(cursor, child.start);
+            cursor = child.end;
+            return !gap.trim();
+          });
+          if (empty && !text.slice(cursor, node.end - 1).trim()) removed.add(node);
+        }
       } else if (node.kind === "rule" && !removed.has(node) && node.children.length) {
         takeOut(node.children);
       }
@@ -507,33 +580,45 @@ export function cssFindings(file: string, text: string, usage: Usage): CssFindin
   };
   takeOut(tree);
 
-  const outer = [...removed].filter(
-    (node) => ![...removed].some((other) => other !== node && other.start <= node.start && other.end >= node.end),
-  );
-  for (const node of outer) {
-    // The node with its own line: the indentation before it and the line break after it.
-    let start = node.start;
-    while (start > 0 && (text[start - 1] === " " || text[start - 1] === "\t")) start--;
-    let end = node.end;
-    while (end < text.length && (text[end] === " " || text[end] === "\t")) end++;
-    if (text[end] === "\n") end++;
-    finding.edits = finding.edits.filter((e) => e.start < start || e.end > end);
-    finding.edits.push({ start, end, text: "" });
-  }
+  // Walk in source order and skip descendants of removed nodes, including partial selector edits.
+  const collect = (nodes: CssNode[]) => {
+    for (const node of nodes) {
+      if (!removed.has(node)) {
+        const edit = replacements.get(node);
+        if (edit) finding.edits.push(edit);
+        if (node.kind !== "comment" && node.children) collect(node.children);
+        continue;
+      }
+      // The node with its own line: the indentation before it and the line break after it.
+      let start = node.start;
+      while (start > 0 && (text[start - 1] === " " || text[start - 1] === "\t")) start--;
+      let end = node.end;
+      while (end < text.length && (text[end] === " " || text[end] === "\t")) end++;
+      if (text.startsWith("\r\n", end)) end += 2;
+      else if (text[end] === "\n") end++;
+      const last = finding.edits.at(-1);
+      // Adjacent rules on the same line can share indentation.
+      if (last && last.end > start) start = last.end;
+      finding.edits.push({ start, end, text: "" });
+    }
+  };
+  collect(tree);
   return finding;
 }
 
-/** The stylesheet with the edits applied and the blank lines they leave behind folded. */
+/** Apply disjoint edits once, preserving all bytes outside the selected spans. */
 export function applyEdits(text: string, edits: Edit[]): string {
-  let out = text;
-  for (const edit of [...edits].sort((a, b) => b.start - a.start)) {
-    out = out.slice(0, edit.start) + edit.text + out.slice(edit.end);
+  if (!edits.length) return text;
+  const chunks: string[] = [];
+  let cursor = 0;
+  for (const edit of [...edits].sort((a, b) => a.start - b.start)) {
+    if (edit.start < cursor || edit.end < edit.start || edit.end > text.length)
+      throw new RangeError("Invalid CSS edit");
+    chunks.push(text.slice(cursor, edit.start), edit.text);
+    cursor = edit.end;
   }
-  return out
-    .replace(/\n{3,}/g, "\n\n")
-    .replace(/\{\n\n/g, "{\n")
-    .replace(/\n\n(\s*\})/g, "\n$1")
-    .replace(/^\n+/, "");
+  chunks.push(text.slice(cursor));
+  return chunks.join("");
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -543,7 +628,7 @@ type Resolver = (from: string, spec: string) => string | null;
 
 const EXTENSIONS = [".ts", ".tsx", ".js", ".mjs", ".jsx", ".d.ts", ".css", ".json"];
 
-function makeResolver(files: Set<string>): Resolver {
+function makeResolver(files: Set<string>, variants: Map<string, Set<string>>): Resolver {
   const packages = new Map<string, { dir: string; exports: unknown; main?: string }>();
   for (const path of files) {
     if (!path.endsWith("package.json") || path.split("/").length !== 3) continue;
@@ -559,7 +644,9 @@ function makeResolver(files: Set<string>): Resolver {
     if (files.has(clean)) return clean;
     const stem = clean.replace(/\.(js|mjs|jsx)$/, "");
     for (const ext of EXTENSIONS) if (files.has(stem + ext)) return stem + ext;
+    if (variants.has(stem)) return stem;
     for (const ext of EXTENSIONS) if (files.has(`${clean}/index${ext}`)) return `${clean}/index${ext}`;
+    if (variants.has(`${clean}/index`)) return `${clean}/index`;
     return null;
   };
   const target = (value: unknown): string | null => {
@@ -622,15 +709,26 @@ const SPECIFIERS = [
 export function importGraph(files: SourceFile[]): Map<string, Set<string>> {
   const paths = new Set(files.map((f) => f.path));
   for (const extra of listedPackageJsons()) paths.add(extra);
-  const resolver = makeResolver(paths);
+  const variants = new Map<string, Set<string>>();
+  for (const path of paths) {
+    if (!path.startsWith("apps/mobile/src/")) continue;
+    const match = /^(.+)\.(?:ios|android|native|web)\.[jt]sx?$/.exec(path);
+    if (match) addTo(variants, match[1] as string, path);
+  }
+  const resolver = makeResolver(paths, variants);
   const importedBy = new Map<string, Set<string>>();
   for (const file of files) {
     if (!(SCRIPT.test(file.path) || file.path.endsWith(".html") || file.path.endsWith(".css"))) continue;
     for (const pattern of SPECIFIERS) {
       for (const m of file.text.matchAll(pattern)) {
         const to = resolver(file.path, m[1] as string);
-        if (!to || to === file.path) continue;
-        addTo(importedBy, to, file.path);
+        if (!to) continue;
+        if (to !== file.path && paths.has(to)) addTo(importedBy, to, file.path);
+        if (to.startsWith("apps/mobile/src/")) {
+          for (const variant of variants.get(to.replace(/\.[jt]sx?$/, "")) ?? []) {
+            if (variant !== file.path) addTo(importedBy, variant, file.path);
+          }
+        }
       }
     }
   }
@@ -683,10 +781,11 @@ export type ModuleFinding = { orphans: string[]; namedSomewhere: { file: string;
 /** Front-end modules nothing imports. One whose file name another file writes as a word is only listed. */
 export function orphanModules(files: SourceFile[], usage: Usage, graph = importGraph(files)): ModuleFinding {
   const entry = entries(files);
+  const sources = new Map(files.map((f) => [f.path, f.text]));
   const orphans: string[] = [];
   const namedSomewhere: { file: string; by: string[] }[] = [];
   for (const file of files) {
-    if (!FRONT_END.some((d) => file.path.startsWith(d))) continue;
+    if (!MODULE_ROOTS.some((d) => file.path.startsWith(d))) continue;
     if (!(SCRIPT.test(file.path) || file.path.endsWith(".css"))) continue;
     if (entry.has(file.path) || graph.has(file.path)) continue;
     // Its name as a path piece (`"./Profile"`, `profile.css`): a build step or a dynamic import may load it.
@@ -694,9 +793,7 @@ export function orphanModules(files: SourceFile[], usage: Usage, graph = importG
     const stem = name.replace(/\.(d\.)?[^.]+$/, "");
     const esc = stem.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const piece = new RegExp(`/${esc}(\\.[\\w.]+)?["'\`]|\\b${esc}\\.(tsx?|jsx?|mjs|css)\\b`);
-    const by = [...(usage.words.get(stem) ?? [])].filter(
-      (p) => p !== file.path && piece.test(files.find((f) => f.path === p)?.text ?? ""),
-    );
+    const by = [...(usage.words.get(stem) ?? [])].filter((p) => p !== file.path && piece.test(sources.get(p) ?? ""));
     if (by.length) namedSomewhere.push({ file: file.path, by: by.slice(0, 5) });
     else orphans.push(file.path);
   }
@@ -712,15 +809,16 @@ const EXPORTED =
 export function unusedExports(files: SourceFile[], usage: Usage): ExportFinding[] {
   const out: ExportFinding[] = [];
   for (const file of files) {
-    if (!FRONT_END.some((d) => file.path.startsWith(d)) || !SCRIPT.test(file.path)) continue;
+    if (!MODULE_ROOTS.some((d) => file.path.startsWith(d)) || !SCRIPT.test(file.path)) continue;
     if (/\.d\.ts$/.test(file.path) || /\/routes\//.test(file.path)) continue;
+    const lineOf = linesOf(file.text);
     for (const m of file.text.matchAll(EXPORTED)) {
       const name = m[1] as string;
       if (name === "Route") continue;
       const users = usage.words.get(name);
-      if (users && [...users].some((p) => p !== file.path)) continue;
+      if (users && (users.size > 1 || !users.has(file.path))) continue;
       const own = file.text.split(new RegExp(`(?<![\\w$])${name.replace(/\$/g, "\\$")}(?![\\w$])`)).length - 1;
-      out.push({ file: file.path, line: lineOf(file.text, m.index ?? 0), name, usedInFile: own > 1 });
+      out.push({ file: file.path, line: lineOf(m.index ?? 0), name, usedInFile: own > 1 });
     }
   }
   return out;
@@ -752,7 +850,8 @@ function ruleLines(text: string, keep: (selector: string) => boolean): number {
  * the files each one holds, its lines, and how many findings it counts.
  */
 export function inventory(files: SourceFile[], css: Report["css"], exportOnly: ExportFinding[]): InventoryItem[] {
-  const text = (path: string) => files.find((f) => f.path === path)?.text ?? "";
+  const sources = new Map(files.map((f) => [f.path, f.text]));
+  const text = (path: string) => sources.get(path) ?? "";
   const lines = (path: string) => text(path).split("\n").length;
   const front = (f: SourceFile) => FRONT_END.some((d) => f.path.startsWith(d)) && !f.path.endsWith(".test.ts");
   const item = (area: string, why: string, paths: string[], extra = 0, count = paths.length): InventoryItem => ({

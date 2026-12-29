@@ -6,11 +6,11 @@ import { markOrgResource } from "../cache";
 import { runCalls } from "../continuation";
 import { dmPeople } from "../dms";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../errors";
+import { groupBy } from "../groups";
 import type { Judge } from "../judge";
 import { enqueueLearnedLine } from "../learned-words";
 import { notifySkillUpdate } from "../notification-producers";
 import { requirePermission } from "../organizations";
-import { enqueue } from "../outbox";
 import { skillWords } from "../skill-name";
 import { restoreSkillSnapshot, type SkillSnapshot } from "../skill-updates";
 import {
@@ -35,11 +35,14 @@ import {
 } from "../skills";
 import type { ToolContext } from "../tools/types";
 import {
+  archiveMemories,
   type ContextItem,
   changesPermissions,
   howToSql,
   insertContextItem,
+  lockMemories,
   looksLikeSecret,
+  memorySnapshot,
   mergeEvidence,
 } from "./items";
 import { overlap } from "./judgments";
@@ -47,6 +50,7 @@ import { proposeSkillChange } from "./proposals";
 import {
   holdsPersonRules,
   markPersonRulesMetadata,
+  PERSON_RULE_SOURCE,
   patchSkillBody,
   personRuleSkillFor,
   skillUpdateVerdict,
@@ -828,17 +832,7 @@ async function promoteCluster(deps: ContextDeps, orgId: string, agentId: string,
     if (!skill) throw new Error("skill insert returned nothing");
     markOrgResource(orgId, "skills");
     await tx.insert(agentSkills).values({ orgId, agentId, skillId: skill.id, enabled: true });
-    await tx
-      .update(contextItems)
-      .set({ status: "archived", updatedAt: new Date() })
-      .where(
-        inArray(
-          contextItems.id,
-          cluster.map((n) => n.id),
-        ),
-      );
-    for (const n of cluster)
-      await enqueue(tx, { orgId, kind: "search.index", payload: { kind: "context_item", sourceId: n.id } });
+    await archiveMemories(tx, orgId, cluster);
     if (usedIn)
       await recordAgentActions(
         tx,
@@ -874,7 +868,7 @@ async function promoteCluster(deps: ContextDeps, orgId: string, agentId: string,
 export async function shareAcrossAgents(deps: ContextDeps, orgId: string) {
   const { db } = deps;
   const rows = await db
-    .select()
+    .select(memorySnapshot)
     .from(contextItems)
     .where(
       and(
@@ -887,23 +881,22 @@ export async function shareAcrossAgents(deps: ContextDeps, orgId: string) {
         or(eq(contextItems.kind, "lesson"), howToSql()),
       ),
     );
-  const groups = new Map<string, ContextItem[]>();
-  for (const r of rows) {
+  const groups = groupBy(rows, (r) => {
     // Untitled entries and marketplace-seeded agent knowledge stay out of cross-agent consolidation so unrelated
     // lessons never collide on empty subjectKey and repeated bot imports keep their per-agent pins.
     const isMarketplaceSeed =
       r.createdByKind === "job" &&
       r.evidence.length > 0 &&
       r.evidence.every((e) => e.type === "app" && (e.ref.startsWith("builtin-bot-") || e.ref.startsWith("listing-")));
-    if (!r.subjectKey || isMarketplaceSeed) continue;
-    const key = `${r.kind}|${r.subjectKey}|${[...r.channelIds].sort().join(",")}`;
-    groups.set(key, [...(groups.get(key) ?? []), r]);
-  }
+    if (!r.subjectKey || isMarketplaceSeed) return;
+    return `${r.kind}|${r.subjectKey}|${[...new Set(r.channelIds)].sort().join(",")}`;
+  });
   let shared = 0;
   for (const group of groups.values()) {
     if (new Set(group.map((g) => g.agentId)).size < 2) continue;
-    const newest = [...group].sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime())[0] as ContextItem;
-    await db.transaction(async (tx) => {
+    const newest = group.reduce((a, b) => (a.updatedAt >= b.updatedAt ? a : b));
+    shared += await db.transaction(async (tx) => {
+      if (!group.every(await lockMemories(tx, orgId, group))) return 0;
       const item = await insertContextItem(tx, {
         orgId,
         kind: newest.kind,
@@ -916,24 +909,14 @@ export async function shareAcrossAgents(deps: ContextDeps, orgId: string) {
         sourceIds: [...new Set(group.flatMap((g) => g.sourceIds))],
         channelIds: newest.channelIds,
         trust: "high",
-        evidence: group.reduce<ContextItem["evidence"]>((ev, g) => mergeEvidence(ev, g.evidence), []),
-        confidence: Math.max(...group.map((g) => g.confidence)),
+        evidence: mergeEvidence(group.flatMap((g) => g.evidence)),
+        confidence: group.reduce((v, r) => Math.max(v, r.confidence), newest.confidence),
         pinned: group.some((g) => g.pinned),
         createdByKind: newest.createdByKind as "agent" | "job" | "person",
       });
-      await tx
-        .update(contextItems)
-        .set({ status: "archived", supersededBy: item.id, updatedAt: new Date() })
-        .where(
-          inArray(
-            contextItems.id,
-            group.map((g) => g.id),
-          ),
-        );
-      for (const g of group)
-        await enqueue(tx, { orgId, kind: "search.index", payload: { kind: "context_item", sourceId: g.id } });
+      await archiveMemories(tx, orgId, group, item.id);
+      return 1;
     });
-    shared++;
   }
   return shared;
 }
@@ -945,8 +928,7 @@ export async function shareAcrossAgents(deps: ContextDeps, orgId: string) {
 export async function decayAgentSkills(deps: ContextDeps, orgId: string, now = new Date()) {
   const { db } = deps;
   const before = new Date(now.getTime() - SKILL_ARCHIVE_AFTER_DAYS * 86_400_000);
-  // Apply the same eligibility at write time in case a person edited the skill
-  // or another agent enabled it while active routines were being checked.
+  // Check metadata, installations and live prompts in the same statement that archives the skill.
   const eligible = and(
     eq(skills.orgId, orgId),
     eq(skills.origin, "agent"),
@@ -959,27 +941,15 @@ export async function decayAgentSkills(deps: ContextDeps, orgId: string, now = n
     lt(sql`coalesce(${skills.lastUsedAt}, ${skills.createdAt})`, before),
     sql`not exists (select 1 from ${skillRevisions} where ${skillRevisions.skillId} = ${skills.id} and ${skillRevisions.createdByKind} = 'person')`,
     sql`not exists (select 1 from ${agentSkills} where ${agentSkills.skillId} = ${skills.id} and ${agentSkills.agentId} is distinct from ${skills.ownerAgentId} and ${agentSkills.enabled})`,
+    sql`${skills.metadata}->>'source' is distinct from ${PERSON_RULE_SOURCE}`,
+    sql`${skills.metadata}->'personRules' is distinct from 'true'::jsonb`,
+    // Build the searchable text once per workspace. A zero byte cannot occur in PostgreSQL text,
+    // so even legacy slugs cannot match across two prompts. No active routines means a null aggregate.
+    sql`coalesce(position(convert_to(${skills.slug}, 'UTF8') in
+      (select string_agg(convert_to(${routines.prompt}, 'UTF8'), decode('00', 'hex')) from ${routines}
+       where ${routines.orgId} = ${orgId} and ${routines.active} and ${routines.deletedAt} is null)), 0) = 0`,
   );
-  const stale = await db
-    .select({ id: skills.id, slug: skills.slug, metadata: skills.metadata })
-    .from(skills)
-    .where(eligible);
-  if (stale.length === 0) return 0;
-  const prompts = (
-    await db
-      .select({ prompt: routines.prompt })
-      .from(routines)
-      .where(and(eq(routines.orgId, orgId), eq(routines.active, true), isNull(routines.deletedAt)))
-  ).map((r) => r.prompt);
-  const gone = stale
-    .filter((s) => !holdsPersonRules(s.metadata) && !prompts.some((p) => p.includes(s.slug)))
-    .map((s) => s.id);
-  if (gone.length === 0) return 0;
-  const archived = await db
-    .update(skills)
-    .set({ deletedAt: now })
-    .where(and(eligible, inArray(skills.id, gone)))
-    .returning({ id: skills.id });
+  const archived = await db.update(skills).set({ deletedAt: now }).where(eligible).returning({ id: skills.id });
   return archived.length;
 }
 

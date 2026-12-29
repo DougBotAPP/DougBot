@@ -2,15 +2,14 @@ import { afterEach, expect, test } from "bun:test";
 import { eq, schema } from "@dougbot/db";
 import { ProviderError } from "@dougbot/providers";
 import { agentAiState, checkCredential, rotateCredential } from "../src";
-import { type Fixture, setup } from "./fixtures";
+import { type Fixture, setupEach } from "./fixtures";
 
 /**
  * ADR 0007, addendum 2026-11-23: a key its provider says it doesn't know (a 401) is marked refused, so its agents read
  * as having no AI and the "Conectar uma IA" card keeps its button; an answer, a passing check or a new key forgets it.
  */
 
-let f: Fixture;
-afterEach(() => f?.close());
+const setup = setupEach(afterEach);
 
 let refuse = true;
 const reply = () =>
@@ -38,7 +37,7 @@ const refusedAt = async (fx: Fixture) =>
 
 test("a 401 marks the key refused and its agent has no AI; an answer forgets it", async () => {
   refuse = true;
-  f = await setup({ reply });
+  const f = await setup({ reply });
   const deps = { db: f.db, gateway: f.gateway };
   expect(await agentAiState(deps, f.agent)).toEqual({ state: "ready" });
   await expect(call(f)).rejects.toBeInstanceOf(ProviderError);
@@ -52,7 +51,7 @@ test("a 401 marks the key refused and its agent has no AI; an answer forgets it"
 });
 
 test("no credit or no access leaves the key as it is: they are fixed at the provider with the same key", async () => {
-  f = await setup({ reply: () => new ProviderError("no prepaid credit left at the provider", false, 402) });
+  const f = await setup({ reply: () => new ProviderError("no prepaid credit left at the provider", false, 402) });
   await expect(call(f)).rejects.toBeInstanceOf(ProviderError);
   expect(await refusedAt(f)).toBeNull();
   expect(await f.gateway.hasModelCredential(f.agent)).toBe(true);
@@ -60,7 +59,7 @@ test("no credit or no access leaves the key as it is: they are fixed at the prov
 
 test("a new key or a passing check forgets the refusal; a refused check marks it", async () => {
   refuse = true;
-  f = await setup({ reply });
+  const f = await setup({ reply });
   await expect(checkCredential(f.db, f.gateway, f.owner.id, f.org.id, f.credential.id)).rejects.toMatchObject({
     code: "provider_key_invalid",
   });

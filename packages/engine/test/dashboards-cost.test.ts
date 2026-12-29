@@ -9,7 +9,7 @@ import {
   parseWidgetSuggestions,
   widgetSuggestions,
 } from "../src";
-import { addMember, everyoneWithout, type Fixture, setup } from "./fixtures";
+import { addMember, everyoneWithout, type Fixture, mentionRun, setup } from "./fixtures";
 
 let f: Fixture;
 let deps: DashboardDeps;
@@ -40,20 +40,11 @@ async function routineRuns(costs: number[][], agentId = f.agent.id) {
   if (!routine) throw new Error("no routine");
   const runIds: string[] = [];
   for (const [i, calls] of costs.entries()) {
-    const [run] = await f.db
-      .insert(schema.agentRuns)
-      .values({
-        orgId: f.org.id,
-        agentId,
-        channelId: f.general.id,
-        threadRootId: crypto.randomUUID(),
-        triggerMessageId: crypto.randomUUID(),
-        trigger: "mention",
-        hop: 1,
-        background: true,
-      })
-      .returning();
-    if (!run) throw new Error("no run");
+    const run = await mentionRun(f, crypto.randomUUID(), {
+      agentId,
+      threadRootId: crypto.randomUUID(),
+      background: true,
+    });
     runIds.push(run.id);
     await f.db.insert(schema.routineRuns).values({
       orgId: f.org.id,
@@ -70,19 +61,7 @@ async function routineRuns(costs: number[][], agentId = f.agent.id) {
 
 /** A run that answered in a conversation (no routine). */
 async function chatRun() {
-  const [run] = await f.db
-    .insert(schema.agentRuns)
-    .values({
-      orgId: f.org.id,
-      agentId: f.agent.id,
-      channelId: f.general.id,
-      threadRootId: crypto.randomUUID(),
-      triggerMessageId: crypto.randomUUID(),
-      trigger: "mention",
-      hop: 1,
-    })
-    .returning();
-  if (!run) throw new Error("no run");
+  const run = await mentionRun(f, crypto.randomUUID(), { threadRootId: crypto.randomUUID() });
   return run.id;
 }
 

@@ -1,6 +1,6 @@
 import { channelTopic, chatActivityTopic, orgTopic, type PubSub, typingTopic, userTopic } from "@dougbot/adapters";
 import { modelProvider } from "@dougbot/providers";
-import type { AnswerCard } from "@dougbot/ui/answer/cards";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { plainLines } from "@dougbot/ui/markdown";
 import type { AgentActionView } from "./agent-actions";
 import type { ConnectIntent } from "./ai-intent";
@@ -9,7 +9,7 @@ import type { ArtifactView } from "./artifacts";
 import type { BlockStateView } from "./block-state";
 import type { ChoicesView, PollView } from "./blocks";
 import type { BrowserHandoffView } from "./browser/handoff";
-import { evictLatestWithout, invalidateRecentMessageByChannel, markOrgResource } from "./cache";
+import { invalidateRecentMessageByChannel, markOrgResource } from "./cache";
 import type { CalendarEventView, CalendarProposalView } from "./calendar";
 import type { FeedbackOfferView } from "./feedback-offers";
 import type { IssueActivityView, IssueView } from "./issues";
@@ -21,25 +21,12 @@ import type { MessageMemory } from "./message-memories";
 import type { MessageView, ReactionCount } from "./messages";
 import type { PhoneCallView } from "./phone-calls";
 import { stripSentinel } from "./reply-policy";
-import type { RunPlanItem } from "./run-plan";
 import type { TeamProposalCard } from "./team-proposals";
 import { redactCredentials } from "./tool-detail";
 import type { WorkView } from "./works";
 
 /** What a memory tool changed, for the "memory updated" card (persisted in the reply's `meta.memoryUpdates`). */
-export interface MemoryUpdate {
-  action: "remembered" | "forgot" | "updated" | "proposed";
-  itemId: string;
-  text: string;
-  previousText?: string | null;
-  requestedByUserId: string;
-  /** Undo: `POST /api/app/organizations/{orgId}/memories/{itemId}/revert`. Absent for proposals. */
-  undo?: { method: "POST"; path: string };
-  /** For `proposed`: the proposal to accept inline (the card's first), and whether the requester can decide one. */
-  proposalId?: string;
-  /** For `proposed`: every proposal on the card, one per agent and kind of change (older apps read `proposalId`). */
-  proposalIds?: string[];
-  canDecide?: boolean;
+export interface MemoryUpdate extends AppApi.MemoryUpdate {
   /** `memory.remembered` | `memory.updated` | `memory.forgot` | `memory.proposed`: the app's own words, with `params`. */
   code?: string;
   params?: { text: string; previousText?: string | null };
@@ -51,19 +38,8 @@ import type { SecretRequestView } from "./secrets";
 import type { ThreadChange, ThreadInfo, ThreadState } from "./threads";
 
 /** Which step of the router's chain picked the agents for a message nobody mentioned (ADR 0074). */
-export type DecidedBy =
-  | { step: "jev" }
-  | { step: "model"; model: string; provider: string }
-  /** The author's own plan: `ownerId` is the author. */
-  | { step: "plan"; brand: "claude" | "chatgpt"; ownerId: string }
-  /**
-   * `default`: nobody was picked, so the agent the person talks with, or the best placed one, answered (ADR 0074,
-   * R5). `alone`: nobody was picked and the person is alone here with two or more agents, so the best placed one
-   * answered (ADR 0137 §5). `coordinator` is only read: decisions stored before ADR 0137 retired the team's coordinator (ADR 0093).
-   */
-  | { step: "rule"; rule: RouterRule };
-
-type RouterRule = "reply" | "only_agent" | "follow_up" | "coordinator" | "default" | "alone" | "lead";
+export type DecidedBy = AppApi.DecidedBy;
+type RouterRule = AppApi.RouterRule;
 
 /** Why a routed message reached no agent: no step could read it, and no rule fit (`strategy` `none`). */
 export const MENTION_NEEDED = "mention_needed";
@@ -134,296 +110,34 @@ export function decidedByOf(strategy: string, authorUserId: string | null): Deci
  */
 /** `threadId` null on agent events = the main timeline (DMs are flat). */
 export type ChannelEvent =
-  /**
-   * A message was committed. `message` is omitted when too large for pub/sub: read it over HTTP. Its thread and run
-   * come either way, so the app knows which live answer it ends while that read is on its way.
-   */
-  | {
-      type: "message.created";
-      channelId: string;
-      messageId: string;
-      message?: MessageView;
-      threadId?: string | null;
-      agentRunId?: string | null;
-      /** With `message` left out: the person who wrote it (null for an agent), so their typing line ends with it. */
-      authorUserId?: string | null;
-    }
-  /** An agent run changed state (`running` = typing indicator). */
-  | {
-      type: "agent.run";
-      channelId: string;
-      threadId: string | null;
-      runId: string;
-      agentId: string;
-      status: RunStatus;
-      /** Background work (a routine's run): not the conversation's "working" indicator. */
-      background?: true;
-      /** `waiting_input` parked on a provider outage: it retries by itself, nobody is asked. */
-      outage?: true;
-      /** That outage is a spent quota, with when it renews if the provider said. */
-      quota?: { until?: string };
-      /** `waiting_input` for its computer: in line for room (`queued`) or for it to come back (`away`). */
-      computer?: "queued" | "away" | "line";
-      /** `waiting_input` on its plan's limit or its budget: it answers when that renews, nobody is asked. */
-      usage?: "plan" | "budget";
-      error?: string;
-      /** Stable code of `error` (`run.budget_exceeded`, `run.provider_error`…) and its params. */
-      errorCode?: string;
-      errorParams?: Record<string, string>;
-    }
+  | AppApi.ConversationEvent
+  | AppApi.MessageCreated<MessageView>
+  | (AppApi.RunWait &
+      AppApi.RunEvent<"agent.run"> & {
+        status: RunStatus;
+        /** Background work (a routine's run): not the conversation's "working" indicator. */
+        background?: true;
+        error?: string;
+      })
   /**
    * An agent will answer (mention, DM, router pick, or a run was claimed):
    * show "thinking" right away. `runId` is null when announced at post time,
    * before the run exists.
    */
-  | {
-      type: "agent.thinking";
-      channelId: string;
-      threadId: string | null;
-      agentId: string;
-      runId: string | null;
+  | (AppApi.RunEvent<"agent.thinking", string | null, string | null> & {
       /** Background work (a routine's run): not the conversation's "working" indicator. */
       background?: true;
       /** A generation requested by the message (`generationHint`), before its tool call. */
       image?: true;
       video?: true;
-    }
-  /**
-   * An agent asked another agent (`ask_agent`, ADR 0034), or handed it work (`kind` `note`, `tell_agent`, ADR 0095);
-   * what comes of it arrives later as a notice: "Dev asked Infra…".
-   */
-  | {
-      type: "agent.consulting";
-      channelId: string;
-      threadId: string | null;
-      runId: string;
-      agentId: string;
-      consultedAgentId: string;
-      consultationId?: string;
-      parentConsultationId?: string | null;
-      kind?: "note";
-    }
-  /**
-   * An agent's question to another agent (`ask_agent`, ADR 0034), or the work it handed it (`kind` `note`), came
-   * back: `status` answered, expired or failed.
-   */
-  | {
-      type: "agent.consulted";
-      channelId: string;
-      threadId: string | null;
-      runId: string;
-      agentId: string;
-      consultedAgentId: string;
-      consultationId?: string;
-      parentConsultationId?: string | null;
-      status: "answered" | "expired" | "failed";
-      kind?: "note";
-    }
-  /**
-   * A question or hand-off still out changed without closing: the consulted agent stopped on a person (an approval,
-   * a question, a secret) or on its computer, went back to work, or got more time while still at it. The app reloads
-   * the conversation's questions (`GET …/consultations`).
-   */
-  | {
-      type: "agent.consultation";
-      channelId: string;
-      threadId: string | null;
-      runId: string;
-      consultationId: string;
-    }
-  /**
-   * The agent started a tool call (`tool` = its name; `connector` = the app, for MCP tools) or finished (`tool: null`,
-   * with its `toolUseId`, `failed` when the tool answered with an error, `held` when it waits on a person).
-   */
-  | {
-      type: "agent.tool";
-      channelId: string;
-      threadId: string | null;
-      agentId: string;
-      runId: string;
-      tool: string | null;
-      connector?: string;
-      /** The service it works in, for its logo (`ToolDefinition.service`), and a custom server's own icon. */
-      service?: string;
-      serviceIcon?: string;
-      /**
-       * A short label (≤ 80 chars): the skill, the issue (#131 or title), the Drive file, or the command a permission
-       * check is about (Claude Code's own description of it, else its program and main argument). Built-in tools only.
-       */
-      detail?: string;
-      /** The model's id of this call (live output refers to it). */
-      toolUseId?: string;
-      /** On the start: what the agent wrote right before this call, as one short line (`takeStepWords`). */
-      said?: string;
-      /** `run_code`: the code being run (≤ 4 KB, secrets masked). */
-      code?: { language: string; source: string };
-      /** `permission_prompt`: the whole command it checks, as one line (≤ 1000 chars, credentials masked). */
-      command?: string;
-      /** On the end (`tool: null`): the tool answered with an error. Never the error itself (it can carry data). */
-      failed?: boolean;
-      /**
-       * On an end that answered: what it came to in a few words (`stepResult`: the tool's own summary, else what it
-       * delivered), the line under the step in the agent's pane. Never its output.
-       */
-      result?: string;
-      /** On an end that did work: its counts (`stepOutcome`), which the apps put in words ("3 cartões movidos"). */
-      outcome?: { code: string; count: number; of?: number; n?: number };
-      /** On a failed end: the gateway refused its arguments, the tool never ran. */
-      slip?: boolean;
-      /** On the end: it didn't run, it waits on a person (an approval, a question, a secret). */
-      held?: boolean;
-      /** On the end: a rule ("Aprovar sempre") let it run without asking, whose person, a reads one or not. */
-      autoApproved?: { by: string | null; reads: boolean };
-      /** On the end of a permission check it refused (`failed`): the policy's own reason, to the agent. */
-      why?: string;
-      /** With `why`: the refusal's code (`person`, `outside`…), which the apps say in the person's words. */
-      refusal?: string;
-      /**
-       * A permission check waiting on a person: on its `held` end, its request; with no `toolUseId`, the person's
-       * answer to that request (`failed` when they said no), which ends the line that waited for it.
-       */
-      requestId?: string;
-    }
-  /**
-   * A computer brain's own call (Claude Code's Read or Grep, Codex's shell) that ran with no `agent.tool`: the brain
-   * reports it once it ended. Its words (`said`, as on `agent.tool`) and its name are the waiting row's step line until
-   * the next call. Never stored.
-   */
-  | {
-      type: "agent.step";
-      channelId: string;
-      threadId: string | null;
-      runId: string;
-      agentId: string;
-      tool: string;
-      said?: string;
-    }
-  /**
-   * A computer brain's plan for the run (Claude Code's TodoWrite, Codex's plan), whole, each time it changes: each
-   * step's words (the model's own, plain, one line) and whether it is done, under way now or still to come
-   * (`run-plan.ts`). Kept as the run's `context` step `plan`, so a reload shows it again.
-   */
-  | {
-      type: "agent.plan";
-      channelId: string;
-      threadId: string | null;
-      runId: string;
-      agentId: string;
-      plan: RunPlanItem[];
-    }
-  /** What a computer command prints while it runs (throttled, ≤ 64 KB per call). */
-  | {
-      type: "agent.tool.output";
-      channelId: string;
-      threadId: string | null;
-      runId: string;
-      agentId: string;
-      toolUseId?: string;
-      stream: "stdout" | "stderr";
-      text: string;
-    }
-  /**
-   * A browser command of the agent waits for a profile another agent or a person holds (ADR 0110): its card says
-   * who has it. `wait: null` once it got the turn or gave up.
-   */
-  | {
-      type: "agent.browser.waiting";
-      channelId: string;
-      threadId: string | null;
-      agentId: string;
-      runId: string;
-      wait: {
-        profileId: string;
-        name: string;
-        holder: { type: "agent"; agentId: string; since: string } | { type: "person"; userId: string; since: string };
-      } | null;
-    }
-  /**
-   * Its provider failed the turn for now and its brain asks again (a computer brain's `provider_retry`): the apps show
-   * the attempt, how long it has been trying and, when the brain says, the countdown to the next try. `retry: null`
-   * once the turn goes on (its first words, a tool) or ended.
-   */
-  | {
-      type: "agent.retrying";
-      channelId: string;
-      threadId: string | null;
-      agentId: string;
-      runId: string;
-      retry: { attempt: number; delayMs: number | null; at: string } | null;
-    }
-  /** It writes (a model call's first text): the apps say so; its words wait for the message that posts them whole. */
-  | { type: "agent.typing"; channelId: string; threadId: string | null; agentId: string; runId: string }
-  /**
-   * The model's live reasoning/thinking as it works (throttled, credential-redacted, never stored): `reset` starts a
-   * fresh stretch, otherwise `text` appends to the run's live reasoning.
-   */
-  | {
-      type: "agent.reasoning";
-      channelId: string;
-      threadId: string | null;
-      agentId: string;
-      runId: string;
-      text: string;
-      reset?: true;
-    }
-  /**
-   * The reply as it is written (docs/adr/doug-0054-rich-answers.md, ADR 0010 addendum 2026-11-21): once a stretch of
-   * its text reads as the answer, its words from `at` on (what the app holds is cut at `at`, then `text` follows), and
-   * the cards its lines name, each once. A new `key` is a new stretch: the app drops what it held, so after a call the
-   * agent made mid-way an empty one clears it. Its message, when posted, takes its place.
-   */
-  | {
-      type: "agent.draft";
-      channelId: string;
-      threadId: string | null;
-      agentId: string;
-      runId: string;
-      key: string;
-      at: number;
-      text: string;
-      cards?: AnswerCard[];
-    }
+    })
   /** A long work changed (ADR 0121): moved, updated, waiting, queued or ended. Its anchor's line redraws from `work`. */
-  | {
-      type: "agent.work";
-      channelId: string;
-      /** Where the anchor is (the ask's thread; null: the main timeline). */
-      threadId: string | null;
-      agentId: string;
-      runId: string | null;
-      work: WorkView;
-    }
+  | (AppApi.RunEvent<"agent.work", string | null, string | null> & { work: WorkView })
   /** The agent stopped (done, failed or waiting for approval). */
-  | {
-      type: "agent.idle";
-      channelId: string;
-      threadId: string | null;
-      agentId: string;
-      runId: string;
+  | (AppApi.RunEvent<"agent.idle"> & {
       background?: true;
-    }
-  | {
-      type: "run.finished";
-      channelId: string;
-      threadId: string | null;
-      agentId: string;
-      background?: true;
-      runId: string;
-      status: "done" | "failed" | "waiting_approval" | "waiting_input" | "canceled";
-      /** `waiting_input` parked on a provider outage. */
-      outage?: true;
-      /** That outage is a spent quota, with when it renews if the provider said. */
-      quota?: { until?: string };
-      /** `waiting_input` for its computer: in line for room (`queued`) or for it to come back (`away`). */
-      computer?: "queued" | "away" | "line";
-      /** `waiting_input` on its plan's limit or its budget: it answers when that renews, nobody is asked. */
-      usage?: "plan" | "budget";
-      /** It ended without answering: on every message the run answers (a steered one too), as `message.handled`. */
-      passed?: true;
-      error?: string;
-      errorCode?: string;
-      errorParams?: Record<string, string>;
-    }
+    })
+  | (AppApi.FinishedRun & { background?: true })
   /**
    * A person's message went to the agent's task already in progress (one
    * active run per agent and conversation): it reads it at its next step.
@@ -431,12 +145,7 @@ export type ChannelEvent =
    * call is cut short. `stop`: the message asked to stop, and the run is being canceled (it can
    * arrive in a second event, after the stop judge).
    */
-  | {
-      type: "agent.run.steered";
-      channelId: string;
-      threadId: string | null;
-      agentId: string;
-      runId: string;
+  | (AppApi.RunEvent<"agent.run.steered"> & {
       messageId: string;
       now?: true;
       stop?: boolean;
@@ -444,186 +153,43 @@ export type ChannelEvent =
       computer?: "queued" | "away" | "line";
       /** Into a run waiting on its plan's limit or its budget. */
       usage?: "plan" | "budget";
-    }
-  /** The run read these messages sent while it worked (they are in its conversation now): "Ada leu". */
-  | {
-      type: "agent.run.read";
-      channelId: string;
-      threadId: string | null;
-      agentId: string;
-      runId: string;
-      messageIds: string[];
-    }
-  /**
-   * Handed to a computer brain mid-turn (Claude Code reads it at its next tool boundary), not
-   * confirmed read yet: "Ada recebeu". `agent.run.read` follows once the turn reports it read.
-   */
-  | {
-      type: "agent.run.delivered";
-      channelId: string;
-      threadId: string | null;
-      agentId: string;
-      runId: string;
-      messageIds: string[];
-    }
-  /**
-   * Messages a run took but never read (it ended, failed, was stopped or interrupted by a deploy)
-   * went to a run of their own: nothing sent to an agent is dropped.
-   */
-  | {
-      type: "agent.run.redispatched";
-      channelId: string;
-      threadId: string | null;
-      agentId: string;
-      runId: string;
-      newRunId: string;
-      messageIds: string[];
-    }
-  /**
-   * A message that went into the agent's task isn't for it (the triage, `steerHandling` `elsewhere`): it saw it and
-   * won't answer it; the router decides who does (`message.routed` follows).
-   */
-  | {
-      type: "agent.run.released";
-      channelId: string;
-      threadId: string | null;
-      agentId: string;
-      runId: string;
-      messageId: string;
-    }
-  /** The run ended without posting: nobody called it by name and it had nothing to add (`pass`). */
-  | { type: "agent.passed"; channelId: string; threadId: string | null; agentId: string; runId: string }
-  /**
-   * A person's message reached a run that was waiting (help in the browser, another agent's answer,
-   * an approval): `outcome` says what became of it. `resolved`: it ended the wait (e.g. "pronto,
-   * loguei" closed the browser help as done). `woke`: the run stopped waiting and reads it now (the
-   * wait stays open; its result comes later as a notice). `held`: it waits for the decision on a card.
-   */
-  | {
-      type: "agent.run.wait_message";
-      channelId: string;
-      threadId: string | null;
-      agentId: string;
-      runId: string;
-      messageId: string;
-      waitKind: string;
-      outcome: "resolved" | "woke" | "held";
-    }
+    })
+  | AppApi.RunReadEvent
   /**
    * A person pressed "Continuar" under a stopped reply (`messageId`): `newRunId` picks up where
    * `runId` stopped (its reply's `meta.canceled.continuedRunId`, or `meta.stepLimit.continuedRunId` after
    * its step limit), so every app hides the button.
    */
-  | {
-      type: "run.continued";
-      channelId: string;
-      threadId: string | null;
-      agentId: string;
-      runId: string;
+  | (AppApi.RunEvent<"run.continued"> & {
       newRunId: string;
       messageId: string;
-    }
+    })
   /** A person stopped the run (`POST …/runs/{id}/cancel`): drop "pensando…" now; its text so far follows as a message. */
-  | {
-      type: "run.canceled";
-      channelId: string;
-      threadId: string | null;
-      agentId: string;
-      runId: string;
+  | (AppApi.RunEvent<"run.canceled"> & {
       byUserId: string;
       /** The agent that stopped it at that person's word (the right hand). */
       byAgentId?: string;
-    }
-  /**
-   * A person is typing (client frame `typing`), or recording a voice message (`kind: "voice"`, also while its words
-   * are made out). Clients drop it after `ttlMs`.
-   */
-  | { type: "user.typing"; channelId: string; threadId: string | null; userId: string; ttlMs: number; kind?: "voice" }
+    })
   /** Who saw a message and who will answer (receipts). No router scores here. */
-  | {
-      type: "message.routed";
-      channelId: string;
-      messageId: string;
-      seenBy: string[];
-      pickedBy: string[];
-      /** The run each picked agent answers with (new, steered into, or resumed by an answer). */
-      runs?: { agentId: string; runId: string }[];
-      /** Agents it mentions that won't answer (they don't reply to this person). */
-      blocked?: string[];
-      /**
-       * Agents it only references: part of a person's request to another agent, or an agent's mention the judge read
-       * as no hand-off (ADR 0089). No run, by design.
-       */
-      referenced?: string[];
-      strategy: "mention" | "dm" | "router" | "none";
-      /**
-       * `no_ai`: the organization has no AI. `mention_needed`: no step could pick an agent (no Jev, no small
-       * model, no plan of the author, no rule): a mention still calls one.
-       */
-      reason?: string;
-      /** The router's step that picked (ADR 0074). */
-      decidedBy?: DecidedBy;
-      /** With `no_ai`: the Connect step the message asks for (`aiConnectIntent`). */
-      intent?: ConnectIntent["intent"];
-      provider?: string;
-      autoOpen?: true;
-    }
-  /** The author's own plan reads a message nobody mentioned, which takes seconds: "Picking who answers" until `message.routed`. */
-  | { type: "message.routing"; channelId: string; messageId: string; step: "plan" }
+  | (AppApi.RoutedMessage & { autoOpen?: true })
   | { type: "message.claimed"; channelId: string; messageId: string; agentId: string; runId: string }
-  | {
-      type: "message.handled";
-      channelId: string;
-      messageId: string;
-      agentId: string;
-      runId: string;
-      status: "done" | "failed" | "waiting_approval" | "waiting_input" | "canceled";
-      /** `no_ai`: the agent has no AI to think with. */
-      reason?: string;
-      /** `failed`: why, for the app to word (`runErrorDetail`). */
-      errorCode?: string;
-      errorParams?: Record<string, string>;
-      /** `waiting_input` parked on a provider outage. */
-      outage?: true;
-      /** That outage is a spent quota, with when it renews if the provider said. */
-      quota?: { until?: string };
-      /** `waiting_input` for its computer: in line for room (`queued`) or for it to come back (`away`). */
-      computer?: "queued" | "away" | "line";
-      /** `waiting_input` on its plan's limit or its budget: it answers when that renews, nobody is asked. */
-      usage?: "plan" | "budget";
-      /** It ended without answering: passed and posted nothing, or canceled before it ran. */
-      passed?: true;
-    }
+  | AppApi.HandledMessage
   /** An agent changed its memory because a person asked (with an undo). */
-  | {
-      type: "memory.updated";
-      channelId: string;
-      threadId: string | null;
-      agentId: string;
-      runId: string;
+  | (AppApi.RunEvent<"memory.updated"> & {
       update: MemoryUpdate;
-    }
+    })
   /** An agent asked a person something (`ask_user`), or the question was answered or expired. */
-  | {
-      type: "question.asked" | "question.answered";
-      channelId: string;
-      threadId: string | null;
+  | (AppApi.ThreadEvent<"question.asked" | "question.answered"> & {
       question: AgentQuestion;
-    }
+    })
   /** An agent asked a person for a secret for its computer (ADR 0027), or the request closed. Never the value. */
-  | {
-      type: "secret.requested" | "secret.updated";
-      channelId: string;
-      threadId: string | null;
+  | (AppApi.ThreadEvent<"secret.requested" | "secret.updated"> & {
       secretRequest: SecretRequestView;
-    }
+    })
   /** An agent's browser handoff changed (ADR 0040 §6): someone took control, or it ended. The card is `meta.browserHandoff`. */
-  | {
-      type: "browser.handoff.updated";
-      channelId: string;
-      threadId: string | null;
+  | (AppApi.ThreadEvent<"browser.handoff.updated"> & {
       handoff: BrowserHandoffView;
-    }
+    })
   /** An issue of this channel was created or changed, or got a comment. */
   | { type: "issue.created" | "issue.updated"; channelId: string; issue: IssueView }
   | { type: "issue.deleted"; channelId: string; issueId: string; number: number }
@@ -631,13 +197,9 @@ export type ChannelEvent =
   /** An event of this channel's calendar was created. */
   | { type: "calendar.event_created" | "calendar.event_updated"; channelId: string; event: CalendarEventView }
   /** An agent's event proposal was confirmed or dismissed: its card (`meta.calendarProposal`) as it is now. */
-  | {
-      type: "calendar.proposal.updated";
-      channelId: string;
-      threadId: string | null;
-      messageId: string;
+  | (AppApi.MessageEvent<"calendar.proposal.updated"> & {
       proposal: CalendarProposalView;
-    }
+    })
   /** An event (or some of its occurrences: `scope`) was deleted. */
   | {
       type: "calendar.event_deleted";
@@ -652,24 +214,15 @@ export type ChannelEvent =
   | { type: "artifact.deleted"; channelId: string; artifactId: string }
   /** Who is in a live file changed (ADR 0196 §5): its cards ask `…/live/presence` again. Ids only. */
   | { type: "live.presence"; channelId: string; artifactId: string }
-  /** Channel membership changed (agents carry `autoReply`). */
-  | {
-      type: "channel.member_added" | "channel.member_removed" | "channel.member_updated";
-      channelId: string;
-      member: { type: "person" | "agent"; id: string; autoReply?: boolean };
-    }
   /** A sensitive action waits for a person (`approval.created`) or was decided/expired (`approval.decided`). */
   | { type: "approval.created" | "approval.decided"; channelId: string; approval: ApprovalView }
   /** External meeting bot session state or participants changed (docs/adr/doug-0126-meeting-bot.md). */
   | { type: "meeting.updated"; channelId: string; threadId: string | null; session: MeetingSessionView }
   /** A new transcribed segment or gap marker arrived from an external meeting session. */
-  | {
-      type: "meeting.segment";
-      channelId: string;
-      threadId: string | null;
+  | (AppApi.ThreadEvent<"meeting.segment"> & {
       sessionId: string;
       segment: MeetingSegmentView;
-    }
+    })
   /** A Doug phone call progressed, transcribed a line, was taken over, or ended (docs/adr/doug-0035-phone-calls.md). */
   | { type: "phone.call"; channelId: string; call: PhoneCallView }
   /**
@@ -678,16 +231,13 @@ export type ChannelEvent =
    * thread sends only `state`). `messageIds`: messages that left the channel
    * (`moved`) or came back (`returned`).
    */
-  | {
-      type: "thread.updated";
-      channelId: string;
-      threadId: string;
+  | (AppApi.ThreadEvent<"thread.updated", string> & {
       change: ThreadChange;
       state?: ThreadState;
       /** Without `following` (each person reads their own from the API). */
       thread?: Omit<ThreadInfo, "following" | "unread" | "task">;
       messageIds?: string[];
-    }
+    })
   /** Someone reacted or took a reaction back: the message's reactions now (replace, don't merge). */
   | { type: "message.reactions"; channelId: string; messageId: string; reactions: ReactionCount[] }
   /** A vote came in or the poll closed (ADR 0113). */
@@ -696,56 +246,23 @@ export type ChannelEvent =
   | { type: "block.state"; channelId: string; block: BlockStateView }
   /** A choice card was answered (ADR 0124). */
   | { type: "choices.updated"; channelId: string; choices: ChoicesView }
-  /** A message was pinned in this channel (`GET …/channels/{id}/pins` lists them, newest first). */
-  | {
-      type: "message.pinned";
-      channelId: string;
-      messageId: string;
-      threadId: string | null;
-      pinnedByUserId: string;
-      pinnedAt: string;
-    }
-  /** A message was unpinned. */
-  | { type: "message.unpinned"; channelId: string; messageId: string }
-  /**
-   * "Nova sessão" (docs/adr/doug-0056-conversation-sessions.md): someone started a session here (`started`, everyone's
-   * screen empties to it), the one it closed was compacted (`summarized`, "Sessões anteriores" shows its summary) or
-   * someone named a tab (`renamed`, its name in the list; `sessionId` `first` for the conversation's first session).
-   */
-  | {
-      type: "conversation.session";
-      channelId: string;
-      sessionId: string;
-      change: "started" | "summarized" | "renamed";
-      startedByUserId?: string;
-    }
-  /** A person read this DM up to `lastReadAt` (DMs between people only: "Visto"). */
-  | { type: "channel.read"; channelId: string; userId: string; lastReadAt: string }
   /** An agent saved something to memory from this person's message: its current memory marks. */
   | { type: "message.memories"; channelId: string; messageId: string; memories: MessageMemory[] }
   /**
    * A comment on a live file was carried out or opened again (docs/adr/doug-0152-comments-the-agent-carries-out.md):
    * the message's `meta.comment` now (replace, don't merge).
    */
-  | {
-      type: "message.comment";
-      channelId: string;
-      threadId: string | null;
-      messageId: string;
+  | (AppApi.MessageEvent<"message.comment"> & {
       comment: FileComment;
-    }
+    })
   /**
    * Act with undo (ADR 0037 round 2): the receipts of an agent's message
    * changed (they were linked to it, or someone undid or redid one). `actions`
    * is the message's whole list now (replace, don't merge).
    */
-  | {
-      type: "message.actions";
-      channelId: string;
-      threadId: string | null;
-      messageId: string;
+  | (AppApi.MessageEvent<"message.actions"> & {
       actions: AgentActionView[];
-    }
+    })
   /**
    * A background task on a connected computer started, reported progress
    * (last line, files, elapsed), ended, was interrupted or resumed (ADR 0029).
@@ -772,11 +289,7 @@ export type ChannelEvent =
    * An agent's proposal of a new agent was decided (ADR 0081): what changed on its card (`meta.actionCard`). The
    * draft stays on the message: its instructions alone can be past a NOTIFY payload's limit.
    */
-  | {
-      type: "agent.proposal.updated";
-      channelId: string;
-      threadId: string | null;
-      messageId: string;
+  | (AppApi.MessageEvent<"agent.proposal.updated"> & {
       state: "pending" | "creating" | "created" | "denied" | "superseded";
       agentId: string | null;
       decidedByUserId: string | null;
@@ -787,47 +300,27 @@ export type ChannelEvent =
       applied?: { channelIds: string[]; connectionIds: string[]; mailAccountIds: string[]; machineIds?: string[] };
       /** The routine made with it. */
       routineId?: string | null;
-    }
+    })
   /** The right hand's team card changed (created, failed, adjusted, dismissed, undone, replaced): the whole card. */
-  | {
-      type: "team.proposal.updated";
-      channelId: string;
-      threadId: string | null;
-      messageId: string;
+  | (AppApi.MessageEvent<"team.proposal.updated"> & {
       card: TeamProposalCard;
-    }
+    })
   /** A catalog action's card of the right hand was applied, dismissed or sent to whoever may: the whole card. */
-  | {
-      type: "action_card.updated";
-      channelId: string;
-      threadId: string | null;
-      messageId: string;
+  | (AppApi.MessageEvent<"action_card.updated"> & {
       card: Record<string, unknown>;
-    }
+    })
   /** A device wait's card ended or changed (bring your own devices): the message's whole `meta.deviceWait` now. */
-  | {
-      type: "device_wait.updated";
-      channelId: string;
-      threadId: string | null;
-      messageId: string;
+  | (AppApi.MessageEvent<"device_wait.updated"> & {
       deviceWait: Record<string, unknown>;
-    }
+    })
   /** A report an agent offered was sent or put away (ADR 0160 §12): the message's whole `meta.feedbackOffer` now. */
-  | {
-      type: "feedback_offer.updated";
-      channelId: string;
-      threadId: string | null;
-      messageId: string;
+  | (AppApi.MessageEvent<"feedback_offer.updated"> & {
       offer: FeedbackOfferView;
-    }
+    })
   /** The right hand looked at a card for someone (ADR 0139): its `meta.actionCard.delegate` now (null: nothing to say). */
-  | {
-      type: "card.delegate";
-      channelId: string;
-      threadId: string | null;
-      messageId: string;
+  | (AppApi.MessageEvent<"card.delegate"> & {
       delegate: Record<string, unknown> | null;
-    };
+    });
 
 const INLINE_LIMIT = 6000;
 
@@ -898,9 +391,11 @@ export async function publishTyping(
 export async function publishMessageCreated(
   pubsub: PubSub,
   message: MessageView,
-  options: { activity?: boolean; orgId?: string } = {},
+  options: { activity?: boolean; orgId?: string; pageUpdated?: true } = {},
 ) {
-  evictLatestWithout(message.channelId, message.id);
+  // Plain posts already appended to the page. Other publishers include in-place edits as well as new rows.
+  if (!options.pageUpdated && !message.threadId)
+    invalidateRecentMessageByChannel(message.channelId, message.id, options.orgId);
   const inline = Buffer.byteLength(JSON.stringify(message)) <= INLINE_LIMIT;
   const authorUserId = message.author.type === "person" ? message.author.id : null;
   await publishChannelEvent(pubsub, {
@@ -929,13 +424,9 @@ export async function publishRouted(
   pubsub: PubSub | undefined,
   message: { id: string; channelId: string; threadId: string | null; body?: string },
   routed: {
-    strategy: "mention" | "dm" | "router" | "none";
-    seenBy: string[];
     runs: Pick<AgentRun, "id" | "agentId" | "threadRootId" | "triggerMessageId" | "replyInThread">[];
-    reason?: string;
-    decidedBy?: DecidedBy;
-    referenced?: string[];
-  } & Partial<ConnectIntent>,
+  } & Pick<AppApi.RoutedMessage, "strategy" | "seenBy" | "reason" | "decidedBy" | "referenced"> &
+    Partial<ConnectIntent>,
 ) {
   const { strategy, seenBy, runs, reason, decidedBy, referenced, ...intent } = routed;
   await publishChannelEvent(pubsub, {

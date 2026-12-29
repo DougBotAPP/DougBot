@@ -21,7 +21,7 @@ export const CONSULT_SUBJECT_CHARS = 120;
  * could be the whole question. Empty when there is no question to take it from.
  */
 export function consultSubject(question: string | null | undefined): string {
-  const line = plainLines(withoutRelayLine(question ?? ""))[0] ?? "";
+  const line = plainLines(withoutRelayLine(question ?? ""), 1)[0] ?? "";
   const end = line.search(/[.!?…](?:\s|$)/);
   return clipText(end === -1 ? line : line.slice(0, end + 1), CONSULT_SUBJECT_CHARS);
 }

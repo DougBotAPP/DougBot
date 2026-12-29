@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { asc, eq, schema } from "@dougbot/db";
-import { decideApproval, drainOutbox, expireApprovals, postPersonMessage, type ToolSource } from "../src";
+import { decideApproval, drainOutbox, expireApprovals, postPersonMessage } from "../src";
+import { approvalMail } from "./approval-mail-fixture";
 import { type Fixture, setup } from "./fixtures";
 
 let f: Fixture;
@@ -13,33 +14,8 @@ afterEach(async () => {
 const WHY = "A pessoa pediu para responder os e-mails de feedback.";
 const FIRST = "3f2a9c1e-5b7d-4e8f-a1c2-d3e4f5a6b7c8";
 const SECOND = "7c1d2e3f-4a5b-4c6d-8e9f-0a1b2c3d4e5f";
-const THIRD = "9e8d7c6b-5a4f-4e3d-8c2b-1a0f9e8d7c6b";
 
-const sent: string[] = [];
-const mail: ToolSource = {
-  name: "mail",
-  tools: async () => [
-    {
-      name: "reply_to_received_email",
-      description: "Reply to a received email",
-      scope: "",
-      sensitive: true,
-      inputSchema: {
-        type: "object",
-        properties: { email_id: { type: "string" }, subject: { type: "string" }, text: { type: "string" } },
-      },
-      execute: async (input) => {
-        sent.push((input as { text: string }).text);
-        return { content: "sent" };
-      },
-    },
-  ],
-};
-
-const reply = (emailId: string, text: string) => ({
-  name: "reply_to_received_email",
-  input: { email_id: emailId, subject: "Re: Feedback", text, why: WHY },
-});
+const { sent, mail, reply } = approvalMail(WHY);
 
 /** What each model call got, in order: a resumed run reads there why its action didn't run. */
 const prompts: string[] = [];

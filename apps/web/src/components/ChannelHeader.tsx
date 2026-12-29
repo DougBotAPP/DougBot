@@ -1,6 +1,7 @@
 import type { Agent, Channel, Member, PortalClientSummary } from "@dougbot/client";
 import { usePortalOverview } from "@dougbot/client";
 import { channelTitle } from "@dougbot/client/lib/channel-name";
+import { clientRoomOf } from "@dougbot/client/lib/client-rooms";
 import { groupFaces } from "@dougbot/client/lib/group-faces";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { shownName } from "@dougbot/client/lib/shown-name";
@@ -238,29 +239,9 @@ export function ChannelHeader({
   );
 }
 
-/** Letters and digits only, no accents, lower case: "Café Aurora" and "cafe-aurora" read alike. */
-const plain = (text: string) =>
-  text
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]/g, "");
-
-/**
- * The portal client a group is the room of (docs/adr/doug-0055-redesign-vidro.md): no column ties them, so a client
- * whose name or key the group's name holds ("Café Aurora" in #cafe-aurora); none where the portal is off or nothing
- * matches, and then the header shows no pills.
- */
 function usePortalClientOf(channel: Channel): PortalClientSummary | null {
   const { org } = useOrg();
   const on = usePortalOn();
   const overview = usePortalOverview(org.id, on);
-  if (!on) return null;
-  const here = [plain(channel.name), plain(channelTitle(channel))];
-  return (
-    (overview.data?.clients ?? []).find((c) => {
-      const keys = [plain(c.client), plain(c.name ?? "")].filter((k) => k.length >= 3);
-      return keys.some((k) => here.some((h) => h === k || h.includes(k)));
-    }) ?? null
-  );
+  return on ? clientRoomOf(channel, overview.data?.clients ?? []) : null;
 }

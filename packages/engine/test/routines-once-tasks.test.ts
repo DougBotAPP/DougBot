@@ -23,7 +23,7 @@ import {
   updateWhatsAppAccount,
   type WhatsAppAgentDeps,
 } from "../src";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, type Fixture, mentionContext, mentionRun, setup } from "./fixtures";
 
 /**
  * One-off tasks (docs/adr/doug-0153-one-off-scheduled-tasks.md): "envie uma mensagem pro John às 17h" is done once at
@@ -71,29 +71,7 @@ async function personRun(fx: Fixture): Promise<ToolContext> {
     author: { type: "person", userId: fx.owner.id },
     body: "@dev envie uma mensagem pro John às 17h",
   });
-  const [run] = await fx.db
-    .insert(schema.agentRuns)
-    .values({
-      orgId: fx.org.id,
-      agentId: fx.agent.id,
-      channelId: fx.general.id,
-      threadRootId: msg.id,
-      triggerMessageId: msg.id,
-      trigger: "mention",
-      hop: 1,
-      status: "running",
-    })
-    .returning();
-  if (!run) throw new Error("no run");
-  return {
-    db: fx.db,
-    orgId: fx.org.id,
-    agentId: fx.agent.id,
-    runId: run.id,
-    channelId: fx.general.id,
-    threadRootId: msg.id,
-    triggerMessageId: msg.id,
-  };
+  return mentionContext(fx, msg.id, { status: "running" });
 }
 
 /** The background run of routine `routineId` for its slot at `dueAt`, its brief as the server writes it. */
@@ -116,20 +94,7 @@ async function routineRun(fx: Fixture, routineId: string, dueAt: Date): Promise<
     body: "Tarefa",
     meta: { routineBrief: brief, background: true },
   });
-  const [run] = await fx.db
-    .insert(schema.agentRuns)
-    .values({
-      orgId: fx.org.id,
-      agentId: fx.agent.id,
-      channelId: fx.general.id,
-      threadRootId: msg.id,
-      triggerMessageId: msg.id,
-      trigger: "mention",
-      hop: 1,
-      background: true,
-    })
-    .returning();
-  if (!run) throw new Error("no run");
+  const run = await mentionRun(fx, msg.id, { background: true });
   return {
     db: fx.db,
     orgId: fx.org.id,

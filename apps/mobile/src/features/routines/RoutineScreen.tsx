@@ -16,16 +16,17 @@ import { modelInput, modelRows } from "@dougbot/client/lib/brain-picker";
 import { formatTokensShort, formatUsd, whenAt } from "@dougbot/client/lib/format";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { planLabel } from "@dougbot/client/lib/no-ai";
+import { editionAllowsSwitch } from "@dougbot/client/lib/outages";
 import { can } from "@dougbot/client/lib/permissions";
 import { brainPlan } from "@dougbot/client/lib/plans";
 import { apiModelName, isAuto } from "@dougbot/client/lib/providers";
+import { fixFor, nextText, recentOf, runWords } from "@dougbot/client/lib/routine-labels";
 import {
   busyOnComputer,
   eventWebhook,
   healthWords,
   isRunAtWork,
   isStoppable,
-  pausedFix,
   routineChannelOf,
   runMessageLink,
   runOutcome,
@@ -84,10 +85,8 @@ import { EventWebhookSetup } from "./EventWebhookSetup";
 import {
   editRoutineHref,
   useFailed,
-  useNextText,
   useRoutineControls,
   useRoutineMenu,
-  useRunWords,
   useSay,
   useTargetLabel,
   useWhenText,
@@ -174,9 +173,9 @@ function Details({ routine: r, refetch }: { routine: Routine; refetch: () => Pro
   const menu = useRoutineMenu(r, "screen", goBack);
   const runs = useRoutineRuns(orgId, r.id);
   const targetLabel = useTargetLabel();
-  const whenText = useWhenText();
-  const nextText = useNextText();
-  const words = useRunWords();
+  const whenText = useWhenText(r.trigger.type === "email");
+  const words = runWords(t, i18n.language);
+  const pixels = runPixels(recentOf(r));
   const models = useModels();
   const ownAiSummary = routineBrainSummary(t, r.brain, models.data?.models ?? [], { onlyOwn: true });
   const at = new Date(useNow(60_000));
@@ -201,12 +200,12 @@ function Details({ routine: r, refetch }: { routine: Routine; refetch: () => Pro
       : r.nextRunAt
         ? [r.nextRunAt]
         : [];
-  const fix = r.canManage ? pausedFix(r) : null;
+  const fix = fixFor(r, dir.agentById.get(r.agentId));
   // "Trocar computador": the outage its run waits on, for whoever can move agents, where people connect their own
   // computers (a Cloud workspace has one).
-  const selfHost = useEdition() === "selfhost";
+  const edition = useEdition();
   const outage =
-    selfHost && r.state === "waiting_computer" && r.waitingFor && can(org, "manage_agents")
+    editionAllowsSwitch(edition) && r.state === "waiting_computer" && r.waitingFor && can(org, "manage_agents")
       ? outages.outages.find((o) => o.machineId === r.waitingFor?.machineId)
       : undefined;
   const health = healthWords(r.health);
@@ -225,7 +224,7 @@ function Details({ routine: r, refetch }: { routine: Routine; refetch: () => Pro
   const namesComputer = useNamesComputers();
   const runsOn = whereItRuns(r.brain, namesComputer);
   const perDay = r.trigger.type === "schedule" ? runsPerDay(r.trigger.rule ?? null, r.trigger.cron) : 0;
-  const busy = r.active ? busyOnComputer(r.brain, perDay, { selfHost, namesComputer }) : null;
+  const busy = r.active ? busyOnComputer(r.brain, perDay, { selfHost: edition === "selfhost", namesComputer }) : null;
   const whereHint =
     r.target.type === "conversation"
       ? r.target.threadId
@@ -243,7 +242,7 @@ function Details({ routine: r, refetch }: { routine: Routine; refetch: () => Pro
       ? chatHref(whereChannel, r.target.type === "conversation" ? r.target.threadId : null)
       : null;
   const list = runs.data ?? r.recentRuns;
-  const next = done ? "" : nextText(r, at);
+  const next = done ? "" : nextText(t, i18n.language)(r, at);
   // A run that starts, or a prepared action withdrawn, while the person watches fades; the rest slide into place.
   const moves = useOpenMotion();
   const fade = { entering: moves.in, exiting: moves.out };
@@ -357,13 +356,13 @@ function Details({ routine: r, refetch }: { routine: Routine; refetch: () => Pro
               ) : null}
               <View style={styles.strip}>
                 <RunStrip
-                  runs={runPixels(r.recentRuns)}
+                  runs={pixels}
                   color={agentLook(dir.agentById.get(r.agentId)).color}
                   running={running}
-                  label={words.label(r)}
+                  label={words.label(pixels)}
                 />
                 <Text variant="caption" tone="faint" style={styles.shrink}>
-                  {words.caption(r, at)}
+                  {words.caption(r, at, pixels)}
                 </Text>
               </View>
             </Block>

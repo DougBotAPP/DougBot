@@ -1,6 +1,5 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { useApiMutation, useApiQuery } from "../api/api-hooks";
-import type { ApiClient } from "../api/client";
+import { useApiQuery, useFormChange } from "../api/api-hooks";
 import type {
   CreateCrmCompanyInput,
   CreateCrmContactInput,
@@ -44,34 +43,31 @@ export function useCrmCompany(orgId: string, companyId: string | null | undefine
 }
 
 export function useCreateCrmCompany(orgId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    meta: { silent: true },
-    mutationFn: (input: CreateCrmCompanyInput) => api.crm.createCompany(orgId, input),
-    onSuccess: () => {
+  return useFormChange(
+    (api, input: CreateCrmCompanyInput) => api.crm.createCompany(orgId, input),
+    (qc) => {
       void qc.invalidateQueries({ queryKey: crmKeys.all(orgId) });
     },
-  }));
+  );
 }
 
 export function useUpdateCrmCompany(orgId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    meta: { silent: true },
-    mutationFn: ({ companyId, ...patch }: { companyId: string } & UpdateCrmCompanyInput) =>
+  return useFormChange(
+    (api, { companyId, ...patch }: { companyId: string } & UpdateCrmCompanyInput) =>
       api.crm.updateCompany(orgId, companyId, patch),
-    onSuccess: () => {
+    (qc) => {
       void qc.invalidateQueries({ queryKey: crmKeys.all(orgId) });
     },
-  }));
+  );
 }
 
 export function useDeleteCrmCompany(orgId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    meta: { silent: true },
-    mutationFn: (companyId: string) => api.crm.removeCompany(orgId, companyId),
-    onSuccess: () => {
+  return useFormChange(
+    (api, companyId: string) => api.crm.removeCompany(orgId, companyId),
+    (qc) => {
       void qc.invalidateQueries({ queryKey: crmKeys.all(orgId) });
     },
-  }));
+  );
 }
 
 export function useCrmContacts(
@@ -101,57 +97,52 @@ export function useCrmContact(orgId: string, contactId: string | null | undefine
 }
 
 export function useCreateCrmContact(orgId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    meta: { silent: true },
-    mutationFn: (input: CreateCrmContactInput) => api.crm.createContact(orgId, input),
-    onSuccess: () => {
+  return useFormChange(
+    (api, input: CreateCrmContactInput) => api.crm.createContact(orgId, input),
+    (qc) => {
       void qc.invalidateQueries({ queryKey: crmKeys.all(orgId) });
     },
-  }));
+  );
 }
 
 export function useUpdateCrmContact(orgId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    meta: { silent: true },
-    mutationFn: ({ contactId, ...patch }: { contactId: string } & UpdateCrmContactInput) =>
+  return useFormChange(
+    (api, { contactId, ...patch }: { contactId: string } & UpdateCrmContactInput) =>
       api.crm.updateContact(orgId, contactId, patch),
-    onSuccess: () => {
+    (qc) => {
       void qc.invalidateQueries({ queryKey: crmKeys.all(orgId) });
       void qc.invalidateQueries({ queryKey: ["org", orgId, "kanban"] });
     },
-  }));
+  );
 }
 
 export function useDeleteCrmContact(orgId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    meta: { silent: true },
-    mutationFn: (contactId: string) => api.crm.removeContact(orgId, contactId),
-    onSuccess: () => {
+  return useFormChange(
+    (api, contactId: string) => api.crm.removeContact(orgId, contactId),
+    (qc) => {
       void qc.invalidateQueries({ queryKey: crmKeys.all(orgId) });
     },
-  }));
+  );
 }
 
 export function useMergeCrmContacts(orgId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    meta: { silent: true },
-    mutationFn: ({ contactId, targetId }: { contactId: string; targetId: string }) =>
+  return useFormChange(
+    (api, { contactId, targetId }: { contactId: string; targetId: string }) =>
       api.crm.mergeContact(orgId, contactId, targetId),
-    onSuccess: () => {
+    (qc) => {
       void qc.invalidateQueries({ queryKey: crmKeys.all(orgId) });
       void qc.invalidateQueries({ queryKey: ["org", orgId, "kanban"] });
     },
-  }));
+  );
 }
 
 export function useImportCrmContactsCsv(orgId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    meta: { silent: true },
-    mutationFn: (input: { csv: string; dedupe?: CrmDedupeMode }) => api.crm.importContactsCsv(orgId, input),
-    onSuccess: () => {
+  return useFormChange(
+    (api, input: { csv: string; dedupe?: CrmDedupeMode }) => api.crm.importContactsCsv(orgId, input),
+    (qc) => {
       void qc.invalidateQueries({ queryKey: crmKeys.all(orgId) });
     },
-  }));
+  );
 }
 
 export function useWhatsAppCrm(orgId: string, chatId: string | null | undefined) {
@@ -162,13 +153,12 @@ export function useWhatsAppCrm(orgId: string, chatId: string | null | undefined)
 }
 
 export function useLinkWhatsAppContact(orgId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    meta: { silent: true },
-    mutationFn: ({ chatId, contactId }: { chatId: string; contactId: string | null }) =>
+  return useFormChange(
+    (api, { chatId, contactId }: { chatId: string; contactId: string | null }) =>
       api.crm.linkWhatsApp(orgId, chatId, contactId),
-    onSuccess: (_res, { chatId }) => {
+    (qc, _res, { chatId }) => {
       void qc.invalidateQueries({ queryKey: crmKeys.whatsapp(orgId, chatId) });
       void qc.invalidateQueries({ queryKey: crmKeys.all(orgId) });
     },
-  }));
+  );
 }

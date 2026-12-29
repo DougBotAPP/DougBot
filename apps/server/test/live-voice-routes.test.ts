@@ -12,15 +12,14 @@ import {
 } from "@dougbot/engine";
 import { fakeHub } from "../../../packages/engine/test/desktop-fixtures";
 import { pairMachine } from "../../../packages/engine/test/machine-fixtures";
-import { browser, createTestServer, joinByInvitation, seedOrg, signUp, type TestServer } from "./harness";
+import { browser, joinByInvitation, seedOrg, serverEach, signUp } from "./harness";
 
 /**
  * Live voice room routes (ADR doug-0006): person-to-person room lifecycle, signaling, and inviting/removing agents
  * during an ongoing call.
  */
 
-let t: TestServer;
-afterEach(() => t.close());
+const createTestServer = serverEach(afterEach);
 
 test("a reviewed voice command in the caller's DM creates one exact card and waits for the owner's decision", async () => {
   let machine: ReturnType<typeof fakeHub>;
@@ -33,7 +32,7 @@ test("a reviewed voice command in the caller's DM creates one exact card and wai
       },
     },
   });
-  t = await createTestServer({ toolSources: [source] });
+  const t = await createTestServer({ toolSources: [source] });
   const api = browser(t);
   const { user } = (await (await signUp(api, "caller@acme.test")).json()) as { user: { id: string } };
   const { orgId, agentId } = await seedOrg(api);
@@ -139,7 +138,7 @@ test("a reviewed voice command in the caller's DM creates one exact card and wai
 }, 20000);
 
 test("only the caller can replace or clear an active agent call's screen pins", async () => {
-  t = await createTestServer();
+  const t = await createTestServer();
   const ana = browser(t);
   await signUp(ana, "ana@acme.test");
   const { orgId, channelId, agentId } = await seedOrg(ana);
@@ -205,7 +204,7 @@ test("only the caller can replace or clear an active agent call's screen pins", 
 });
 
 test("person-to-person room routes: create, join, ping, signal, invite agent rejected when live voice off, leave", async () => {
-  t = await createTestServer();
+  const t = await createTestServer();
   const ana = browser(t);
   await signUp(ana, "ana@acme.test");
   const { orgId, agentId } = await seedOrg(ana);
@@ -282,7 +281,7 @@ test("person-to-person room routes: create, join, ping, signal, invite agent rej
 });
 
 test("room screen and stage routes validate agent presence and clear stage", async () => {
-  t = await createTestServer();
+  const t = await createTestServer();
   const ana = browser(t);
   await signUp(ana, "ana@acme.test");
   const { orgId, channelId, agentId } = await seedOrg(ana);
@@ -312,7 +311,7 @@ test("room screen and stage routes validate agent presence and clear stage", asy
 });
 
 test("a long meeting through the app: long speech is taken whole, and the notes carry the transcript as a file", async () => {
-  t = await createTestServer();
+  const t = await createTestServer();
   const ana = browser(t);
   await signUp(ana, "ana@acme.test");
   const { orgId, channelId } = await seedOrg(ana);
@@ -352,7 +351,7 @@ test("a long meeting through the app: long speech is taken whole, and the notes 
 });
 
 test("a call on Gemini Live reaches the relay on a server with no house voice", async () => {
-  t = await createTestServer({ env: { WALLET_RELAY_URL: "off" } });
+  const t = await createTestServer({ env: { WALLET_RELAY_URL: "off" } });
   expect(t.engine.liveVoice.house).toBeNull();
   const ana = browser(t);
   await signUp(ana, "ana@selfhost.test");

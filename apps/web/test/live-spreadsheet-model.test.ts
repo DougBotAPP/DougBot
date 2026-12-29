@@ -9,6 +9,7 @@ import {
   sheetIds,
   sheetLocale,
 } from "@dougbot/live/spreadsheet";
+import { array, forAll, int, pick, tuple } from "@dougbot/ui/testing/property";
 import * as Y from "yjs";
 import {
   alignOf,
@@ -510,4 +511,47 @@ describe("where the grid's cells come from", () => {
     const cols = new Axis([100, 100, 100]);
     expect(cursorPoint({ r1: 0, c1: 0, r2: 1, c2: 1 }, rows, cols)).toEqual({ x: 188, y: 40 });
   });
+});
+
+test("aa82618d54: every translucent frame clears its own viewport before painting after scroll or resize", () => {
+  const { source, doc } = sheetDoc([
+    ["a", "b"],
+    ["c", "d"],
+  ]);
+  const { ctx, calls } = recorder();
+  const data = source();
+  try {
+    forAll(
+      array(
+        tuple(int(160, 1600), int(120, 900), int(0, 600), int(0, 400), pick([1, 1.25, 2, 3]), pick([true, false])),
+        { min: 2, max: 6 },
+      ),
+      (frames) => {
+        for (const [width, height, scrollX, scrollY, dpr, dark] of frames) {
+          calls.length = 0;
+          drawGrid(ctx, {
+            source: data,
+            dpr,
+            view: view({ width, height, scrollX, scrollY }),
+            theme: { ...theme(dark), cell: "rgba(255,255,255,0.045)" },
+            selection: null,
+            fillHandle: false,
+            fillTo: null,
+            marks: [],
+            editing: null,
+          });
+          const paint = calls.filter(
+            (c) => c.op === "clearRect" || c.op.startsWith("fill") || c.op.startsWith("stroke"),
+          );
+          expect(paint[0]?.op).toBe("clearRect");
+          expect(paint[0]?.args).toEqual([0, 0, width, height]);
+          expect(paint.filter((c) => c.op === "clearRect")).toHaveLength(1);
+          expect(paint[1]?.op).toBe("fillRect");
+        }
+      },
+      { runs: 36 },
+    );
+  } finally {
+    doc.destroy();
+  }
 });

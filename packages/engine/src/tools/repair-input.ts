@@ -1,13 +1,10 @@
-import { type JsonSchema, validateJson } from "./json-schema";
+import { isSchemaObject as isRecord, type JsonSchema, schemaProperties as propsOf, validateJson } from "./json-schema";
 
 /** What a model wraps a call's arguments in by mistake. */
 const WRAPPERS = ["arguments", "args", "input", "params", "parameters"];
-const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
-const plain = (key: string) => key.toLowerCase().replace(/[^a-z0-9]/g, "");
+const plain = (key: string) => key.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, "");
 const typesOf = (schema: JsonSchema): string[] =>
   (Array.isArray(schema.type) ? schema.type : [schema.type]).filter((t): t is string => typeof t === "string");
-const propsOf = (schema: JsonSchema) =>
-  (isRecord(schema.properties) ? schema.properties : {}) as Record<string, JsonSchema>;
 
 function parsed(text: string): unknown {
   try {
@@ -61,6 +58,28 @@ function cast(schema: JsonSchema, value: unknown): unknown {
   return value;
 }
 
+/** Index missing spellings once. An ambiguous spelling must never fall through to a different id field. */
+function aliases(known: string[], required: unknown, given: JsonSchema) {
+  const names = new Map<string, string | null>();
+  function add(alias: string, field: string) {
+    names.set(alias, names.has(alias) && names.get(alias) !== field ? null : field);
+  }
+  for (const field of known) if (!Object.hasOwn(given, field)) add(plain(field), field);
+  if (Array.isArray(required))
+    for (const field of required) {
+      if (typeof field !== "string" || Object.hasOwn(given, field)) continue;
+      const name = plain(field);
+      if (!name.endsWith("id")) continue;
+      add(":id", field);
+      add(`:${name.slice(0, -2)}`, field);
+      if (name.endsWith("gid")) add(`:${name.slice(0, -3)}`, field);
+    }
+  return (key: string) => {
+    const name = plain(key);
+    return name && names.get(names.has(name) ? name : `:${name}`);
+  };
+}
+
 function fix(schema: JsonSchema, value: unknown, depth: number): unknown {
   if (depth > 6) return value;
   const given = cast(schema, value);
@@ -71,34 +90,30 @@ function fix(schema: JsonSchema, value: unknown, depth: number): unknown {
   const props = propsOf(schema);
   const known = Object.keys(props);
   if (known.length === 0) return given;
-  const requiredList = Array.isArray(schema.required) ? schema.required.map(String) : [];
-  const requiredSet = new Set(requiredList);
-  const required = requiredList.filter((k) => !(k in given));
-  const out: Record<string, unknown> = {};
+  let resolve: ReturnType<typeof aliases> | undefined;
+  const out = new Map<string, unknown>();
+  const required = Array.isArray(schema.required) ? new Set(schema.required) : undefined;
   for (const [key, item] of Object.entries(given)) {
     let name = key;
-    if (!(key in props) && schema.additionalProperties !== true) {
-      const same = known.filter((k) => !(k in given) && plain(k) === plain(key));
-      // "id" or "workspace" for the only missing "file_id" or "workspace_gid".
-      const suffix = required.filter((k) =>
-        plain(key) === "id" ? plain(k).endsWith("id") : [`${plain(key)}id`, `${plain(key)}gid`].includes(plain(k)),
-      );
-      const only = same.length === 1 ? same[0] : suffix.length === 1 ? suffix[0] : undefined;
-      if (only && !(only in out)) name = only;
+    if (!Object.hasOwn(props, key) && schema.additionalProperties !== true) {
+      resolve ??= aliases(known, schema.required, given);
+      const only = resolve(key);
+      // Two candidates for the same missing field: leave this object as supplied for validation.
+      if (only && out.has(only)) return given;
+      if (only) name = only;
     }
-    const sub = props[name];
-    // Models frequently emit `null` for omitted optional fields on non-nullable schemas: drop them instead of wasting a turn.
-    if (item === null && !requiredSet.has(name) && isRecord(sub) && !typesOf(sub).includes("null")) continue;
-    out[name] = isRecord(sub) ? fix(sub, item, depth + 1) : item;
+    const sub = Object.hasOwn(props, name) ? props[name] : undefined;
+    if (item === null && !required?.has(name) && isRecord(sub) && !typesOf(sub).includes("null")) continue;
+    out.set(name, isRecord(sub) ? fix(sub, item, depth + 1) : item);
   }
-  return out;
+  return Object.fromEntries(out);
 }
 
 /** Unwraps a single `arguments`/`params`/`input` wrapper object when the schema doesn't define that key. */
 export function unwrapInput(schema: JsonSchema, input: Record<string, unknown>): Record<string, unknown> {
   const [key, ...more] = Object.keys(input);
   const inner = key === undefined ? undefined : input[key];
-  if (key && more.length === 0 && WRAPPERS.includes(key) && !(key in propsOf(schema))) {
+  if (key && more.length === 0 && WRAPPERS.includes(key) && !Object.hasOwn(propsOf(schema), key)) {
     const read = typeof inner === "string" ? parsed(inner) : inner;
     if (isRecord(read)) return read;
   }

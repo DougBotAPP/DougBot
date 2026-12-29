@@ -12,10 +12,9 @@ import {
   saveCustomTools,
 } from "../src";
 import { fakeGithubMcp } from "./fake-mcp";
-import { type Fixture, setup } from "./fixtures";
+import { type Fixture, mentionContext, setupEach } from "./fixtures";
 
-let f: Fixture;
-afterEach(() => f?.close());
+const setup = setupEach(afterEach);
 
 const SERVER = "https://tools.example.com/mcp";
 const SECRET = "test-secret-".padEnd(32, "x");
@@ -52,28 +51,7 @@ async function runContext(fx: Fixture, background = false) {
   const msg = await postPersonMessage({ db: fx.db, pubsub: fx.pubsub }, fx.owner.id, fx.org.id, fx.general.id, {
     body: "x",
   });
-  const [run] = await fx.db
-    .insert(schema.agentRuns)
-    .values({
-      orgId: fx.org.id,
-      agentId: fx.agent.id,
-      channelId: fx.general.id,
-      threadRootId: msg.id,
-      triggerMessageId: msg.id,
-      trigger: "mention",
-      hop: 1,
-      background,
-    })
-    .returning();
-  return {
-    db: fx.db,
-    orgId: fx.org.id,
-    agentId: fx.agent.id,
-    runId: run?.id ?? "",
-    channelId: fx.general.id,
-    threadRootId: msg.id,
-    triggerMessageId: msg.id,
-  };
+  return mentionContext(fx, msg.id, { background });
 }
 
 const toolCalls = (mcp: FakeMcp) => mcp.requests.filter((r) => r.method === "tools/call");
@@ -89,7 +67,7 @@ function verified(statement: unknown, secret: string) {
 }
 
 test("a listed host: each tool call carries a statement signed with its secret that names the caller; the handshake and the listing carry none", async () => {
-  f = await setup();
+  const f = await setup();
   const mcp = fakeGithubMcp();
   const deps = depsOf(f, mcp);
   const conn = await connectTools(f, deps);
@@ -145,7 +123,7 @@ test("a listed host: each tool call carries a statement signed with its secret t
 });
 
 test("a run nobody is behind names no person, and a call outside any run names no run either", async () => {
-  f = await setup();
+  const f = await setup();
   const mcp = fakeGithubMcp();
   const deps = depsOf(f, mcp);
   await connectTools(f, deps);
@@ -164,7 +142,7 @@ test("a run nobody is behind names no person, and a call outside any run names n
 });
 
 test("nothing for a host that isn't listed, a listed one on another port or over http, or a catalog connector", async () => {
-  f = await setup();
+  const f = await setup();
   const mcp = fakeGithubMcp();
   const deps = depsOf(f, mcp);
   const conn = await connectTools(f, deps);

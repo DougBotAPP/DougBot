@@ -35,7 +35,7 @@ import {
   updateAiIncident,
 } from "@dougbot/engine";
 import { z } from "@hono/zod-openapi";
-import { type AppDeps, body, createAppRouter, errors, json, OrgParams, requireSession, sessionRoutes } from "./context";
+import { type AppDeps, body, described, OrgParams, organizationRoutes, returns, scalar } from "./context";
 import { ApprovalsLevel } from "./schemas";
 
 const tags = ["AI governance"];
@@ -49,54 +49,54 @@ const OperationalIncidentKind = z.enum(OPERATIONAL_INCIDENT_KINDS).openapi("Oper
 const OperationalIncidentStatus = z.enum(OPERATIONAL_INCIDENT_STATUSES).openapi("OperationalIncidentStatus");
 
 const Reach = z.object({
-  hash: z.string(),
+  hash: scalar.text,
   classes: z.array(DataClass),
   connections: z
-    .array(z.string())
+    .array(scalar.text)
     .openapi({ description: "Connection ids and `scope:<name>` of sensitive built-ins." }),
 });
 
 const ConnectionGrant = z.object({
-  connectionId: z.string(),
+  connectionId: scalar.text,
   kind: z.enum(["connector", "mail", "database"]),
-  connector: z.string().nullable(),
-  label: z.string(),
-  scopes: z.array(z.string()),
+  connector: scalar.nullableText,
+  label: scalar.text,
+  scopes: z.array(scalar.text),
   classes: z.array(DataClass),
-  revoked: z.boolean(),
+  revoked: scalar.boolean,
 });
 
 const AssessmentSummary = z.object({
-  id: z.string(),
+  id: scalar.text,
   riskTier: RiskTier,
-  reviewEveryDays: z.number().int(),
-  assessedAt: z.string(),
-  assessedBy: z.string(),
-  reviewDueAt: z.string(),
-  overdue: z.boolean(),
-  reachGrew: z.boolean(),
+  reviewEveryDays: scalar.integer,
+  assessedAt: scalar.text,
+  assessedBy: scalar.text,
+  reviewDueAt: scalar.text,
+  overdue: scalar.boolean,
+  reachGrew: scalar.boolean,
 });
 
 const AiSystemSummarySchema = z
   .object({
-    agentId: z.string(),
-    name: z.string(),
-    handle: z.string(),
-    role: z.string(),
-    model: z.string().nullable(),
-    provider: z.string().nullable(),
+    agentId: scalar.text,
+    name: scalar.text,
+    handle: scalar.text,
+    role: scalar.text,
+    model: scalar.nullableText,
+    provider: scalar.nullableText,
     brain: z.enum(["api", "computer", "plan"]),
-    brainKind: z.string(),
+    brainKind: scalar.text,
     credentialSource: z.enum(["own_key", "platform", "plan", "computer_sign_in"]),
-    credentialLabel: z.string().nullable(),
+    credentialLabel: scalar.nullableText,
     connections: z.array(ConnectionGrant),
-    builtinScopes: z.array(z.string()),
+    builtinScopes: z.array(scalar.text),
     dataClasses: z.array(DataClass).openapi({ description: "What its grants reach, not what it read." }),
-    owner: z.object({ userId: z.string(), name: z.string() }).nullable(),
-    approvals: z.object({ level: ApprovalsLevel, own: z.boolean(), neverAskReason: z.string().nullable() }),
+    owner: z.object({ userId: scalar.text, name: scalar.text }).nullable(),
+    approvals: z.object({ level: ApprovalsLevel, own: scalar.boolean, neverAskReason: scalar.nullableText }),
     riskTier: z.enum(["low", "medium", "high", "unassessed"]),
     assessment: AssessmentSummary.nullable(),
-    lastReviewAt: z.string().nullable(),
+    lastReviewAt: scalar.nullableText,
     reach: Reach,
   })
   .openapi("AiSystemSummary");
@@ -104,93 +104,93 @@ const AiSystemSummarySchema = z
 const AiSystemCardSchema = AiSystemSummarySchema.extend({
   history: z.array(
     z.object({
-      id: z.string(),
-      at: z.string(),
-      action: z.string(),
-      actorType: z.string(),
-      actorId: z.string().nullable(),
-      actorName: z.string().nullable(),
-      details: z.record(z.string(), z.unknown()),
+      id: scalar.text,
+      at: scalar.text,
+      action: scalar.text,
+      actorType: scalar.text,
+      actorId: scalar.nullableText,
+      actorName: scalar.nullableText,
+      details: z.record(scalar.text, z.unknown()),
     }),
   ),
 }).openapi("AiSystemCard");
 
 const Assessment = z
   .object({
-    id: z.string(),
-    agentId: z.string(),
-    answers: z.record(z.string(), z.boolean()),
+    id: scalar.text,
+    agentId: scalar.text,
+    answers: z.record(scalar.text, scalar.boolean),
     riskTier: RiskTier,
-    score: z.number().int(),
-    reviewEveryDays: z.number().int(),
-    assessedBy: z.string(),
-    assessedAt: z.string(),
+    score: scalar.integer,
+    reviewEveryDays: scalar.integer,
+    assessedBy: scalar.text,
+    assessedAt: scalar.text,
   })
   .openapi("AiImpactAssessment");
 
 const Questionnaire = z
   .object({
-    questions: z.array(z.object({ id: z.string(), weight: z.number().int() })),
-    reviewEveryDays: z.object({ low: z.number().int(), medium: z.number().int(), high: z.number().int() }),
-    reviewDaysMin: z.number().int(),
-    reviewDaysMax: z.number().int(),
+    questions: z.array(z.object({ id: scalar.text, weight: scalar.integer })),
+    reviewEveryDays: z.object({ low: scalar.integer, medium: scalar.integer, high: scalar.integer }),
+    reviewDaysMin: scalar.integer,
+    reviewDaysMax: scalar.integer,
   })
   .openapi("AiImpactQuestionnaire");
 
 const ReviewSummary = z
   .object({
-    id: z.string(),
-    period: z.string(),
+    id: scalar.text,
+    period: scalar.text,
     status: z.enum(["open", "done", "cancelled"]),
-    openedAt: z.string(),
-    openedBy: z.string().nullable().openapi({ description: "Null: opened by the system on its cadence." }),
-    closedAt: z.string().nullable(),
-    closedBy: z.string().nullable(),
-    items: z.number().int(),
-    decided: z.number().int(),
-    cut: z.number().int(),
+    openedAt: scalar.text,
+    openedBy: described.nullableText("Null: opened by the system on its cadence."),
+    closedAt: scalar.nullableText,
+    closedBy: scalar.nullableText,
+    items: scalar.integer,
+    decided: scalar.integer,
+    cut: scalar.integer,
   })
   .openapi("AccessReviewSummary");
 
 const ReviewItem = z
   .object({
-    id: z.string(),
-    agentId: z.string(),
-    agentName: z.string(),
-    connectionId: z.string().nullable(),
-    connectionLabel: z.string().nullable(),
+    id: scalar.text,
+    agentId: scalar.text,
+    agentName: scalar.text,
+    connectionId: scalar.nullableText,
+    connectionLabel: scalar.nullableText,
     connectionKind: z.enum(["connector", "mail", "database"]).nullable(),
-    connector: z.string().nullable(),
-    scope: z.string(),
+    connector: scalar.nullableText,
+    scope: scalar.text,
     decision: z.enum(["keep", "cut"]).nullable(),
-    decidedBy: z.string().nullable(),
-    decidedAt: z.string().nullable(),
-    canDecide: z.boolean(),
-    cuttable: z.boolean().openapi({ description: "False: changed on the agent's page (the right hand, mailboxes)." }),
-    currentlyGranted: z.boolean().openapi({ description: "Whether the agent still effectively holds this grant now." }),
+    decidedBy: scalar.nullableText,
+    decidedAt: scalar.nullableText,
+    canDecide: scalar.boolean,
+    cuttable: described.boolean("False: changed on the agent's page (the right hand, mailboxes)."),
+    currentlyGranted: described.boolean("Whether the agent still effectively holds this grant now."),
   })
   .openapi("AccessReviewItem");
 
 const OversightSchema = z
   .object({
-    months: z.array(z.string()),
-    agents: z.array(z.object({ agentId: z.string(), name: z.string(), handle: z.string() })),
+    months: z.array(scalar.text),
+    agents: z.array(z.object({ agentId: scalar.text, name: scalar.text, handle: scalar.text })),
     rows: z.array(
       z.object({
-        agentId: z.string(),
-        month: z.string(),
-        sensitive: z.number().int(),
-        decidedByPerson: z.number().int(),
-        share: z.number().nullable(),
+        agentId: scalar.text,
+        month: scalar.text,
+        sensitive: scalar.integer,
+        decidedByPerson: scalar.integer,
+        share: scalar.nullableNumber,
       }),
     ),
     neverAsk: z.array(
       z.object({
-        agentId: z.string(),
-        name: z.string(),
-        handle: z.string(),
-        reason: z.string().nullable(),
-        exception: z.boolean(),
+        agentId: scalar.text,
+        name: scalar.text,
+        handle: scalar.text,
+        reason: scalar.nullableText,
+        exception: scalar.boolean,
       }),
     ),
   })
@@ -198,13 +198,13 @@ const OversightSchema = z
 
 const DataFlows = z
   .object({
-    months: z.array(z.string()),
+    months: z.array(scalar.text),
     flows: z.array(
       z.object({
-        month: z.string(),
-        provider: z.string(),
-        calls: z.number().int(),
-        agentIds: z.array(z.string()),
+        month: scalar.text,
+        provider: scalar.text,
+        calls: scalar.integer,
+        agentIds: z.array(scalar.text),
         reachableClasses: z.array(DataClass).openapi({
           description: "Data the agents that used this provider can reach today: never a reading of what was sent.",
         }),
@@ -213,47 +213,47 @@ const DataFlows = z
   })
   .openapi("AiProviderDataFlows");
 
-const IncidentLink = z.object({ auditId: z.uuid().nullable(), operationId: z.uuid().nullable() });
+const IncidentLink = z.object({ auditId: scalar.nullableUuid, operationId: scalar.nullableUuid });
 
 const Incident = z
   .object({
-    id: z.string(),
-    title: z.string(),
+    id: scalar.text,
+    title: scalar.text,
     severity: Severity,
     status: IncidentStatus,
-    cause: z.string(),
-    fix: z.string(),
-    prevention: z.string(),
-    system: z.boolean(),
-    openedBy: z.string().nullable(),
-    openedAt: z.string(),
-    closedBy: z.string().nullable(),
-    closedAt: z.string().nullable(),
-    updatedAt: z.string(),
+    cause: scalar.text,
+    fix: scalar.text,
+    prevention: scalar.text,
+    system: scalar.boolean,
+    openedBy: scalar.nullableText,
+    openedAt: scalar.text,
+    closedBy: scalar.nullableText,
+    closedAt: scalar.nullableText,
+    updatedAt: scalar.text,
     links: z.array(IncidentLink),
   })
   .openapi("AiIncident");
 
 const OperationalIncident = z
   .object({
-    id: z.string(),
-    agentId: z.string(),
-    agentName: z.string().nullable(),
+    id: scalar.text,
+    agentId: scalar.text,
+    agentName: scalar.nullableText,
     kind: OperationalIncidentKind,
-    errorCode: z.string().nullable(),
-    summary: z.string(),
+    errorCode: scalar.nullableText,
+    summary: scalar.text,
     status: OperationalIncidentStatus,
-    retryCount: z.number().int(),
-    createdAt: z.string(),
-    resolvedAt: z.string().nullable(),
+    retryCount: scalar.integer,
+    createdAt: scalar.text,
+    resolvedAt: scalar.nullableText,
   })
   .openapi("OperationalIncident");
 
 const OperationalIncidentsSummary = z
   .object({
-    recentTotal: z.number().int(),
-    openCount: z.number().int(),
-    windowDays: z.number().int(),
+    recentTotal: scalar.integer,
+    openCount: scalar.integer,
+    windowDays: scalar.integer,
   })
   .openapi("OperationalIncidentsSummary");
 
@@ -272,11 +272,11 @@ const IncidentPatch = z
 const IncidentBody = IncidentPatch.extend({ title: z.string().min(1).max(INCIDENT_LIMITS.title), severity: Severity });
 
 const MonthsQuery = z.object({ months: z.coerce.number().int().min(1).max(OVERSIGHT_MONTHS_MAX).optional() });
-const AgentParams = OrgParams.extend({ agentId: z.uuid() });
-const ReviewParams = OrgParams.extend({ reviewId: z.uuid() });
-const ItemParams = OrgParams.extend({ itemId: z.uuid() });
-const IncidentParams = OrgParams.extend({ incidentId: z.uuid() });
-const path = (rest: string) => `/organizations/{orgId}/ai-governance${rest}`;
+const AgentParams = OrgParams.extend({ agentId: scalar.uuid });
+const ReviewParams = OrgParams.extend({ reviewId: scalar.uuid });
+const ItemParams = OrgParams.extend({ itemId: scalar.uuid });
+const IncidentParams = OrgParams.extend({ incidentId: scalar.uuid });
+const path = <T extends string>(rest: T) => `/ai-governance${rest}` as const;
 
 /**
  * Settings › Governance's Inventário, Revisões and Incidentes (docs/adr/doug-0152-auditable-ai-governance.md, part 2).
@@ -286,42 +286,35 @@ const path = (rest: string) => `/organizations/{orgId}/ai-governance${rest}`;
 export function aiGovernanceRoutes(deps: AppDeps) {
   const { db } = deps;
   const pubsub = deps.adapters.pubsub;
-  const app = createAppRouter(deps);
-  const endpoints = sessionRoutes(app, tags);
-  app.use("/organizations/*", requireSession(deps.auth));
+  const { app, workspace } = organizationRoutes(deps, tags);
 
-  endpoints.get(
+  workspace.get(
     path("/inventory"),
     {
       summary: "Every agent as an AI system: model, provider, key, reach, owner, approvals, risk and last review",
-      request: { params: OrgParams },
-      responses: { 200: json(z.object({ systems: z.array(AiSystemSummarySchema) })), ...errors },
+      responses: returns.object({ systems: z.array(AiSystemSummarySchema) }),
     },
-    async (c) => c.json({ systems: await aiInventory(db, c.get("user").id, c.req.valid("param").orgId) }, 200),
+    async (c, { orgId }, actorId) => c.json({ systems: await aiInventory(db, actorId, orgId) }, 200),
   );
 
-  endpoints.get(
+  workspace.get(
     path("/agents/{agentId}"),
     {
       summary: "One agent's AI system card, with its change history from the audit trail",
-      request: { params: AgentParams },
-      responses: { 200: json(AiSystemCardSchema), ...errors },
+      params: AgentParams,
+      responses: returns.ok(AiSystemCardSchema),
     },
-    async (c) => {
-      const { orgId, agentId } = c.req.valid("param");
-      return c.json(await aiSystemCard(db, c.get("user").id, orgId, agentId), 200);
-    },
+    async (c, { orgId, agentId }, actorId) => c.json(await aiSystemCard(db, actorId, orgId, agentId), 200),
   );
 
-  endpoints.get(
+  workspace.get(
     path("/questionnaire"),
     {
       summary: "The impact assessment's questions and the review cadence each tier starts with",
-      request: { params: OrgParams },
-      responses: { 200: json(Questionnaire), ...errors },
+      responses: returns.ok(Questionnaire),
     },
-    async (c) => {
-      await requireGovernanceReader(db, c.get("user").id, c.req.valid("param").orgId);
+    async (c, { orgId }, actorId) => {
+      await requireGovernanceReader(db, actorId, orgId);
       return c.json(
         {
           questions: IMPACT_QUESTIONS.map((q) => ({ id: q.id, weight: q.weight })),
@@ -334,256 +327,195 @@ export function aiGovernanceRoutes(deps: AppDeps) {
     },
   );
 
-  endpoints.get(
+  workspace.get(
     path("/agents/{agentId}/assessments"),
     {
       summary: "One agent's impact assessments, newest first",
-      request: { params: AgentParams },
-      responses: { 200: json(z.object({ assessments: z.array(Assessment) })), ...errors },
+      params: AgentParams,
+      responses: returns.object({ assessments: z.array(Assessment) }),
     },
-    async (c) => {
-      const { orgId, agentId } = c.req.valid("param");
-      return c.json({ assessments: await listImpactAssessments(db, c.get("user").id, orgId, agentId) }, 200);
-    },
+    async (c, { orgId, agentId }, actorId) =>
+      c.json({ assessments: await listImpactAssessments(db, actorId, orgId, agentId) }, 200),
   );
 
-  endpoints.post(
+  workspace.post(
     path("/agents/{agentId}/assessments"),
     {
       summary: "Assess an agent (who manages it): every question answered; the tier is scored by the server",
-      request: {
-        params: AgentParams,
-        body: body(
-          z
-            .object({
-              answers: z.record(z.string(), z.boolean()),
-              reviewEveryDays: z.number().int().min(REVIEW_DAYS_MIN).max(REVIEW_DAYS_MAX).nullable().optional(),
-            })
-            .strict(),
-        ),
-      },
-      responses: { 201: json(Assessment, "Saved"), ...errors },
+      params: AgentParams,
+      body: body(
+        z
+          .object({
+            answers: z.record(scalar.text, scalar.boolean),
+            reviewEveryDays: z.number().int().min(REVIEW_DAYS_MIN).max(REVIEW_DAYS_MAX).nullable().optional(),
+          })
+          .strict(),
+      ),
+      responses: returns.created(Assessment, "Saved"),
     },
-    async (c) => {
-      const { orgId, agentId } = c.req.valid("param");
-      return c.json(await saveImpactAssessment(db, c.get("user").id, orgId, agentId, c.req.valid("json")), 201);
-    },
+    async (c, { orgId, agentId }, actorId) =>
+      c.json(await saveImpactAssessment(db, actorId, orgId, agentId, c.req.valid("json")), 201),
   );
 
-  endpoints.get(
+  workspace.get(
     path("/oversight"),
     {
       summary: 'Share of sensitive actions a person decided, by agent and month, and the agents on "Nunca perguntar"',
-      request: { params: OrgParams, query: MonthsQuery },
-      responses: { 200: json(OversightSchema), ...errors },
+      query: MonthsQuery,
+      responses: returns.ok(OversightSchema),
     },
-    async (c) => {
-      const { orgId } = c.req.valid("param");
-      return c.json(await humanOversight(db, c.get("user").id, orgId, c.req.valid("query")), 200);
-    },
+    async (c, { orgId }, actorId) => c.json(await humanOversight(db, actorId, orgId, c.req.valid("query")), 200),
   );
 
-  endpoints.get(
+  workspace.get(
     path("/data-flows"),
     {
       summary: "Which provider served which agents each month, and the data those agents can reach",
-      request: { params: OrgParams, query: MonthsQuery },
-      responses: { 200: json(DataFlows), ...errors },
+      query: MonthsQuery,
+      responses: returns.ok(DataFlows),
     },
-    async (c) => {
-      const { orgId } = c.req.valid("param");
-      return c.json(await providerDataFlows(db, c.get("user").id, orgId, c.req.valid("query")), 200);
-    },
+    async (c, { orgId }, actorId) => c.json(await providerDataFlows(db, actorId, orgId, c.req.valid("query")), 200),
   );
 
-  endpoints.get(
+  workspace.get(
     path("/access-reviews"),
     {
       summary: "The workspace's access reviews, newest first, and how many months apart they open",
-      request: { params: OrgParams },
-      responses: {
-        200: json(
-          z.object({
-            reviews: z.array(ReviewSummary),
-            everyMonths: z.number().int().openapi({ description: "0: none opens on its own." }),
-          }),
-        ),
-        ...errors,
-      },
+      responses: returns.object({
+        reviews: z.array(ReviewSummary),
+        everyMonths: described.integer("0: none opens on its own."),
+      }),
     },
-    async (c) => {
-      const { orgId } = c.req.valid("param");
-      const reviews = await listAccessReviews(db, c.get("user").id, orgId);
+    async (c, { orgId }, actorId) => {
+      const reviews = await listAccessReviews(db, actorId, orgId);
       return c.json({ reviews, everyMonths: await accessReviewCadence(db, orgId) }, 200);
     },
   );
 
-  endpoints.post(
+  workspace.post(
     path("/access-reviews"),
     {
       summary: "Open an access review now (owners and administrators): one item per agent grant",
-      request: { params: OrgParams },
-      responses: { 201: json(ReviewSummary, "Opened"), ...errors },
+      responses: returns.created(ReviewSummary, "Opened"),
     },
-    async (c) => {
-      const { orgId } = c.req.valid("param");
-      return c.json(await openAccessReview({ db, pubsub }, c.get("user").id, orgId), 201);
-    },
+    async (c, { orgId }, actorId) => c.json(await openAccessReview({ db, pubsub }, actorId, orgId), 201),
   );
 
-  endpoints.put(
+  workspace.put(
     path("/access-review-cadence"),
     {
       summary: "How many months apart access reviews open (owners and administrators); 0 opens none on its own",
-      request: {
-        params: OrgParams,
-        body: body(
-          z
-            .object({
-              everyMonths: z
-                .number()
-                .int()
-                .refine((n) => (ACCESS_REVIEW_CADENCES as readonly number[]).includes(n)),
-            })
-            .strict(),
-        ),
-      },
-      responses: { 200: json(z.object({ everyMonths: z.number().int() })), ...errors },
+      body: body(
+        z
+          .object({
+            everyMonths: z
+              .number()
+              .int()
+              .refine((n) => (ACCESS_REVIEW_CADENCES as readonly number[]).includes(n)),
+          })
+          .strict(),
+      ),
+      responses: returns.object({ everyMonths: scalar.integer }),
     },
-    async (c) => {
-      const { orgId } = c.req.valid("param");
-      const everyMonths = await setAccessReviewCadence(db, c.get("user").id, orgId, c.req.valid("json").everyMonths);
+    async (c, { orgId }, actorId) => {
+      const everyMonths = await setAccessReviewCadence(db, actorId, orgId, c.req.valid("json").everyMonths);
       return c.json({ everyMonths }, 200);
     },
   );
 
-  endpoints.get(
+  workspace.get(
     path("/access-reviews/{reviewId}"),
     {
       summary: "One access review with the grants of the agents the caller sees",
-      request: { params: ReviewParams },
-      responses: { 200: json(z.object({ review: ReviewSummary, items: z.array(ReviewItem) })), ...errors },
+      params: ReviewParams,
+      responses: returns.object({ review: ReviewSummary, items: z.array(ReviewItem) }),
     },
-    async (c) => {
-      const { orgId, reviewId } = c.req.valid("param");
-      return c.json(await getAccessReview(db, c.get("user").id, orgId, reviewId), 200);
-    },
+    async (c, { orgId, reviewId }, actorId) => c.json(await getAccessReview(db, actorId, orgId, reviewId), 200),
   );
 
-  endpoints.post(
+  workspace.post(
     path("/access-reviews/{reviewId}/refresh"),
     {
       summary: "Sync an open access review with current effective grants (owners and administrators)",
-      request: { params: ReviewParams },
-      responses: {
-        200: json(
-          z.object({
-            review: ReviewSummary,
-            items: z.array(ReviewItem),
-            added: z.number().int(),
-            removed: z.number().int(),
-          }),
-        ),
-        ...errors,
-      },
+      params: ReviewParams,
+      responses: returns.object({
+        review: ReviewSummary,
+        items: z.array(ReviewItem),
+        added: scalar.integer,
+        removed: scalar.integer,
+      }),
     },
-    async (c) => {
-      const { orgId, reviewId } = c.req.valid("param");
-      return c.json(await refreshAccessReview(db, c.get("user").id, orgId, reviewId), 200);
-    },
+    async (c, { orgId, reviewId }, actorId) => c.json(await refreshAccessReview(db, actorId, orgId, reviewId), 200),
   );
 
-  endpoints.post(
+  workspace.post(
     path("/access-reviews/{reviewId}/cancel"),
     {
       summary: "Cancel an open access review so a fresh one can be opened (owners and administrators)",
-      request: { params: ReviewParams },
-      responses: { 200: json(ReviewSummary), ...errors },
+      params: ReviewParams,
+      responses: returns.ok(ReviewSummary),
     },
-    async (c) => {
-      const { orgId, reviewId } = c.req.valid("param");
-      return c.json(await cancelAccessReview(db, c.get("user").id, orgId, reviewId), 200);
-    },
+    async (c, { orgId, reviewId }, actorId) => c.json(await cancelAccessReview(db, actorId, orgId, reviewId), 200),
   );
 
-  endpoints.post(
+  workspace.post(
     path("/access-reviews/{reviewId}/decide-batch"),
     {
       summary: "Keep or cut several grants of an open review at once (who manages their agents)",
-      request: {
-        params: ReviewParams,
-        body: body(
-          z
-            .object({
-              itemIds: z.array(z.uuid()).min(1).max(ACCESS_REVIEW_BATCH_MAX),
-              decision: z.enum(["keep", "cut"]),
-            })
-            .strict(),
-        ),
-      },
-      responses: {
-        200: json(
-          z.object({
-            review: ReviewSummary,
-            items: z.array(ReviewItem),
-            decided: z.number().int(),
-          }),
-        ),
-        ...errors,
-      },
+      params: ReviewParams,
+      body: body(
+        z
+          .object({
+            itemIds: z.array(scalar.uuid).min(1).max(ACCESS_REVIEW_BATCH_MAX),
+            decision: z.enum(["keep", "cut"]),
+          })
+          .strict(),
+      ),
+      responses: returns.object({
+        review: ReviewSummary,
+        items: z.array(ReviewItem),
+        decided: scalar.integer,
+      }),
     },
-    async (c) => {
-      const { orgId, reviewId } = c.req.valid("param");
-      return c.json(await decideAccessReviewItems(db, c.get("user").id, orgId, reviewId, c.req.valid("json")), 200);
-    },
+    async (c, { orgId, reviewId }, actorId) =>
+      c.json(await decideAccessReviewItems(db, actorId, orgId, reviewId, c.req.valid("json")), 200),
   );
 
-  endpoints.post(
+  workspace.post(
     path("/access-reviews/{reviewId}/close"),
     {
       summary: "Close an access review once every grant is decided (owners and administrators)",
-      request: { params: ReviewParams },
-      responses: { 200: json(ReviewSummary), ...errors },
+      params: ReviewParams,
+      responses: returns.ok(ReviewSummary),
     },
-    async (c) => {
-      const { orgId, reviewId } = c.req.valid("param");
-      return c.json(await closeAccessReview(db, c.get("user").id, orgId, reviewId), 200);
-    },
+    async (c, { orgId, reviewId }, actorId) => c.json(await closeAccessReview(db, actorId, orgId, reviewId), 200),
   );
 
-  endpoints.put(
+  workspace.put(
     path("/access-review-items/{itemId}"),
     {
       summary: "Keep or cut one grant (who manages its agent): cut takes the grant off the agent",
-      request: { params: ItemParams, body: body(z.object({ decision: z.enum(["keep", "cut"]) }).strict()) },
-      responses: { 200: json(ReviewItem), ...errors },
+      params: ItemParams,
+      body: body(z.object({ decision: z.enum(["keep", "cut"]) }).strict()),
+      responses: returns.ok(ReviewItem),
     },
-    async (c) => {
-      const { orgId, itemId } = c.req.valid("param");
+    async (c, { orgId, itemId }, actorId) => {
       const { decision } = c.req.valid("json");
-      return c.json(await decideAccessReviewItem(db, c.get("user").id, orgId, itemId, decision), 200);
+      return c.json(await decideAccessReviewItem(db, actorId, orgId, itemId, decision), 200);
     },
   );
 
-  endpoints.get(
+  workspace.get(
     path("/incidents"),
     {
       summary: "The workspace's formal AI incident register and automatic operational incidents",
-      request: { params: OrgParams },
-      responses: {
-        200: json(
-          z.object({
-            incidents: z.array(Incident),
-            operationalIncidents: z.array(OperationalIncident),
-            operationalSummary: OperationalIncidentsSummary,
-          }),
-        ),
-        ...errors,
-      },
+      responses: returns.object({
+        incidents: z.array(Incident),
+        operationalIncidents: z.array(OperationalIncident),
+        operationalSummary: OperationalIncidentsSummary,
+      }),
     },
-    async (c) => {
-      const userId = c.get("user").id;
-      const { orgId } = c.req.valid("param");
+    async (c, { orgId }, userId) => {
       const [incidents, operational] = await Promise.all([
         listAiIncidents(db, userId, orgId),
         listOperationalIncidents(db, userId, orgId),
@@ -592,30 +524,26 @@ export function aiGovernanceRoutes(deps: AppDeps) {
     },
   );
 
-  endpoints.post(
+  workspace.post(
     path("/incidents"),
     {
       summary: "File an AI incident (owners and administrators)",
-      request: { params: OrgParams, body: body(IncidentBody) },
-      responses: { 201: json(Incident, "Filed"), ...errors },
+      body: body(IncidentBody),
+      responses: returns.created(Incident, "Filed"),
     },
-    async (c) => {
-      const { orgId } = c.req.valid("param");
-      return c.json(await createAiIncident(db, c.get("user").id, orgId, c.req.valid("json")), 201);
-    },
+    async (c, { orgId }, actorId) => c.json(await createAiIncident(db, actorId, orgId, c.req.valid("json")), 201),
   );
 
-  endpoints.patch(
+  workspace.patch(
     path("/incidents/{incidentId}"),
     {
       summary: "Change an AI incident (owners and administrators): links given are added",
-      request: { params: IncidentParams, body: body(IncidentPatch) },
-      responses: { 200: json(Incident), ...errors },
+      params: IncidentParams,
+      body: body(IncidentPatch),
+      responses: returns.ok(Incident),
     },
-    async (c) => {
-      const { orgId, incidentId } = c.req.valid("param");
-      return c.json(await updateAiIncident(db, c.get("user").id, orgId, incidentId, c.req.valid("json")), 200);
-    },
+    async (c, { orgId, incidentId }, actorId) =>
+      c.json(await updateAiIncident(db, actorId, orgId, incidentId, c.req.valid("json")), 200),
   );
 
   return app;

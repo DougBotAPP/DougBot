@@ -1,31 +1,21 @@
 import { type FixedIpView, ForbiddenError, getMembership, ValidationError } from "@dougbot/engine";
 import { createRoute, z } from "@hono/zod-openapi";
-import {
-  type AppDeps,
-  body,
-  createAppRouter,
-  errors,
-  json,
-  OrgParams,
-  requireSession,
-  security,
-  sessionRoutes,
-} from "./context";
+import { type AppDeps, described, OrgParams, objectBody, organizationRoutes, returns, security } from "./context";
 
 const tags = ["Fixed IP"];
 
 const View = z
   .object({
-    available: z.boolean().openapi({ description: "Whether this server offers the fixed IP (the credit wallet)." }),
-    on: z.boolean().openapi({ description: "Whether the workspace turned it on." }),
+    available: described.boolean("Whether this server offers the fixed IP (the credit wallet)."),
+    on: described.boolean("Whether the workspace turned it on."),
     status: z.enum(["off", "on", "no_credit", "none_available"]).openapi({
       description:
         "What the wallet said last: `on` (the agents' web traffic uses it), `no_credit` (not enough credits for the month), `none_available` (no address free now), `off`.",
     }),
-    monthlyCredits: z.number().int().nullable().openapi({ description: "The month's price in credits." }),
-    renewsAt: z.string().nullable().openapi({ description: "When the next month is charged, while on." }),
+    monthlyCredits: described.nullableInteger("The month's price in credits."),
+    renewsAt: described.nullableText("When the next month is charged, while on."),
     country: z.literal("BR").nullable().openapi({ description: "The address's country, while on." }),
-    editable: z.boolean().openapi({ description: "Whether the person may turn it on or off (`configure`)." }),
+    editable: described.boolean("Whether the person may turn it on or off (`configure`)."),
   })
   .openapi("FixedIp");
 
@@ -35,9 +25,7 @@ const View = z
  * internet. These routes never answer the proxy's address or credentials.
  */
 export function fixedIpRoutes(deps: AppDeps) {
-  const app = createAppRouter(deps);
-  const endpoints = sessionRoutes(app, tags);
-  app.use("/organizations/*", requireSession(deps.auth));
+  const { app, workspace } = organizationRoutes(deps, tags);
   const fixed = () => deps.extras?.fixedIp ?? null;
   /** A server built without it: off, for anyone in the workspace. */
   const unavailable = async (userId: string, orgId: string): Promise<FixedIpView> => {
@@ -53,16 +41,14 @@ export function fixedIpRoutes(deps: AppDeps) {
     };
   };
 
-  endpoints.get(
-    "/organizations/{orgId}/fixed-ip",
+  workspace.get(
+    "/fixed-ip",
     {
       summary: "Whether the workspace's fixed Brazilian IP is on, and what the wallet said",
-      request: { params: OrgParams },
-      responses: { 200: json(View), ...errors },
+      responses: returns.ok(View),
     },
-    async (c) => {
-      const userId = c.get("user").id;
-      const { orgId } = c.req.valid("param");
+    async (c, params, userId) => {
+      const { orgId } = params;
       const f = fixed();
       return c.json(f ? await f.view(userId, orgId) : await unavailable(userId, orgId), 200);
     },
@@ -79,9 +65,9 @@ export function fixedIpRoutes(deps: AppDeps) {
         ? "Needs `configure`. Not enough credits answers 200 with `status: no_credit`; no address free, `none_available`. Where the server has none, 400 `fixed_ip.unavailable`. Recorded in the audit log."
         : "Needs `configure`. Recorded in the audit log.",
       request: on
-        ? { params: OrgParams, body: body(z.object({ monthlyCredits: z.number().int().positive().optional() })) }
+        ? { params: OrgParams, body: objectBody({ monthlyCredits: z.number().int().positive().optional() }) }
         : { params: OrgParams },
-      responses: { 200: json(View), ...errors },
+      responses: returns.ok(View),
     });
 
   for (const on of [true, false]) {

@@ -9,7 +9,7 @@ import {
   createCard,
   createList,
   getBoard,
-  getCard,
+  getCardWithBoard,
   KANBAN_BOARD_KINDS,
   KANBAN_COLORS,
   KANBAN_FIELD_TYPES,
@@ -20,8 +20,7 @@ import {
   type KanbanCardView,
   type KanbanDeps,
   listBoards,
-  listCardActivity,
-  searchBoardCards,
+  searchCardsWithBoard,
   updateBoard,
   updateCard,
   updateList,
@@ -280,9 +279,9 @@ export function createKanbanToolSource(deps: Omit<KanbanDeps, "db">): ToolSource
       guard(async () => {
         const cardId = str(input.card_id).trim();
         const actor = await actorFor(ctx);
-        let card: Awaited<ReturnType<typeof getCard>>;
+        let details: Awaited<ReturnType<typeof getCardWithBoard>>;
         try {
-          card = await getCard(ctx.db, actor, ctx.orgId, cardId);
+          details = await getCardWithBoard(ctx.db, actor, ctx.orgId, cardId, true);
         } catch (error) {
           if (/^(c|up)-[a-z0-9_-]+$/i.test(cardId) && (await projectManagementOn(ctx.db, ctx.orgId))) {
             return {
@@ -292,18 +291,14 @@ export function createKanbanToolSource(deps: Omit<KanbanDeps, "db">): ToolSource
           }
           throw error;
         }
+        const { card, board, listName, activity } = details;
         const held = await heldFromCall(ctx, card.boardId);
         if (held) return held;
-        const [board, activity] = await Promise.all([
-          getBoard(ctx.db, actor, ctx.orgId, card.boardId, { includeArchived: Boolean(card.archivedAt) }),
-          listCardActivity(ctx.db, actor, ctx.orgId, card.id, { limit: 25 }),
-        ]);
-        const list = board.lists.find((l) => l.id === card.listId);
         const labelMap = new Map(board.labels.map((l) => [l.id, l.name]));
         const fieldMap = new Map(board.fields.map((f) => [f.id, f.name]));
 
         const header = [
-          `Card "${card.title}" (id ${card.id}) on board "${board.name}" (${board.id}), list "${list?.name ?? card.listId}"`,
+          `Card "${card.title}" (id ${card.id}) on board "${board.name}" (${board.id}), list "${listName}"`,
           `Done: ${card.done} | Due: ${card.due ?? "none"} | Stage entered: ${card.stageEnteredAt} | Archived: ${card.archivedAt ?? "no"}`,
           `Labels: ${card.labels.map((id) => labelMap.get(id) ?? id).join(", ") || "none"}`,
           `Members: ${card.members.map((m) => `${m.type}:${m.id}`).join(", ") || "none"}`,
@@ -345,8 +340,8 @@ export function createKanbanToolSource(deps: Omit<KanbanDeps, "db">): ToolSource
         const safeExternal =
           untrustedSections.length > 0 ? `\n${untrustedBlock("crm", untrustedSections.join("\n\n"), 8000)}` : "";
         const actText =
-          activity.items.length > 0
-            ? `\n\nRecent activity:\n${activity.items
+          activity.length > 0
+            ? `\n\nRecent activity:\n${activity
                 .map((a) => `- ${a.createdAt} ${a.kind} by ${a.actorType}:${a.actorId} ${JSON.stringify(a.diff)}`)
                 .join("\n")}`
             : "";
@@ -392,10 +387,9 @@ export function createKanbanToolSource(deps: Omit<KanbanDeps, "db">): ToolSource
       guard(async () => {
         const actor = await actorFor(ctx);
         const boardId = str(input.board_id);
-        const board = await getBoard(ctx.db, actor, ctx.orgId, boardId);
-        const held = await heldFromCall(ctx, board.id);
+        const held = await heldFromCall(ctx, boardId.toLowerCase());
         if (held) return held;
-        const res = await searchBoardCards(ctx.db, actor, ctx.orgId, boardId, {
+        const { board, page: res } = await searchCardsWithBoard(ctx.db, actor, ctx.orgId, boardId, {
           ...(typeof input.q === "string" && { q: input.q }),
           ...(typeof input.list_id === "string" && { listId: input.list_id }),
           ...(typeof input.label === "string" && { label: input.label }),

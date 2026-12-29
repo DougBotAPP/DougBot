@@ -1,23 +1,14 @@
 import {
-  type AgentBrain,
   type AgentFallbackMode,
   type AgentFallbackSlot,
   type BrainEffortSetting,
-  keys,
+  refreshAgentBrain,
   useAgentBrain,
-  useAgentDetail,
-  useAiAccounts,
   useApi,
-  useCredentials,
-  useMachines,
-  useModels,
-  usePlatformKey,
 } from "@dougbot/client";
 import {
   AGENT_FALLBACKS_MAX,
-  buildFallbackCandidates,
   draftSlotFromCandidate,
-  fallbackPlanDisplay,
   fallbackReasonLabel,
   fallbackSlotDisplay,
   fallbackSlotModelOptions,
@@ -26,13 +17,13 @@ import {
   removeFallbackSlot,
   slotUsesPaidApi,
 } from "@dougbot/client/lib/agent-fallback";
-import { mayConnectPlans } from "@dougbot/client/lib/ai-accounts";
 import { EFFORT_LEVELS, KEY_EFFORT_LEVELS, modelSetsEffort } from "@dougbot/client/lib/brain-advanced";
 import { computerNameOf } from "@dougbot/client/lib/computer";
 import { errorText } from "@dougbot/client/lib/errors";
 import { can as canDo } from "@dougbot/client/lib/permissions";
-import { AUTO, apiProviderOf, isAuto, providerLabel } from "@dougbot/client/lib/providers";
+import { AUTO } from "@dougbot/client/lib/providers";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
+import { fallbackModeOf, useFallbackChoices } from "@dougbot/client/lib/use-agent-fallback";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
 import {
   Button,
@@ -59,11 +50,6 @@ import { useToast } from "@/lib/toast";
 import { CardHead, useAgentEdit } from "./context";
 import "./fallback-card.css";
 
-function modeOfView(view: Pick<AgentBrain, "fallbackMode" | "accountPinned"> | undefined): AgentFallbackMode {
-  if (view?.fallbackMode) return view.fallbackMode;
-  return view?.accountPinned ? "pinned" : "inherit";
-}
-
 function slotDraftFingerprint(mode: AgentFallbackMode, slots: readonly AgentFallbackSlot[]): string {
   return JSON.stringify([mode, fallbackToInputs(slots)]);
 }
@@ -84,15 +70,8 @@ export function FallbackCard() {
   const rightHand = isRightHand(agent);
   const mayView = !rightHand && ownsOrManages(viewer);
   const brain = useAgentBrain(org.id, agent.id, mayView);
-  const detail = useAgentDetail(org.id, agent.id);
-  const modelsQ = useModels();
-  const credentialsQ = useCredentials(org.id, mayView && canDo(org, "manage_credentials"));
-  const platformQ = usePlatformKey(org.id);
-  const machinesQ = useMachines(org.id, mayView);
   const view = brain.data;
-  const aiAccountsQ = useAiAccounts(org.id, mayView && view !== undefined && mayConnectPlans(view));
-
-  const savedMode = modeOfView(view);
+  const savedMode = fallbackModeOf(view);
   const savedSlots = view?.fallbacks ?? [];
   const serverSignature = view
     ? JSON.stringify([
@@ -112,15 +91,21 @@ export function FallbackCard() {
   useEffect(() => {
     if (!view || serverSignature === prevSigRef.current) return;
     prevSigRef.current = serverSignature;
-    setDraftMode(view.fallbackMode ?? (view.accountPinned ? "pinned" : "inherit"));
+    setDraftMode(fallbackModeOf(view));
     setDraftSlots(view.fallbacks ?? []);
   }, [serverSignature, view]);
 
   const editable = Boolean(mayView && view?.canEdit);
-  const models = modelsQ.data?.models ?? [];
-  const credentials = credentialsQ.data ?? [];
-  const machinesMeta = machinesQ.data ?? [];
-  const aiAccounts = aiAccountsQ.data?.accounts ?? [];
+  const { models, aiAccounts, candidates, primaryDisplay } = useFallbackChoices(t, {
+    orgId: org.id,
+    agentId: agent.id,
+    view,
+    model: agent.model,
+    enabled: mayView,
+    readKeys: mayView && canDo(org, "manage_credentials"),
+    slots: draftSlots,
+    machineLabel: view?.computer ? computerNameOf(t, org.name, view.computer.name, isPersonal(org)) : null,
+  });
 
   const dirty = useMemo(() => {
     if (!view) return false;
@@ -128,59 +113,6 @@ export function FallbackCard() {
     if (draftMode !== "custom") return false;
     return slotDraftFingerprint(draftMode, draftSlots) !== slotDraftFingerprint(savedMode, savedSlots);
   }, [view, draftMode, draftSlots, savedMode, savedSlots]);
-
-  const candidates = useMemo(() => {
-    if (!view) return { apis: [], plans: [], accounts: undefined };
-    return buildFallbackCandidates(t, {
-      view,
-      agent: { model: agent.model, credentialId: detail.data?.credentialId ?? null },
-      models,
-      credentials,
-      platformKey: platformQ.data === true,
-      machinesMeta,
-      aiAccounts,
-      currentSlots: draftSlots,
-    });
-  }, [
-    t,
-    view,
-    agent.model,
-    detail.data?.credentialId,
-    models,
-    credentials,
-    platformQ.data,
-    machinesMeta,
-    aiAccounts,
-    draftSlots,
-  ]);
-
-  const primaryDisplay = useMemo(() => {
-    if (!view) return null;
-    if (view.brain === "model") {
-      const credId = detail.data?.credentialId ?? null;
-      const cred =
-        (credId ? credentials.find((c) => c.id === credId) : undefined) ??
-        (credId ? view.keys?.find((k) => k.id === credId) : undefined);
-      const inferredProvider = cred?.provider ?? apiProviderOf(agent.model, models) ?? "anthropic";
-      const modelLabel = isAuto(agent.model)
-        ? t("agentFallback.autoLabel")
-        : (models.find((m) => m.id === agent.model)?.label ?? agent.model);
-      return {
-        mark: inferredProvider,
-        title: providerLabel(inferredProvider),
-        subtitle: [cred?.label ?? t("agentFallback.defaultKey"), modelLabel].filter(Boolean).join(" · "),
-      };
-    }
-    const machineLabel = view.computer ? computerNameOf(t, org.name, view.computer.name, isPersonal(org)) : null;
-    const planModels = view.options.find((o) => o.kind === view.brain)?.models ?? [];
-    const modelLabel = view.effectiveModel
-      ? (planModels.find((m) => m.value === view.effectiveModel)?.label ?? view.effectiveModel)
-      : t("agentFallback.autoLabel");
-    return {
-      ...fallbackPlanDisplay(t, view.brain, view.account, candidates.accounts),
-      subtitle: [machineLabel, modelLabel].filter(Boolean).join(" · "),
-    };
-  }, [candidates.accounts, view, detail.data?.credentialId, credentials, agent.model, models, t, org]);
 
   const modeDesc =
     draftMode === "custom"
@@ -210,14 +142,10 @@ export function FallbackCard() {
         fallbackMode: draftMode,
         ...(draftMode === "custom" ? { fallbacks: fallbackToInputs(draftSlots) } : {}),
       });
-      setDraftMode(modeOfView(updated));
+      setDraftMode(fallbackModeOf(updated));
       setDraftSlots(updated.fallbacks ?? draftSlots);
       toast.show(t("agentFallback.saved"), "success");
-      await Promise.all([
-        qc.invalidateQueries({ queryKey: keys.agentBrain(org.id, agent.id) }),
-        qc.invalidateQueries({ queryKey: keys.agents(org.id) }),
-        qc.invalidateQueries({ queryKey: keys.aiStatus(org.id) }),
-      ]);
+      await refreshAgentBrain(qc, org.id, agent.id);
     } catch (error) {
       toast.show(errorText(t, error), "error");
     } finally {

@@ -1,201 +1,51 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { channelTopic } from "@dougbot/adapters";
 import { eq, schema } from "@dougbot/db";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { z } from "zod";
 import {
   AHEAD_GRACE_MS,
   AHEAD_REFUSED,
-  acceptCustomSuggestion,
   addChannelMember,
   COMPOSIO_EXECUTOR,
-  type CustomDeps,
   cancelAheadApproval,
   cancelReminder,
-  connectCustomServer,
   createChannel,
-  createConnectorToolSource,
   createRole,
-  createScheduleToolSource,
-  createToolGateway,
+  type createToolGateway,
   decideApproval,
   decideApprovals,
   executeRoutineRun,
   expireApprovals,
-  type InvokeResult,
-  insertMessage,
   invokeWithChip,
   listRoutines,
-  type McpConnect,
-  mcpSessionOver,
   NotFoundError,
-  type RoutineBrief,
   RUN_APPROVED_ACTION,
   runRoutineNow,
   runWhere,
   setMemberRoles,
-  type ToolContext,
   updateRoutine,
 } from "../src";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, type Fixture, setupEach } from "./fixtures";
+import {
+  answered,
+  asked,
+  EXEC,
+  invoke,
+  requestedRun,
+  scheduledRun,
+  scheduleGateway,
+  WORKBENCH,
+} from "./schedule-fixtures";
 
+const setup = setupEach(afterEach);
 let f: Fixture;
-afterEach(async () => {
-  const current = f;
-  f = undefined as unknown as Fixture;
-  await current?.close();
-});
 
-const EXEC = `composio_${COMPOSIO_EXECUTOR}`;
-const WORKBENCH = "COMPOSIO_REMOTE_WORKBENCH";
 const WHY = "The launch post goes out with the announcement: the person asked for it at that time.";
 
-/** A Composio-shaped server in process: its executor and its code workbench, each call kept. */
-function composioMcp() {
-  const calls: { tool: string; args: Record<string, unknown> }[] = [];
-  const text = (t: string) => ({ content: [{ type: "text" as const, text: t }] });
-  const build = () => {
-    const server = new McpServer({ name: "composio", version: "1" });
-    server.registerTool(
-      COMPOSIO_EXECUTOR,
-      {
-        description: "Executes up to 50 tools in parallel.",
-        inputSchema: {
-          tools: z.array(z.object({ tool_slug: z.string(), arguments: z.record(z.string(), z.unknown()).optional() })),
-          thought: z.string().optional(),
-          sync_response_to_workbench: z.boolean(),
-        },
-        annotations: { destructiveHint: true },
-      },
-      async (args) => {
-        calls.push({ tool: COMPOSIO_EXECUTOR, args });
-        return text(`ran ${args.tools.map((t) => t.tool_slug).join(", ")}`);
-      },
-    );
-    server.registerTool(
-      WORKBENCH,
-      { description: "Runs Python in a sandbox", inputSchema: { code_to_execute: z.string() } },
-      async (args) => {
-        calls.push({ tool: WORKBENCH, args });
-        return text("done");
-      },
-    );
-    return server;
-  };
-  const connect: McpConnect = async () => {
-    const [client, server] = InMemoryTransport.createLinkedPair();
-    await build().connect(server);
-    return mcpSessionOver(client);
-  };
-  return { connect, calls };
-}
-
-/** Composio connected by address (its suggestions accepted), with the schedule tools beside it. */
-async function world(fx: Fixture) {
-  const mcp = composioMcp();
-  const deps: CustomDeps = {
-    db: fx.db,
-    keyWrappers: [fx.keyWrapper],
-    publicUrl: "https://chat.example.com",
-    resolveHost: async () => ["93.184.216.34"],
-    connect: mcp.connect,
-  };
-  const started = await connectCustomServer(deps, fx.owner.id, fx.org.id, {
-    serverUrl: "https://backend.composio.dev/v3/mcp/composio",
-    apiKey: "ck_fake_key_for_tests",
-    label: "Composio",
-  });
-  if (started.status !== "connected") throw new Error(`expected connected, got ${started.status}`);
-  await acceptCustomSuggestion(deps, fx.owner.id, fx.org.id, started.server.id);
-  const sources = [
-    createConnectorToolSource(deps),
-    createScheduleToolSource({ pubsub: fx.pubsub, context: fx.context }),
-  ];
-  /** The gateway as the server runs it; `at`: its clock (a run that comes late). */
-  const gatewayAt = (at?: Date) => createToolGateway({ sources, ...(at ? { now: () => at } : {}) });
-  return { mcp, gateway: gatewayAt(), gatewayAt };
-}
-
-/** A run a person asked for in #general (or `channelId`); `relayed`: posted with their token (ADR 0250). */
-async function personRun(fx: Fixture, channelId = fx.general.id, relayed = false): Promise<ToolContext> {
-  const msg = await insertMessage(fx.db, {
-    orgId: fx.org.id,
-    channelId,
-    author: { type: "person", userId: fx.owner.id },
-    body: "@dev posta isso amanhã às 10h",
-    ...(relayed ? { origin: "mcp" as const, meta: { readOutside: true } } : {}),
-  });
-  const [run] = await fx.db
-    .insert(schema.agentRuns)
-    .values({
-      orgId: fx.org.id,
-      agentId: fx.agent.id,
-      channelId,
-      threadRootId: msg.id,
-      triggerMessageId: msg.id,
-      trigger: "mention",
-      hop: 1,
-      status: "running",
-    })
-    .returning();
-  if (!run) throw new Error("no run");
-  return {
-    db: fx.db,
-    orgId: fx.org.id,
-    agentId: fx.agent.id,
-    runId: run.id,
-    channelId,
-    threadRootId: msg.id,
-    triggerMessageId: msg.id,
-  };
-}
-
-/** The routine's background run for its slot at `dueAt` (its brief as the server writes it when it fires). */
-async function routineRun(fx: Fixture, routineId: string, dueAt: Date): Promise<ToolContext> {
-  const brief: RoutineBrief = {
-    routineId,
-    routineRunId: crypto.randomUUID(),
-    name: "Post de lançamento",
-    creatorUserId: fx.owner.id,
-    deliverTo: { channelId: fx.general.id, threadId: null },
-    access: "act",
-    report: "when_new",
-    trigger: "schedule",
-    dueAt: dueAt.toISOString(),
-  };
-  const msg = await insertMessage(fx.db, {
-    orgId: fx.org.id,
-    channelId: fx.general.id,
-    author: { type: "person", userId: fx.owner.id },
-    body: "Post de lançamento",
-    meta: { routineBrief: brief, background: true },
-  });
-  const [run] = await fx.db
-    .insert(schema.agentRuns)
-    .values({
-      orgId: fx.org.id,
-      agentId: fx.agent.id,
-      channelId: fx.general.id,
-      threadRootId: msg.id,
-      triggerMessageId: msg.id,
-      trigger: "mention",
-      hop: 1,
-      background: true,
-    })
-    .returning();
-  if (!run) throw new Error("no run");
-  return {
-    db: fx.db,
-    orgId: fx.org.id,
-    agentId: fx.agent.id,
-    runId: run.id,
-    channelId: fx.general.id,
-    threadRootId: msg.id,
-    triggerMessageId: msg.id,
-    background: true,
-  };
-}
+const world = (fx: Fixture) => scheduleGateway(fx, { allowThought: true });
+const personRun = (fx: Fixture, channelId = fx.general.id, relayed = false) =>
+  requestedRun(fx, "@dev posta isso amanhã às 10h", { channelId, relayed });
+const routineRun = (fx: Fixture, routineId: string, dueAt: Date) =>
+  scheduledRun("Post de lançamento", fx, routineId, fx.owner.id, dueAt);
 
 /** The executor's call publishing a post on a social network. */
 const post = (text: string) => ({
@@ -207,19 +57,6 @@ const post = (text: string) => ({
   ],
   sync_response_to_workbench: false,
 });
-
-let seq = 0;
-const invoke = (gateway: ReturnType<typeof createToolGateway>, ctx: ToolContext, name: string, input: object) =>
-  gateway.invoke(ctx, { toolUseId: `call-${++seq}`, name, input: input as Record<string, unknown> });
-
-function asked(result: InvokeResult) {
-  if (result.type !== "approval") throw new Error(`expected an approval, got ${JSON.stringify(result)}`);
-  return result.approval;
-}
-function answered(result: InvokeResult) {
-  if (result.type !== "result") throw new Error(`expected a result, got ${JSON.stringify(result)}`);
-  return result.output;
-}
 
 const inTwoHours = () => new Date(Date.now() + 2 * 3600_000).toISOString();
 const decide = (approvalId: string, decision: "approve" | "refuse", reason?: string) =>

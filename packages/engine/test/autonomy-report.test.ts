@@ -32,7 +32,7 @@ import {
   WRAP_UP_REPLY_NOTE,
 } from "../src";
 import { type Fixture, setup } from "./fixtures";
-import { pairMachine } from "./machine-fixtures";
+import { macStatus, pairMachine } from "./machine-fixtures";
 
 /**
  * The daily stall-and-noise report (`autonomy-report.ts`): one workspace's day with, for every count, a case it
@@ -648,16 +648,7 @@ describe("what runs record for it", () => {
         yield* events;
       },
     };
-    const status = (id: string): MachineStatus => ({
-      id,
-      orgId: f.org.id,
-      name: "MacBook",
-      online: true,
-      execAllowed: true,
-      os: "darwin",
-      protocol: 8,
-      executors: { claude: { version: "2.1.300", loggedIn: true }, detectedAt: new Date().toISOString() },
-    });
+    const status = (id: string): MachineStatus => macStatus(id, { orgId: f.org.id });
     const handlers = createJobHandlers({
       ...f.jobDeps,
       brains: { claude_code: () => brain },

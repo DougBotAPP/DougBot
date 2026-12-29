@@ -3,9 +3,11 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
 
+import { exhaust } from "@dougbot/ui/testing/property";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
+import { ApprovalDetailsDialog } from "@/pages/ApprovalsPage";
 import { createFakeApi, ORG_ID, seedState } from "./fake-api";
-import { renderApp, screen, settle } from "./render";
+import { renderApp, renderPage, screen, settle } from "./render";
 
 afterEach(() => cleanup());
 
@@ -214,4 +216,35 @@ describe("Aprovações: the open request's column", () => {
     expect(title()).not.toBe(before);
     expect(review().scrollTop).toBe(0);
   });
+});
+
+test("04bba1b5ba ce26c294ca: the undo chip follows the title as a separate word in both review headers", async () => {
+  for (const [scope, label] of [
+    ["deploy", "Reversível"],
+    ["mail:send", "Não dá para desfazer"],
+    ["mail:draft", "Dá para apagar"],
+    ["mail:read", null],
+  ] as const) {
+    const state = seedState();
+    const a = state.approvals[0];
+    if (!a) throw new Error("Missing approval");
+    state.approvals = [{ ...a, tool: scope, scope }];
+    const api = createFakeApi(state);
+    await renderApp(`/org/${ORG_ID}/approvals`, { api });
+    await settle(5);
+    const line = review().querySelector(".ac-mediarow__body > .ap-review__titleline");
+    const text = title();
+    expect(text).toBeTruthy();
+    expect(line?.querySelector(".ap-review__title + .ap-review__undo")?.textContent ?? null).toBe(label);
+    cleanup();
+    await renderPage(<ApprovalDetailsDialog approvalId={a.id} onClose={() => {}} />, { api, org: true });
+    await settle(5);
+    const dialog = document.querySelector(".ap-dialog");
+    const heading = dialog?.querySelector("h2");
+    exhaust([line, heading], (el) => {
+      expect(el?.textContent?.trim()).toBe(label ? `${text} ${label}` : (text ?? ""));
+      expect(el?.querySelectorAll(".ap-review__undo").length).toBe(label ? 1 : 0);
+    });
+    cleanup();
+  }
 });

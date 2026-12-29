@@ -11,6 +11,8 @@ import {
   noteProviderFailure,
   planLimitOf,
   providerFailureHeld,
+  storedPlanLimit,
+  UNKNOWN_LIMIT_MS,
 } from "../src/brains/select";
 import { forgetFreeLimits, freeTierLimit, nextFreeModel, noteSpentFreeModel } from "../src/free-model-rotation";
 
@@ -216,4 +218,32 @@ test("a stored refusal with no time reopens on its original probe deadline, unle
       forgetFreeLimits("machine", "key");
     }
   }
+});
+
+test("7f44687cb4 — a refusal alone expires at the first reset after the reading or its unknown-limit timeout", () => {
+  for (const a of [-1, 0, 1, 4, undefined])
+    for (const b of [undefined, 0, 3, 6])
+      for (const reverse of [false, true]) {
+        const windows = [a, b].map(
+          (time, i): PlanWindow => ({
+            kind: i ? "seven_day" : "five_hour",
+            usedPercent: 99 - i,
+            resetsAt: time === undefined ? undefined : iso(time),
+          }),
+        );
+        const u: PlanUsage = {
+          at: iso(0),
+          source: "turn",
+          limited: true,
+          windows: reverse ? windows.reverse() : windows,
+        };
+        const first = Math.min(...[a, b].flatMap((t) => (t !== undefined && t > 0 ? [t] : [])));
+        for (const age of [0, 1, 2, 3, 4, 5, 6, UNKNOWN_LIMIT_MS - 1, UNKNOWN_LIMIT_MS]) {
+          const until = first > age && Number.isFinite(first) ? now + first : null;
+          expect(bindingReset(u, now + age)).toBe(until);
+          expect(storedPlanLimit(u, now + age)).toEqual(
+            age < (Number.isFinite(first) ? first : UNKNOWN_LIMIT_MS) ? { until } : null,
+          );
+        }
+      }
 });

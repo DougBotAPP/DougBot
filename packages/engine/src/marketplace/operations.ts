@@ -1,5 +1,7 @@
 import { holdEvents, type PubSub } from "@dougbot/adapters";
 import { and, type Database, eq, inArray, isNull, schema, sql } from "@dougbot/db";
+import type { InstallMarketplaceOperationResult as InstallOperationResult } from "@dougbot/tokens/marketplace";
+import { cutText, pgSafeText } from "@dougbot/tokens/text";
 import { recordAudit } from "../audit";
 import { invalidateOrg } from "../cache";
 import { insertContextItem } from "../context/items";
@@ -8,8 +10,10 @@ import { requirePermission } from "../organizations";
 import { personLocale } from "../requester";
 import { createRoutine } from "../routines";
 import { mySidebarView, SIDEBAR_FOLDER_LIMIT, setMySidebarView } from "../sidebar-items";
-import { type BuiltinOperationEntry, catalogForLocale } from "./catalog";
+import { type BuiltinOperationEntry, builtinOperation, normalizeCatalogLocale } from "./catalog";
 import { importMarketplaceBot, type MarketplaceDeps } from "./service";
+
+export type { InstallMarketplaceOperationResult as InstallOperationResult } from "@dougbot/tokens/marketplace";
 
 /**
  * Installing an operation (docs/adr/doug-0114-marketplace-bots-skills.md, addendum 2026-12-07): every member bot is
@@ -32,17 +36,6 @@ export interface InstallOperationInput {
   /** Start the routines now; otherwise they wait paused for the person to turn them on. */
   startNow?: boolean;
   locale?: string | null;
-}
-
-export interface InstallOperationResult {
-  project: string;
-  agents: { id: string; name: string; handle: string; key: string; lead: boolean }[];
-  routineIds: string[];
-  /** Routines left paused though the person asked to start now (the workspace's cap). */
-  pausedRoutines: number;
-  /** The sidebar category made for the person, or null when they already have the most categories. */
-  folderId: string | null;
-  connectors: string[];
 }
 
 /** `Pokémon Survivors` → `pokemon-survivors`, cut at a word where it can, never empty. */
@@ -78,11 +71,10 @@ export async function installMarketplaceOperation(
 ): Promise<InstallOperationResult> {
   const { db } = deps;
   await requirePermission(db, actorId, orgId, "create_agents");
-  const locale = await personLocale(db, actorId, input.locale);
-  const catalog = catalogForLocale(locale);
-  const op = catalog.operations.find((o) => o.id === itemId);
+  const locale = normalizeCatalogLocale(await personLocale(db, actorId, input.locale));
+  const op = builtinOperation(itemId, locale);
   if (!op) throw new NotFoundError("Marketplace operation not found");
-  const project = input.project.trim().replace(/\s+/g, " ").slice(0, OPERATION_PROJECT_MAX);
+  const project = cutText(pgSafeText(input.project).trim().replace(/\s+/g, " "), OPERATION_PROJECT_MAX).trimEnd();
   if (!project) throw new ValidationError("Name the project", "marketplace.project_required");
   const events = holdEvents(deps.pubsub);
   const result = await db.transaction(async (raw) => {
@@ -122,7 +114,7 @@ export async function installMarketplaceOperation(
       orgId,
       op,
       project,
-      catalog.locale,
+      locale,
       !op.guide && input.startNow === true,
     );
     if (op.guide) {
@@ -162,7 +154,7 @@ async function installTeam(
   const slug = projectSlug(project);
 
   const made: InstallOperationResult["agents"] = [];
-  const roles = new Map<string, string>();
+  const roster: Parameters<typeof operationPlaybook>[2] = [];
   for (const member of op.members) {
     const res = await importMarketplaceBot(deps, actorId, orgId, member.botId, {
       name: `${project} ${member.title}`,
@@ -176,7 +168,7 @@ async function installTeam(
       key: member.key,
       lead: member.lead,
     });
-    roles.set(res.agent.id, res.agent.role);
+    roster.push({ handle: res.agent.handle, title: member.title, role: res.agent.role, lead: member.lead });
   }
   const lead = made.find((a) => a.lead) ?? made[0];
   const others = made.filter((a) => a.id !== lead?.id).map((a) => a.id);
@@ -186,16 +178,7 @@ async function installTeam(
       .set({ reportsToAgentId: lead.id })
       .where(and(eq(schema.agents.orgId, orgId), inArray(schema.agents.id, others)));
 
-  const playbook = operationPlaybook(
-    op,
-    project,
-    made.map((a) => ({
-      handle: a.handle,
-      title: op.members.find((m) => m.key === a.key)?.title ?? a.name,
-      role: roles.get(a.id) ?? "",
-      lead: a.lead,
-    })),
-  );
+  const playbook = operationPlaybook(op, project, roster);
   const at = new Date().toISOString();
   await db.transaction(async (tx) => {
     for (const a of made)
@@ -219,9 +202,8 @@ async function installTeam(
 
   const routineIds: string[] = [];
   let pausedRoutines = 0;
-  for (const a of made) {
-    const member = op.members.find((m) => m.key === a.key);
-    for (const r of member?.routines ?? []) {
+  for (const [index, a] of made.entries()) {
+    for (const r of op.members[index]?.routines ?? []) {
       const routine = {
         name: r.name,
         agentId: a.id,

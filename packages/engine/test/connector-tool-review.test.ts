@@ -23,15 +23,11 @@ import {
   sharedPrefix,
   ValidationError,
 } from "../src";
-import { type Fixture, setup } from "./fixtures";
+import { type Fixture, mentionContext, setupEach } from "./fixtures";
 
 const WHY = "The person asked for this and the checks passed: this action finishes what was requested.";
 
-let f: Fixture | undefined;
-afterEach(async () => {
-  await f?.close();
-  f = undefined;
-});
+const setup = setupEach(afterEach);
 
 describe("classification by the rules", () => {
   test("annotations first: readOnlyHint → read, destructiveHint → approval as a suggestion", () => {
@@ -193,32 +189,12 @@ async function runContext(fx: Fixture) {
   const msg = await postPersonMessage({ db: fx.db, pubsub: fx.pubsub }, fx.owner.id, fx.org.id, fx.general.id, {
     body: "x",
   });
-  const [run] = await fx.db
-    .insert(schema.agentRuns)
-    .values({
-      orgId: fx.org.id,
-      agentId: fx.agent.id,
-      channelId: fx.general.id,
-      threadRootId: msg.id,
-      triggerMessageId: msg.id,
-      trigger: "mention",
-      hop: 1,
-    })
-    .returning();
-  return {
-    db: fx.db,
-    orgId: fx.org.id,
-    agentId: fx.agent.id,
-    runId: run?.id ?? "",
-    channelId: fx.general.id,
-    threadRootId: msg.id,
-    triggerMessageId: msg.id,
-  };
+  return mentionContext(fx, msg.id);
 }
 
 describe("listing a connection's tools", () => {
   test("each tool comes classified; the ambiguous ones by the judge, in one batch, kept for the next listing", async () => {
-    f = await setup();
+    const f = await setup();
     const mcp = adsMcp();
     const judge = adsJudge();
     const deps = depsOf(f, { connect: mcp.connect, judge });
@@ -265,7 +241,7 @@ describe("listing a connection's tools", () => {
   });
 
   test("the judge fails (or there is none): approval, 'couldn't tell', still waiting; asked again next time", async () => {
-    f = await setup();
+    const f = await setup();
     const mcp = adsMcp();
     let fail = true;
     const working = adsJudge();
@@ -308,8 +284,7 @@ describe("listing a connection's tools", () => {
 
 describe("the person's choices", () => {
   test("saved per tool: off is hidden, approval asks, change runs and is audited; confirming ends 'pending'", async () => {
-    f = await setup();
-    const fx = f;
+    const fx = await setup();
     const mcp = adsMcp();
     const deps = depsOf(fx, { connect: mcp.connect, judge: adsJudge() });
     const server = await connectAds(fx, deps);
@@ -394,8 +369,7 @@ describe("the person's choices", () => {
   });
 
   test("a stored free decision on a sensitive tool still asks for approval", async () => {
-    f = await setup();
-    const fx = f;
+    const fx = await setup();
     const mcp = adsMcp();
     const deps = depsOf(fx, { connect: mcp.connect });
     const server = await connectAds(fx, deps);
@@ -414,8 +388,7 @@ describe("the person's choices", () => {
   });
 
   test("a tool the server only warns about starts at approval and obeys the level an admin gives it", async () => {
-    f = await setup();
-    const fx = f;
+    const fx = await setup();
     const mcp = adsMcp();
     const deps = depsOf(fx, { connect: mcp.connect });
     const server = await connectAds(fx, deps);
@@ -454,8 +427,7 @@ describe("the person's choices", () => {
   });
 
   test("a warning the server starts sending after the level was chosen asks again, and the admin can set it back", async () => {
-    f = await setup();
-    const fx = f;
+    const fx = await setup();
     const mcp = adsMcp();
     const deps = depsOf(fx, { connect: mcp.connect });
     const server = await connectAds(fx, deps);

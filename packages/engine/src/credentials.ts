@@ -22,7 +22,7 @@ import {
 } from "@dougbot/providers";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
-import { caches } from "./cache";
+import { cached, caches } from "./cache";
 import { openSecret, sealSecret } from "./crypto";
 import {
   cleanEndpointModels,
@@ -32,16 +32,24 @@ import {
   endpointAddress,
   loadEndpointModels,
   type StoredEndpoint,
+  sameCredentialVersion,
 } from "./endpoints";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import type { KeyCheck, ModelGateway } from "./gateway";
+import { addToGroup, groupBy } from "./groups";
 import { requirePermission } from "./organizations";
 import { wakeParkedOnAiChange } from "./outage-wake";
 import { refreshPlanModels } from "./plan-models";
-import { orgModelProvider } from "./router";
+import { newestEligibleKey } from "./router";
 import { billingHold } from "./standing";
 
 const { providerCredentials } = schema;
+const liveCredential = (orgId: string, credentialId: string) =>
+  and(
+    eq(providerCredentials.id, credentialId),
+    eq(providerCredentials.orgId, orgId),
+    isNull(providerCredentials.revokedAt),
+  );
 
 /** Associated data binding a sealed key to its organization and row. */
 const aadFor = (orgId: string, credentialId: string) => `provider-credential|${orgId}|${credentialId}`;
@@ -133,13 +141,26 @@ export async function openRouterInUse(db: Executor): Promise<boolean> {
  * endpoint's model (ADR 0146) is found only for its own organization.
  */
 export async function modelInfoFor(db: Executor, model: string, orgId?: string): Promise<ModelInfo | undefined> {
-  if (isCustomModel(model)) {
-    if (!orgId) return undefined;
-    await loadEndpointModels(db, orgId);
-    return customModelOf(orgId, model);
-  }
-  if (isOpenRouterModel(model) && (await openRouterInUse(db))) await ensureOpenRouterModels(model);
-  return modelInfo(model);
+  return modelInfoReader(db)(model, orgId);
+}
+
+/** For one batch of settings, share each catalog read, including when a model is missing. */
+export function modelInfoReader(db: Executor) {
+  const endpoints = new Map<string, Promise<void>>();
+  let router: Promise<boolean> | undefined;
+  return async (model: string, orgId?: string): Promise<ModelInfo | undefined> => {
+    if (isCustomModel(model)) {
+      if (!orgId) return undefined;
+      if (!endpoints.has(orgId)) endpoints.set(orgId, loadEndpointModels(db, orgId));
+      await endpoints.get(orgId);
+      return customModelOf(orgId, model);
+    }
+    if (isOpenRouterModel(model)) {
+      router ??= openRouterInUse(db);
+      if (await router) await ensureOpenRouterModels(model);
+    }
+    return modelInfo(model);
+  };
 }
 
 /**
@@ -381,10 +402,11 @@ async function resave(
     const [r] = await tx
       .update(providerCredentials)
       .set({ label, ...(endpoint ? { options: { ...row.options, endpoint } } : {}) })
-      .where(and(eq(providerCredentials.id, row.id), eq(providerCredentials.orgId, orgId)))
+      .where(and(liveCredential(orgId, row.id), sameCredentialVersion(row)))
       .returning();
+    if (!r) throw new ConflictError("The key changed while saving");
     if (input.makeDefault) await setDefault(tx, orgId, input.provider, row.id);
-    if (r) await auditCredential(tx, orgId, actorId, "credential.resaved", r);
+    await auditCredential(tx, orgId, actorId, "credential.resaved", r);
     caches.credentials.delete(`${orgId}:${row.id}`);
     return r;
   });
@@ -448,16 +470,7 @@ async function setDefault(tx: Executor, orgId: string, provider: string, credent
 /** "Make default": a key becomes its provider's default for the workspace (admins). */
 export async function makeDefaultCredential(db: Database, actorId: string, orgId: string, credentialId: string) {
   await requirePermission(db, actorId, orgId, "manage_credentials");
-  const [row] = await db
-    .select()
-    .from(providerCredentials)
-    .where(
-      and(
-        eq(providerCredentials.id, credentialId),
-        eq(providerCredentials.orgId, orgId),
-        isNull(providerCredentials.revokedAt),
-      ),
-    );
+  const [row] = await db.select().from(providerCredentials).where(liveCredential(orgId, credentialId));
   if (!row) throw new NotFoundError("Credential not found");
   await setDefault(db, orgId, row.provider, credentialId);
   await auditCredential(db, orgId, actorId, "credential.default_changed", row);
@@ -520,6 +533,51 @@ export function providerKeyOf<K extends { id: string; provider: string; revokedA
   return live.find((r) => r.id === chosen) ?? live.find((r) => r.id === defaults.legacy) ?? live.at(-1) ?? null;
 }
 
+/** Only names and assignment data, oldest first as required by providerKeyOf. */
+export function credentialLabels(db: Executor, orgId: string, ids?: string[]) {
+  const k = providerCredentials;
+  return db
+    .select({ id: k.id, provider: k.provider, label: k.label, revokedAt: k.revokedAt })
+    .from(k)
+    .where(and(eq(k.orgId, orgId), ids && inArray(k.id, ids)))
+    .orderBy(asc(k.createdAt));
+}
+
+/** The workspace key for a voice provider, before falling back to other payers. */
+export async function voiceCredential(db: Database, orgId: string, provider: "gemini" | "openai") {
+  const k = providerCredentials;
+  const [rows, defaults] = await Promise.all([
+    db
+      .select({ id: k.id, provider: k.provider, revokedAt: k.revokedAt })
+      .from(k)
+      .where(and(eq(k.orgId, orgId), eq(k.provider, provider), isNull(k.revokedAt)))
+      .orderBy(asc(k.createdAt)),
+    defaultCredentials(db, orgId),
+  ]);
+  return providerKeyOf(rows, defaults, provider);
+}
+
+/** Resolve each provider once for a directory. Automatic endpoint models pin the exact endpoint selected by autoLine. */
+export function credentialForModel(
+  rows: readonly Pick<CredentialRow, "id" | "provider" | "revokedAt">[],
+  defaults: Awaited<ReturnType<typeof defaultCredentials>>,
+  automatic: { provider: string; id: string } | null,
+) {
+  const byProvider = new Map<string, string>();
+  for (const [provider, keys] of groupBy(rows, (k) => k.provider)) {
+    const key = providerKeyOf(keys, defaults, provider);
+    if (key) byProvider.set(provider, key.id);
+  }
+  return (a: { model: string; credentialId: string | null; brain: string }) => {
+    const own = parseCustomModel(a.model)?.credentialId ?? a.credentialId;
+    if (own || a.brain !== "model") return own;
+    if (isAutoModel(a.model))
+      return automatic?.provider === "custom" ? automatic.id : byProvider.get(automatic?.provider ?? "anthropic");
+    const provider = modelProvider(a.model);
+    return provider ? byProvider.get(provider) : undefined;
+  };
+}
+
 /**
  * The workspace's keys, oldest first. With `keyWrappers`, the same key saved more than once is told (`copies` on the
  * row a list shows, `copyOf` on the others): the default first, else the one most agents use, else the oldest.
@@ -531,7 +589,7 @@ export async function listCredentials(
   keyWrappers?: KeyWrapper[],
 ): Promise<CredentialSummary[]> {
   await requirePermission(db, actorId, orgId, "manage_credentials");
-  const [rows, defaults, agents, autoProvider] = await Promise.all([
+  const [rows, defaults, agents] = await Promise.all([
     db
       .select()
       .from(providerCredentials)
@@ -548,16 +606,16 @@ export async function listCredentials(
       })
       .from(schema.agents)
       .where(and(eq(schema.agents.orgId, orgId), isNull(schema.agents.archivedAt))),
-    orgModelProvider(db, orgId),
   ]);
-  // An agent with no key of its own thinks with its provider's key all the same: removing that one changes it too.
-  const keyOf = (a: (typeof agents)[number]) => {
-    const own = parseCustomModel(a.model)?.credentialId ?? a.credentialId;
-    if (own || a.brain !== "model") return own;
-    return providerKeyOf(rows, defaults, isAutoModel(a.model) ? autoProvider : modelProvider(a.model))?.id;
-  };
-  const usedBy = (id: string) => agents.filter((a) => keyOf(a) === id).map((a) => ({ id: a.id, name: a.name }));
-  const out = rows.map((r) => ({ ...summary(r), isDefault: isDefaultOf(defaults, r), usedBy: usedBy(r.id) }));
+  const live = rows.filter((r) => !r.revokedAt);
+  const automatic = live.find((r) => r.id === defaults.legacy) ?? newestEligibleKey(live.reverse());
+  const select = credentialForModel(rows, defaults, automatic);
+  const usedBy = new Map<string, { id: string; name: string }[]>();
+  for (const a of agents) {
+    const id = select(a);
+    if (id) addToGroup(usedBy, id, { id: a.id, name: a.name });
+  }
+  const out = rows.map((r) => ({ ...summary(r), isDefault: isDefaultOf(defaults, r), usedBy: usedBy.get(r.id) ?? [] }));
   if (!keyWrappers) return out;
   const byId = new Map(out.map((k) => [k.id, k]));
   const rank = (k: CredentialSummary) => (k.isDefault ? 1_000_000 : 0) + (k.usedBy?.length ?? 0);
@@ -572,15 +630,14 @@ export async function listCredentials(
 
 /** The live keys saved more than once, each group the rows of one key. Only rows of a shared shape are opened. */
 async function copyGroups(keyWrappers: KeyWrapper[], rows: readonly CredentialRow[]) {
-  const shapes = new Map<string, CredentialRow[]>();
-  for (const r of rows) if (!r.revokedAt) shapes.set(shapeOf(r), [...(shapes.get(shapeOf(r)) ?? []), r]);
+  const shapes = groupBy(rows, (r) => (r.revokedAt ? undefined : shapeOf(r)));
   const groups: CredentialRow[][] = [];
   for (const alike of shapes.values()) {
     if (alike.length < 2) continue;
     const bySecret = new Map<string, CredentialRow[]>();
     for (const r of alike) {
       const secret = await secretOf(keyWrappers, r);
-      if (secret !== null) bySecret.set(secret, [...(bySecret.get(secret) ?? []), r]);
+      if (secret !== null) addToGroup(bySecret, secret, r);
     }
     groups.push(...[...bySecret.values()].filter((g) => g.length > 1));
   }
@@ -594,16 +651,7 @@ async function copyGroups(keyWrappers: KeyWrapper[], rows: readonly CredentialRo
  * provider's side fixes them with the same key, and nothing here would know.
  */
 export async function markCredentialRefused(db: Executor, orgId: string, credentialId: string) {
-  await db
-    .update(providerCredentials)
-    .set({ refusedAt: new Date() })
-    .where(
-      and(
-        eq(providerCredentials.id, credentialId),
-        eq(providerCredentials.orgId, orgId),
-        isNull(providerCredentials.revokedAt),
-      ),
-    );
+  await db.update(providerCredentials).set({ refusedAt: new Date() }).where(liveCredential(orgId, credentialId));
   caches.credentials.delete(`${orgId}:${credentialId}`);
 }
 
@@ -625,13 +673,7 @@ export async function revokeCredential(db: Database, actorId: string, orgId: str
   const [row] = await db
     .update(providerCredentials)
     .set({ revokedAt: new Date() })
-    .where(
-      and(
-        eq(providerCredentials.id, credentialId),
-        eq(providerCredentials.orgId, orgId),
-        isNull(providerCredentials.revokedAt),
-      ),
-    )
+    .where(liveCredential(orgId, credentialId))
     .returning();
   if (!row) throw new NotFoundError("Credential not found");
   await auditCredential(db, orgId, actorId, "credential.revoked", row);
@@ -644,19 +686,10 @@ export async function revokeCredential(db: Database, actorId: string, orgId: str
  * the key is decrypted per call and never cached.
  */
 export async function usableCredentialRow(db: Executor, orgId: string, credentialId: string) {
-  return (await caches.credentials.getOrLoad(`${orgId}:${credentialId}`, async () => {
-    const [r] = await db
-      .select()
-      .from(providerCredentials)
-      .where(
-        and(
-          eq(providerCredentials.id, credentialId),
-          eq(providerCredentials.orgId, orgId),
-          isNull(providerCredentials.revokedAt),
-        ),
-      );
+  return cached(db, caches.credentials, `${orgId}:${credentialId}`, async () => {
+    const [r] = await db.select().from(providerCredentials).where(liveCredential(orgId, credentialId));
     return r ?? null;
-  })) as typeof providerCredentials.$inferSelect | null;
+  });
 }
 
 /**
@@ -762,14 +795,9 @@ export async function rotateCredential(
           }
         : {}),
     })
-    .where(
-      and(
-        eq(providerCredentials.id, credentialId),
-        eq(providerCredentials.orgId, orgId),
-        isNull(providerCredentials.revokedAt),
-      ),
-    )
+    .where(and(liveCredential(orgId, credentialId), endpoint ? sameCredentialVersion(current) : undefined))
     .returning();
+  if (!row && endpoint) throw new ConflictError("The endpoint changed while rotating the key");
   if (!row) throw new NotFoundError("Credential not found");
   await auditCredential(db, orgId, actorId, "credential.key_changed", row);
   caches.credentials.delete(`${orgId}:${credentialId}`);
@@ -846,16 +874,7 @@ export async function removeCredentialCopies(
   credentialId: string,
 ): Promise<{ removed: number }> {
   await requirePermission(db, actorId, orgId, "manage_credentials");
-  const [kept] = await db
-    .select()
-    .from(providerCredentials)
-    .where(
-      and(
-        eq(providerCredentials.id, credentialId),
-        eq(providerCredentials.orgId, orgId),
-        isNull(providerCredentials.revokedAt),
-      ),
-    );
+  const [kept] = await db.select().from(providerCredentials).where(liveCredential(orgId, credentialId));
   if (!kept) throw new NotFoundError("Credential not found");
   const secret = await secretOf(keyWrappers, kept);
   const copies =
@@ -939,13 +958,15 @@ export async function removeCredentialCopies(
     // A model an agent picked on a copy stays offered on the kept key.
     const endpoint = kept.options.endpoint;
     if (endpoint) {
-      const models = [...endpoint.models];
-      for (const m of copies.flatMap((r) => r.options.endpoint?.models ?? []))
-        if (!models.some((o) => o.id === m.id)) models.push(m);
-      await tx
+      const byId = new Map(endpoint.models.map((m) => [m.id, m]));
+      for (const r of copies) for (const m of r.options.endpoint?.models ?? []) if (!byId.has(m.id)) byId.set(m.id, m);
+      const models = [...byId.values()];
+      const [updated] = await tx
         .update(providerCredentials)
         .set({ options: { ...kept.options, endpoint: { ...endpoint, models } } })
-        .where(eq(providerCredentials.id, kept.id));
+        .where(and(liveCredential(orgId, kept.id), sameCredentialVersion(kept)))
+        .returning({ id: providerCredentials.id });
+      if (!updated) throw new ConflictError("The endpoint changed while combining copies");
     }
     await tx
       .delete(providerCredentials)

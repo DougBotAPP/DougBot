@@ -26,8 +26,10 @@ test("the IP suggestion survives Google, with manual choices taking priority", (
   expect(savedLocale(["en"], "")).toBe("ja");
 });
 
+type Browser = { stored?: string; cookie?: string; languages: string[]; suggestion?: string; blocked?: boolean };
+
 /** The page as its inline scripts leave it, run against this browser, the build's map filled in. */
-function booted(env: { stored?: string; cookie?: string; languages: string[] }) {
+function booted(env: Browser) {
   const doc = new DOMParser().parseFromString(INDEX.replace(LOCALE_FILES, JSON.stringify(FILES)), "text/html");
   Object.defineProperty(doc, "cookie", { value: env.cookie ?? "" });
   const globals = {
@@ -36,7 +38,13 @@ function booted(env: { stored?: string; cookie?: string; languages: string[] }) 
     location: { href: "https://app.agentes.chat/", reload: () => {} },
     navigator: { languages: env.languages, language: env.languages[0] },
     localStorage: { getItem: (key: string) => (key === "agentes.locale" ? (env.stored ?? null) : null) },
-    sessionStorage: { getItem: () => null, setItem: () => {} },
+    sessionStorage: {
+      getItem: (key: string) => {
+        if (env.blocked) throw new Error("storage disabled");
+        return key === "dougbot.session.language" ? (env.suggestion ?? null) : null;
+      },
+      setItem: () => {},
+    },
     matchMedia: () => ({ matches: false }),
     addEventListener: () => {},
   };
@@ -45,41 +53,45 @@ function booted(env: { stored?: string; cookie?: string; languages: string[] }) 
   return doc;
 }
 
-/** The language index.html preloads. */
-function preloaded(env: { stored?: string; cookie?: string; languages: string[] }) {
-  const doc = booted(env);
-  const links = [...doc.querySelectorAll('link[rel="modulepreload"]')].map((l) => l.getAttribute("href"));
-  expect(links).toHaveLength(1);
-  return Object.entries(FILES).find(([, file]) => file === links[0])?.[0];
-}
-
 /** What the app starts in, for the same browser. */
-function started(env: { stored?: string; cookie?: string; languages: string[] }) {
+function started(env: Browser) {
+  if (env.suggestion && !env.blocked) sessionStorage.setItem("dougbot.session.language", env.suggestion);
+  else sessionStorage.clear();
   if (env.stored) localStorage.setItem("agentes.locale", env.stored);
   else localStorage.removeItem("agentes.locale");
   return savedLocale(env.languages, env.cookie ?? "");
 }
 
 describe("the language file loads with the app (#1)", () => {
-  test("index.html preloads the very language the app starts in", () => {
-    const browsers = [
-      { stored: "de", languages: ["pt-BR"] },
-      { stored: "auto", cookie: "agentes_locale=fr", languages: ["ja-JP"] },
-      { cookie: "theme=dark; agentes_locale=es", languages: ["en-US"] },
-      { languages: ["pt-PT"] },
-      { languages: ["en-GB"] },
-      { languages: ["zh-TW"] },
-      { languages: ["in"] },
-      { languages: ["xx", "ko-KR"] },
-      { stored: "klingon", languages: ["it-IT"] },
-      { languages: [] },
-    ];
-    for (const env of browsers) expect({ env, file: preloaded(env) }).toEqual({ env, file: started(env) });
-  });
-
-  test("index.html says that language on the page before the app starts, so no translation is offered", () => {
-    for (const env of [{ stored: "de", languages: ["pt-BR"] }, { languages: ["pt-BR"] }, { languages: ["en-GB"] }])
-      expect({ env, lang: booted(env).documentElement.lang }).toEqual({ env, lang: started(env) });
+  // 09acd59053, 2ef06e311f, 68add6e907, 671606a699. Include a Google round-trip and inaccessible storage.
+  test("the page language and the only preload agree with the app for every language and preference source", () => {
+    const exhaust = (env: Browser, expected: AppLocale) => {
+      const doc = booted(env);
+      const urls = [...doc.querySelectorAll('link[rel="modulepreload"]')].map((link) => link.getAttribute("href"));
+      expect({ env, lang: doc.documentElement.lang, urls, start: started(env) }).toEqual({
+        env,
+        lang: expected,
+        urls: [FILES[expected] ?? null],
+        start: expected,
+      });
+    };
+    for (const code of LOCALE_CODES) {
+      const languages = [code === "fr" ? "ja" : "fr"];
+      const cookie = "theme=dark; agentes_locale=de";
+      exhaust({ languages, suggestion: code }, code);
+      exhaust({ languages, stored: "auto", cookie, suggestion: code }, code);
+      exhaust({ languages, stored: code, cookie, suggestion: "it" }, code);
+      exhaust({ languages, cookie: `agentes_locale=${code}`, suggestion: "it" }, code);
+      exhaust({ languages, suggestion: code, cookie: "agentes_locale=de!" }, code);
+      exhaust({ languages: ["xx", ` ${code.toUpperCase()}_XX `], stored: "klingon", suggestion: "unknown" }, code);
+    }
+    exhaust({ languages: ["ja-JP"], stored: "auto", cookie: "agentes_locale=fr", blocked: true }, "ja");
+    exhaust({ languages: ["pt-PT"] }, "pt-BR");
+    exhaust({ languages: ["en-GB"] }, "en");
+    exhaust({ languages: ["zh-TW"] }, "zh-Hans");
+    exhaust({ languages: ["in"] }, "id");
+    exhaust({ languages: ["xx", "ko-KR"] }, "ko");
+    exhaust({ languages: [] }, "en");
   });
 
   test("in development there is no map: nothing is preloaded, and the page's boot fallback is untouched", () => {

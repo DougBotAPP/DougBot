@@ -7,6 +7,7 @@
  * pointer): avatars inside an element marked `data-gaze` turn their heads
  * toward it.
  */
+import { context2d } from "../canvas-loop";
 import { onSight, type Sight, sight } from "../sight";
 import { avatarSky } from "../sky/avatar";
 import {
@@ -109,7 +110,8 @@ export function playAgentReaction(key: string, kind: AgentReaction) {
 }
 
 const agents = new Set<LiveAgent>();
-const visible = new WeakSet<HTMLElement>();
+const byBox = new Map<Element, Set<LiveAgent>>();
+const visible = new Set<LiveAgent>();
 const hovered = new WeakSet<HTMLElement>();
 const moving = new Set<LiveAgent>();
 let raf = 0;
@@ -195,12 +197,7 @@ export function drawLive(agent: LiveAgent, t: number) {
   const { canvas, box } = agent;
   const size = sizeOf(box);
   if (!size) return;
-  let ctx: CanvasRenderingContext2D | null = null;
-  try {
-    ctx = canvas.getContext("2d");
-  } catch {
-    return;
-  }
+  const ctx = context2d(canvas);
   if (!ctx) return;
   const still = motionOf(agent) === "still";
   const dpr = Math.min(2, typeof devicePixelRatio === "number" ? devicePixelRatio : 1);
@@ -347,8 +344,7 @@ function tick(now: number) {
     // A full-screen menu is open (MenuOverlay): the app behind is blurred, so its avatars hold still
     // (each frame there would blur the whole screen again); the ones in the menu keep moving.
     const covered = typeof document !== "undefined" && document.documentElement.dataset.menuOverlay !== undefined;
-    for (const a of agents) {
-      if (!visible.has(a.box)) continue;
+    for (const a of visible) {
       const motion = motionOf(a);
       if (motion === "still") {
         if (moving.delete(a)) drawLive(a, t);
@@ -374,6 +370,9 @@ let followsSight = false;
 
 /** Starts drawing an agent; returns the cleanup. */
 export function addLiveAgent(agent: LiveAgent): () => void {
+  const group = byBox.get(agent.box) ?? new Set<LiveAgent>();
+  byBox.set(agent.box, group);
+  group.add(agent);
   agents.add(agent);
   watchTheme();
   if (!followsSight) {
@@ -384,15 +383,19 @@ export function addLiveAgent(agent: LiveAgent): () => void {
     observer ??= new IntersectionObserver((entries) => {
       let shown = false;
       for (const e of entries) {
-        if (e.isIntersecting) {
-          visible.add(e.target as HTMLElement);
-          shown = true;
-        } else visible.delete(e.target as HTMLElement);
+        const members = byBox.get(e.target);
+        if (!members) continue;
+        for (const a of members) {
+          if (e.isIntersecting) {
+            visible.add(a);
+            shown = true;
+          } else visible.delete(a);
+        }
       }
       if (shown) wakeLiveAgents();
     });
     observer.observe(agent.box);
-  } else visible.add(agent.box);
+  } else visible.add(agent);
   const enter = () => {
     hovered.add(agent.box);
     wakeLiveAgents();
@@ -406,21 +409,24 @@ export function addLiveAgent(agent: LiveAgent): () => void {
       // Every size first, while the layout is fresh, then the drawing: a canvas that changes size makes it stale.
       const boxes = entries.map((e) => e.target as HTMLElement);
       for (const box of boxes) sizes.set(box, box.clientWidth);
-      for (const box of boxes) for (const a of agents) if (a.box === box) drawLive(a, t);
+      for (const box of boxes) for (const a of byBox.get(box) ?? []) drawLive(a, t);
     });
     resizes.observe(agent.box);
   }
   drawLive(agent, typeof performance === "object" ? performance.now() / 1000 : 0);
   wakeLiveAgents();
   return () => {
-    agents.delete(agent);
+    if (!agents.delete(agent)) return;
+    visible.delete(agent);
     moving.delete(agent);
-    hovered.delete(agent.box);
     agent.box.removeEventListener("pointerenter", enter);
     agent.box.removeEventListener("pointerleave", leave);
+    group.delete(agent);
+    if (group.size) return;
+    byBox.delete(agent.box);
+    hovered.delete(agent.box);
     observer?.unobserve(agent.box);
     resizes?.unobserve(agent.box);
     sizes.delete(agent.box);
-    visible.delete(agent.box);
   };
 }

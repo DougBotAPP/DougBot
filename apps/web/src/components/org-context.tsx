@@ -1,5 +1,6 @@
 import type { Me, OrgSummary } from "@dougbot/client";
 import { createContext, type ReactNode, useContext, useMemo } from "react";
+import { usePresenceRows } from "@/hooks/presence-rows";
 import { DirectoryProvider } from "@/hooks/useDirectory";
 
 interface OrgContextValue {
@@ -7,7 +8,8 @@ interface OrgContextValue {
   me: Me;
 }
 
-const OrgContext = createContext<OrgContextValue | null>(null);
+type Workspace = OrgContextValue & { presence: ReturnType<typeof usePresenceRows> };
+const OrgContext = createContext<Workspace | null>(null);
 
 /**
  * The workspace on screen and the person, with its directory (`useDirectory`): one store per workspace that every
@@ -15,7 +17,8 @@ const OrgContext = createContext<OrgContextValue | null>(null);
  */
 export function OrgProvider({ org, me, children }: OrgContextValue & { children: ReactNode }) {
   // Stable across the layout's re-renders (every navigation): every row and avatar reads it.
-  const value = useMemo(() => ({ org, me }), [org, me]);
+  const presence = usePresenceRows(org.id);
+  const value = useMemo(() => ({ org, me, presence }), [org, me, presence]);
   return (
     <OrgContext.Provider value={value}>
       <DirectoryProvider>{children}</DirectoryProvider>
@@ -24,7 +27,7 @@ export function OrgProvider({ org, me, children }: OrgContextValue & { children:
 }
 
 /** The current organization and the signed-in person, inside `/org/$orgId/*`. */
-export function useOrg(): OrgContextValue {
+export function useOrg(): Workspace {
   const value = useContext(OrgContext);
   if (!value) throw new Error("useOrg must be used inside an organization route");
   return value;

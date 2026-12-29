@@ -2,30 +2,34 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { EmailError, type EmailSender, type PubSub } from "@dougbot/adapters";
 import {
+  aliasedTable,
   and,
   asc,
   type Database,
   type Executor,
   eq,
+  gt,
   inArray,
   isNotNull,
   isNull,
   like,
   lt,
   ne,
+  type SQL,
   schema,
   sql,
+  textArray,
 } from "@dougbot/db";
-import { serverText } from "@dougbot/i18n";
 import { BRAND_NAME, brandText } from "@dougbot/i18n/brand";
-import { formatMoneyUsd } from "@dougbot/i18n/format";
+import { formatList, formatMoneyUsd, listFor } from "@dougbot/i18n/format";
 import { appLocale, localeInfo } from "@dougbot/i18n/locale";
+import { serverText } from "@dougbot/i18n/server";
 import { deepMerge } from "@dougbot/i18n/tree";
 import { nanoUsdToUsd } from "@dougbot/providers";
 import { z } from "zod";
-import { notifiedIds } from "./approvals";
+import { notifiedByApproval, recipientFields } from "./approvals";
 import { isComputerBrain, planName } from "./brains/types";
-import { invitationMailProof } from "./crypto";
+import { invitationMailProof, sha256 } from "./crypto";
 import { invitationEmailKey, type QueuedEmail } from "./email/delivery";
 import { inertLines, inertText } from "./email/inert";
 import {
@@ -44,9 +48,11 @@ import {
 import { wordsFor } from "./email/words";
 import { dayAndTime } from "./format";
 import { adminIds } from "./gateway";
+import { addToGroup, groupBy } from "./groups";
+import { INVITE_AGENTS as CREW, invitationTeam } from "./invite-choices";
 import { publicHostAddress, type ResolveHost, resolveHostDns } from "./net-guard";
-import { enqueue, PermanentJobError } from "./outbox";
-import { billingHold } from "./standing";
+import { enqueue, enqueueMany, PermanentJobError } from "./outbox";
+import { accountInUse, billingHold } from "./standing";
 import { isAgentesCloud } from "./telemetry";
 import { withoutTrailingSlashes } from "./url-text";
 import { budgetPercent } from "./usage";
@@ -472,40 +478,10 @@ async function readPictures(dir: string) {
   }
 }
 
-/** How many agents a picture shows: two on each side of the computer still fit a 320 px phone. */
-const CREW = 4;
-
-/**
- * The workspace's agents its emails picture: the `CREW` oldest, each with its look, after `first` (the ones an
- * invitation starts someone with, ADR 0184). The team's own, not its right hand (ADR 0137), which every workspace has
- * and which works on no computer.
- */
+/** The same four teammates as on the invitation page, with their email artwork (ADR 0184). */
 export async function emailCrew(db: Executor, orgId: string, first: readonly string[] = []): Promise<Look[]> {
-  const live = and(eq(agents.orgId, orgId), isNull(agents.archivedAt), isNull(agents.builtin));
-  const look = {
-    id: agents.id,
-    name: agents.name,
-    handle: agents.handle,
-    role: agents.role,
-    appearance: agents.appearance,
-  };
-  const theirs = first.length
-    ? await db
-        .select(look)
-        .from(agents)
-        .where(and(live, inArray(agents.id, [...first])))
-    : [];
-  const oldest = await db
-    .select(look)
-    .from(agents)
-    .where(live)
-    .orderBy(asc(agents.createdAt), asc(agents.id))
-    .limit(CREW);
-  const rows = [
-    ...first.flatMap((id) => theirs.filter((r) => r.id === id)),
-    ...oldest.filter((r) => !first.includes(r.id)),
-  ];
-  return rows.slice(0, CREW).map(({ name, handle, role, appearance: a }) => ({
+  const rows = await invitationTeam(db, orgId, first);
+  return rows.map(({ name, handle, role, appearance: a }) => ({
     name,
     handle,
     role,
@@ -564,6 +540,11 @@ function withoutQuery(url: string): string {
   return url;
 }
 
+const boldNames = (lang: EmailLocale, names: string[]) =>
+  listFor(lang)
+    .formatToParts(names.map((name) => inertText(name)))
+    .map((part): Inline => (part.type === "element" ? { b: part.value } : part.value));
+
 /**
  * One email's content: our words in the subject, preheader, headline and buttons; what people typed or
  * agents wrote only in the body, made inert. `sender`: the self-hosted server's host, or null on DougBot.
@@ -571,6 +552,7 @@ function withoutQuery(url: string): string {
 function docOf(t: EmailTemplate, sender: string | null): EmailDoc {
   const lang = emailLocale(t.locale);
   const w = wordsFor(lang);
+  const roleName = (role: string) => (Object.hasOwn(w.role, role) ? w.role[role] : undefined);
   const doc = (
     subject: string,
     preheader: string,
@@ -614,14 +596,16 @@ function docOf(t: EmailTemplate, sender: string | null): EmailDoc {
       const org = inertText(t.orgName);
       // Past `INVITE_NAMES_SHOWN` names, the last place says how many more: a line, never a page of names. A channel
       // is held whole (`{ nobr }`): "#chamados-urgentes" would break at its hyphen.
-      const names = new Intl.ListFormat(lang, { type: "conjunction" });
-      const cut = (items: string[]) =>
-        items.length > INVITE_NAMES_SHOWN
-          ? [...items.slice(0, INVITE_NAMES_SHOWN - 1), c.more(items.length - INVITE_NAMES_SHOWN + 1)]
-          : items;
+      const names = listFor(lang);
+      const cut = (items: string[], prefix = "") => {
+        const shown = items.length > INVITE_NAMES_SHOWN ? INVITE_NAMES_SHOWN - 1 : items.length;
+        const out = items.slice(0, shown).map((name) => prefix + inertText(name));
+        if (shown < items.length) out.push(c.more(items.length - shown));
+        return out;
+      };
       // A held name keeps the comma after it, so a name as wide as the line never leaves its comma alone below it.
       const listOf = (items: string[], hold = false): Inline[] =>
-        names.formatToParts(cut(items)).reduce<Inline[]>((out, part) => {
+        names.formatToParts(cut(items, hold ? "#" : "")).reduce<Inline[]>((out, part) => {
           const prev = out.at(-1);
           const mark = /^[,、，]+/.exec(part.value)?.[0];
           if (hold && part.type === "element") out.push({ nobr: part.value });
@@ -633,27 +617,19 @@ function docOf(t: EmailTemplate, sender: string | null): EmailDoc {
         }, []);
       // An owner's invitation reads "as an owner", whatever cargos come with it: an owner may everything.
       const role =
-        t.roles?.length && t.role !== "owner"
-          ? names.format(cut(t.roles.map((r) => inertText(r))))
-          : (w.role[t.role] ?? inertText(t.role));
-      const rooms = t.channels?.length
-        ? listOf(
-            t.channels.map((name) => `#${inertText(name)}`),
-            true,
-          )
-        : null;
-      const crew = t.agents?.length ? listOf(t.agents.map((name) => inertText(name))) : null;
+        t.roles?.length && t.role !== "owner" ? names.format(cut(t.roles)) : (roleName(t.role) ?? inertText(t.role));
+      const rooms = t.channels?.length ? listOf(t.channels, true) : null;
+      const crew = t.agents?.length ? listOf(t.agents) : null;
+      const inviter = inertText(t.inviterName);
       const counts = { channels: t.channels?.length ?? 0, agents: t.agents?.length ?? 0 };
       return doc(
         c.subject,
         c.preheader,
         c.headline,
         [
-          { p: c.body(inertText(t.inviterName), t.inviterEmail ? inertText(t.inviterEmail) : null, org, role) },
+          { p: c.body(inviter, t.inviterEmail ? inertText(t.inviterEmail) : null, org, role) },
           ...(rooms || crew ? [{ p: c.starts(rooms, crew, counts) }] : []),
-          ...(t.note?.trim()
-            ? [{ note: c.noteFrom(inertText(t.inviterName), inertText(t.note, INVITE_NOTE_SHOWN)) }]
-            : []),
+          ...(t.note?.trim() ? [{ note: c.noteFrom(inviter, inertText(t.note, INVITE_NOTE_SHOWN)) }] : []),
           { p: c.what },
           { button: c.button, url: t.url },
           { small: c.small },
@@ -925,7 +901,7 @@ function docOf(t: EmailTemplate, sender: string | null): EmailDoc {
           c.subject,
           c.preheader,
           c.headline,
-          [{ p: c.body(who, org, w.role[t.role ?? "member"] ?? "") }, { button: c.button, url }],
+          [{ p: c.body(who, org, roleName(t.role ?? "member") ?? "") }, { button: c.button, url }],
           a.why(org),
           { crew: crewOr(t.crew) },
         );
@@ -1181,7 +1157,7 @@ function docOf(t: EmailTemplate, sender: string | null): EmailDoc {
           ? c.everyone
           : a.mode === "owner" || a.names.length === 0
             ? c.onlyYou
-            : new Intl.ListFormat(lang, { type: "conjunction" }).format([c.you, ...a.names.map((n) => inertText(n))]);
+            : formatList(lang, [c.you, ...a.names.map((n) => inertText(n))]);
       return doc(
         c.subject(t.plan),
         c.preheader(t.plan),
@@ -1238,9 +1214,7 @@ function docOf(t: EmailTemplate, sender: string | null): EmailDoc {
     }
     case "account_deleting": {
       const c = w.accountDeleting;
-      const names = new Intl.ListFormat(lang, { type: "conjunction" })
-        .formatToParts(t.orgNames.map((name) => inertText(name)))
-        .map((part): Inline => (part.type === "element" ? { b: part.value } : part.value));
+      const names = boldNames(lang, t.orgNames);
       const { day, time } = dayAndTime(new Date(t.dueAt), t.timeZone, lang);
       return doc(
         c.subject(day),
@@ -1258,9 +1232,7 @@ function docOf(t: EmailTemplate, sender: string | null): EmailDoc {
     }
     case "account_deleted": {
       const c = w.accountDeleted;
-      const names = new Intl.ListFormat(lang, { type: "conjunction" })
-        .formatToParts(t.orgNames.map((name) => inertText(name)))
-        .map((part): Inline => (part.type === "element" ? { b: part.value } : part.value));
+      const names = boldNames(lang, t.orgNames);
       return doc(
         c.subject,
         c.preheader,
@@ -1304,9 +1276,9 @@ export function renderEmail(
  * Recipients grouped by language, one email per group. The pt-BR group keeps
  * `key` as is (jobs queued before locales existed dedupe the same); others add ":en".
  */
-export function emailsByLocale(recipients: { email: string; locale: EmailLocale }[], key: string) {
+export function emailsByLocale(recipients: readonly { email: string; locale: string | null }[], key: string) {
   const groups = new Map<EmailLocale, string[]>();
-  for (const r of recipients) groups.set(r.locale, [...(groups.get(r.locale) ?? []), r.email]);
+  for (const r of recipients) addToGroup(groups, emailLocale(r.locale), r.email);
   return [...groups].map(([locale, to]) => ({ locale, to, key: locale === "pt-BR" ? key : `${key}:${locale}` }));
 }
 
@@ -1326,14 +1298,33 @@ async function inUse(tx: Executor, to: string[]) {
     .where(
       and(
         isNotNull(schema.users.deletionDueAt),
-        inArray(
-          sql`lower(${schema.users.email})`,
-          to.map((a) => a.toLowerCase()),
-        ),
+        sql`lower(${schema.users.email}) = any(${textArray(to.map((a) => a.toLowerCase()))})`,
       ),
     );
   const gone = new Set(leaving.map((r) => r.email.toLowerCase()));
   return to.filter((a) => !gone.has(a.toLowerCase()));
+}
+
+interface EmailInput {
+  orgId: string | null;
+  key: string;
+  to: string[];
+  template: EmailTemplate;
+  /** Where an answer to this email goes (`feedback.ts` does the same for a form's): the person's own address. */
+  replyTo?: string;
+  maxAttempts?: number;
+  runAt?: Date;
+}
+
+function emailJob(input: EmailInput, to = input.to) {
+  return {
+    orgId: input.orgId,
+    kind: "email.send",
+    payload: { key: input.key, to, template: input.template, ...(input.replyTo ? { replyTo: input.replyTo } : {}) },
+    dedupeKey: `email:${input.key}`,
+    maxAttempts: input.maxAttempts ?? 6,
+    runAt: input.runAt,
+  };
 }
 
 /**
@@ -1341,29 +1332,9 @@ async function inUse(tx: Executor, to: string[]) {
  * `key` is the idempotency key: the same key is sent once (outbox dedupe and
  * the provider's Idempotency-Key).
  */
-export async function queueEmail(
-  tx: Executor,
-  input: {
-    orgId: string | null;
-    key: string;
-    to: string[];
-    template: EmailTemplate;
-    /** Where an answer to this email goes (`feedback.ts` does the same for a form's): the person's own address. */
-    replyTo?: string;
-    maxAttempts?: number;
-    runAt?: Date;
-  },
-) {
+export async function queueEmail(tx: Executor, input: EmailInput) {
   const to = ABOUT_THE_ACCOUNT.has(input.template.kind) ? input.to : await inUse(tx, input.to);
-  if (to.length === 0) return;
-  await enqueue(tx, {
-    orgId: input.orgId,
-    kind: "email.send",
-    payload: { key: input.key, to, template: input.template, ...(input.replyTo ? { replyTo: input.replyTo } : {}) },
-    dedupeKey: `email:${input.key}`,
-    maxAttempts: input.maxAttempts ?? 6,
-    runAt: input.runAt,
-  });
+  if (to.length) await enqueue(tx, emailJob(input, to));
 }
 
 export const PLAN_WAITING_JOB = "plan.waiting";
@@ -1417,10 +1388,7 @@ export async function sendPlanWaitingEmail(db: Database, publicUrl: string, orgI
     emailCrew(db, orgId),
   ]);
   const mode = await modeStamp(db, orgId);
-  const groups = emailsByLocale(
-    people.map((p) => ({ email: p.email, locale: emailLocale(p.locale) })),
-    `plan-waiting:${orgId}:${String(step)}`,
-  );
+  const groups = emailsByLocale(people, `plan-waiting:${orgId}:${String(step)}`);
   for (const group of groups) {
     await queueEmail(db, {
       orgId,
@@ -1498,10 +1466,7 @@ export async function queueBudgetEmail(
     .where(eq(agents.id, e.agent.id));
   const month = new Date().toISOString().slice(0, 7);
   const mode = await modeStamp(db, e.agent.orgId);
-  const groups = emailsByLocale(
-    recipients.map((r) => ({ email: r.email, locale: emailLocale(r.locale) })),
-    `budget:${e.agent.id}:${month}:${e.level}`,
-  );
+  const groups = emailsByLocale(recipients, `budget:${e.agent.id}:${month}:${e.level}`);
   for (const group of groups) {
     await queueEmail(db, {
       orgId: e.agent.orgId,
@@ -1704,86 +1669,119 @@ export async function queuePlanLent(
  * emailed twice about the same request.
  */
 export async function queueApprovalDigests(db: Database, publicUrl: string, afterHours: number, now = new Date()) {
+  const waiting = and(
+    eq(approvals.status, "pending"),
+    isNull(approvals.remindedAt),
+    gt(approvals.expiresAt, now),
+    lt(approvals.createdAt, new Date(now.getTime() - afterHours * 3600_000)),
+  );
   const due = await db
-    .select()
+    .select({ id: approvals.id, orgId: approvals.orgId })
     .from(approvals)
-    .where(
-      and(
-        eq(approvals.status, "pending"),
-        isNull(approvals.remindedAt),
-        lt(approvals.createdAt, new Date(now.getTime() - afterHours * 3600_000)),
-      ),
-    )
+    .where(waiting)
+    .orderBy(asc(approvals.createdAt), asc(approvals.id))
     .limit(500);
-  if (due.length === 0) return 0;
-  const agentRows = await db
-    .select({
-      id: agents.id,
-      name: agents.name,
-      handle: agents.handle,
-      role: agents.role,
-      builtin: agents.builtin,
-      appearance: agents.appearance,
-    })
-    .from(agents)
-    .where(inArray(agents.id, [...new Set(due.map((a) => a.agentId))]));
-  const agentOf = new Map(agentRows.map((a) => [a.id, a]));
   let queued = 0;
-  for (const orgId of new Set(due.map((a) => a.orgId))) {
-    const mine = due.filter((a) => a.orgId === orgId);
-    const [org] = await db.select({ name: organizations.name }).from(organizations).where(eq(organizations.id, orgId));
-    const mode = await modeStamp(db, orgId);
-    const byUser = new Map<string, typeof mine>();
-    for (const a of mine) for (const u of await notifiedIds(db, a)) byUser.set(u, [...(byUser.get(u) ?? []), a]);
-    const people = new Map(
-      (byUser.size
-        ? await db
+  for (const [orgId, candidates] of groupBy(due, (a) => a.orgId)) {
+    queued += await db.transaction(async (tx) => {
+      // Recheck after picking a workspace. Another worker or a decision can have taken a row in the meantime.
+      const rows = await tx
+        .select({
+          approval: { ...recipientFields, title: approvals.title, createdAt: approvals.createdAt },
+          orgName: organizations.name,
+          mode: schema.organizationSettings.mode,
+          name: agents.name,
+          handle: agents.handle,
+          role: agents.role,
+          builtin: agents.builtin,
+          appearance: agents.appearance,
+        })
+        .from(approvals)
+        .innerJoin(agents, and(eq(agents.orgId, approvals.orgId), eq(agents.id, approvals.agentId)))
+        .innerJoin(organizations, eq(organizations.id, approvals.orgId))
+        .leftJoin(schema.organizationSettings, eq(schema.organizationSettings.orgId, approvals.orgId))
+        .where(
+          and(
+            waiting,
+            eq(approvals.orgId, orgId),
+            inArray(
+              approvals.id,
+              candidates.map((a) => a.id),
+            ),
+          ),
+        )
+        .orderBy(asc(approvals.createdAt), asc(approvals.id))
+        .for("update", { of: approvals, skipLocked: true });
+      const first = rows[0];
+      if (!first) return 0;
+      const told = await notifiedByApproval(
+        tx,
+        rows.map((row) => row.approval),
+      );
+      const byUser = new Map<string, typeof rows>();
+      for (const row of rows) for (const id of new Set(told.get(row.approval))) addToGroup(byUser, id, row);
+      const people = byUser.size
+        ? await tx
             .select({ id: users.id, email: users.email, locale: users.locale })
             .from(users)
-            .where(inArray(users.id, [...byUser.keys()]))
-        : []
-      ).map((u) => [u.id, u]),
-    );
-    await db.transaction(async (tx) => {
-      for (const [userId, items] of byUser) {
-        const person = people.get(userId);
-        if (!person) continue;
-        await queueEmail(tx, {
-          orgId,
-          key: `approval-digest:${userId}:${items
-            .map((i) => i.id)
-            .sort()
-            .join(",")
-            .slice(0, 200)}`,
-          to: [person.email],
-          template: {
-            kind: "approval_digest",
-            locale: emailLocale(person.locale),
-            orgName: org?.name ?? "",
-            items: items.map((i) => ({
-              agentName: agentOf.get(i.agentId)?.name ?? "",
-              agentColor: agentOf.get(i.agentId)?.appearance?.color,
-              agentLook: lookOf(agentOf.get(i.agentId)),
-              title: i.title,
-              ageHours: (now.getTime() - i.createdAt.getTime()) / 3600_000,
-            })),
-            // One request: the button opens it.
-            url: `${publicUrl.replace(/\/$/, "")}/org/${orgId}/approvals${items.length === 1 ? `?open=${items[0]?.id}` : ""}`,
-            afterHours,
-            ...mode,
-          },
-        });
-        queued++;
+            .where(and(inArray(users.id, [...byUser.keys()]), accountInUse))
+        : [];
+      const active = new Set(
+        people.length
+          ? await inUse(
+              tx,
+              people.map((p) => p.email),
+            )
+          : [],
+      );
+      const jobs = [];
+      for (const person of people) {
+        const items = byUser.get(person.id);
+        if (!items || !active.has(person.email)) continue;
+        const ids = items
+          .map((i) => i.approval.id)
+          .sort()
+          .join(",");
+        // Preserve existing short keys. A prefix of a long list loses the identities of later requests.
+        const key = `approval-digest:${person.id}:${ids.length > 200 ? sha256(ids) : ids}`;
+        const to = [person.email];
+        jobs.push(
+          emailJob({
+            orgId,
+            key,
+            to,
+            template: {
+              kind: "approval_digest",
+              locale: emailLocale(person.locale),
+              orgName: first.orgName,
+              items: items.map((i) => ({
+                agentName: i.name,
+                agentColor: i.appearance?.color,
+                agentLook: lookOf(i),
+                title: i.approval.title,
+                ageHours: (now.getTime() - i.approval.createdAt.getTime()) / 3600_000,
+              })),
+              url: `${withoutTrailingSlashes(publicUrl)}/org/${orgId}/approvals${items.length === 1 ? `?open=${items[0]?.approval.id}` : ""}`,
+              afterHours,
+              ...(first.mode === "personal" ? { personal: true } : {}),
+            },
+          }),
+        );
       }
+      await enqueueMany(tx, jobs);
       await tx
         .update(approvals)
         .set({ remindedAt: now })
         .where(
-          inArray(
-            approvals.id,
-            mine.map((a) => a.id),
+          and(
+            eq(approvals.orgId, orgId),
+            inArray(
+              approvals.id,
+              rows.map((r) => r.approval.id),
+            ),
           ),
         );
+      return jobs.length;
     });
   }
   return queued;
@@ -1818,30 +1816,40 @@ export async function queueInvitationEmail(
     secret?: string;
   },
 ): Promise<QueuedEmail> {
-  const [invitation] = await db
+  const invitee = aliasedTable(users, "invitee");
+  const i = organizationInvitations;
+  // Resolve each list in invitation order without multiplying rows across lists.
+  const names = (ids: SQL, table: typeof orgRoles | typeof channels | typeof agents, live: SQL) => sql<string[]>`array(
+    select r.name from unnest(${ids}) with ordinality q(id,place)
+    join ${table} r on r.id=q.id and r.org_id=${organizations.id}
+    where ${live} group by r.id,r.name order by min(q.place))`;
+  const [row] = await db
     .select({
-      note: organizationInvitations.note,
-      expiresAt: organizationInvitations.expiresAt,
-      roleIds: organizationInvitations.roleIds,
-      channelIds: organizationInvitations.channelIds,
-      agentIds: organizationInvitations.agentIds,
+      note: i.note,
+      expiresAt: i.expiresAt,
+      agentIds: i.agentIds,
+      inviterName: users.name,
+      inviterEmail: users.email,
+      inviterLocale: users.locale,
+      inviteeLocale: invitee.locale,
+      orgName: organizations.name,
+      mode: schema.organizationSettings.mode,
+      roles: names(sql`${i.roleIds}`, orgRoles, sql`r.kind='custom'`),
+      channels: names(
+        sql`${i.channelIds}`,
+        channels,
+        sql`r.kind='channel' and r.archived_at is null and r.deleted_at is null`,
+      ),
+      agents: names(sql`${i.agentIds}`, agents, sql`r.archived_at is null and r.builtin is null`),
     })
-    .from(organizationInvitations)
-    .where(eq(organizationInvitations.id, input.invitationId));
-  const [inviter] = await db
-    .select({ name: users.name, email: users.email, locale: users.locale })
-    .from(users)
-    .where(eq(users.id, input.inviterId));
-  const [invitee] = await db
-    .select({ locale: users.locale })
-    .from(users)
-    .where(eq(users.email, input.email.trim().toLowerCase()));
-  const [org] = await db
-    .select({ name: organizations.name })
     .from(organizations)
+    .leftJoin(i, and(eq(i.orgId, organizations.id), eq(i.id, input.invitationId)))
+    .leftJoin(users, eq(users.id, input.inviterId))
+    .leftJoin(invitee, eq(invitee.email, input.email.trim().toLowerCase()))
+    .leftJoin(schema.organizationSettings, eq(schema.organizationSettings.orgId, organizations.id))
     .where(eq(organizations.id, input.orgId));
-  const key = invitation
-    ? invitationEmailKey(input.invitationId, invitation.expiresAt)
+  const key = row?.expiresAt
+    ? invitationEmailKey(input.invitationId, row.expiresAt)
     : `invite:${input.invitationId}:${input.url.slice(-16)}`;
   // This sending takes the place of an earlier one of the same invitation that failed and waits to be tried again
   // (the one the sender was told didn't go): once the mail server is back, the person gets one invitation, not the old
@@ -1864,70 +1872,19 @@ export async function queueInvitationEmail(
     to: [input.email],
     template: {
       kind: "invitation",
-      locale: emailLocale(invitee?.locale ?? inviter?.locale),
-      orgName: org?.name ?? "",
-      inviterName: inviter?.name ?? "",
-      inviterEmail: inviter?.email,
-      crew: await emailCrew(db, input.orgId, invitation?.agentIds),
+      locale: emailLocale(row?.inviteeLocale ?? row?.inviterLocale),
+      orgName: row?.orgName ?? "",
+      inviterName: row?.inviterName ?? "",
+      inviterEmail: row?.inviterEmail ?? undefined,
+      crew: await emailCrew(db, input.orgId, row?.agentIds ?? []),
       url: input.secret ? invitationMailLink(input.secret, input.invitationId, input.url) : input.url,
       role: input.role,
-      note: invitation?.note ?? null,
-      ...(invitation ? await invitationGives(db, input.orgId, invitation) : {}),
-      ...(await modeStamp(db, input.orgId)),
+      note: row?.note ?? null,
+      ...(row?.roles.length ? { roles: row.roles } : {}),
+      ...(row?.channels.length ? { channels: row.channels } : {}),
+      ...(row?.agents.length ? { agents: row.agents } : {}),
+      ...(row?.mode === "personal" ? { personal: true } : {}),
     },
   });
   return { to: input.email, key };
-}
-
-/**
- * What an invitation's email says it gives (ADR 0184), by name, in its own order: its cargos, and the channels and
- * agents still there (#general and the right hand, which everyone has, are never among them).
- */
-async function invitationGives(
-  db: Executor,
-  orgId: string,
-  i: { roleIds: string[]; channelIds: string[]; agentIds: string[] },
-) {
-  const named = <T extends { id: string; name: string }>(order: string[], rows: T[]) =>
-    order.flatMap((id) => rows.filter((r) => r.id === id).map((r) => r.name));
-  const [roles, rooms, crew] = await Promise.all([
-    i.roleIds.length
-      ? db
-          .select({ id: orgRoles.id, name: orgRoles.name })
-          .from(orgRoles)
-          .where(and(eq(orgRoles.orgId, orgId), eq(orgRoles.kind, "custom"), inArray(orgRoles.id, i.roleIds)))
-      : [],
-    i.channelIds.length
-      ? db
-          .select({ id: channels.id, name: channels.name })
-          .from(channels)
-          .where(
-            and(
-              eq(channels.orgId, orgId),
-              inArray(channels.id, i.channelIds),
-              isNull(channels.archivedAt),
-              eq(channels.kind, "channel"),
-            ),
-          )
-      : [],
-    i.agentIds.length
-      ? db
-          .select({ id: agents.id, name: agents.name })
-          .from(agents)
-          .where(
-            and(
-              eq(agents.orgId, orgId),
-              inArray(agents.id, i.agentIds),
-              isNull(agents.archivedAt),
-              isNull(agents.builtin),
-            ),
-          )
-      : [],
-  ]);
-  const out = {
-    roles: named(i.roleIds, roles),
-    channels: named(i.channelIds, rooms),
-    agents: named(i.agentIds, crew),
-  };
-  return Object.fromEntries(Object.entries(out).filter(([, names]) => names.length > 0));
 }

@@ -1,0 +1,67 @@
+; Nonzero values name bare addresses. Zero means no author information.
+(set-logic QF_LIA)
+(declare-const phone Int)
+(declare-const lid Int)
+(declare-const recorded Int)
+(declare-const chat Int)
+(declare-const group Bool)
+(declare-const outgoing Bool)
+(define-fun known ((a Int)) Bool (distinct a 0))
+(define-fun author () Int
+  (ite outgoing
+    (ite (known phone) phone (ite (known lid) lid recorded))
+    (ite (known recorded) recorded (ite group 0 chat))))
+
+(echo "An incoming group quote can only be attributed to its recorded sender")
+(push)
+(assert (and group (not outgoing)))
+(assert (distinct author recorded))
+(check-sat)
+(pop)
+
+(echo "No outgoing author can be inferred from the destination alone")
+(push)
+(assert (and outgoing (= phone 0) (= lid 0) (= recorded 0) (known chat)))
+(assert (known author))
+(check-sat)
+(pop)
+
+(echo "An outgoing quote uses the connected number ahead of a hidden or stored address")
+(push)
+(assert (and outgoing (known phone)))
+(assert (distinct author phone))
+(check-sat)
+(pop)
+
+; Pointwise proof for the three handoff fields. The manual switches are
+; outside the update, as checked by the full-row property in the database.
+(declare-const enabled Bool)
+(declare-const member Bool)
+(declare-const waiting Bool)
+(declare-const value Int)
+(define-fun clear ((pending Bool)) Bool (and pending enabled (not group) member))
+(define-fun forgetField ((pending Bool) (x Int)) Int (ite (clear pending) 0 x))
+(define-fun stillWaiting () Bool (and waiting (not (clear waiting))))
+(echo "Only a waiting direct team contact loses a handoff")
+(push)
+(assert (or group (not member) (not enabled) (not waiting)))
+(assert (or (distinct waiting stillWaiting) (distinct value (forgetField waiting value))))
+(check-sat)
+(pop)
+
+(echo "Reclassifying a member twice has no further effect")
+(push)
+(assert (distinct (forgetField stillWaiting (forgetField waiting value)) (forgetField waiting value)))
+(check-sat)
+(pop)
+
+; Reads of the same directory fail for the first k attempts, then succeed.
+(declare-const k Int)
+(assert (>= k 0))
+(define-fun reads () Int (ite (= k 0) 1 2))
+(define-fun logged () Bool (and (> k 0) (> k 1)))
+(echo "A warning corresponds exactly to exhausting both reads without success")
+(push)
+(assert (distinct logged (>= k reads)))
+(check-sat)
+(pop)

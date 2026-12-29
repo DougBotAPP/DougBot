@@ -8,25 +8,23 @@ import {
 } from "@dougbot/engine";
 import { createRoute, z } from "@hono/zod-openapi";
 import { installMode } from "../../telemetry";
-import { type AppDeps, createAppRouter, errors, json, requireSession, security } from "./context";
+import { type AppDeps, createAppRouter, described, errors, json, requireSession, scalar, security } from "./context";
 
 const tags = ["System"];
 
 const ServerUpdate = z
   .object({
-    current: z.string().nullable().openapi({ description: "This server's commit; null when its image doesn't say." }),
-    latest: z.string().nullable().openapi({ description: "The newest published image's commit, when it says." }),
-    available: z.boolean().openapi({ description: "A newer image is published." }),
-    behind: z.number().int().nullable().openapi({ description: "How many commits behind, when the source says." }),
-    changes: z.array(z.string()).openapi({ description: "The newest changes' first lines, newest first." }),
-    updater: z
-      .boolean()
-      .openapi({ description: "The machine's updater (`deploy/update/doug-update.sh`) answered in the last minutes." }),
+    current: described.nullableText("This server's commit; null when its image doesn't say."),
+    latest: described.nullableText("The newest published image's commit, when it says."),
+    available: described.boolean("A newer image is published."),
+    behind: described.nullableInteger("How many commits behind, when the source says."),
+    changes: z.array(scalar.text).openapi({ description: "The newest changes' first lines, newest first." }),
+    updater: described.boolean("The machine's updater (`deploy/update/doug-update.sh`) answered in the last minutes."),
     state: z.enum(["idle", "requested", "updating", "done", "failed"]),
-    since: z.string().nullable().openapi({ description: "When the state last changed." }),
+    since: described.nullableText("When the state last changed."),
     howTo: z
       .object({
-        guideUrl: z.string(),
+        guideUrl: scalar.text,
         command: z.string().openapi({ example: "docker compose pull && docker compose up -d" }),
         pinned: z.literal(true).optional().openapi({
           description: "`DOUGBOT_IMAGE` holds this server on a version: the command takes that line out of .env first.",

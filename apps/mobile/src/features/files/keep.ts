@@ -71,3 +71,26 @@ export function problemDetail(error: unknown): string {
     .trim()
     .slice(0, 100);
 }
+
+/** Block a second press even before React renders the busy state. A sheet can
+ * outlive the next download, so its completion may release only its own turn. */
+export function fileActions<T extends string>(display: (action: T | null) => void) {
+  let active = false;
+  return async (action: T, work: (release: () => void) => Promise<void>) => {
+    if (active) return;
+    active = true;
+    display(action);
+    let released = false;
+    const release = () => {
+      if (released) return;
+      released = true;
+      active = false;
+      display(null);
+    };
+    try {
+      await work(release);
+    } finally {
+      release();
+    }
+  };
+}

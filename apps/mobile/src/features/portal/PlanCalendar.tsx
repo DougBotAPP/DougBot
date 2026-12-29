@@ -5,6 +5,8 @@ import {
   portalCalendar,
   portalMonthName,
 } from "@dougbot/client/lib/portal";
+import { dateFormat } from "@dougbot/i18n/format";
+import { localDate } from "@dougbot/ui/calendar-days";
 import { memo, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text as RNText, ScrollView, StyleSheet, View } from "react-native";
@@ -15,7 +17,7 @@ import { GlassCard } from "@/ui/GlassCard";
 import { glassInk } from "@/ui/glass-look";
 import { CHROME_MAX_SCALE } from "@/ui/type-scale";
 import { usePortalWords } from "./hooks";
-import { glassBoardPaint, monthCells, stageDot, todayYmd } from "./model";
+import { calendarDayName, glassBoardPaint, monthCells, stageDot, todayYmd } from "./model";
 import { BoardCard } from "./PlanBoard";
 import { openPost } from "./parts";
 
@@ -52,18 +54,16 @@ export function PlanCalendar({
   const name = portalMonthName(i18n.language, `${month.y}-${String(month.m + 1).padStart(2, "0")}`);
   const weekdays = cells
     .slice(0, 7)
-    .map((c) => new Intl.DateTimeFormat(i18n.language, { weekday: "narrow" }).format(new Date(`${c.ymd}T12:00:00`)));
+    .map((c) => dateFormat(i18n.language, { weekday: "narrow" }).format(new Date(`${c.ymd}T12:00:00`)));
   const step = (by: number) => {
     haptics.selection();
     setMonth(({ y, m }) => {
-      const d = new Date(y, m + by, 1);
+      const d = localDate(y, m + by, 1);
       return { y: d.getFullYear(), m: d.getMonth() };
     });
   };
   const shown = days.get(day) ?? [];
-  const dayName = new Intl.DateTimeFormat(i18n.language, { weekday: "long", day: "numeric", month: "long" }).format(
-    new Date(`${day}T12:00:00`),
-  );
+  const dayName = calendarDayName(i18n.language, day);
   return (
     <ScrollView contentContainerStyle={[styles.page, { paddingBottom: insets.bottom + 24 }]}>
       <GlassCard lit radius={24} style={styles.cal}>
@@ -112,11 +112,7 @@ export function PlanCalendar({
             </RNText>
           ))}
           {cells.map((c) => {
-            const dateWords = new Intl.DateTimeFormat(i18n.language, {
-              weekday: "long",
-              day: "numeric",
-              month: "long",
-            }).format(new Date(`${c.ymd}T12:00:00`));
+            const dateWords = calendarDayName(i18n.language, c.ymd);
             const dayEntries = days.get(c.ymd);
             const count = dayEntries?.length ?? 0;
             const dateWithToday =

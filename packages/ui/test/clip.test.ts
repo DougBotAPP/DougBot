@@ -30,11 +30,18 @@ test("without Intl.Segmenter it loads and keeps surrogate pairs whole", async ()
     // A fresh copy of the module, loaded now that the API is gone (the query keeps it apart from the one above).
     const fresh = "../src/clip.ts?no-segmenter";
     const bare = (await import(fresh)) as typeof import("../src/clip");
+    expect(bare.splitWhole("ab😀c")).toEqual(["a", "b", "😀", "c"]);
     expect(bare.cutWhole("ab😀", 3)).toBe("ab");
     expect(bare.cutWhole("ab😀", 4)).toBe("ab😀");
     expect(bare.clipWhole("ab😀cd", 4)).toBe("ab…");
     expect(bare.clipWhole("ab😀cd", 5)).toBe("ab😀…");
     expect(bare.cutWhole("😀😀", 1)).toBe("");
+    for (let n = 1; n <= 24; n++) {
+      const fill = "x".repeat(n - 1);
+      const text = `${fill}🚀more`;
+      expect(bare.wordPrefix(text, n)).toBe(fill);
+      expect(bare.clipWords(text, n + 1)).toBe(`${fill}…`);
+    }
     expect(bare.clipWhole("oi", 10)).toBe("oi");
     // Pairs only, not graphemes: proof this is the module loaded without the API.
     expect(bare.cutWhole(`a${FAMILY}b`, 5)).toBe("a👨\u200d");

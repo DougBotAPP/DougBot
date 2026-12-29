@@ -7,47 +7,20 @@ import {
   appRecordsTopic,
   ConflictError,
   createAppRecord,
-  createArtifact,
   deleteAppRecord,
   ForbiddenError,
   getAppRecord,
   listAppRecords,
   NotFoundError,
-  publishAppRelease,
-  saveLocalApp,
   storageUsage,
   updateAppRecord,
   ValidationError,
   writeAppRecordsFromAgent,
 } from "../src";
+import { setupEach } from "./fixtures";
+import { installApp } from "./local-app-fixtures";
 
-import { type Fixture, setup } from "./fixtures";
-
-let f: Fixture;
-afterEach(async () => {
-  await f?.close();
-});
-async function install(manifest: AppManifestV1) {
-  f = await setup();
-  const deps = { db: f.db, pubsub: f.pubsub, artifacts: f.artifactDeps },
-    orgId = f.org.id,
-    userId = f.owner.id;
-  const actor = { type: "agent" as const, agentId: f.agent.id, channelId: f.general.id };
-  const src = await createArtifact(f.artifactDeps, actor, orgId, {
-    title: "Page",
-    channelId: f.general.id,
-    content: { kind: "html", html: "<p>App</p>" },
-  });
-  const { app } = await saveLocalApp(deps, userId, orgId, { artifactId: src.id, manifest });
-  const appId = app.id;
-  const release = await publishAppRelease(deps, userId, orgId, appId, {
-    slug: "my-app",
-    visibility: "public",
-    allowAnonInbox: true,
-    acknowledgeWarnings: true,
-  });
-  return { deps, orgId, appId, userId, src, actor, release };
-}
+const setup = setupEach(afterEach);
 
 const manifest: AppManifestV1 = {
   version: 1,
@@ -69,7 +42,7 @@ const principal: AppPrincipal = {
 };
 const other: AppPrincipal = { ...principal, kind: "external", memberUserId: null, appUserId: "b", team: false };
 test("ownership also applies to get, aggregate, update and delete. CAS, counters and post-commit signals", async () => {
-  const { orgId, appId, deps } = await install(manifest);
+  const { f, orgId, appId, deps } = await installApp(await setup(), manifest);
   const c = { orgId, appId, principal, env: "live" as const, collection: "personal" };
   const external = { ...c, principal: other };
   const events: unknown[] = [];
@@ -93,7 +66,7 @@ test("ownership also applies to get, aggregate, update and delete. CAS, counters
   expect(events).toHaveLength(3);
 });
 test("shared rows, draft separation, parameterized filters, keysets and grouped numeric aggregates", async () => {
-  const { orgId, appId, deps } = await install(manifest);
+  const { orgId, appId, deps } = await installApp(await setup(), manifest);
   const c = { orgId, appId, principal, env: "live" as const, collection: "shared" };
   for (const score of [2, 3, 2, 11]) await createAppRecord(deps, c, { title: score === 11 ? "x" : "y", score });
   const opts = { sort: { field: "score", direction: "asc" as const }, limit: 2 };
@@ -135,7 +108,7 @@ test("shared rows, draft separation, parameterized filters, keysets and grouped 
   await expect(listAppRecords(deps, { ...c, principal: null })).rejects.toBeInstanceOf(ForbiddenError);
 });
 test("agent publishing uses DB field grants, refuses PII, credentials, unapproved updates and deletion", async () => {
-  const { orgId, appId, deps } = await install(manifest);
+  const { f, orgId, appId, deps } = await installApp(await setup(), manifest);
   const c = { orgId, appId, env: "live" as const, collection: "published", agentId: f.agent.id };
   for (const data of [
     { score: 4 },
@@ -163,7 +136,7 @@ test("agent publishing uses DB field grants, refuses PII, credentials, unapprove
   );
 });
 test("opaque anonymous inbox receipts, nested secret refusal, row and byte caps are transactional", async () => {
-  const { orgId, appId, deps } = await install(manifest);
+  const { f, orgId, appId, deps } = await installApp(await setup(), manifest);
   const c = { orgId, appId, env: "live" as const, collection: "inbox", principal: null };
   expect(await createAppRecord(deps, c, { title: "lead" })).toEqual({ receipt: expect.any(String) });
   await expect(listAppRecords(deps, c)).rejects.toBeInstanceOf(ForbiddenError);
@@ -184,7 +157,7 @@ test("opaque anonymous inbox receipts, nested secret refusal, row and byte caps 
 });
 
 test("every preset answers each kind of visitor the same way on all six operations, and no other workspace", async () => {
-  const { orgId, appId, deps } = await install(manifest);
+  const { orgId, appId, deps } = await installApp(await setup(), manifest);
   const people = { team: principal, guest: other, anonymous: null };
   const ops = ["create", "list", "get", "aggregate", "update", "delete"] as const;
   const rules = {
@@ -228,7 +201,7 @@ test("every preset answers each kind of visitor the same way on all six operatio
   await expect(createAppRecord(deps, foreign, { title: "x" })).rejects.toBeInstanceOf(NotFoundError);
 }, 30_000);
 test("what the database cannot hold is refused as a bad request, in records, filters and cursors", async () => {
-  const { orgId, appId, deps } = await install(manifest);
+  const { orgId, appId, deps } = await installApp(await setup(), manifest);
   const c = { orgId, appId, env: "live" as const, collection: "shared", principal };
   let deep: unknown = 1;
   for (let i = 0; i < 3000; i++) deep = [deep];
@@ -261,7 +234,7 @@ test("what the database cannot hold is refused as a bad request, in records, fil
   expect((await listAppRecords(deps, c, { sort, cursor: nextCursor })).records).toHaveLength(1);
 });
 test("a numeric code under a secret's name is refused, and ordinary words and scores are kept", async () => {
-  const { orgId, appId, deps } = await install(manifest);
+  const { orgId, appId, deps } = await installApp(await setup(), manifest);
   const c = { orgId, appId, env: "live" as const, collection: "inbox", principal: null };
   for (const meta of [{ cvv: 123 }, { a: [{ password: 12345 }] }, { senha: { pin: 9911 } }])
     await expect(createAppRecord(deps, c, { meta })).rejects.toMatchObject({ code: "secret_refused" });

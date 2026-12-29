@@ -16,12 +16,11 @@ import {
   unwrapToolCall,
   withToolGroup,
 } from "../src";
-import { type Fixture, setup } from "./fixtures";
+import { setupEach } from "./fixtures";
 
 /** Few direct tools, the rest behind `tool_call` (docs/adr/doug-0068-agent-as-cli-session.md §4). */
 
-let f: Fixture;
-afterEach(() => f?.close());
+const setup = setupEach(afterEach);
 
 const tool = (name: string, description: string): BrainTool => ({
   name,
@@ -172,7 +171,7 @@ test("questions leave the authoring schemas in discovery and retain priority, ma
 });
 
 test("on: the bridge lists the catalog; tool_call runs the inner tool through the gateway, recorded as that tool", async () => {
-  f = await setup({ artifactTools: true, chatTools: true });
+  const f = await setup({ artifactTools: true, chatTools: true });
   await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, { body: "@dev oi" });
   await drainOutbox(f.db, f.handlers);
   const [run] = await f.db.select().from(schema.agentRuns);
@@ -248,7 +247,7 @@ test("on: the bridge lists the catalog; tool_call runs the inner tool through th
 test("page totals on a zero-argument read stay on the wrapper, including in the recorded call", async () => {
   const name = "inventory_list";
   const received: Record<string, unknown>[] = [];
-  f = await setup({
+  const f = await setup({
     contextTools: true,
     toolSources: [
       {

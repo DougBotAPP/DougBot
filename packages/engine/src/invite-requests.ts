@@ -663,10 +663,7 @@ async function file(
           .where(and(inArray(users.id, admins), accountInUse))
       : [];
     const hour = now.toISOString().slice(0, 13);
-    for (const g of emailsByLocale(
-      people.map((p) => ({ email: p.email, locale: emailLocale(p.locale) })),
-      `join-request:${orgId}:${hour}`,
-    )) {
+    for (const g of emailsByLocale(people, `join-request:${orgId}:${hour}`)) {
       await queueEmail(tx, {
         orgId,
         key: g.key,
@@ -1609,10 +1606,7 @@ export async function requestNewInvitation(db: Database, publicUrl: string, toke
     .select({ email: users.email, locale: users.locale })
     .from(users)
     .where(inArray(users.id, recipientIds));
-  const groups = emailsByLocale(
-    people.map((p) => ({ email: p.email, locale: emailLocale(p.locale) })),
-    `invite-request:${invitation.id}`,
-  );
+  const groups = emailsByLocale(people, `invite-request:${invitation.id}`);
   for (const { locale, to, key } of groups) {
     await queueEmail(db, {
       orgId: invitation.orgId,

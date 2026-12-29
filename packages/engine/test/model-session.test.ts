@@ -1,14 +1,11 @@
 import { afterEach, expect, test } from "bun:test";
 import { brainSessionId, drainOutbox, postPersonMessage } from "../src";
-import { type Fixture, setup } from "./fixtures";
+import { setupEach } from "./fixtures";
 
-let f: Fixture;
-afterEach(async () => {
-  await f?.close();
-});
+const setup = setupEach(afterEach);
 
 test("an agent's calls carry its conversation's session: the same in one conversation, another in the next", async () => {
-  f = await setup();
+  const f = await setup();
   const say = async (channelId: string, body: string) => {
     await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, channelId, { body });
     await drainOutbox(f.db, f.handlers);

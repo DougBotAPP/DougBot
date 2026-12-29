@@ -1,6 +1,7 @@
 import { type Agent, useAgents } from "@dougbot/client";
 import {
   type AccessResource,
+  accessCell,
   asksAt,
   type Level,
   type LevelState,
@@ -50,7 +51,7 @@ export function AccessScreen({ agentId }: { agentId?: string } = {}) {
   const set = useSetLevels();
   const [kind, setKind] = useState<AccessKind>("connector");
   const [pending, setPending] = useState<Record<string, Level>>({});
-  const first = list.map((a) => access.byAgent.get(a.id)).find((x) => x !== undefined);
+  const first = access.byAgent.values().next().value;
   const columns = accessColumns(first, kind);
   const table = first !== undefined && columns.length > 0 && !access.loading;
   const busyAgents = new Set(Object.keys(pending).map((k) => k.split("|")[0]));
@@ -147,7 +148,7 @@ export function AccessScreen({ agentId }: { agentId?: string } = {}) {
                           leading: <ConnectorIcon def={item?.def ?? null} image={item?.image} label={name} size={30} />,
                         }
                       : { icon: AREA_ICON[col.area ?? ""] ?? "circle" };
-                    const r = mine.find((x) => x.id === col.id);
+                    const r = accessCell(mine, col.id);
                     if (!r) return <GroupedRow key={col.id} {...lead} label={name} value={t("access.level.none")} />;
                     const level = pending[`${a.id}|${r.id}`] ?? levelOf(r);
                     const asks = asksAt(r, level).length > 0;

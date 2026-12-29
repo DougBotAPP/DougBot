@@ -23,7 +23,7 @@ import { createRoute, z } from "@hono/zod-openapi";
 import type { Context } from "hono";
 import { apiError, domainErrorResponse } from "../../http/errors";
 import type { AppDeps } from "./context";
-import { createAppRouter, requireSession } from "./context";
+import { createAppRouter, requireSession, scalar } from "./context";
 
 const tags = ["HomeWidgets"];
 
@@ -335,9 +335,9 @@ export function homeWidgetRoutes(deps: AppDeps) {
       path: "/organizations/{orgId}/home-widgets/_meta",
       tags,
       summary: "Douggy Widgets capability metadata",
-      request: { params: z.object({ orgId: z.string() }) },
+      request: { params: z.object({ orgId: scalar.text }) },
       responses: {
-        200: { description: "OK", content: { "application/json": { schema: z.object({ enabled: z.boolean() }) } } },
+        200: { description: "OK", content: { "application/json": { schema: z.object({ enabled: scalar.boolean }) } } },
       },
     }),
     (c) => c.json({ enabled: deps.config.HOME_WIDGETS }, 200),

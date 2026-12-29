@@ -4,6 +4,7 @@ import { domWindow, setupDom } from "@dougbot/ui/testing/dom";
 setupDom();
 
 import type { ApiClient, ConversationSession, Message, WorkView } from "@dougbot/client";
+import { exhaust } from "@dougbot/ui/testing/property";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { storeSessionTabs } from "@/lib/session-tabs-store";
 import {
@@ -26,8 +27,16 @@ import { renderApp, screen, settle } from "./render";
  * tab, and the open tabs stay through a reload.
  */
 
-beforeEach(() => localStorage.clear());
-afterEach(() => cleanup());
+const device = domWindow().happyDOM.settings.device;
+let motion = device.prefersReducedMotion;
+beforeEach(() => {
+  motion = device.prefersReducedMotion;
+  localStorage.clear();
+});
+afterEach(() => {
+  device.prefersReducedMotion = motion;
+  cleanup();
+});
 
 const EPOCH = "1970-01-01T00:00:00.000Z";
 let clock = Date.parse("2026-12-10T12:00:00.000Z");
@@ -545,7 +554,6 @@ describe("renaming a tab", () => {
  * messages each, and a list that measures: 3000px tall in a 500px window, glides recorded.
  */
 async function openLong(lastReadAt?: string) {
-  const device = domWindow().happyDOM.settings.device;
   device.prefersReducedMotion = "no-preference";
   const state = seedState();
   withChatPrefs(state, { advanced: false });
@@ -587,7 +595,7 @@ async function openLong(lastReadAt?: string) {
 }
 
 describe("going to another tab", () => {
-  test("its conversation opens at its end at once, never gliding down through all of it", async () => {
+  test("997e782a5c switching sessions always lands at the end without a glide across different window heights", async () => {
     const { log, box, glides } = await openLong();
     await press(plus("Ada"));
     expect(active()).toBe("Nova sessão");
@@ -604,24 +612,38 @@ describe("going to another tab", () => {
     expect(document.querySelector(".channel__unread")).toBeNull();
     expect(glides.filter((g) => g === "smooth")).toEqual([]);
     expect(log.scrollTop).toBe(3000);
-  });
+    for (const height of [501, 1200, 8100]) {
+      const other = tabs()[1];
+      if (!other) throw Error("missing second tab");
+      await press(other);
+      box.height = height;
+      log.scrollTop = 0;
+      await press(tabs()[0] as HTMLElement);
+      expect(active()).toBe("Campanha de Natal");
+      expect(log.scrollTop).toBe(height);
+      expect(glides).not.toContain("smooth");
+      expect(document.querySelector(".channel__unread")).toBeNull();
+    }
+  }, 15000);
 
-  test("with something it never showed since the last read, it opens at the 'Novas' line", async () => {
-    // Read up to 10:25 of the first conversation: Ada's 10:21 and 10:23 were seen, her 10:25 wasn't.
-    const { glides } = await openLong("2026-12-09T10:24:30.000Z");
-    const menu = within(document.querySelector(".lab-head") as HTMLElement).getByRole("button", {
-      name: "Outras sessões",
+  exhaust([0, 2, 4, 8], (read) => {
+    test(`opening another session lands at the first unread agent reply after minute ${read}`, async () => {
+      const since = new Date(Date.parse("2026-12-09T10:20:30.000Z") + read * 60000).toISOString();
+      const { glides } = await openLong(since);
+      const menu = within(document.querySelector(".lab-head") as HTMLElement).getByRole("button", {
+        name: "Outras sessões",
+      });
+      await act(async () => fireEvent.pointerDown(menu, { button: 0, ctrlKey: false }));
+      await settle(6);
+      await press(await screen().findByRole("menuitem", { name: /Relatório da semana/ }));
+      expect(active()).toBe("Relatório da semana");
+      const line = document.querySelector(".channel__unread");
+      expect(line).not.toBeNull();
+      // The line goes before the first message after the read mark that isn't the person's own.
+      const after = line?.nextElementSibling;
+      expect(after?.textContent).toContain(`Mensagem ${read + 1} do relatório`);
+      expect(glides.filter((g) => g === "smooth")).toEqual([]);
     });
-    await act(async () => fireEvent.pointerDown(menu, { button: 0, ctrlKey: false }));
-    await settle(6);
-    await press(await screen().findByRole("menuitem", { name: /Relatório da semana/ }));
-    expect(active()).toBe("Relatório da semana");
-    const line = document.querySelector(".channel__unread");
-    expect(line).not.toBeNull();
-    // The line goes before the first message after the read mark that isn't the person's own.
-    const after = line?.nextElementSibling;
-    expect(after?.textContent).toContain("Mensagem 5 do relatório");
-    expect(glides.filter((g) => g === "smooth")).toEqual([]);
   });
 });
 
@@ -857,7 +879,6 @@ function mockStripGeometry(el: HTMLElement, initialWidth: number, tabWidth = 120
 
 describe("overflow navigation in narrow windows", () => {
   async function openOverflowing(withClosed = false) {
-    const device = domWindow().happyDOM.settings.device;
     device.prefersReducedMotion = "no-preference";
     const seed = seedManySessions();
     const { server, state, view } = await open(ADA_ID, seed, (fakeState, channelId) => {

@@ -1,14 +1,32 @@
-import type { Query, QueryClient } from "@tanstack/react-query";
+import { notifyManager, type QueryClient, type QueryKey } from "@tanstack/react-query";
+import { firstRow, revise, rowLookup } from "../lib/row-lookup";
 import { keys } from "./keys";
-import type { Issue } from "./types";
+import type { Issue, UnreadTask } from "./types";
+
+const taskRow = rowLookup<UnreadTask>((row) => row.issueId, "first");
+
+/** The sidebar needs only totals. Build a lookup once per immutable response when the board asks for rows. */
+export function taskMarks(list: readonly UnreadTask[] | undefined, issueId?: string) {
+  if (!list?.length) return { unread: 0, mentions: 0 };
+  if (issueId === undefined) {
+    let unread = 0,
+      mentions = 0;
+    for (const row of list) {
+      if (row.unread > 0) unread++;
+      mentions += row.mentions;
+    }
+    return { unread, mentions };
+  }
+  const found = taskRow(list, issueId);
+  return { unread: found?.unread ?? 0, mentions: found?.mentions ?? 0 };
+}
 
 /**
  * The task lists of a workspace this app holds (its board's own read and every search of it): the ones a change writes
  * into, so a task that changed shows at once instead of after a read of every task in the workspace.
  */
 export const issueListsOf = (orgId: string) => ({
-  queryKey: keys.issues(orgId),
-  predicate: (q: Query) => q.queryKey[3] === "list",
+  queryKey: [...keys.issues(orgId), "list"] as const,
 });
 
 /**
@@ -33,50 +51,100 @@ export function isIssue(value: unknown): value is Issue {
   return typeof i.id === "string" && typeof i.number === "number" && typeof i.status === "string";
 }
 
-/**
- * A task as the server has it now, written into every list that holds it (into a board it belongs in, for a task just
- * created): one change shows on the board at once, and the board does not read every task of the workspace to see it. A
- * task that left a project's board (it went to another project) leaves that list, as the next read of it would.
- */
-export function writeIssueIntoLists(qc: QueryClient, orgId: string, issue: Issue) {
-  for (const [key, list] of qc.getQueriesData<Issue[]>(issueListsOf(orgId))) {
-    if (!list) continue;
-    const at = list.findIndex((i) => i.id === issue.id);
-    if (at < 0) {
-      if (listTakes(key, issue)) qc.setQueryData(key, [issue, ...list]);
-      continue;
-    }
-    if (boardTakes(key, issue) === false) {
-      qc.setQueryData(
-        key,
-        list.filter((i) => i.id !== issue.id),
-      );
-      continue;
-    }
-    if (list[at] === issue) continue;
-    const next = [...list];
-    next[at] = issue;
-    qc.setQueryData(key, next);
-  }
+const detailsOf = (orgId: string) => ({ queryKey: [...keys.issues(orgId), "one"] as const });
+type IssuePage = Issue | Issue[];
+type Scope = { queryKey: QueryKey };
+
+// Use the actual query, including when several entries have the same key and different custom hashes.
+function editPages<Page = IssuePage>(
+  qc: QueryClient,
+  scopes: Scope[],
+  change: (page: Page, key: QueryKey) => Page | undefined,
+  undo?: (() => void)[],
+) {
+  const cache = qc.getQueryCache();
+  notifyManager.batch(() => {
+    for (const scope of scopes)
+      for (const q of cache.findAll(scope)) {
+        const old = q.state.data as Page | undefined;
+        if (!old || cache.get(q.queryHash) !== q) continue;
+        const next = change(old, q.queryKey);
+        if (!next || next === old) continue;
+        if (!undo) {
+          q.setData(next, { manual: true });
+          continue;
+        }
+        // A preview is not a successful fetch. Keep the server timestamp and any invalidation.
+        const version = q.state.dataUpdateCount + 1;
+        q.setState({ data: next, dataUpdateCount: version });
+        undo.push(() => {
+          if (cache.get(q.queryHash) !== q) return;
+          // A later event or another preview owns this page. Reconcile with the server on conflict.
+          if (q.state.data === next && q.state.dataUpdateCount === version)
+            q.setState({ data: old, dataUpdateCount: version + 1 });
+          else void qc.invalidateQueries({ ...scope, predicate: (current) => current === q });
+        });
+      }
+  });
 }
 
-/** A deleted task leaves every list it was in. */
+/** Preview only the affected rows. A failed operation restores only pages it wrote. */
+export function previewIssues(
+  qc: QueryClient,
+  orgId: string,
+  scope: "list" | "one" | "both",
+  change: (row: Issue) => Issue | undefined,
+) {
+  const scopes: Scope[] = [issueListsOf(orgId), detailsOf(orgId)].filter(
+    (s) => scope === "both" || s.queryKey[3] === scope,
+  );
+  return previewPages<IssuePage>(qc, scopes, (page) => (Array.isArray(page) ? revise(page, change) : change(page)));
+}
+
+export async function previewPages<T>(qc: QueryClient, scopes: Scope[], change: (page: T) => T | undefined) {
+  await Promise.all(scopes.map((filter) => qc.cancelQueries(filter)));
+  const undo: (() => void)[] = [];
+  editPages<T>(qc, scopes, change, undo);
+  return () =>
+    notifyManager.batch(() => {
+      for (const restore of undo) restore();
+    });
+}
+
+/** One event or a batch of distinct tasks. Keep detail-only fields such as sub-issues. */
+export function writeIssues(qc: QueryClient, orgId: string, rows: readonly Issue[]) {
+  if (!rows.length) return;
+  const single = rows.length === 1 ? rows[0] : undefined;
+  const incoming = single ? null : new Map(rows.map((row) => [row.id, row]));
+  editPages(qc, [issueListsOf(orgId), detailsOf(orgId)], (page, key) => {
+    if (!Array.isArray(page)) {
+      const row = single?.id === page.id ? single : incoming?.get(page.id);
+      return row && { ...page, ...row };
+    }
+    if (single) {
+      const at = firstRow(page, single.id);
+      if (at === page.length) return listTakes(key, single) ? [single, ...page] : page;
+      if (boardTakes(key, single) === false) return page.filter((t) => t.id !== single.id);
+      if (page[at] === single) return page;
+      const next = page.slice();
+      next[at] = single;
+      return next;
+    }
+    const missing = new Map(incoming);
+    const kept = revise(page, (old) => {
+      const row = missing.get(old.id);
+      if (!row) return old;
+      missing.delete(old.id);
+      return boardTakes(key, row) === false ? undefined : row;
+    });
+    // Prepending one card at a time puts new cards in reverse response order.
+    const added = [...missing.values()].filter((row) => listTakes(key, row));
+    return added.length ? added.reverse().concat(kept) : kept;
+  });
+}
+
 export function dropIssueFromLists(qc: QueryClient, orgId: string, id: string) {
-  for (const [key, list] of qc.getQueriesData<Issue[]>(issueListsOf(orgId))) {
-    if (list?.some((i) => i.id === id))
-      qc.setQueryData(
-        key,
-        list.filter((i) => i.id !== id),
-      );
-  }
-}
-
-/**
- * A task's own read (its page's, its dialog's) as the server has it now: the parts of a detail the list doesn't carry
- * (its sub-issues) stay, as a patch of its fields leaves them.
- */
-export function writeIssueToOne(qc: QueryClient, orgId: string, issue: Issue) {
-  qc.setQueriesData<Issue>({ queryKey: keys.issues(orgId), predicate: (q) => q.queryKey[3] === "one" }, (old) =>
-    old && old.id === issue.id ? { ...old, ...issue } : old,
+  editPages(qc, [issueListsOf(orgId)], (page) =>
+    Array.isArray(page) ? revise(page, (row) => (row.id === id ? undefined : row), id) : page,
   );
 }

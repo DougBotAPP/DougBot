@@ -9,7 +9,7 @@ import { can } from "@dougbot/client/lib/permissions";
 import { Icon, Popover, useHoverCard, useNow } from "@dougbot/ui";
 import { planWindows } from "@dougbot/ui/plan-state";
 import { useNavigate } from "@tanstack/react-router";
-import { lazy, Suspense, useEffect } from "react";
+import { lazy, Suspense, useEffect, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { useDirectory } from "@/hooks/useDirectory";
@@ -54,15 +54,19 @@ export function RailUsage({ side = "left", names = false }: { side?: "top" | "le
   const mediaOn = useMediaOn() && !walletOn;
   const media = useMediaOverview(org.id, mediaOn).data;
 
-  const rows = buildRailUsageRows({
-    t,
-    planUsage: planUsage.data,
-    mine: ai.data,
-    agents: dir.agents,
-    meUserId: me.user.id,
-    credentials: keys ?? [],
-  });
-  const apiSummary = apiSpendSummary(planUsage.data);
+  const rows = useMemo(
+    () =>
+      buildRailUsageRows({
+        t,
+        planUsage: planUsage.data,
+        mine: ai.data,
+        agents: dir.agents,
+        meUserId: me.user.id,
+        credentials: keys ?? [],
+      }),
+    [t, planUsage.data, ai.data, dir.agents, me.user.id, keys],
+  );
+  const apiSummary = useMemo(() => apiSpendSummary(planUsage.data), [planUsage.data]);
   const credits = walletOn
     ? wallet?.available && wallet.balance !== null
       ? wallet.balance

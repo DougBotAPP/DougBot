@@ -32,14 +32,9 @@ import {
   WELCOME_JOB,
   welcomeLane,
 } from "../src/right-hand-welcome";
-import { addUser, everyoneWithout, type Fixture, SECRET, setup } from "./fixtures";
+import { addUser, everyoneWithout, type Fixture, SECRET, setupEach } from "./fixtures";
 
-let f: Fixture;
-afterEach(async () => {
-  const current = f;
-  f = undefined as unknown as Fixture;
-  await current?.close();
-});
+const setup = setupEach(afterEach);
 
 const DAY = 24 * 3_600_000;
 const PUBLIC = "https://agentes.test/";
@@ -82,7 +77,7 @@ const joinedAgo = (fx: Fixture, userId: string, days: number) =>
 
 describe("who is greeted", () => {
   test("a person who joins gets one message in their own DM, in their language, with the areas to tap", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     const lodi = await lodiOf(f);
     const bia = await join(f, "bia");
     const jobs = await welcomeJobs(f);
@@ -126,7 +121,7 @@ describe("who is greeted", () => {
   });
 
   test("an accepted invitation queues it, and an English reader reads English", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     const { token } = await createInvitation(f.db, f.owner.id, f.org.id, { email: "caio@example.com", secret: SECRET });
     const caio = { id: (await addUser(f.db, "caio")).id, email: "caio@example.com" };
     await f.db.update(schema.users).set({ locale: "en" }).where(eq(schema.users.id, caio.id));
@@ -143,7 +138,7 @@ describe("who is greeted", () => {
   });
 
   test("an approved request to join queues it once and gives one message", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     const deps = { db: f.db, pubsub: f.pubsub, rateLimiter: createMemoryRateLimiter() };
     const { token } = await inviteLink(f.db, SECRET, f.owner.id, f.org.id);
     const dora = await addUser(f.db, "dora");
@@ -165,7 +160,7 @@ describe("who is greeted", () => {
   });
 
   test("someone whose area the onboarding knows is not asked to tap it again", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     const bia = await join(f, "bia");
     await f.db.update(schema.users).set({ workArea: "sales" }).where(eq(schema.users.id, bia.id));
     await greet(f, bia.id);
@@ -181,7 +176,7 @@ describe("who is greeted", () => {
 
 describe("silence", () => {
   test("once per person and workspace: not on a second run of the job, not on a rejoin", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     const bia = await join(f, "bia");
     // Two runs started together, then a retry after both ended.
     await Promise.all([greet(f, bia.id), greet(f, bia.id)]);
@@ -201,7 +196,7 @@ describe("silence", () => {
   });
 
   test("never the workspace's creator, nor any owner", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     expect(await welcomeJobs(f)).toEqual([]);
     // Nor an owner invited later, with the first-run checklist there or not.
     const dora = await join(f, "dora", "owner");
@@ -216,7 +211,7 @@ describe("silence", () => {
   });
 
   test("none with the workspace's switch off, and none later for who was missed", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     await updateOrgSettings(f.db, f.owner.id, f.org.id, { welcomePeople: false });
     const bia = await join(f, "bia");
     await greet(f, bia.id);
@@ -228,7 +223,7 @@ describe("silence", () => {
   });
 
   test("none when they wrote first", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     const lodi = await lodiOf(f);
     const bia = await join(f, "bia");
     const dm = await openPersonAgentDm(f.db, f.org.id, bia.id, lodi.id);
@@ -238,7 +233,7 @@ describe("silence", () => {
   });
 
   test("none on a hold, in a closed workspace, for someone who left or someone it may not talk to", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     const org = (set: Partial<typeof schema.organizations.$inferInsert>) =>
       f.db.update(schema.organizations).set(set).where(eq(schema.organizations.id, f.org.id));
     const bia = await join(f, "bia");
@@ -272,7 +267,7 @@ describe("while they are new", () => {
     newcomerBlock(fx.db, { orgId: fx.org.id, agentId: "lodi", personId });
 
   test("its prompt says so in their DM: one agent, their own area, nobody else's data", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     const lodi = await lodiOf(f);
     const bia = await join(f, "bia");
     const caio = await join(f, "caio");
@@ -292,7 +287,7 @@ describe("while they are new", () => {
   });
 
   test("gone once they have an agent, after 30 days, for an owner and with the switch off", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     const bia = await join(f, "bia");
     await joinedAgo(f, bia.id, NEWCOMER_DAYS + 1);
     expect(await block(f, bia.id)).toBe("");
@@ -323,7 +318,7 @@ describe("the first task (docs/adr/doug-0041-doug-defaults.md)", () => {
     (await welcomeLane.promptBlock?.(fx.db, { orgId: fx.org.id, agentId: (await lodiOf(fx)).id, personId })) ?? "";
 
   test("the owner whose onboarding ends is asked once, quietly, in their DM, in their language", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     const lodi = await lodiOf(f);
     expect(await firstTaskBlock(f.db, { orgId: f.org.id, agentId: lodi.id, personId: f.owner.id })).toBe("");
     await ending(f);
@@ -357,7 +352,7 @@ describe("the first task (docs/adr/doug-0041-doug-defaults.md)", () => {
   });
 
   test("a delayed onboarding job never interrupts an owner who already wrote to Doug", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     const lodi = await lodiOf(f);
     const dm = await openPersonAgentDm(f.db, f.org.id, f.owner.id, lodi.id);
     await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, dm.id, { body: "Organize my notes" });
@@ -366,7 +361,7 @@ describe("the first task (docs/adr/doug-0041-doug-defaults.md)", () => {
   });
 
   test("a personal workspace offers individual tasks in its owner's language without invoking a model", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     await f.db.update(schema.users).set({ locale: "en" }).where(eq(schema.users.id, f.owner.id));
     await f.db
       .insert(schema.organizationSettings)
@@ -383,7 +378,7 @@ describe("the first task (docs/adr/doug-0041-doug-defaults.md)", () => {
   });
 
   test("while the ask is fresh its prompt says to do the task now and offer the routine", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     const lodi = await lodiOf(f);
     await ending(f);
     await ask(f, f.owner.id);
@@ -408,7 +403,7 @@ describe("the first task (docs/adr/doug-0041-doug-defaults.md)", () => {
   });
 
   test("nothing for a member, with the switch off, on a hold, or for an owner who left", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     const bia = await join(f, "bia");
     await ask(f, bia.id);
     await updateOrgSettings(f.db, f.owner.id, f.org.id, { welcomePeople: false });
@@ -433,7 +428,7 @@ describe("the first task (docs/adr/doug-0041-doug-defaults.md)", () => {
   });
 
   test("someone new who hands over a task gets it done before their agent", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     const bia = await join(f, "bia");
     expect(await newcomerBlock(f.db, { orgId: f.org.id, agentId: "lodi", personId: bia.id })).toContain(
       "do it now yourself",
@@ -442,7 +437,7 @@ describe("the first task (docs/adr/doug-0041-doug-defaults.md)", () => {
 });
 
 test("the lane is built: its switch shows and its job is the server's", async () => {
-  f = await setup({ rightHand: true });
+  const f = await setup({ rightHand: true });
   expect(welcomeLane.live).toBe(true);
   expect(liveLodiSwitches()).toContain("welcomePeople");
   expect(Object.keys(welcomeLane.jobs)).toEqual([WELCOME_JOB, FIRST_TASK_JOB]);

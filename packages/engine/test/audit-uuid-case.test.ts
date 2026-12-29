@@ -1,14 +1,13 @@
 import { afterEach, expect, test } from "bun:test";
 import { listAudit, recordAudit, verifyAuditChain } from "../src";
-import { type Fixture, setup } from "./fixtures";
+import { setupEach } from "./fixtures";
 
-let f: Fixture;
-afterEach(() => f?.close());
+const setup = setupEach(afterEach);
 
 // docs/adr/doug-0152-auditable-ai-governance.md: `z.uuid()` takes capitals from a route's path; the `uuid` columns give
 // them back lower-case, so a row hashed as given would never verify.
 test("an org, run or channel id in capitals is hashed as stored: the trail still verifies", async () => {
-  f = await setup();
+  const f = await setup();
   const before = (await verifyAuditChain(f.db, f.org.id)).headSeq;
   await recordAudit(f.db, {
     orgId: f.org.id,
@@ -36,7 +35,7 @@ test("an org, run or channel id in capitals is hashed as stored: the trail still
 });
 
 test("writers with differently-cased ids share one chain: no fork, no unique violation", async () => {
-  f = await setup();
+  const f = await setup();
   const before = (await verifyAuditChain(f.db, f.org.id)).headSeq;
   const write = (orgId: string, i: number) =>
     recordAudit(f.db, {

@@ -23,17 +23,7 @@ import { z } from "@hono/zod-openapi";
 import type { Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { apiError, errorResponse } from "../../http/errors";
-import {
-  type AppDeps,
-  body,
-  createAppRouter,
-  errors,
-  json,
-  noContent,
-  OrgParams,
-  requireSession,
-  sessionRoutes,
-} from "./context";
+import { type AppDeps, body, described, errors, json, OrgParams, organizationRoutes, returns, scalar } from "./context";
 
 const tags = ["Vault"];
 
@@ -98,118 +88,115 @@ export const VaultContactFields = z
 
 export const VaultAccess = z
   .object({
-    everyone: z
-      .boolean()
-      .openapi({ description: "Team items: everyone in the workspace. Ignored for personal items." }),
-    roleIds: z.array(z.uuid()).max(100).openapi({ description: "The workspace's own roles whose people see it." }),
+    everyone: described.boolean("Team items: everyone in the workspace. Ignored for personal items."),
+    roleIds: z.array(scalar.uuid).max(100).openapi({ description: "The workspace's own roles whose people see it." }),
     userIds: z.array(z.string().min(1).max(200)).max(500),
-    allAgents: z.boolean().openapi({
-      description: "Every agent may use it (for a personal item: any agent, when its owner is the one asking).",
-    }),
-    agentIds: z.array(z.uuid()).max(200),
+    allAgents: described.boolean(
+      "Every agent may use it (for a personal item: any agent, when its owner is the one asking).",
+    ),
+    agentIds: z.array(scalar.uuid).max(200),
   })
   .openapi("VaultAccess");
 
 export const VaultItem = z
   .object({
-    id: z.uuid(),
+    id: scalar.uuid,
     kind: Kind,
     scope: Scope,
-    ownerUserId: z.string().nullable().openapi({ description: "The owner of a personal item." }),
-    title: z.string(),
-    description: z.string(),
-    website: z.string().nullable().openapi({ description: "Login: `https://host[:port]`." }),
+    ownerUserId: described.nullableText("The owner of a personal item."),
+    title: scalar.text,
+    description: scalar.text,
+    website: described.nullableText("Login: `https://host[:port]`."),
     match: Match,
-    username: z.string().nullable(),
-    keyName: z.string().nullable().openapi({ description: "Key: the variable name." }),
-    keyHint: z.string().nullable().openapi({ description: "Key: its last 4 characters, to tell keys apart." }),
-    hasSecret: z.boolean().openapi({ description: "Login or key: a value is saved. The value itself never is here." }),
+    username: scalar.nullableText,
+    keyName: described.nullableText("Key: the variable name."),
+    keyHint: described.nullableText("Key: its last 4 characters, to tell keys apart."),
+    hasSecret: described.boolean("Login or key: a value is saved. The value itself never is here."),
     contact: VaultContactFields.nullable().openapi({
       description: "A contact's fields, only in one item's details: null in the list, and for logins and keys.",
     }),
-    connectionId: z.uuid().nullable().openapi({ description: "Null: kept here (built-in)." }),
-    sourceName: z.string().nullable().openapi({ description: "The source's brand name when external (`1Password`)." }),
-    accessFromConnection: z.boolean().openapi({
-      description: "External items follow their connection's access until someone changes theirs.",
-    }),
+    connectionId: described.nullableUuid("Null: kept here (built-in)."),
+    sourceName: described.nullableText("The source's brand name when external (`1Password`)."),
+    accessFromConnection: described.boolean(
+      "External items follow their connection's access until someone changes theirs.",
+    ),
     access: VaultAccess.openapi({ description: "The access that applies now (the connection's when it follows it)." }),
-    missing: z.boolean().openapi({ description: "Gone from its source at the last sync." }),
-    createdByUserId: z.string().nullable(),
-    createdByAgentId: z.uuid().nullable(),
-    lastUsedAt: z.string().nullable(),
-    createdAt: z.string(),
-    updatedAt: z.string(),
+    missing: described.boolean("Gone from its source at the last sync."),
+    createdByUserId: scalar.nullableText,
+    createdByAgentId: scalar.nullableUuid,
+    lastUsedAt: scalar.nullableText,
+    createdAt: scalar.text,
+    updatedAt: scalar.text,
     can: z
-      .object({ edit: z.boolean(), delete: z.boolean() })
+      .object({ edit: scalar.boolean, delete: scalar.boolean })
       .openapi({ description: "What the viewer may do with it." }),
   })
   .openapi("VaultItem");
 
 const VaultUse = z
   .object({
-    id: z.uuid(),
+    id: scalar.uuid,
     action: z.enum(["fill", "key", "read", "show", "copy", "create", "edit"]),
-    agentId: z.uuid().nullable(),
-    userId: z.string().nullable().openapi({ description: "The person who showed, copied, created or edited it." }),
-    onBehalfOfUserId: z.string().nullable().openapi({ description: "The person an agent worked for." }),
-    routineName: z.string().nullable().openapi({ description: "A routine's name when a routine was behind it." }),
-    origin: z.string().nullable().openapi({ description: "Where a login was typed (`https://host`)." }),
-    at: z.string(),
+    agentId: scalar.nullableUuid,
+    userId: described.nullableText("The person who showed, copied, created or edited it."),
+    onBehalfOfUserId: described.nullableText("The person an agent worked for."),
+    routineName: described.nullableText("A routine's name when a routine was behind it."),
+    origin: described.nullableText("Where a login was typed (`https://host`)."),
+    at: scalar.text,
   })
   .openapi("VaultUse");
 
 const VaultItemDetail = VaultItem.extend({
   uses: z.array(VaultUse).openapi({ description: "The newest 30, newest first." }),
-  unreadable: z.boolean().openapi({
-    description:
-      "A contact whose saved fields can't be read on this server: `contact` is null, and a person saves them again.",
-  }),
+  unreadable: described.boolean(
+    "A contact whose saved fields can't be read on this server: `contact` is null, and a person saves them again.",
+  ),
 }).openapi("VaultItemDetail");
 
 const VaultConnection = z
   .object({
-    id: z.uuid(),
-    kind: z.string(),
-    name: z.string().openapi({ description: "Brand name (`1Password`)." }),
-    readOnly: z.boolean().openapi({
-      description: "Its credential may only read: agents save no new login there until it is connected again.",
-    }),
+    id: scalar.uuid,
+    kind: scalar.text,
+    name: described.text("Brand name (`1Password`)."),
+    readOnly: described.boolean(
+      "Its credential may only read: agents save no new login there until it is connected again.",
+    ),
     scope: Scope,
-    ownerUserId: z.string().nullable(),
-    label: z.string().openapi({ description: "What it reads (a vault's or a folder's name)." }),
-    config: z.record(z.string(), z.string()).openapi({
+    ownerUserId: scalar.nullableText,
+    label: described.text("What it reads (a vault's or a folder's name)."),
+    config: z.record(scalar.text, scalar.text).openapi({
       description: "Settings safe to show (server address, folder). Its credentials never come back.",
     }),
     access: VaultAccess.openapi({ description: "Default access of its items." }),
     status: z.enum(["ready", "error", "syncing"]),
-    errorCode: z.string().nullable().openapi({ description: "Why it failed (`auth_failed`, `locked`…) when `error`." }),
-    itemCount: z.number().int(),
-    syncedAt: z.string().nullable(),
-    can: z.object({ edit: z.boolean() }),
+    errorCode: described.nullableText("Why it failed (`auth_failed`, `locked`…) when `error`."),
+    itemCount: scalar.integer,
+    syncedAt: scalar.nullableText,
+    can: z.object({ edit: scalar.boolean }),
   })
   .openapi("VaultConnection");
 
 const VaultConnectField = z
   .object({
-    id: z.string(),
+    id: scalar.text,
     kind: z.enum(["text", "secret", "url", "email", "choice"]),
-    label: z.string().openapi({ description: "English; the apps translate `vault.source.<kind>.field.<id>`." }),
-    required: z.boolean(),
-    placeholder: z.string().optional(),
-    choices: z.array(z.object({ value: z.string(), label: z.string() })).optional(),
-    initial: z.string().optional(),
+    label: described.text("English; the apps translate `vault.source.<kind>.field.<id>`."),
+    required: scalar.boolean,
+    placeholder: scalar.optionalText,
+    choices: z.array(z.object({ value: scalar.text, label: scalar.text })).optional(),
+    initial: scalar.optionalText,
   })
   .openapi("VaultConnectField");
 
 const VaultSourceInfo = z
   .object({
-    kind: z.string(),
-    name: z.string(),
+    kind: scalar.text,
+    name: scalar.text,
     kinds: z.array(Kind),
-    steps: z.array(z.string()),
+    steps: z.array(scalar.text),
     fields: z.array(VaultConnectField),
-    warning: z.string().optional(),
-    helpUrl: z.string().optional(),
+    warning: scalar.optionalText,
+    helpUrl: scalar.optionalText,
   })
   .openapi("VaultSourceInfo");
 
@@ -218,7 +205,7 @@ const VaultOverview = z
     items: z.array(VaultItem),
     connections: z.array(VaultConnection),
     sources: z.array(VaultSourceInfo).openapi({ description: "The password managers this server can connect." }),
-    canManageTeam: z.boolean().openapi({ description: "The viewer may create team items and team connections." }),
+    canManageTeam: described.boolean("The viewer may create team items and team connections."),
   })
   .openapi("VaultOverview");
 
@@ -252,10 +239,7 @@ const ItemPatch = z
     keyName: KeyName.optional(),
     contact: VaultContactFields.optional(),
     access: VaultAccess.optional(),
-    accessFromConnection: z
-      .boolean()
-      .optional()
-      .openapi({ description: "External items: `true` goes back to the connection's access." }),
+    accessFromConnection: described.optionalBoolean("External items: `true` goes back to the connection's access."),
   })
   .openapi("VaultItemPatch");
 
@@ -291,16 +275,16 @@ const ImportInput = z
         "The file's text (Chrome, 1Password, Bitwarden, NordPass or any CSV with url and password). Never kept.",
     }),
     scope: Scope,
-    dryRun: z.boolean().openapi({ description: "`true`: only count what would happen; nothing is written." }),
+    dryRun: described.boolean("`true`: only count what would happen; nothing is written."),
   })
   .openapi("VaultImportInput");
 
 const ImportResult = z
   .object({
-    added: z.number().int(),
-    updated: z.number().int(),
+    added: scalar.integer,
+    updated: scalar.integer,
     skipped: z.array(
-      z.object({ reason: z.enum(["duplicate", "not_https", "no_password", "invalid"]), count: z.number().int() }),
+      z.object({ reason: z.enum(["duplicate", "not_https", "no_password", "invalid"]), count: scalar.integer }),
     ),
     format: z
       .enum(["chrome", "1password", "bitwarden", "nordpass", "generic"])
@@ -317,9 +301,9 @@ const KeysImportInput = z
         z.object({
           keyName: KeyName,
           secret: SecretValue.openapi({ description: "The key's value. Never sent back." }),
-          replace: z.boolean().openapi({
-            description: "A key already saved under this name here: `true` gives it this value, `false` leaves it.",
-          }),
+          replace: described.boolean(
+            "A key already saved under this name here: `true` gives it this value, `false` leaves it.",
+          ),
         }),
       )
       .min(1)
@@ -329,9 +313,9 @@ const KeysImportInput = z
 
 const KeysImportResult = z
   .object({
-    added: z.number().int(),
-    replaced: z.number().int(),
-    skipped: z.number().int().openapi({ description: "Already saved, and not asked to be replaced." }),
+    added: scalar.integer,
+    replaced: scalar.integer,
+    skipped: described.integer("Already saved, and not asked to be replaced."),
   })
   .openapi("VaultKeysImportResult");
 
@@ -348,13 +332,13 @@ export const SecretToVaultInput = z
       description: "Logins: the username to keep with it (empty: none). Absent: the request's own.",
     }),
     scope: Scope,
-    allAgents: z.boolean(),
-    agentIds: z.array(z.uuid()).max(200),
+    allAgents: scalar.boolean,
+    agentIds: z.array(scalar.uuid).max(200),
   })
   .openapi("SecretToVaultInput");
 
-const ItemParams = OrgParams.extend({ itemId: z.uuid() });
-const ConnectionParams = OrgParams.extend({ connectionId: z.uuid() });
+const ItemParams = OrgParams.extend({ itemId: scalar.uuid });
+const ConnectionParams = OrgParams.extend({ connectionId: scalar.uuid });
 
 const tooMany = { 429: errorResponse("Too many tries (`rate_limited`)") };
 
@@ -408,9 +392,7 @@ const noStore = (c: Context) => c.header("Cache-Control", "no-store");
  * never comes back to an app (§2).
  */
 export function vaultRoutes(deps: AppDeps) {
-  const app = createAppRouter(deps);
-  const endpoints = sessionRoutes(app, tags);
-  app.use("/organizations/*", requireSession(deps.auth));
+  const { app, workspace } = organizationRoutes(deps, tags);
   app.use(
     "/organizations/:orgId/vault/keys",
     bodyLimit({
@@ -432,91 +414,85 @@ export function vaultRoutes(deps: AppDeps) {
     }
   };
 
-  endpoints.get(
-    "/organizations/{orgId}/vault",
+  workspace.get(
+    "/vault",
     {
       summary: "The Vault as this person sees it: items, connections, sources to connect",
       description:
         "Every member: their personal items, the team items whose audience they are in (all of them with `manage_credentials`), and the connections they may see. Never a password or a key.",
-      request: { params: OrgParams },
-      responses: { 200: json(VaultOverview), ...errors },
+      responses: returns.ok(VaultOverview),
     },
-    async (c) => {
-      const { orgId } = c.req.valid("param");
-      const overview = await listVault(vaultDepsOf(deps), c.get("user").id, orgId);
+    async (c, { orgId }, userId) => {
+      const overview = await listVault(vaultDepsOf(deps), userId, orgId);
       noStore(c);
       return c.json(overview, 200);
     },
   );
 
-  endpoints.get(
-    "/organizations/{orgId}/vault/items/{itemId}",
+  workspace.get(
+    "/vault/items/{itemId}",
     {
       summary: "One item with its recent uses",
       description: "404 for an item this person can't see, as for one that doesn't exist.",
-      request: { params: ItemParams },
-      responses: { 200: json(VaultItemDetail), ...errors },
+      params: ItemParams,
+      responses: returns.ok(VaultItemDetail),
     },
-    async (c) => {
-      const { orgId, itemId } = c.req.valid("param");
-      const item = await getVaultItem(vaultDepsOf(deps), c.get("user").id, orgId, itemId);
+    async (c, { orgId, itemId }, userId) => {
+      const item = await getVaultItem(vaultDepsOf(deps), userId, orgId, itemId);
       noStore(c);
       return c.json(item, 200);
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/vault/items",
+  workspace.post(
+    "/vault/items",
     {
       summary: "Save a login, a key or a contact",
       description:
         "Any member saves personal items; team items take `manage_credentials` (403 `vault.team_needs_permission`). 400 `vault.not_https` for a website that isn't HTTPS, `vault.key_name_reserved`, `vault.audience_invalid`, `vault.agents_invalid`; 409 `vault.key_name_taken`, `vault.too_many_items`.",
-      request: { params: OrgParams, body: body(ItemInput) },
-      responses: { 201: json(VaultItem), ...errors },
+      body: body(ItemInput),
+      responses: returns.created(VaultItem, "OK"),
     },
-    async (c) => {
-      const { orgId } = c.req.valid("param");
-      return c.json(await createVaultItem(vaultDepsOf(deps), c.get("user").id, orgId, c.req.valid("json")), 201);
-    },
+    async (c, { orgId }, userId) =>
+      c.json(await createVaultItem(vaultDepsOf(deps), userId, orgId, c.req.valid("json")), 201),
   );
 
-  endpoints.patch(
-    "/organizations/{orgId}/vault/items/{itemId}",
+  workspace.patch(
+    "/vault/items/{itemId}",
     {
       summary: "Change an item, its value or who has access",
       description:
         "Its owner for a personal item; `manage_credentials` for a team one (403 otherwise). An external item's fields from its source are read-only (400 `vault.external_read_only`): only its access, variable name and description change here.",
-      request: { params: ItemParams, body: body(ItemPatch) },
-      responses: { 200: json(VaultItem), ...errors },
+      params: ItemParams,
+      body: body(ItemPatch),
+      responses: returns.ok(VaultItem),
     },
-    async (c) => {
-      const { orgId, itemId } = c.req.valid("param");
+    async (c, { orgId, itemId }, userId) => {
       const patch = c.req.valid("json");
-      return c.json(await updateVaultItem(vaultDepsOf(deps), c.get("user").id, orgId, itemId, patch), 200);
+      return c.json(await updateVaultItem(vaultDepsOf(deps), userId, orgId, itemId, patch), 200);
     },
   );
 
-  endpoints.delete(
-    "/organizations/{orgId}/vault/items/{itemId}",
+  workspace.delete(
+    "/vault/items/{itemId}",
     {
       summary: "Delete an item (an external one only leaves the Vault; its source keeps it)",
-      request: { params: ItemParams },
-      responses: { ...noContent, ...errors },
+      params: ItemParams,
+      responses: returns.done,
     },
-    async (c) => {
-      const { orgId, itemId } = c.req.valid("param");
-      await deleteVaultItem(vaultDepsOf(deps), c.get("user").id, orgId, itemId);
+    async (c, { orgId, itemId }, userId) => {
+      await deleteVaultItem(vaultDepsOf(deps), userId, orgId, itemId);
       return c.body(null, 204);
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/vault/import",
+  workspace.post(
+    "/vault/import",
     {
       summary: "Import logins from a passwords file (CSV), or count what an import would do",
       description:
         "Chrome, 1Password, Bitwarden or any CSV with url and password columns, up to 2 MB and 5000 rows; the file is never kept. Only HTTPS addresses. A team import takes `manage_credentials`. 400 `vault.csv_unrecognized`, `vault.csv_too_many_rows`; 413 `vault.csv_too_large`.",
-      request: { params: OrgParams, body: body(ImportInput) },
+      body: body(ImportInput),
       responses: {
         200: json(ImportResult),
         ...errors,
@@ -524,77 +500,70 @@ export function vaultRoutes(deps: AppDeps) {
         ...tooMany,
       },
     },
-    async (c) => {
-      const { orgId } = c.req.valid("param");
-      const userId = c.get("user").id;
+    async (c, { orgId }, userId) => {
       await limited(`vault-import:${userId}`, IMPORTS);
       return c.json(await importVaultCsv(vaultDepsOf(deps), userId, orgId, c.req.valid("json")), 200);
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/vault/keys",
+  workspace.post(
+    "/vault/keys",
     {
       summary: "Save several keys at once (what an imported .env file becomes)",
       description:
         "All or none, each checked as a single key is: personal for any member, the team's with `manage_credentials` (403 `vault.team_needs_permission`). A name already saved in the scope is left unless `replace`, and then only its value changes. 400 `vault.key_name_invalid`, `vault.key_name_reserved`, `vault.too_many_keys`, `vault.agents_invalid`; 409 `vault.too_many_items`. 10 a minute per person.",
-      request: { params: OrgParams, body: body(KeysImportInput) },
+      body: body(KeysImportInput),
       responses: { 200: json(KeysImportResult), ...errors, ...tooMany },
     },
-    async (c) => {
-      const { orgId } = c.req.valid("param");
-      const userId = c.get("user").id;
+    async (c, { orgId }, userId) => {
       await limited(`vault-import:${userId}`, IMPORTS);
       return c.json(await importVaultKeys(vaultDepsOf(deps), userId, orgId, c.req.valid("json")), 200);
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/vault/items/{itemId}/move",
+  workspace.post(
+    "/vault/items/{itemId}/move",
     {
       summary: "Move an item between Personal and Team",
       description:
         "Only an item kept here (400 `vault.external_read_only` for a password manager's), by who edits it and holds `manage_credentials` (403 otherwise). To `personal` it becomes the mover's own. Its agents stay; a team item starts seen by everyone. 409 `vault.key_name_taken` when a key of that name is already there, `vault.unreadable` when its saved value doesn't open on this server.",
-      request: { params: ItemParams, body: body(MoveInput) },
-      responses: { 200: json(VaultItem), ...errors },
+      params: ItemParams,
+      body: body(MoveInput),
+      responses: returns.ok(VaultItem),
     },
-    async (c) => {
-      const { orgId, itemId } = c.req.valid("param");
+    async (c, { orgId, itemId }, userId) => {
       const { scope } = c.req.valid("json");
-      return c.json(await moveVaultItem(vaultDepsOf(deps), c.get("user").id, orgId, itemId, scope), 200);
+      return c.json(await moveVaultItem(vaultDepsOf(deps), userId, orgId, itemId, scope), 200);
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/vault/connections",
+  workspace.post(
+    "/vault/connections",
     {
       summary: "Connect a password manager: checked now, then its items are read",
       description:
         "A personal connection for any member; a team one takes `manage_credentials`. 400 `vault.source_unknown` for a source this server doesn't have, `vault.source.<code>` when the password manager refuses (`auth_failed`, `locked`, `many_vaults`, `no_vault`, `folder_missing`, `unreachable`, `unsupported`, `invalid_input`); 429 `vault.source.rate_limited`. The credentials are sealed and never come back. 10 tries a minute per person.",
-      request: { params: OrgParams, body: body(ConnectInput) },
+      body: body(ConnectInput),
       responses: { 201: json(VaultConnection), ...errors, ...tooMany },
     },
-    async (c) => {
-      const { orgId } = c.req.valid("param");
-      const userId = c.get("user").id;
+    async (c, { orgId }, userId) => {
       await limited(`vault-source:${userId}`, SOURCE_CHECKS);
       const connection = await vaultCall(connectVaultSource(vaultDepsOf(deps), userId, orgId, c.req.valid("json")));
       return c.json(connection, 201);
     },
   );
 
-  endpoints.patch(
-    "/organizations/{orgId}/vault/connections/{connectionId}",
+  workspace.patch(
+    "/vault/connections/{connectionId}",
     {
       summary: "Change a connection's default access, or reconnect it with new credentials",
       description:
         "Its owner for a personal one; `manage_credentials` for a team one. New credentials are checked first.",
-      request: { params: ConnectionParams, body: body(ConnectionPatch) },
+      params: ConnectionParams,
+      body: body(ConnectionPatch),
       responses: { 200: json(VaultConnection), ...errors, ...tooMany },
     },
-    async (c) => {
-      const { orgId, connectionId } = c.req.valid("param");
-      const userId = c.get("user").id;
+    async (c, { orgId, connectionId }, userId) => {
       const patch = c.req.valid("json");
       if (patch.input) await limited(`vault-source:${userId}`, SOURCE_CHECKS);
       const connection = await vaultCall(updateVaultConnection(vaultDepsOf(deps), userId, orgId, connectionId, patch));
@@ -602,32 +571,29 @@ export function vaultRoutes(deps: AppDeps) {
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/vault/connections/{connectionId}/sync",
+  workspace.post(
+    "/vault/connections/{connectionId}/sync",
     {
       summary: "Read the password manager's items again now",
-      request: { params: ConnectionParams },
+      params: ConnectionParams,
       responses: { 200: json(VaultConnection), ...errors, ...tooMany },
     },
-    async (c) => {
-      const { orgId, connectionId } = c.req.valid("param");
-      const userId = c.get("user").id;
+    async (c, { orgId, connectionId }, userId) => {
       await limited(`vault-source:${userId}`, SOURCE_CHECKS);
       const connection = await vaultCall(syncVaultConnection(vaultDepsOf(deps), userId, orgId, connectionId));
       return c.json(connection, 200);
     },
   );
 
-  endpoints.delete(
-    "/organizations/{orgId}/vault/connections/{connectionId}",
+  workspace.delete(
+    "/vault/connections/{connectionId}",
     {
       summary: "Disconnect a password manager: its items leave the Vault (the password manager keeps them)",
-      request: { params: ConnectionParams },
-      responses: { ...noContent, ...errors },
+      params: ConnectionParams,
+      responses: returns.done,
     },
-    async (c) => {
-      const { orgId, connectionId } = c.req.valid("param");
-      await deleteVaultConnection(vaultDepsOf(deps), c.get("user").id, orgId, connectionId);
+    async (c, { orgId, connectionId }, userId) => {
+      await deleteVaultConnection(vaultDepsOf(deps), userId, orgId, connectionId);
       return c.body(null, 204);
     },
   );

@@ -9,7 +9,7 @@ import {
   LOOP_LATE_MS,
   RUN_MEMORY_BYTES,
 } from "../src";
-import { type Fixture, setup } from "./fixtures";
+import { setupEach } from "./fixtures";
 
 /**
  * What a run costs the process while it waits on its model, the case `laneLimits` sizes the long lane by: real runs
@@ -19,8 +19,7 @@ import { type Fixture, setup } from "./fixtures";
 // Many runs on PGlite, on a slow machine.
 setDefaultTimeout(180_000);
 
-let f: Fixture;
-afterEach(() => f?.close());
+const setup = setupEach(afterEach);
 
 test("a run waiting on its model holds less than RUN_MEMORY_BYTES and leaves the event loop free", async () => {
   let open: () => void = () => {};
@@ -28,7 +27,7 @@ test("a run waiting on its model holds less than RUN_MEMORY_BYTES and leaves the
     open = r;
   });
   let waiting = 0;
-  f = await setup({
+  const f = await setup({
     reply: () => {
       waiting++;
       return { chunks: ["Looking into it", ", done."], hold: model };

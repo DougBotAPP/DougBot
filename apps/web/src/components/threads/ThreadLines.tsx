@@ -1,5 +1,5 @@
 import type { Actor, Message, ThreadInfo, ThreadStartMeta } from "@dougbot/client";
-import { repliesUnder, runsInChannel, useChannelThreads } from "@dougbot/client";
+import { threadActivityIn, useChannelThreads } from "@dougbot/client";
 import {
   returnClock,
   type ThreadWorkState,
@@ -10,19 +10,10 @@ import {
   workTime,
 } from "@dougbot/client/lib/agent-work";
 import { formatTime, joinNames, relativeTime } from "@dougbot/client/lib/format";
-import { threadMessageCount, threadTitle } from "@dougbot/client/lib/threads";
+import { threadFaces, threadMessageCount, threadTitle } from "@dougbot/client/lib/threads";
 import { AvatarStack, Button, CountBadge, Icon } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
-import {
-  createContext,
-  type ReactNode,
-  useContext,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { createContext, type ReactNode, useContext, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActorAvatar, AgentSpinner } from "@/components/AgentAvatar";
 import { actorKey, useActors } from "@/components/actors";
@@ -32,7 +23,7 @@ import { useOrg } from "@/components/org-context";
 import { WaitMark } from "@/components/RequestCard";
 import { SidePanel } from "@/components/SidePanel";
 import { useDirectory } from "@/hooks/useDirectory";
-import { useStreamsStructural } from "@/realtime/context";
+import { threadSlice, useStreamsStructural } from "@/realtime/live-context";
 import { ChannelThreadsPanel } from "./ChannelThreadsPanel";
 import "./threads.css";
 
@@ -129,11 +120,13 @@ export function ThreadReplyLine({
   const view = useChannelThreadsView();
   // A run in the thread right now (the list's `working` lags until it refetches): its agent's orbit.
   const liveAgent = useStreamsStructural(
-    (s) => runsInChannel(s, thread.channelId).find((r) => r.threadId === thread.id && r.status !== "failed")?.agentId,
+    (s) => threadActivityIn(s, thread.channelId).workers.get(thread.id),
+    undefined,
+    threadSlice(thread.channelId, thread.id),
   );
   const found = thread.state === "open" ? threadWorkState(thread, Boolean(liveAgent)) : null;
   const state = workShown && found === "working" ? null : found;
-  const people = thread.participants.flatMap((p) => (p.id && p.type !== "app" ? [{ type: p.type, id: p.id }] : []));
+  const people = threadFaces(thread.participants, 3);
   const at = thread.lastMessage?.createdAt ?? thread.lastActivityAt;
   // A thread a task holds says so where people see it, in the channel (ADR doug-0018).
   const replies = thread.task
@@ -240,83 +233,18 @@ export function ThreadLineBody({
   );
 }
 
-type ThreadReplyingStore = {
-  get: (messageId: string) => string;
-  subscribe: (listener: () => void) => () => void;
-};
-
-const ThreadReplyingContext = createContext<ThreadReplyingStore | null>(null);
-
-/**
- * Single channel-wide `useStreams` subscription indexing replying agents per root `messageId` so timeline rows do
- * not each hold an independent stream listener.
- */
-export function ThreadReplyingProvider({ channelId, children }: { channelId: string; children: ReactNode }) {
-  const replyingSignature = useStreamsStructural((s) => {
-    const runs = runsInChannel(s, channelId);
-    if (runs.length === 0) return "";
-    const byMsg = new Map<string, Set<string>>();
-    for (const r of runs) {
-      if (!r.threadId || !repliesUnder(r, r.threadId)) continue;
-      let set = byMsg.get(r.threadId);
-      if (!set) {
-        set = new Set();
-        byMsg.set(r.threadId, set);
-      }
-      set.add(r.agentId);
-    }
-    if (byMsg.size === 0) return "";
-    const entries: string[] = [];
-    for (const [msgId, set] of byMsg) entries.push(`${msgId}=${[...set].join(",")}`);
-    entries.sort();
-    return entries.join("\n");
-  });
-  const nextMap = useMemo(() => {
-    const map = new Map<string, string>();
-    if (!replyingSignature) return map;
-    for (const line of replyingSignature.split("\n")) {
-      const eq = line.indexOf("=");
-      if (eq > 0) map.set(line.slice(0, eq), line.slice(eq + 1));
-    }
-    return map;
-  }, [replyingSignature]);
-  const storeRef = useRef<{
-    current: Map<string, string>;
-    store: ThreadReplyingStore;
-    listeners: Set<() => void>;
-  } | null>(null);
-  if (!storeRef.current) {
-    const listeners = new Set<() => void>();
-    const container: { current: Map<string, string>; store: ThreadReplyingStore; listeners: Set<() => void> } = {
-      current: nextMap,
-      listeners,
-      store: {
-        get: (messageId) => container.current.get(messageId) ?? "",
-        subscribe: (listener) => {
-          listeners.add(listener);
-          return () => listeners.delete(listener);
-        },
-      },
-    };
-    storeRef.current = container;
-  } else {
-    storeRef.current.current = nextMap;
-  }
-  useLayoutEffect(() => {
-    const entry = storeRef.current;
-    if (!entry) return;
-    entry.current = nextMap;
-    for (const listener of entry.listeners) listener();
-  }, [nextMap]);
-  return <ThreadReplyingContext.Provider value={storeRef.current.store}>{children}</ThreadReplyingContext.Provider>;
-}
-
-function ThreadReplyingRow({ messageId, agentIds }: { messageId: string; agentIds: string }) {
+/** The root's indicator until its first reply replaces it with the thread line (ADR 0214 / 0261). */
+export function ThreadReplyingLine({ messageId, channelId }: { messageId: string; channelId: string }) {
+  const agentIds = useStreamsStructural(
+    (s) => threadActivityIn(s, channelId).replying.get(messageId),
+    undefined,
+    threadSlice(channelId, messageId),
+  );
   const { t } = useTranslation();
   const actors = useActors();
   const openId = useChannelThreadsView()?.open ?? null;
   if (!agentIds) return null;
-  const people = agentIds.split(",").map((id) => ({ type: "agent" as const, id }));
+  const people = agentIds.map((id) => ({ type: "agent" as const, id }));
   return (
     <OpenThread threadId={messageId} className="thread-line" pressed={openId === messageId}>
       <ThreadLineBody
@@ -331,38 +259,6 @@ function ThreadReplyingRow({ messageId, agentIds }: { messageId: string; agentId
       />
     </OpenThread>
   );
-}
-
-function ThreadReplyingFromStore({ store, messageId }: { store: ThreadReplyingStore; messageId: string }) {
-  const agentIds = useSyncExternalStore(
-    store.subscribe,
-    () => store.get(messageId),
-    () => store.get(messageId),
-  );
-  return <ThreadReplyingRow messageId={messageId} agentIds={agentIds} />;
-}
-
-function ThreadReplyingFallback({ messageId, channelId }: { messageId: string; channelId: string }) {
-  const agentIds = useStreamsStructural((s) =>
-    [
-      ...new Set(
-        runsInChannel(s, channelId)
-          .filter((r) => repliesUnder(r, messageId))
-          .map((r) => r.agentId),
-      ),
-    ].join(","),
-  );
-  return <ThreadReplyingRow messageId={messageId} agentIds={agentIds} />;
-}
-
-/**
- * Under a message in a channel (ADR 0214 / 0261), while its agents answer in a thread and no reply exists yet:
- * "Ada está respondendo na thread", opening the thread. Once a reply lands, the thread's own line takes its place.
- */
-export function ThreadReplyingLine({ messageId, channelId }: { messageId: string; channelId: string }) {
-  const store = useContext(ThreadReplyingContext);
-  if (store) return <ThreadReplyingFromStore store={store} messageId={messageId} />;
-  return <ThreadReplyingFallback messageId={messageId} channelId={channelId} />;
 }
 
 /**
@@ -442,7 +338,7 @@ export function ClosedThreadLine({ thread, under }: { thread: ThreadInfo; under?
       </span>
       <span className="thread-closed__actions">
         <Button variant="link" asChild>
-          <OpenThread threadId={thread.id}>{t("threads.line.openShort")}</OpenThread>
+          <OpenThread threadId={thread.id}>{t("common.open")}</OpenThread>
         </Button>
         <Button variant="link" asChild>
           <OpenThread threadId={thread.id} reply>

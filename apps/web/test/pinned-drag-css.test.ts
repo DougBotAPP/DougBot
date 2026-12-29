@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import path from "node:path";
 import { Glob } from "bun";
 import { LAND_MS } from "../src/components/lab/side-drag";
+import { sourceRules } from "./built-css";
 
 /*
  * The pinned faces, moved by hand (docs/adr/doug-0045-simple-mode.md, addendum 2026-12-08, "the pinned faces, moved
@@ -14,51 +15,8 @@ const read = (file: string) => Bun.file(path.join(ROOT, file)).text();
 /** Comments out, every other character where it was: a line number still means the source's line. */
 const bare = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, " "));
 
-interface Rule {
-  selectors: string[];
-  body: string;
-  /** The @media blocks it sits in. */
-  media: string[];
-}
-
-/** A selector list's selectors: the commas between them, never the ones inside `:is(…)` or `[…]`. */
-function selectorsOf(head: string): string[] {
-  const out: string[] = [];
-  let depth = 0;
-  let now = "";
-  for (const ch of head) {
-    if (ch === "(" || ch === "[") depth++;
-    if (ch === ")" || ch === "]") depth--;
-    if (ch === "," && depth === 0) {
-      out.push(now);
-      now = "";
-    } else now += ch;
-  }
-  out.push(now);
-  return out.map((s) => s.trim().replace(/\s+/g, " ")).filter(Boolean);
-}
-
-/** A stylesheet's rules in its own order, each with the @media blocks around it (keyframes left out). */
-function rulesOf(css: string): Rule[] {
-  const rules: Rule[] = [];
-  const open: string[] = [];
-  let text = "";
-  for (const ch of bare(css)) {
-    if (ch === "{") {
-      open.push(text.trim());
-      text = "";
-    } else if (ch === "}") {
-      const head = open.pop() ?? "";
-      if (!head.startsWith("@") && !open.some((h) => h.startsWith("@keyframes"))) {
-        rules.push({ selectors: selectorsOf(head), body: text, media: open.filter((h) => h.startsWith("@media")) });
-      }
-      text = "";
-    } else text += ch;
-  }
-  return rules;
-}
-
-const lab = rulesOf(await read("apps/web/src/lab.css"));
+const lab = sourceRules(await read("apps/web/src/lab.css"));
+type Rule = (typeof lab)[number];
 const reduced = (r: Rule) => r.media.some((m) => m.includes("prefers-reduced-motion: reduce"));
 /** The one rule written for exactly these selectors, outside any reduced-motion block. */
 function ruleFor(...selectors: string[]): Rule {
@@ -66,13 +24,7 @@ function ruleFor(...selectors: string[]): Rule {
   if (found.length !== 1) throw new Error(`${found.length} rules for ${selectors.join(", ")}`);
   return found[0] as Rule;
 }
-const says = (rule: Rule, property: string) =>
-  rule.body
-    .split(";")
-    .map((d) => d.trim())
-    .find((d) => d.startsWith(`${property}:`))
-    ?.slice(property.length + 1)
-    .trim();
+const says = (rule: Rule, property: string) => rule.declarations.find(([name]) => name === property)?.[1];
 
 describe("a pseudo-element is named outside :is() and its kin", () => {
   // `:is(.a::before, .b)` is no error and no match: a browser drops the pseudo-element's branch without a word, and
@@ -137,7 +89,7 @@ describe("the strip of pinned faces while a face is held", () => {
     expect(says(plate, "pointer-events")).toBe("none");
     for (const rule of lab) {
       if (!rule.selectors.some((s) => s.startsWith(".lab-side__pins") && s.includes("::before"))) continue;
-      expect(rule.body).not.toMatch(/dashed|dotted/);
+      expect(rule.declarations.some(([, value]) => /dashed|dotted/.test(value))).toBe(false);
     }
   });
 

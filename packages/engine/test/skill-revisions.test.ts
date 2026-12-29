@@ -15,10 +15,9 @@ import {
   slugifySkillName,
   ValidationError,
 } from "../src";
-import { type Fixture, setup } from "./fixtures";
+import { type Fixture, setupEach } from "./fixtures";
 
-let f: Fixture;
-afterEach(() => f?.close());
+const setup = setupEach(afterEach);
 
 async function createRun(fixture: Fixture, agentId: string, loadedSkill?: string) {
   const msg = await insertMessage(fixture.db, {
@@ -61,7 +60,7 @@ async function createRun(fixture: Fixture, agentId: string, loadedSkill?: string
 
 describe("skill revisions and house skill protection", () => {
   test("house_skill refuses files/scripts and reviewer writes, while allowing workspace body overlays", async () => {
-    f = await setup();
+    const f = await setup();
     const [house] = await f.db
       .insert(schema.skills)
       .values({
@@ -152,7 +151,7 @@ describe("skill revisions and house skill protection", () => {
   });
 
   test("agent A revising a shared skill isolates the revision to agent A while agent B keeps the original text", async () => {
-    f = await setup();
+    const f = await setup();
     const agentB = await createAgent(
       f.db,
       f.owner.id,
@@ -221,7 +220,7 @@ describe("skill revisions and house skill protection", () => {
   });
 
   test("saveReviewedSkill creates, updates with expectedRevision, preserves history, and rejects secrets or locked skills", async () => {
-    f = await setup();
+    const f = await setup();
     expect(slugifySkillName("Relatório Semanal de Operação")).toBe("relatorio-semanal-de-operacao");
 
     const created = await saveReviewedSkill(

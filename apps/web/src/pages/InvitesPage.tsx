@@ -16,7 +16,7 @@ import {
 } from "@dougbot/client";
 import { errorCode } from "@dougbot/client/lib/errors";
 import { formatShortDate, joinNames, relativeTime, timeLeft } from "@dougbot/client/lib/format";
-import { approvalCargos, linkNeedsAttention } from "@dougbot/client/lib/invite-start";
+import { approvalCargos, linkNeedsAttention, listedPlainLink } from "@dougbot/client/lib/invite-start";
 import {
   approvalNews,
   emailNotOut,
@@ -105,26 +105,30 @@ export function InvitesPage() {
   const [query, setQuery] = useState("");
   const [kinds, setKinds] = useState<Kind[]>([]);
   const filterCopy = useFilterCopy();
-  const look = { roles, channels, agentName: (id: string) => dir.agentById.get(id)?.name, general: true };
+  const look = {
+    roles,
+    channels,
+    agentName: (id: string) => dir.agentById.get(id)?.name,
+    general: channels.find((c) => c.name === "general"),
+  };
   const roleNames = (ids: readonly string[] | undefined) =>
     sortRoles(roles.filter((r) => (ids ?? []).includes(r.id)))
       .map((r) => r.name)
       .join(" ");
   const q = fold(query.trim());
-  const hit = (...words: (string | null | undefined)[]) => !q || fold(words.filter(Boolean).join(" ")).includes(q);
-  const wants = (k: Kind) => kinds.length === 0 || kinds.includes(k);
+  const hit = (...words: (string | null | undefined)[]) => fold(words.filter(Boolean).join(" ")).includes(q);
+  const show = <T,>(kind: Kind, rows: T[], matches: (row: T) => boolean) =>
+    kinds.length && !kinds.includes(kind) ? [] : q ? rows.filter(matches) : rows;
   const allRequests = requests.data ?? [];
   const allLinks = links.data ?? [];
   const allInvitations = invitations.data ?? [];
-  const shownRequests = wants("requests")
-    ? allRequests.filter((r) => hit(r.name, r.email, roleNames(r.link?.roleIds), r.suggestedBy))
-    : [];
-  const shownLinks = wants("links")
-    ? allLinks.filter((l) => hit(roleNames(l.roleIds) || t("roles.member"), l.createdBy))
-    : [];
-  const shownInvitations = wants("emails")
-    ? allInvitations.filter((i) => hit(i.email, roleNames(i.roleIds) || t("roles.member"), i.invitedBy))
-    : [];
+  const shownRequests = show("requests", allRequests, (r) =>
+    hit(r.name, r.email, roleNames(r.link?.roleIds), r.suggestedBy),
+  );
+  const shownLinks = show("links", allLinks, (l) => hit(roleNames(l.roleIds) || t("roles.member"), l.createdBy));
+  const shownInvitations = show("emails", allInvitations, (i) =>
+    hit(i.email, roleNames(i.roleIds) || t("roles.member"), i.invitedBy),
+  );
   const total = allRequests.length + allLinks.length + allInvitations.length;
   const loaded = requests.isSuccess && links.isSuccess && invitations.isSuccess;
   const filtered = q !== "" || kinds.length > 0;
@@ -245,9 +249,8 @@ export function InviteActions() {
   const held = usePlanHold() !== null;
   const config = useAuthConfig();
   const copyLink = async () => {
-    const shown = links.data?.find((l) => l.url !== null && l.plain !== false)?.url;
-    const url = shown ?? (await make.mutateAsync().catch(() => null))?.url;
-    if (url) copy("link", url);
+    const link = listedPlainLink(links.data) ?? (await make.mutateAsync().catch(() => null));
+    if (link) copy("link", link);
   };
   const copyAsked = () => {
     if (invite) invite.ask(() => void copyLink());
@@ -384,7 +387,7 @@ function WaitingRequests({
                   ? t("invites.viaLinkOf", { name: r.link.createdBy, when })
                   : t("members.requests.viaLink", { when });
               const link = r.link;
-              const gives = link ? givesText(t, link, { ...look, general: false }) : "";
+              const gives = link ? givesText(t, link, { ...look, general: undefined }) : "";
               const linkIsFull = link?.full === true;
               const above = approvalCargos(orgRoles, link?.roleIds ?? []).leftOut;
               return (
@@ -616,7 +619,7 @@ function InviteLinks({ links, look }: { links: readonly InviteLink[]; look: Look
               </Who>
               <span className="ac-mediarow__end ac-mediarow__end--wrap members-row__acts ac-acts">
                 {config.data && !config.data.localOnly && (
-                  <Button variant="ghost" size="sm" onClick={() => l.url && copy(l.id, l.url)}>
+                  <Button variant="ghost" size="sm" onClick={() => copy(l.id, l)}>
                     <SwapLabel
                       icon="copy"
                       altIcon="check"
@@ -876,7 +879,7 @@ function EmailInvitations({
                         size="sm"
                         disabled={sending}
                         onClick={() =>
-                          copy(inv.id, inv.url ?? "", t(`members.invitations.${words.copied}`, { email: inv.email }))
+                          copy(inv.id, inv, t(`members.invitations.${words.copied}`, { email: inv.email }))
                         }
                       >
                         <SwapLabel

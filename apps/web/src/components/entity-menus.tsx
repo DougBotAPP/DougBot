@@ -1,4 +1,4 @@
-import type { Agent, Channel } from "@dougbot/client";
+import type { Agent, Channel, Person } from "@dougbot/client";
 import {
   keys,
   useArchiveChannel,
@@ -18,6 +18,7 @@ import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { leavesChannel, managesChannel } from "@dougbot/client/lib/permissions";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { leaves, removes } from "@dougbot/client/lib/roles";
+import { rowLookup } from "@dougbot/client/lib/row-lookup";
 import { shownName } from "@dougbot/client/lib/shown-name";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useRouter } from "@tanstack/react-router";
@@ -85,7 +86,7 @@ export function useArchiveChannelWithUndo() {
         if (router.state.location.pathname.includes(`/c/${channel.id}`))
           void navigate({ to: "/org/$orgId", params: { orgId: org.id } });
         toast.show(t("channel.archived", { channel: channel.name }), "info", {
-          label: t("channelCategories.undo"),
+          label: t("common.undo"),
           run: () => restore.run(channel),
         });
       },
@@ -218,7 +219,7 @@ export function useChannelMenu() {
       {
         kind: "item",
         id: "copy-link",
-        label: t("contextMenu.copyLink"),
+        label: t("common.copyLink"),
         icon: "link",
         run: () => void copyText(linkTo(`/org/${org.id}/c/${c.id}`), () => toast.show(t("contextMenu.linkCopied"))),
       },
@@ -338,7 +339,7 @@ export function useAgentMenu() {
       {
         kind: "item",
         id: "copy-link",
-        label: t("contextMenu.copyLink"),
+        label: t("common.copyLink"),
         icon: "link",
         run: () =>
           void copyText(linkTo(`/org/${org.id}/dm/agent/${a.id}`), () => toast.show(t("contextMenu.linkCopied"))),
@@ -363,6 +364,8 @@ export function useAgentMenu() {
   };
 }
 
+const personById = rowLookup<Person>((p) => p.userId, "first");
+
 /**
  * A person (sidebar row, Members, their face or name in a message, their card's ⋯): DM, their card (`openCard`),
  * mention, copy @, mark read, Remover do workspace for who may (Sair do workspace on one's own), their id.
@@ -385,26 +388,45 @@ export function usePersonMenu() {
   const blocked = useBlockedPeople(org.id).data;
   const setBlocked = useBlockPerson(org.id);
   const viewer = { role: org.role, rank: org.rank, userId: me.user.id, permissions: org.permissions };
-  return (p: { userId: string; name: string; handle?: string | null }, openCard?: () => void): MenuEntry[] => {
-    const dm = dms?.find((d) => d.with.id === p.userId);
-    const handle = p.handle ?? undefined;
+  return (
+    p: { userId: string; name: string; handle?: string | null },
+    openCard?: (() => void) | "members",
+  ): MenuEntry[] => {
     const mine = p.userId === me.user.id;
-    const person = people.find((x) => x.userId === p.userId);
-    const out = remove && person && (mine ? leaves(org, people) : removes(viewer, person, roles));
-    return [
-      { kind: "header", label: p.name },
-      ...(p.userId !== me.user.id
-        ? ([
+    const person = remove && personById(people, p.userId);
+    const out = person && (mine ? leaves(org, people) : removes(viewer, person, roles));
+    const message: MenuEntry[] = mine
+      ? []
+      : [
+          {
+            kind: "item",
+            id: "dm",
+            label: t("profile.dm"),
+            icon: "message",
+            run: () =>
+              void navigate({ to: "/org/$orgId/dm/person/$userId", params: { orgId: org.id, userId: p.userId } }),
+          },
+        ];
+    const removal: MenuEntry[] =
+      out && remove
+        ? [
             {
               kind: "item",
-              id: "dm",
-              label: t("profile.dm"),
-              icon: "message",
-              run: () =>
-                void navigate({ to: "/org/$orgId/dm/person/$userId", params: { orgId: org.id, userId: p.userId } }),
+              id: "remove",
+              label: mine ? t("members.remove.leave") : t("members.remove.item"),
+              icon: mine ? "arrowRight" : "trash",
+              danger: true,
+              run: () => remove(p),
             },
-          ] satisfies MenuEntry[])
-        : []),
+          ]
+        : [];
+    // The members list needs only these two actions until a context menu actually opens.
+    if (openCard === "members") return [...message, ...removal];
+    const dm = dms?.find((d) => d.with.id === p.userId);
+    const handle = p.handle ?? undefined;
+    return [
+      { kind: "header", label: p.name },
+      ...message,
       ...(openCard
         ? ([
             { kind: "item", id: "profile", label: t("profile.viewProfile"), icon: "person", run: openCard },
@@ -435,19 +457,7 @@ export function usePersonMenu() {
               },
             },
           ] satisfies MenuEntry[])),
-      ...(out
-        ? ([
-            { kind: "separator" },
-            {
-              kind: "item",
-              id: "remove",
-              label: mine ? t("members.remove.leave") : t("members.remove.item"),
-              icon: mine ? "arrowRight" : "trash",
-              danger: true,
-              run: () => remove(p),
-            },
-          ] satisfies MenuEntry[])
-        : []),
+      ...(removal.length ? [{ kind: "separator" } as const, ...removal] : []),
       ...copyId(p.userId),
     ];
   };

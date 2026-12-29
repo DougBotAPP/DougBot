@@ -1,37 +1,40 @@
 import { listWaiting, NOTIFICATION_KINDS } from "@dougbot/engine";
 import { createRoute, z } from "@hono/zod-openapi";
-import { type AppDeps, createAppRouter, errors, json, OrgParams, requireSession, security } from "./context";
+import {
+  type AppDeps,
+  createAppRouter,
+  described,
+  OrgParams,
+  requireSession,
+  returns,
+  scalar,
+  security,
+} from "./context";
 import { NotificationSource } from "./notifications";
 
 const WaitingItem = z
   .object({
-    id: z.uuid().openapi({ description: "Its inbox row (`/notifications/{id}`): done, snooze and open act on it." }),
+    id: described.uuid("Its inbox row (`/notifications/{id}`): done, snooze and open act on it."),
     kind: z.enum(NOTIFICATION_KINDS),
-    asker: z.object({ type: z.enum(["user", "agent"]), id: z.string() }).nullable(),
+    asker: z.object({ type: z.enum(["user", "agent"]), id: scalar.text }).nullable(),
     source: NotificationSource,
-    question: z.string().openapi({ description: "What is asked, in one line." }),
-    detail: z
-      .string()
-      .optional()
-      .openapi({ description: "`routine_alert`: why it matters, in the agent's words (doug-0165)." }),
-    dueAt: z
-      .string()
-      .optional()
-      .openapi({ description: "`routine_alert`: when it must be dealt with, when it has a deadline." }),
+    question: described.text("What is asked, in one line."),
+    detail: described.optionalText("`routine_alert`: why it matters, in the agent's words (doug-0165)."),
+    dueAt: described.optionalText("`routine_alert`: when it must be dealt with, when it has a deadline."),
     card: z
-      .record(z.string(), z.unknown())
+      .record(scalar.text, z.unknown())
       .optional()
       .openapi({ description: "`routine_alert`: structured ready-to-decide visual card payload." }),
     reply: z
       .object({
-        text: z.string(),
-        at: z.string(),
-        messageId: z.string(),
-        channelId: z.string(),
+        text: scalar.text,
+        at: scalar.text,
+        messageId: scalar.text,
+        channelId: scalar.text,
       })
       .optional()
       .openapi({ description: "`routine_alert`: the person's latest reply sent to the agent's DM." }),
-    since: z.string(),
+    since: scalar.text,
   })
   .openapi("WaitingItem");
 
@@ -54,10 +57,10 @@ export function waitingRoutes(deps: AppDeps) {
       request: {
         params: OrgParams,
         query: z.object({
-          channelId: z.uuid().optional().openapi({ description: "Only what was asked in this conversation." }),
+          channelId: described.optionalUuid("Only what was asked in this conversation."),
         }),
       },
-      responses: { 200: json(z.object({ items: z.array(WaitingItem), count: z.number().int() })), ...errors },
+      responses: returns.object({ items: z.array(WaitingItem), count: scalar.integer }),
     }),
     async (c) => {
       const { orgId } = c.req.valid("param");

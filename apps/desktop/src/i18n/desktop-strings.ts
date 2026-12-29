@@ -1,4 +1,4 @@
-import { brandTree } from "@dougbot/i18n/brand";
+import { byLocale, renderCatalog } from "@dougbot/i18n/catalog";
 import type { LocaleStrings } from "@dougbot/i18n/plurals";
 import { deepMerge } from "@dougbot/i18n/tree";
 import type { Platform } from "../control/platform";
@@ -21,10 +21,7 @@ import zhHans from "./locales/zh-Hans.json";
 export type { AppLocale };
 export { DEFAULT_LOCALE, detectedLocale, LOCALE_PREF, pickLocale, systemLocale };
 
-// ponytail: the desktop's own strings (about 25 KB a language) are all in the bundle, for the cover page to read
-// synchronously; the shared ones (about 500 KB a language) load one language at a time (`loadDesktopI18n`).
-// DougBot: the app's own strings leave under this instance's name too (`brandTree`), as the shared ones do.
-export const DESKTOP_STRINGS: Record<AppLocale, LocaleStrings> = brandTree({
+const raw: Record<AppLocale, LocaleStrings> = {
   en: desktopEn,
   "pt-BR": desktopPtBR,
   es,
@@ -39,11 +36,11 @@ export const DESKTOP_STRINGS: Record<AppLocale, LocaleStrings> = brandTree({
   tr,
   pl,
   ru,
-});
+};
 
-/** A language's desktop strings with English under every key it lacks (the cover page reads them without i18next). */
-export const desktopStrings = (lng: AppLocale): DesktopTranslations =>
-  deepMerge(DESKTOP_STRINGS.en as DesktopTranslations, DESKTOP_STRINGS[lng]);
+export const DESKTOP_STRINGS = byLocale((code) => renderCatalog(raw[code]));
 
-/** This computer's name in `lng` ("Mac", "PC", "computador"). */
+/** English supplies missing keys. Keep each immutable merged catalog only for the current name. */
+const complete = byLocale((code) => deepMerge(DESKTOP_STRINGS.en as DesktopTranslations, DESKTOP_STRINGS[code]));
+export const desktopStrings = (lng: AppLocale) => complete[lng];
 export const deviceName = (lng: AppLocale, platform: Platform) => desktopStrings(lng).device[platform];

@@ -5,38 +5,18 @@
  */
 
 import { PERMISSION_TOOL } from "@dougbot/adapters";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { ValidationError } from "./errors";
 import { readWaves } from "./read-plan";
 import { promptAnswer, promptPoll, redactCredentials, scrubSignIns } from "./tool-detail";
 
-export type RunSkillStepKind = "app" | "shell" | "file" | "browser" | "computer" | "delegate" | "ai";
+export type RunSkillStepKind = AppApi.RunSkillStepKind;
 
-export type RunSkillInputKind = "text" | "url" | "email" | "path" | "date";
+export type RunSkillInputKind = AppApi.RunSkillInputKind;
 
-export interface RunSkillInputVar {
-  name: string;
-  label: string;
-  example: string;
-  kind: RunSkillInputKind;
-}
+export type RunSkillInputVar = AppApi.RunSkillInputVar;
 
-export interface RunSkillStep {
-  id: string;
-  kind: RunSkillStepKind;
-  summary: string;
-  tool?: string;
-  app?: string;
-  appLabel?: string;
-  read: boolean;
-  deterministic: boolean;
-  /** True for `ask_agent` consultation, false for `tell_agent` delegation (kept separate). */
-  consult?: boolean;
-  tries?: number;
-  input?: Record<string, unknown>;
-  command?: string;
-  prompt?: string;
-  dependsOn: string[];
-}
+export type RunSkillStep = AppApi.RunSkillStep;
 
 export interface RunSkillWorkflow {
   version: 1;

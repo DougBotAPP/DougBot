@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
+import { exhaust } from "@dougbot/ui/testing/property";
 import { Glob } from "bun";
+import { sourceRules } from "./built-css";
 
 const ROOT = new URL("../../../", import.meta.url).pathname;
 /** While a mouse, a finger or a pen leads, <html> has data-pointer (`trackInput`): no rule draws a ring then. */
@@ -9,71 +11,45 @@ const OWN_COLOR = /var\(--(ink|ink2|frame-ink|sky-ink)\)|#[0-9a-f]{3,8}\b|rgba?\
 /** Drawn on a surface of their own (the welcome sky, an agent's colored frame), where gray wouldn't show. */
 const OWN_SURFACES = [".sky-welcome__close", ".welcome-card__", ".brw-mf__now", ".vr-post__slide", ".vr-post__nav"];
 
-/**
- * A selector list's selectors, split at the commas outside parentheses, each run of whitespace one space: the formatter
- * breaks a long selector at its combinators, after the gate too.
- */
-function selectors(list: string) {
-  const out: string[] = [];
-  let depth = 0;
-  let start = 0;
-  for (let i = 0; i < list.length; i++) {
-    if (list[i] === "(") depth++;
-    else if (list[i] === ")") depth--;
-    else if (list[i] === "," && depth === 0) {
-      out.push(list.slice(start, i).trim());
-      start = i + 1;
+const sheets = ["packages/ui/src/styles/components.css", ...new Glob("apps/web/src/**/*.css").scanSync(ROOT)];
+const rings: { path: string; selector: string; colors: string[] }[] = [];
+const tips: { path: string; selector: string }[] = [];
+for (const path of sheets) {
+  const css = await Bun.file(ROOT + path).text();
+  if (!css.includes(":focus")) continue;
+  for (const { selectors, media, declarations } of sourceRules(css)) {
+    const ink = declarations.filter(([p]) => /^(outline|outline-color|box-shadow)$/.test(p));
+    for (const selector of selectors) {
+      if (!selector.includes(":focus")) continue;
+      if (
+        ink.length &&
+        selector.replace(/:not\((?:[^()]|\([^()]*\))*\)/g, "").includes(":focus-visible") &&
+        !selector.startsWith("html[data-pointer]")
+      ) {
+        rings.push({ path, selector, colors: ink.map(([, v]) => v) });
+      }
+      // A tap on touch has no hover to go by: that's the press's own focus.
+      if (
+        !media.includes("(hover: none)") &&
+        /:focus(-visible|-within)?\b.*(__tip|__note-tip|\.ac-msg__actions|__gutter-time|\.ac-react--add)/.test(selector)
+      )
+        tips.push({ path, selector });
     }
   }
-  return [...out, list.slice(start).trim()].map((s) => s.replace(/\s+/g, " "));
 }
 
 describe("focus rings", () => {
-  test("every rule that draws a keyboard ring is for the keys only, in the design system's colors", async () => {
-    const sheets = ["packages/ui/src/styles/components.css"];
-    for await (const path of new Glob("apps/web/src/**/*.css").scan(ROOT)) sheets.push(path);
-    const ungated: string[] = [];
-    const colored: string[] = [];
-    for (const path of sheets) {
-      const css = (await Bun.file(ROOT + path).text()).replace(/\/\*[\s\S]*?\*\//g, "");
-      for (const [, list = "", body = ""] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-        const rings = body.split(";").filter((d) => /^\s*(outline|outline-color|box-shadow)\s*:/.test(d));
-        if (rings.length === 0) continue;
-        for (const selector of selectors(list)) {
-          if (!selector.replace(/:not\((?:[^()]|\([^()]*\))*\)/g, "").includes(":focus-visible")) continue;
-          if (selector.startsWith("html[data-pointer]")) continue;
-          if (!selector.startsWith(KEYS_ONLY) && !selector.startsWith(`:where(${KEYS_ONLY.trim()})`))
-            ungated.push(`${path}: ${selector}`);
-          if (!OWN_SURFACES.some((s) => selector.includes(s)))
-            for (const ring of rings) if (OWN_COLOR.test(ring)) colored.push(`${path}: ${selector} { ${ring.trim()} }`);
-        }
-      }
-    }
-    expect(ungated).toEqual([]);
-    expect(colored).toEqual([]);
+  test("8c566c11e2: every keyboard ring is for the keys only, in the design system's colors", () => {
+    expect(
+      exhaust(rings, ({ selector, colors }) => {
+        expect(selector.startsWith(KEYS_ONLY) || selector.startsWith(`:where(${KEYS_ONLY.trim()})`)).toBe(true);
+        if (!OWN_SURFACES.some((s) => selector.includes(s)))
+          for (const color of colors) expect(color).not.toMatch(OWN_COLOR);
+      }),
+    ).toBeGreaterThan(0);
   });
 
-  test("a tooltip or the row's hover chrome opens on the keys' focus only, never on focus a script handed back", async () => {
-    const sheets = ["packages/ui/src/styles/components.css"];
-    for await (const path of new Glob("apps/web/src/**/*.css").scan(ROOT)) sheets.push(path);
-    const ungated: string[] = [];
-    for (const path of sheets) {
-      const css = (await Bun.file(ROOT + path).text())
-        .replace(/\/\*[\s\S]*?\*\//g, "")
-        // A tap on touch has no hover to go by: that's the press's own focus.
-        .replace(/@media \(hover: none\)[^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, "");
-      for (const [, list = ""] of css.matchAll(/([^{}]+)\{[^{}]*\}/g)) {
-        for (const selector of selectors(list)) {
-          if (
-            !/:focus(-visible|-within)?\b.*(__tip|__note-tip|\.ac-msg__actions|__gutter-time|\.ac-react--add)/.test(
-              selector,
-            )
-          )
-            continue;
-          if (!selector.startsWith(KEYS_ONLY)) ungated.push(`${path}: ${selector}`);
-        }
-      }
-    }
-    expect(ungated).toEqual([]);
+  test("tips and row controls only open for keyboard focus", () => {
+    expect(exhaust(tips, ({ selector }) => expect(selector).toStartWith(KEYS_ONLY))).toBeGreaterThan(0);
   });
 });

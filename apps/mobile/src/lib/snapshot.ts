@@ -37,7 +37,7 @@ export const snapshotStoreFor = (server: string): SnapshotStorage => {
         // Written off the JS thread (the file system's own queue); awaited, so a failure lands here.
         await file().write(value);
       } catch {
-        // Not saved: the next launch loads from the server.
+        return false as const;
       }
     },
     remove: async () => {

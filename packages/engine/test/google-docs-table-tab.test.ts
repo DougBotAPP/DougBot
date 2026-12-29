@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { type ComposioTool, createFakeComposioClient } from "@dougbot/adapters";
-import { schema } from "@dougbot/db";
 import {
   acceptCustomSuggestion,
   CONNECTOR_ALL,
@@ -21,7 +20,7 @@ import { approvedGoogleFileEdit, googleFileEditRule } from "../src/approval-rule
 import { forgetDocReadings } from "../src/connectors/native/google/doc-readings";
 import { type RawDocument, readDocument } from "../src/connectors/native/google/docs-plan";
 import { composioDocsMock, connectDocs, DOC_ID, LINK } from "./composio-docs-fixtures";
-import { type Fixture, setup } from "./fixtures";
+import { type Fixture, mentionContext, setup } from "./fixtures";
 import { fakeDoc } from "./google-docs-fixtures";
 
 let f: Fixture;
@@ -84,28 +83,7 @@ async function runOf(fx: Fixture): Promise<ToolContext> {
   const msg = await postPersonMessage({ db: fx.db, pubsub: fx.pubsub }, fx.owner.id, fx.org.id, fx.general.id, {
     body: "acrescenta uma tabela no documento",
   });
-  const [run] = await fx.db
-    .insert(schema.agentRuns)
-    .values({
-      orgId: fx.org.id,
-      agentId: fx.agent.id,
-      channelId: fx.general.id,
-      threadRootId: msg.id,
-      triggerMessageId: msg.id,
-      trigger: "mention",
-      hop: 1,
-    })
-    .returning();
-  if (!run) throw new Error("no run");
-  return {
-    db: fx.db,
-    orgId: fx.org.id,
-    agentId: fx.agent.id,
-    runId: run.id,
-    channelId: fx.general.id,
-    threadRootId: msg.id,
-    triggerMessageId: msg.id,
-  };
+  return mentionContext(fx, msg.id);
 }
 
 describe("creating a table and creating a tab in a Google Doc", () => {

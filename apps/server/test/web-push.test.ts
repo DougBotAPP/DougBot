@@ -6,19 +6,14 @@ import { join } from "node:path";
 import { createFakeWebPushSender, generateVapidKeys } from "@dougbot/adapters";
 import { eq, schema } from "@dougbot/db";
 import { createApp } from "../src/app";
-import { browser, createTestServer, joinByInvitation, seedOrg, signUp, type TestServer } from "./harness";
+import { browser, joinByInvitation, seedOrg, serverEach, signUp } from "./harness";
 
 /**
  * Browser push (ADR 0071): the server's Web Push key, registering a browser's subscription, and a
  * mention reaching it through the outbox.
  */
 
-let t: TestServer;
-afterEach(async () => {
-  const current = t;
-  t = undefined as unknown as TestServer;
-  await current?.close();
-});
+const createTestServer = serverEach(afterEach);
 
 const ENDPOINT = "https://fcm.googleapis.com/fcm/send/abc123:APA91bTest";
 
@@ -36,7 +31,7 @@ function subscription(endpoint = ENDPOINT) {
 
 describe("web push key", () => {
   test("the same public key on every call, for signed-in people only", async () => {
-    t = await createTestServer();
+    const t = await createTestServer();
     const owner = browser(t);
     await signUp(owner, "owner@example.com");
     const first = await owner("/api/app/push/web");
@@ -54,7 +49,7 @@ describe("web push key", () => {
 
   test("pinned keys win and aren't stored", async () => {
     const pair = generateVapidKeys();
-    t = await createTestServer({
+    const t = await createTestServer({
       env: { WEB_PUSH_VAPID_PUBLIC_KEY: pair.publicKey, WEB_PUSH_VAPID_PRIVATE_KEY: pair.privateKey },
     });
     const owner = browser(t);
@@ -64,7 +59,7 @@ describe("web push key", () => {
   });
 
   test("404 web_push_off when this server sends no browser push", async () => {
-    t = await createTestServer({ webPush: null });
+    const t = await createTestServer({ webPush: null });
     const owner = browser(t);
     await signUp(owner, "owner@example.com");
     const res = await owner("/api/app/push/web");
@@ -75,7 +70,7 @@ describe("web push key", () => {
 
 describe("web push devices", () => {
   test("register a browser (https endpoint, real keys), refresh it, forget it by its endpoint", async () => {
-    t = await createTestServer();
+    const t = await createTestServer();
     const owner = browser(t);
     await signUp(owner, "owner@example.com");
     const register = (body: unknown) => owner("/api/app/push/devices", { json: body });
@@ -110,7 +105,7 @@ describe("web push devices", () => {
   });
 
   test("a browser belongs to its session: signing out, here or everywhere, stops it", async () => {
-    t = await createTestServer();
+    const t = await createTestServer();
     const laptop = browser(t);
     await signUp(laptop, "owner@example.com");
     const register = () => laptop("/api/app/push/devices", { json: subscription() });
@@ -138,7 +133,7 @@ describe("web push devices", () => {
 
   test("a mention reaches the browser through the outbox, with the page to open", async () => {
     const webPush = createFakeWebPushSender();
-    t = await createTestServer({ webPush });
+    const t = await createTestServer({ webPush });
     const owner = browser(t);
     await signUp(owner, "owner@example.com");
     const { orgId, channelId } = await seedOrg(owner);

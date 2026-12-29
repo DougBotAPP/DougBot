@@ -1,4 +1,4 @@
-import { and, asc, type Database, desc, eq, inArray, isNull, schema, sql } from "@dougbot/db";
+import { and, asc, type Database, desc, eq, isNull, schema, sql } from "@dougbot/db";
 import { catalogModelOf, contextWindowOf } from "@dougbot/providers";
 import { brainOf } from "./brain-settings";
 import {
@@ -9,7 +9,7 @@ import {
   loadLatestConversationBrainSession,
 } from "./brains/compaction";
 import { isComputerBrain } from "./brains/types";
-import { channelIncludesAgent, postRefusal, requireChannelAccess } from "./channels";
+import { postRefusal, requireChannelAccess } from "./channels";
 import {
   type ContextDeps,
   currentChannelSummary,
@@ -19,10 +19,11 @@ import {
 } from "./context/summaries";
 import { inSessionSql, sessionWindowAt } from "./conversation-sessions";
 import { NotFoundError } from "./errors";
+import { cutText } from "./format";
 import { can } from "./organizations";
 import { closedRefusal } from "./standing";
 
-const { agents, brainSessions, channelMembers, messages, users } = schema;
+const { agents, brainSessions, channelMembers, messages } = schema;
 
 const COMPACT_INSTRUCTIONS_MAX = 500;
 const CHANNEL_SUMMARY_MESSAGES_MAX = 400;
@@ -75,51 +76,12 @@ export interface CompactConversationResult {
   summaryPreview: string | null;
 }
 
-type ChannelAgentRow = {
-  id: string;
-  name: string;
-  handle: string;
-  brain: string;
-  model: string;
-  brainModel: string | null;
-  machineId: string | null;
-  autoCompact: boolean;
-  contextTokens: number | null;
-};
-
 async function resolveConversationAgent(
   db: Database,
   orgId: string,
   channelId: string,
   requestedAgentId?: string | null,
-): Promise<ChannelAgentRow | null> {
-  if (requestedAgentId) {
-    const member = await channelIncludesAgent(db, orgId, channelId, requestedAgentId);
-    if (!member) throw new NotFoundError("Agent not found in this conversation");
-    const [row] = await db
-      .select({
-        id: agents.id,
-        name: agents.name,
-        handle: agents.handle,
-        brain: agents.brain,
-        model: agents.model,
-        brainModel: agents.brainModel,
-        machineId: agents.machineId,
-        autoCompact: agents.autoCompact,
-        contextTokens: agents.contextTokens,
-      })
-      .from(agents)
-      .where(
-        and(
-          eq(agents.orgId, orgId),
-          eq(agents.id, requestedAgentId),
-          isNull(agents.archivedAt),
-          isNull(agents.deletedAt),
-        ),
-      )
-      .limit(1);
-    return row ?? null;
-  }
+) {
   const [row] = await db
     .select({
       id: agents.id,
@@ -138,6 +100,7 @@ async function resolveConversationAgent(
       and(
         eq(channelMembers.orgId, orgId),
         eq(channelMembers.channelId, channelId),
+        requestedAgentId ? eq(channelMembers.agentId, requestedAgentId) : undefined,
         eq(agents.orgId, orgId),
         isNull(agents.archivedAt),
         isNull(agents.deletedAt),
@@ -145,6 +108,7 @@ async function resolveConversationAgent(
     )
     .orderBy(asc(channelMembers.createdAt), asc(agents.createdAt))
     .limit(1);
+  if (requestedAgentId && !row) throw new NotFoundError("Agent not found in this conversation");
   return row ?? null;
 }
 
@@ -194,24 +158,7 @@ async function channelSessionMessages(db: Database, orgId: string, channelId: st
     )
     .orderBy(desc(messages.createdAt), desc(messages.id))
     .limit(CHANNEL_SUMMARY_MESSAGES_MAX);
-  rows.reverse();
-  const userIds = [...new Set(rows.flatMap((m) => (m.authorUserId ? [m.authorUserId] : [])))];
-  const agentIds = [...new Set(rows.flatMap((m) => (m.authorAgentId ? [m.authorAgentId] : [])))];
-  const names = new Map<string, string>();
-  if (userIds.length > 0) {
-    for (const u of await db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, userIds))) {
-      names.set(u.id, u.name);
-    }
-  }
-  if (agentIds.length > 0) {
-    for (const a of await db
-      .select({ id: agents.id, handle: agents.handle })
-      .from(agents)
-      .where(inArray(agents.id, agentIds))) {
-      names.set(a.id, `@${a.handle}`);
-    }
-  }
-  return { rows, names };
+  return rows.reverse();
 }
 
 /**
@@ -352,7 +299,7 @@ export async function compactConversationNow(
   const threadId = opts.threadId ?? null;
   if (threadId) await assertThreadExists(db, orgId, channelId, threadId);
 
-  const instructions = opts.instructions?.trim().slice(0, COMPACT_INSTRUCTIONS_MAX) || null;
+  const instructions = cutText(opts.instructions?.trim() ?? "", COMPACT_INSTRUCTIONS_MAX) || null;
   const agent = await resolveConversationAgent(db, orgId, channelId, opts.agentId);
   const brain = agent ? brainOf(agent.brain) : "model";
   const window = threadId ? null : await sessionWindowAt(db, orgId, channelId, new Date());
@@ -387,7 +334,7 @@ export async function compactConversationNow(
             instructions,
           }).catch(() => null);
           summaryId = item?.id ?? null;
-          summaryPreview = item?.content ? item.content.slice(0, 240) : null;
+          summaryPreview = item?.content ? cutText(item.content, 240) : null;
         }
       }
       return {
@@ -403,68 +350,26 @@ export async function compactConversationNow(
     }
   }
 
-  if (!deps.context) {
-    return {
-      mode: "unavailable",
-      sessionId: null,
-      provider: agent ? brain : null,
-      agentId: agent?.id ?? null,
-      instructions,
-      messageCount: null,
-      summaryId: null,
-      summaryPreview: null,
-    };
-  }
-
-  if (threadId) {
-    const count = await threadMessageCount(db, orgId, threadId);
-    if (count < 2) {
-      return {
-        mode: "nothing_to_compact",
-        sessionId: null,
-        provider: agent ? brain : null,
-        agentId: agent?.id ?? null,
-        instructions,
-        messageCount: count,
-        summaryId: null,
-        summaryPreview: null,
-      };
-    }
-    const item = await ensureThreadSummary(deps.context, orgId, threadId, { force: true, instructions });
-    return {
-      mode: item ? "summarized" : "nothing_to_compact",
-      sessionId: null,
-      provider: agent ? brain : null,
-      agentId: agent?.id ?? null,
-      instructions,
-      messageCount: count,
-      summaryId: item?.id ?? null,
-      summaryPreview: item?.content ? item.content.slice(0, 240) : null,
-    };
-  }
-
-  const { rows, names } = await channelSessionMessages(db, orgId, channelId);
-  if (rows.length < 2) {
-    return {
-      mode: "nothing_to_compact",
-      sessionId: null,
-      provider: agent ? brain : null,
-      agentId: agent?.id ?? null,
-      instructions,
-      messageCount: rows.length,
-      summaryId: null,
-      summaryPreview: null,
-    };
-  }
-  const item = await ensureChannelSummary(deps.context, orgId, channelId, rows, names, { instructions });
-  return {
-    mode: item ? "summarized" : "nothing_to_compact",
+  const result = {
     sessionId: null,
     provider: agent ? brain : null,
     agentId: agent?.id ?? null,
     instructions,
-    messageCount: rows.length,
+    summaryId: null,
+    summaryPreview: null,
+  };
+  if (!deps.context) return { ...result, mode: "unavailable", messageCount: null };
+  const rows = threadId ? [] : await channelSessionMessages(db, orgId, channelId);
+  const messageCount = threadId ? await threadMessageCount(db, orgId, threadId) : rows.length;
+  if (messageCount < 2) return { ...result, mode: "nothing_to_compact", messageCount };
+  const item = threadId
+    ? await ensureThreadSummary(deps.context, orgId, threadId, { force: true, instructions })
+    : await ensureChannelSummary(deps.context, orgId, channelId, rows, undefined, { instructions });
+  return {
+    ...result,
+    mode: item ? "summarized" : "nothing_to_compact",
+    messageCount,
     summaryId: item?.id ?? null,
-    summaryPreview: item?.content ? item.content.slice(0, 240) : null,
+    summaryPreview: item?.content ? cutText(item.content, 240) : null,
   };
 }

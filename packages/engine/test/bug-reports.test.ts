@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { eq, schema } from "@dougbot/db";
+import { countQueries, eq, schema } from "@dougbot/db";
+import { exhaust, product } from "@dougbot/ui/testing/property";
 import {
   bugDeskNow,
   bugReportDesk,
@@ -24,14 +25,10 @@ import {
   startSession,
   touchBugReporter,
 } from "../src";
-import { addUser, type Fixture, setup } from "./fixtures";
+import { personAgentDmKey } from "../src/dms";
+import { addUser, setupEach } from "./fixtures";
 
-let f: Fixture;
-afterEach(async () => {
-  const current = f;
-  f = undefined as unknown as Fixture;
-  await current?.close();
-});
+const setup = setupEach(afterEach);
 
 describe("the bug reports' desk (docs/adr/doug-0064-report-a-bug.md)", () => {
   test("the reporter in git's own form, nothing in the name that would break it", () => {
@@ -53,7 +50,7 @@ describe("the bug reports' desk (docs/adr/doug-0064-report-a-bug.md)", () => {
   });
 
   test("someone from outside comes in through an invitation and lands in their own DM with the agent, the same one each time", async () => {
-    f = await setup();
+    const f = await setup();
     const desk = { orgId: f.org.id, agentId: f.agent.id };
     const zeca = await addUser(f.db, "zeca");
     expect(await bugReportDeskView(f.db, desk, zeca.id)).toEqual({
@@ -86,7 +83,7 @@ describe("the bug reports' desk (docs/adr/doug-0064-report-a-bug.md)", () => {
   });
 
   test("the agent reads who reported with the conversation", async () => {
-    f = await setup();
+    const f = await setup();
     const zeca = await addUser(f.db, "zeca");
     const [invite] = await createBugInvites(f.db, { orgId: f.org.id, agentId: f.agent.id }, [null]);
     await claimBugInvite(f.db, { orgId: f.org.id, agentId: f.agent.id }, zeca.id, invite?.token ?? "");
@@ -105,13 +102,13 @@ describe("the bug reports' desk (docs/adr/doug-0064-report-a-bug.md)", () => {
   });
 
   test("an owner already in stays the owner", async () => {
-    f = await setup();
+    const f = await setup();
     await openBugReport({ db: f.db }, { orgId: f.org.id, agentId: f.agent.id }, f.owner.id);
     expect((await getMembership(f.db, f.owner.id, f.org.id))?.role).toBe("owner");
   });
 
   test("an archived agent closes the desk", async () => {
-    f = await setup();
+    const f = await setup();
     await f.db.update(schema.agents).set({ archivedAt: new Date() }).where(eq(schema.agents.id, f.agent.id));
     const zeca = await addUser(f.db, "zeca");
     expect(await bugReportDeskView(f.db, { orgId: f.org.id, agentId: f.agent.id }, zeca.id)).toBeNull();
@@ -129,7 +126,7 @@ describe("the bug reports' desk (docs/adr/doug-0064-report-a-bug.md)", () => {
 
 describe('the reporter\'s pull requests, and which reached production (addendum "my pull requests")', () => {
   test("every one the agent linked, newest first, with GitHub's state and whether the running commit holds its merge", async () => {
-    f = await setup();
+    const f = await setup();
     clearReportPullCache();
     const desk = { orgId: f.org.id, agentId: f.agent.id };
     const zeca = await addUser(f.db, "zeca");
@@ -249,7 +246,7 @@ describe('the reporter\'s pull requests, and which reached production (addendum 
 
 describe('partner developers by invitation (addendum "by invitation")', () => {
   test("a link works once, for one person; revoked, unknown or spent it lets nobody in", async () => {
-    f = await setup();
+    const f = await setup();
     const desk = { orgId: f.org.id, agentId: f.agent.id };
     const [zeca, rita, ana] = [await addUser(f.db, "zeca"), await addUser(f.db, "rita"), await addUser(f.db, "ana")];
     const made = await createBugInvites(f.db, desk, ["Zeca", null]);
@@ -276,7 +273,7 @@ describe('partner developers by invitation (addendum "by invitation")', () => {
   });
 
   test("the panel's list: states, the person, last seen, pull requests; revoking a used one takes the person out", async () => {
-    f = await setup();
+    const f = await setup();
     clearReportPullCache();
     const desk = { orgId: f.org.id, agentId: f.agent.id };
     const zeca = await addUser(f.db, "zeca");
@@ -325,7 +322,7 @@ describe('partner developers by invitation (addendum "by invitation")', () => {
 
 describe('who else is on the page now (addendum "who else is on")', () => {
   test("the other partners seen in the last minutes, by first name, with what they work on and whether the agent is at it", async () => {
-    f = await setup();
+    const f = await setup();
     const desk = { orgId: f.org.id, agentId: f.agent.id };
     const zeca = await addUser(f.db, "Zeca Souza");
     const rita = await addUser(f.db, "Rita");
@@ -383,7 +380,7 @@ describe('who else is on the page now (addendum "who else is on")', () => {
 
 describe('an invitation opens sign-up where it is closed (addendum "by invitation")', () => {
   test("an unspent link lets a new address make its account; spent or revoked, it doesn't", async () => {
-    f = await setup();
+    const f = await setup();
     const desk = { orgId: f.org.id, agentId: f.agent.id };
     const closed = { allowSignup: false, ownerByLink: false };
     const [one, two] = await createBugInvites(f.db, desk, ["Zeca", "Rita"]);
@@ -399,7 +396,7 @@ describe('an invitation opens sign-up where it is closed (addendum "by invitatio
 
 describe('open to anyone (addendum "open to anyone")', () => {
   test("whoever signs in comes in, listed for the operator; revoked, they stay out; the desk's word opens sign-up", async () => {
-    f = await setup();
+    const f = await setup();
     const desk = { orgId: f.org.id, agentId: f.agent.id };
     const rita = await addUser(f.db, "rita");
     expect(await enterBugDesk(f.db, desk, rita.id)).toBe("joined");
@@ -423,4 +420,260 @@ describe('open to anyone (addendum "open to anyone")', () => {
       await signupAdmission(f.db, "novo@example.com", { ...closed, bugDesk: true }, { access: "reportabug" }),
     ).toBe("bug_desk");
   });
+});
+
+describe("report desk properties", () => {
+  const now = new Date("2026-11-25T13:00:00Z");
+  const at = (ms: number) => new Date(now.getTime() + ms);
+  const link = (n: number) => `https://github.com/DougBotAPP/dougbot/pull/${n}`;
+
+  async function reporters(count: number) {
+    const { db, org, agent, owner } = await setup();
+    const desk = { orgId: org.id, agentId: agent.id };
+    const people = Array.from({ length: count }, (_, i) => ({
+      i,
+      id: `reporter-${i}`,
+      name: `Person${i} Last`,
+      email: `person${i}@example.test`,
+      channelId: crypto.randomUUID(),
+      session: crypto.randomUUID(),
+    }));
+    await db.insert(schema.users).values(people.map(({ id, name, email }) => ({ id, name, email })));
+    await db
+      .insert(schema.organizationMembers)
+      .values(people.map((p) => ({ orgId: org.id, userId: p.id, role: "member" as const })));
+    const invites = people.map((p) => ({
+      orgId: org.id,
+      id: crypto.randomUUID(),
+      usedByUserId: p.id,
+      usedAt: at(-300_000),
+      lastSeenAt: at(-p.i),
+      tokenHash: crypto.randomUUID(),
+    }));
+    await db.insert(schema.bugReportInvites).values(invites);
+    await db.insert(schema.channels).values(
+      people.map((p) => ({
+        orgId: org.id,
+        id: p.channelId,
+        name: p.id,
+        kind: "dm" as const,
+        dmKey: personAgentDmKey(p.id, agent.id),
+      })),
+    );
+    return { db, orgId: org.id, desk, people, invites, owner };
+  }
+
+  test("aad12027ed: arbitrary separators in a name cannot split the reporter's byline", () => {
+    exhaust(
+      product(["", "A", "Ana Maria", "Carla"], ["<", ">", "\r", "\n", "\r\n"], ["", "B", "<x>"]),
+      ([a, sep, b]) => {
+        const email = "person@example.test";
+        const topic = reporterTopic({ name: a + sep + b, email });
+        expect(topic).toMatch(/^Bug report by: [^<>\r\n]+ <person@example\.test>$/);
+      },
+    );
+  });
+
+  // 2b35b85578, 807b3707e9, 98c8c9524a: one association per person and PR, not per mention or per desk.
+  test("the operator and personal lists preserve the first link per reporter and agree on every state", async () => {
+    const { db, orgId, desk, people } = await reporters(40);
+    await db.insert(schema.messages).values(
+      people.flatMap(({ id, channelId, i }) => {
+        const base = { orgId, channelId, authorType: "agent" as const, authorAgentId: desk.agentId };
+        return [
+          { ...base, body: link(1), createdAt: at(i) },
+          { ...base, body: `${link(i + 2)} ${link(1)} ${link(i + 2)}`, createdAt: at(100 + i) },
+          { orgId, channelId, authorType: "person" as const, authorUserId: id, body: link(99), createdAt: at(200 + i) },
+        ];
+      }),
+    );
+    const calls: string[] = [];
+    const deps = {
+      db,
+      fetch: (async (input: string) => {
+        calls.push(input);
+        if (input.includes("/compare/")) return Response.json({ status: "identical" });
+        const n = Number(input.split("/").at(-1));
+        if (n % 4 === 0) return new Response(null, { status: 503 });
+        return Response.json({
+          title: "Private title",
+          state: n % 4 === 2 ? "open" : "closed",
+          merged_at: n % 4 === 1 ? now.toISOString() : null,
+          merge_commit_sha: "shared",
+        });
+      }) as unknown as typeof fetch,
+    };
+    const {
+      queries,
+      result: [pulls, invites],
+    } = await countQueries(() => Promise.all([listDeskPulls(deps, desk, "main"), listBugInvites(deps, desk, "main")]));
+    expect(pulls).toHaveLength(80);
+    expect(pulls.map((p) => p.linkedAt)).toEqual(
+      pulls
+        .map((p) => p.linkedAt)
+        .sort()
+        .reverse(),
+    );
+    exhaust(people, ({ i, id, name, email }) => {
+      const n = i + 2,
+        merged = n % 4 === 1;
+      const pair = pulls.filter((p) => p.person.id === id);
+      expect(pair.map((p) => [p.number, p.linkedAt, p.state, p.deployed])).toEqual([
+        [
+          n,
+          at(100 + i).toISOString(),
+          ["unknown", "merged", "open", "closed"][n % 4] ?? "invalid",
+          merged ? true : null,
+        ],
+        [1, at(i).toISOString(), "merged", true],
+      ]);
+      expect(pair[0]?.person).toEqual({ id, name, email });
+      expect(pair[0]).not.toHaveProperty("title");
+      expect(invites.find((r) => r.person?.id === id)).toMatchObject({
+        state: "producing",
+        pulls: { opened: 2, merged: merged ? 2 : 1, deployed: merged ? 2 : 1, lastAt: at(100 + i).toISOString() },
+      });
+    });
+    expect(queries).toBe(3);
+    expect(calls.filter((s) => s.endsWith("/pulls/1"))).toHaveLength(1);
+    expect(calls.filter((s) => s.includes("/compare/"))).toHaveLength(1);
+    for (const { id, i } of people.slice(0, 5)) {
+      const mine = await bugReportPulls(deps, desk, id, "main");
+      expect(mine.map((p) => p.number)).toEqual([i + 2, 1]);
+      expect(mine[1]?.title).toBe("Private title");
+    }
+  });
+
+  test("383d338a6b: concurrent panels share in-progress reads, failures retry and independent readers keep their own results", async () => {
+    const { db, orgId, desk, people } = await reporters(8);
+    await db.insert(schema.messages).values(
+      people.map((p) => ({
+        orgId,
+        channelId: p.channelId,
+        authorType: "agent" as const,
+        authorAgentId: desk.agentId,
+        body: link(3),
+      })),
+    );
+    let calls = 0;
+    const deps = {
+      db,
+      fetch: (async () => {
+        calls++;
+        await Bun.sleep(15);
+        return calls === 1 ? new Response(null, { status: 503 }) : Response.json({ title: "Recovered", state: "open" });
+      }) as unknown as typeof fetch,
+    };
+    for (const state of ["unknown", "open", "open"] as const) {
+      const all = await listDeskPulls(deps, desk, null);
+      expect(all.map((p) => p.state)).toEqual(people.map(() => state));
+    }
+    expect(calls).toBe(2);
+    for (const [i, githubToken] of ["sample-a", "sample-b", "sample-a", undefined].entries()) {
+      await listDeskPulls(deps, { ...desk, githubToken }, null);
+      expect(calls).toBe(i === 0 ? 3 : 4);
+    }
+    const other = {
+      db,
+      fetch: (async () => Response.json({ title: "Other", state: "closed" })) as unknown as typeof fetch,
+    };
+    expect((await listDeskPulls(other, desk, null)).map((p) => p.state)).toEqual(people.map(() => "closed"));
+  });
+
+  // f5ba0cca84: a person may have multiple invite rows, but they have only one presence.
+  test("only the latest active visit for each other member inside the strict three-minute window counts", async () => {
+    const { db, desk, people, invites } = await reporters(8);
+    const offsets = [-180001, -180000, -179999, -1, 0];
+    const rows = invites.flatMap(({ usedByUserId, orgId }, i) =>
+      offsets.slice(0, (i % 5) + 1).map((offset) => ({
+        orgId,
+        usedByUserId,
+        id: crypto.randomUUID(),
+        tokenHash: crypto.randomUUID(),
+        usedAt: at(-350000),
+        lastSeenAt: at(offset),
+        revokedAt: i === 4 ? now : null,
+      })),
+    );
+    await db.delete(schema.bugReportInvites);
+    await db.insert(schema.bugReportInvites).values(rows);
+    for (const person of people) {
+      const result = await bugDeskNow(db, desk, person.id, now);
+      const expected = people.filter((p) => p.i % 5 >= 2 && p.i !== 4 && p !== person);
+      expect(result.map((r) => r.id).sort()).toEqual(expected.map((p) => p.id).sort());
+      exhaust(expected, (p) =>
+        expect(result.find((r) => r.id === p.id)?.seenAt).toBe(at(p.i % 5 === 2 ? -179999 : -1).toISOString()),
+      );
+    }
+  });
+
+  test("titles for current, carried and named conversations stay in their own DM with bounded queries", async () => {
+    const { db, desk, people, orgId, owner } = await reporters(40);
+    await db.insert(schema.conversationSessions).values(
+      people.map((p) => ({
+        orgId,
+        channelId: p.channelId,
+        id: p.session,
+        startedAt: now,
+        spans: [{ from: at(-500).toISOString(), until: now.toISOString() }],
+      })),
+    );
+    await db.insert(schema.conversationSessionNames).values(
+      people
+        .filter((p) => p.i % 4 === 0)
+        .map((p) => ({
+          orgId,
+          channelId: p.channelId,
+          tab: p.session,
+          title: `Named ${p.i}`,
+        })),
+    );
+    await db.insert(schema.messages).values(
+      people.flatMap(({ i, id, channelId }) => {
+        const base = { orgId, channelId, authorType: "person" as const, authorUserId: id };
+        return [
+          { ...base, body: "not carried", createdAt: at(-501) },
+          { ...base, body: `Before ${i}`, createdAt: at(-500) },
+          { ...base, body: "panel", meta: { panelSession: true }, createdAt: now },
+          { ...base, body: "deleted", createdAt: at(1), deletedAt: at(3) },
+          { ...base, body: `After ${i}`, createdAt: at(2), threadId: i % 4 === 1 ? crypto.randomUUID() : null },
+        ];
+      }),
+    );
+    const { queries, result } = await countQueries(() => bugDeskNow(db, desk, owner.id, now));
+    expect(result).toHaveLength(people.length);
+    exhaust(people, ({ i, id }) =>
+      expect(result[i]).toEqual({
+        id,
+        name: `Person${i}`,
+        title: `${["Named", "Before", "After", "After"][i % 4]} ${i}`,
+        working: false,
+        seenAt: at(-i).toISOString(),
+      }),
+    );
+    expect(queries).toBeLessThanOrEqual(5);
+  });
+});
+
+test("859bfaaed6, 4155ebf69c, 818f811290: every entry order reopens exactly the reporter's own conversation", async () => {
+  const { db, org, agent, pubsub } = await setup();
+  const desk = { orgId: org.id, agentId: agent.id };
+  const conversations = new Set<string>();
+  for (const [claimFirst, enterFirst, readFirst] of product([true, false], [true, false], [true, false])) {
+    const who = await addUser(db, `tester${conversations.size}`);
+    const view = () => bugReportDeskView(db, desk, who.id);
+    if (readFirst) expect(await view()).toMatchObject({ member: false, channelId: null });
+    if (claimFirst) {
+      const [invite] = await createBugInvites(db, desk, [who.name]);
+      expect(await claimBugInvite(db, desk, who.id, invite?.token ?? "")).toBe("joined");
+    }
+    if (enterFirst) expect(await enterBugDesk(db, desk, who.id)).toBe(claimFirst ? "member" : "joined");
+    const open = () => openBugReport({ db, pubsub }, desk, who.id);
+    const report = await open();
+    expect(conversations.has(report.channelId)).toBe(false);
+    conversations.add(report.channelId);
+    expect(await enterBugDesk(db, desk, who.id)).toBe("member");
+    expect(await open()).toEqual(report);
+    expect(await view()).toMatchObject({ member: true, channelId: report.channelId });
+  }
 });

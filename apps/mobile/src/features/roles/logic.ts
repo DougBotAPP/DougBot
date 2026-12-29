@@ -3,20 +3,26 @@ import { accessInput, accessOf } from "@dougbot/client/lib/channel-access";
 import { namesText } from "@dougbot/client/lib/format";
 import { can } from "@dougbot/client/lib/permissions";
 import {
+  aboveLevel,
   areaRows,
   COMPUTER_KEYS,
   COMPUTERS_ROW,
   channelLeavers,
+  customRoles as custom,
   holdersAfter,
   holdsAll,
+  isAdmin,
   isEveryone,
   levelOn,
   reachOf,
+  rowHolders,
   rowMax,
   rowState,
   sortRoles,
+  whoStart,
   withRow,
 } from "@dougbot/client/lib/roles";
+import { groupChannels } from "@dougbot/client/lib/sidebar-view";
 import { matchesWords } from "@dougbot/ui/search";
 import type { TFunction } from "i18next";
 
@@ -38,13 +44,8 @@ export interface Viewer {
 export const OWNER_ROLE = "owner";
 /** The owners' mark, as their names are painted. */
 export const OWNER_MARK = { color: "violet", icon: "audienceOwner" } as const;
-/** Past this many cargos the list gets its search, as the web's. */
-export const ROLES_SEARCH_FROM = 8;
-/** At most this many cargos per workspace (`ROLES_MAX` on the server): Criar cargo says so instead. */
-export const ROLES_MAX = 100;
+export { ROLES_MAX, ROLES_SEARCH_FROM, tickable } from "@dougbot/client/lib/roles";
 
-const isAdmin = (r: Pick<OrgRole, "kind" | "permissions">) => !isEveryone(r) && r.permissions.includes("administrator");
-const custom = (roles: readonly OrgRole[]) => sortRoles(roles.filter((r) => !isEveryone(r)));
 const SEP = " · ";
 
 // ── What a cargo adds ───────────────────────────────────────────────────────
@@ -138,6 +139,7 @@ export function permissionGroups(
   const everyone = data.roles.find(isEveryone);
   const base = isEveryone(role);
   const admin = isAdmin(role);
+  const sorted = base ? custom(data.roles) : [];
   const rowOf = (row: string): PermissionRow => {
     const s = rowState(role, everyone, row);
     const computers = row === COMPUTERS_ROW;
@@ -148,7 +150,7 @@ export function permissionGroups(
       own: s.own,
       level: s.level,
       fromEveryone: !base && s.fromEveryone,
-      holders: base ? custom(data.roles).filter((r) => isAdmin(r) || levelOn(r.permissions, row) > s.own) : [],
+      holders: base ? aboveLevel(sorted, row, s.own) : [],
       held: computers ? heldStep(viewer) > 0 : holdsAll(viewer, [row]),
     };
   };
@@ -234,9 +236,6 @@ export interface WhoCan {
   from?: string;
 }
 
-/** A cargo the viewer may tick: below them (`editable`), and not Administrador (it may everything, never written). */
-export const tickable = (r: OrgRole) => !isEveryone(r) && r.editable && !isAdmin(r);
-
 /**
  * Where "Quem pode" opens. From a cargo turning off what everyone has: "Só alguns cargos", every other cargo the
  * viewer may change ticked, this one not (W4). From Todos: the cargos that already hold it ticked. For the computers
@@ -246,13 +245,11 @@ export function whoCanStart(roles: readonly OrgRole[], row: string, from: OrgRol
   const everyone = roles.find(isEveryone);
   const old = everyone ? levelOn(everyone.permissions, row) : 0;
   const keep = row === COMPUTERS_ROW ? Math.max(old, 1) : 1;
-  const ticked = custom(roles).filter((r) =>
-    isEveryone(from) ? tickable(r) && levelOn(r.permissions, row) >= keep : tickable(r) && r.id !== from.id,
-  );
+  const ticked = whoStart(custom(roles), row, keep, isEveryone(from) ? "holders" : { but: from.id });
   return {
     row,
     mode: "some",
-    ticked: new Set(ticked.map((r) => r.id)),
+    ticked,
     step: step ?? 0,
     keep,
     ...(isEveryone(from) ? {} : { from: from.id }),
@@ -266,18 +263,17 @@ export function whoCanStart(roles: readonly OrgRole[], row: string, from: OrgRol
  * out: the server never changes them.
  */
 export function whoCanHolders(roles: readonly OrgRole[], who: WhoCan): RowHolders {
-  const everyone = who.mode === "everyone" ? Math.max(who.keep, who.step) : who.step;
-  return {
-    everyone,
-    roles: custom(roles)
-      .filter(tickable)
-      .map((r) => {
-        const own = levelOn(r.permissions, who.row);
-        if (who.mode === "everyone") return { id: r.id, level: own };
-        if (who.ticked.has(r.id)) return { id: r.id, level: Math.max(own, who.keep) };
-        return { id: r.id, level: r.id === who.from ? who.step : Math.min(own, who.keep - 1) };
-      }),
-  };
+  const everyone = who.mode === "everyone";
+  return rowHolders(
+    custom(roles),
+    who.row,
+    { everyone, ticked: who.ticked },
+    {
+      keep: everyone ? Math.max(who.keep, who.step) : who.keep,
+      low: who.step,
+      ...(who.from === undefined ? {} : { from: { id: who.from, level: who.step } }),
+    },
+  );
 }
 
 /** Whether saving would change anything: Todos' level or a cargo's own. */
@@ -451,18 +447,10 @@ export function channelGroups<C extends Pick<Channel, "id" | "name" | "categoryI
   categories: readonly { id: string; name: string }[],
   query = "",
 ) {
-  const known = new Set(categories.map((c) => c.id));
-  const hits = channels.filter((c) => channelMatches(c.name, query));
-  const order = (a: C, b: C) =>
-    (isGeneral(b) ? 1 : 0) - (isGeneral(a) ? 1 : 0) ||
-    (a.position ?? 0) - (b.position ?? 0) ||
-    a.name.localeCompare(b.name);
-  const of = (id: string | null) =>
-    hits.filter((c) => (c.categoryId && known.has(c.categoryId) ? c.categoryId : null) === id).sort(order);
-  return [
-    { id: null, name: null, channels: of(null) },
-    ...categories.map((c) => ({ id: c.id, name: c.name, channels: of(c.id) })),
-  ].filter((g) => g.channels.length > 0);
+  return groupChannels(
+    channels.filter((c) => channelMatches(c.name, query)),
+    categories,
+  );
 }
 
 // ── A cargo's people, and the order ─────────────────────────────────────────

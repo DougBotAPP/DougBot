@@ -33,7 +33,7 @@ import {
   undoAgentAction,
   updateOrgSettings,
 } from "../src";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, type Fixture, mentionContext, setup } from "./fixtures";
 import { storeAudience } from "./store-audience";
 
 let f: Fixture;
@@ -60,29 +60,7 @@ async function lodiRun(userId: string, body = "como está o time?", channelId?: 
     author: { type: "person", userId },
     body,
   });
-  const [run] = await f.db
-    .insert(schema.agentRuns)
-    .values({
-      orgId: f.org.id,
-      agentId: lodi.id,
-      channelId: place,
-      threadRootId: trigger.id,
-      triggerMessageId: trigger.id,
-      trigger: "mention",
-      hop: 1,
-      status: "running",
-    })
-    .returning();
-  if (!run) throw new Error("no run");
-  return {
-    db: f.db,
-    orgId: f.org.id,
-    agentId: lodi.id,
-    runId: run.id,
-    channelId: place,
-    threadRootId: trigger.id,
-    triggerMessageId: trigger.id,
-  };
+  return mentionContext(f, trigger.id, { agentId: lodi.id, channelId: place, status: "running" });
 }
 
 const gateway = (...sources: ToolSource[]) => createToolGateway({ sources });

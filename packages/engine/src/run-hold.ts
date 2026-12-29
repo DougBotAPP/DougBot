@@ -1,13 +1,40 @@
-import { and, type Executor, eq, inArray, schema } from "@dougbot/db";
-import { isConnectionWaitId } from "./connection-check";
-import { isDeviceWaitId } from "./device-waits";
+import { and, type Executor, eq, inArray, rowsOf, type SQL, schema, sql } from "@dougbot/db";
+import { transcriptKeys } from "./authority";
+import { CONNECTION_WAIT_PREFIX } from "./connection-check";
+import { DEVICE_WAIT_PREFIX } from "./device-waits";
 import type { StoredTranscript } from "./run-resume";
 import type { AgentRun } from "./runs";
-import { isSignatureWaitId } from "./signatures/wait";
+import { SIGNATURE_WAIT_PREFIX } from "./signatures/wait";
+import { uuidFromText } from "./uuid";
 
 const { agentConsultations, agentQuestions, agentRuns, browserHandoffs } = schema;
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const outsidePrefixes = () => [DEVICE_WAIT_PREFIX, CONNECTION_WAIT_PREFIX, SIGNATURE_WAIT_PREFIX];
+
+// Consultations are local to the asking run. A handoff is a card for an unquoted
+// person, but a message to its task can move it. Stored wait IDs compare as text.
+function blocksWait(org: SQL, run: SQL, wait: SQL, elsewhere = false) {
+  const handoff = sql`exists (select 1 from ${browserHandoffs} bh where bh.org_id=${org}
+    and bh.id=${uuidFromText(wait)} ${elsewhere ? sql`` : sql`and bh.id::text=${wait}`})`;
+  const unknown = sql`not exists (select 1 from ${agentConsultations} ac where ac.org_id=${org}
+    and ac.asker_run_id=${run} and ac.wait_id=${wait})`;
+  return elsewhere ? sql`(${handoff} or ${unknown})` : sql`(${unknown} and not ${handoff})`;
+}
+
+/** holdsMessages without a sender for a waiting_input sibling. Ignore completed calls and question waits. */
+export function holdsSibling(org: SQL, run: SQL, transcript: SQL) {
+  const wait = sql`(c->>'waitId')`;
+  const outside = sql.join(
+    outsidePrefixes().map((prefix) => sql`starts_with(${wait}, ${prefix})`),
+    sql` or `,
+  );
+  return sql`(select case when t."waitingForBrain" is not null then coalesce(t."waitingForBrain"->>'code'='usage_pause',false)
+    else exists (select 1 from jsonb_path_query(t.pending,'$.calls[*] ? (!exists(@.result) || @.result == null)') c
+      where nullif(c->>'approvalId','') is not null or nullif(c->>'secretRequestId','') is not null
+        or (nullif(c->>'questionId','') is null and nullif(${wait},'') is not null
+          and not (${outside}) and ${blocksWait(org, run, wait)})) end
+    from jsonb_to_record(${transcript}) as t("waitingForBrain" jsonb, pending jsonb))`;
+}
 
 /**
  * Whether a run waits on something a new message can't move, so the message gets a run of its own and the waiting
@@ -23,7 +50,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  *   answered on its card or by quoting it (`insertMessageWithRuns`), so a message that reaches its run here is never
  *   its answer.
  * - Without `from` (an agent's message, a notice): the waits a message moves take it (a handoff, a device, a
- *   connection), and a question to everyone too; one for one person holds.
+ *   connection), and questions do not block these messages.
  *
  * Another agent's answer (`ask_agent`) is no card: a run waiting only on it takes messages (it reads them now and the
  * answer comes later). Parked waiting for its computer, a run takes them too (a message makes it look again).
@@ -40,7 +67,7 @@ export async function holdsMessages(
   let transcript = run.transcript;
   if (transcript === undefined) {
     const [row] = await db
-      .select({ transcript: agentRuns.transcript })
+      .select({ transcript: transcriptKeys("pending", "waitingForBrain") })
       .from(agentRuns)
       .where(and(eq(agentRuns.id, run.id), eq(agentRuns.orgId, run.orgId)));
     transcript = row?.transcript ?? null;
@@ -51,47 +78,30 @@ export async function holdsMessages(
   if (t?.waitingForBrain?.code === "usage_pause") return true;
   // Parked waiting for its computer: a message makes it look again (`steering.ts`).
   if (t?.waitingForBrain) return false;
-  const calls = (t?.pending?.calls ?? []).filter((c) => !c.result);
-  if (calls.some((c) => c.approvalId || c.secretRequestId)) return true;
-  /** A person's message that isn't about this task: every card of it holds. */
   const elsewhere = Boolean(from) && !quoted;
-  const asked = from ? calls.flatMap((c) => (c.questionId ? [c.questionId] : [])) : [];
-  if (asked.length > 0) {
-    const open = await db
-      .select({ forUserId: agentQuestions.requestedForUserId })
-      .from(agentQuestions)
-      .where(
-        and(eq(agentQuestions.orgId, run.orgId), inArray(agentQuestions.id, asked), eq(agentQuestions.status, "open")),
-      );
-    if (open.length > 0) return true;
+  const asked: string[] = [],
+    waits: string[] = [];
+  const prefixes = outsidePrefixes();
+  for (const call of t?.pending?.calls ?? []) {
+    if (call.result) continue;
+    if (call.approvalId || call.secretRequestId) return true;
+    if (call.questionId) {
+      if (from) asked.push(call.questionId);
+    } else if (call.waitId) {
+      const id = call.waitId;
+      if (!prefixes.some((prefix) => typeof id === "string" && id.startsWith(prefix))) waits.push(id);
+      else if (elsewhere) return true;
+    }
   }
-  // A call's `waitId` (not a question's): a device, a connection, a signature, a browser handoff, an `ask_agent` consultation, else
-  // a mission's own wait.
-  const waits = calls.flatMap((c) => (!c.questionId && c.waitId ? [c.waitId] : []));
-  const outside = (id: string) => isDeviceWaitId(id) || isConnectionWaitId(id) || isSignatureWaitId(id);
-  if (elsewhere && waits.some(outside)) return true;
-  const waitIds = waits.filter((id) => !outside(id));
-  if (waitIds.length === 0) return false;
-  const handoffIds = waitIds.filter((id) => UUID.test(id));
-  const [consulted, handoffs] = await Promise.all([
-    db
-      .select({ waitId: agentConsultations.waitId })
-      .from(agentConsultations)
-      .where(
-        and(
-          eq(agentConsultations.orgId, run.orgId),
-          eq(agentConsultations.askerRunId, run.id),
-          inArray(agentConsultations.waitId, waitIds),
-        ),
-      ),
-    handoffIds.length > 0
-      ? db
-          .select({ id: browserHandoffs.id })
-          .from(browserHandoffs)
-          .where(and(eq(browserHandoffs.orgId, run.orgId), inArray(browserHandoffs.id, handoffIds)))
-      : Promise.resolve([] as { id: string }[]),
-  ]);
-  if (elsewhere && handoffs.length > 0) return true;
-  const known = new Set([...consulted.map((c) => c.waitId), ...handoffs.map((h) => h.id)]);
-  return waitIds.some((id) => !known.has(id));
+  // One snapshot even when one call is a question and another awaits a colleague.
+  const checks: SQL[] = [];
+  if (asked.length)
+    checks.push(sql`exists (select 1 from ${agentQuestions}
+    where org_id=${run.orgId} and status='open' and ${inArray(agentQuestions.id, asked)})`);
+  if (waits.length)
+    checks.push(sql`exists (select 1 from jsonb_array_elements_text(${JSON.stringify(waits)}::jsonb) w(id)
+    where ${blocksWait(sql`${run.orgId}::uuid`, sql`${run.id}::uuid`, sql`w.id`, elsewhere)})`);
+  if (!checks.length) return false;
+  const [row] = rowsOf<{ held: boolean }>(await db.execute(sql`select ${sql.join(checks, sql` or `)} as held`));
+  return row?.held ?? true;
 }

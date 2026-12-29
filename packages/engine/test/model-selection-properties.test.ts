@@ -1,11 +1,14 @@
 import { afterEach, expect, test } from "bun:test";
-import { eq, schema } from "@dougbot/db";
+import { countQueries, eq, schema } from "@dougbot/db";
 import { OPENCODE_FREE_MODELS } from "@dougbot/providers/plans";
 import {
+  brainOptions,
+  candidateMachines,
   createCredential,
   createOrganization,
   getAgentBrain,
   getAiCockpit,
+  listAiAccounts,
   removeMember,
   revokeCredential,
   updateAgent,
@@ -15,14 +18,13 @@ import { forgetFreeLimits, freeModelsOn, nextFreeModel } from "../src/free-model
 import { forgetSpentModels, noteSpentModel } from "../src/model-quota";
 import { settlePlansOfOwners } from "../src/plan-access";
 import { paysExtraUsage } from "../src/usage-pause";
-import { addMember, addUser, type Fixture, setup } from "./fixtures";
-import { pairMachine } from "./machine-fixtures";
+import { addMember, addUser, setupEach } from "./fixtures";
+import { LINUX_RUNNER, pairMachine } from "./machine-fixtures";
 
-let f: Fixture;
-afterEach(() => f?.close());
+const setup = setupEach(afterEach);
 
 test("f73410e1a7: both pickers ignore late refusals after revocation, even for a replacement with the same label and hint", async () => {
-  f = await setup();
+  const f = await setup();
   const { db, owner, org, agent, credential, keyWrapper } = f;
   const replacement = await createCredential(db, keyWrapper, owner.id, org.id, {
     provider: "anthropic",
@@ -60,7 +62,7 @@ test("f73410e1a7: both pickers ignore late refusals after revocation, even for a
 });
 
 test("73e6b3d656: after a restart, each saved free model renewal or successful retry reopens only its own account", async () => {
-  f = await setup();
+  const f = await setup();
   const { db, org, owner } = f;
   const { machineId } = await pairMachine(f, owner.id, org.id);
   const now = Date.UTC(2026, 11, 31, 23, 59, 59);
@@ -120,7 +122,7 @@ test("73e6b3d656: after a restart, each saved free model renewal or successful r
 });
 
 test("259ce79e46 1e33ba349d: an inherited agent stops borrowing precisely when its plan belongs to the heir", async () => {
-  f = await setup();
+  const f = await setup();
   const { db, owner, org, agent } = f;
   const lender = await addMember(db, org.id, "member", "lender");
   const { machineId } = await pairMachine(f, owner.id, org.id);
@@ -156,7 +158,7 @@ test("259ce79e46 1e33ba349d: an inherited agent stops borrowing precisely when i
 });
 
 test("259ce79e46: a matching account id elsewhere cannot change who lent a plan on single or bulk handover", async () => {
-  f = await setup();
+  const f = await setup();
   const { db, owner, org, agent } = f;
   const peer = await addMember(db, org.id, "member");
   const outside = await addUser(db, "outside");
@@ -193,4 +195,49 @@ test("259ce79e46: a matching account id elsewhere cannot change who lent a plan 
       expect(bulk).toMatchObject(expected);
     }
   }
+});
+
+test("9dd985b32c: every cockpit agent follows live CLI switches without reconnecting or extra queries per agent", async () => {
+  const f = await setup();
+  const { db, owner, org } = f;
+  const { machineId } = await pairMachine(f, owner.id, org.id, LINUX_RUNNER);
+  const view = () => countQueries(() => getAiCockpit(f, owner.id, org.id));
+  const initial = await view();
+  await db.insert(schema.agents).values(
+    Array.from({ length: 12 }, (_, i) => ({
+      orgId: org.id,
+      handle: `cli-${i}`,
+      name: `CLI ${i}`,
+      model: "test",
+      machineId: i % 3 === 0 ? null : machineId,
+    })),
+  );
+  for (const mask of [0, 1, 3, 2, 0]) {
+    const claude = !!(mask & 1),
+      codex = !!(mask & 2);
+    const [row] = await db
+      .update(schema.machines)
+      .set({
+        executors: { claude: { version: "2" }, codex: { version: "0.170.0" }, detectedAt: "2026-01-01T00:00:00Z" },
+        access: { folders: [], tools: { commands: false, claude, codex } },
+      })
+      .where(eq(schema.machines.id, machineId))
+      .returning();
+    if (!row) throw Error("missing paired machine");
+    const { result, queries } = await view();
+    expect(queries).toBe(initial.queries);
+    const accounts = await listAiAccounts(f, owner.id, org.id);
+    expect(result.computers).toEqual(accounts.computers);
+    expect(result.accounts).toEqual(accounts.accounts);
+    expect(result.machines).toEqual(await candidateMachines(db, owner.id, org.id, true, null));
+    const agents = result.agents.filter((a) => a.handle.startsWith("cli-"));
+    expect(agents).toHaveLength(12);
+    for (const a of agents) {
+      const connected = Number(a.handle.slice(4)) % 3 !== 0;
+      expect(a.options).toEqual(brainOptions(connected ? row : null));
+      expect(a.options.slice(1, 3).map((o) => o.available)).toEqual([connected && claude, connected && codex]);
+    }
+  }
+  // Membership, agents, machines, credentials, routine totals and accounts (none configured).
+  expect(initial.queries).toBeLessThanOrEqual(6);
 });

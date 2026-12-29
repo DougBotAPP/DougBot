@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { resources } from "@dougbot/i18n";
 import { matchesWords } from "@dougbot/ui/search";
+import { array, bool, forAll, pick, tuple } from "@dougbot/ui/testing/property";
 import i18next, { type TFunction } from "i18next";
 import type { Agent, AgentBrain, AiComputer, AiStatus, ComputerSetup, MachineAccount } from "../src/api/types";
 import { setupView } from "../src/lib/computer";
@@ -13,6 +14,7 @@ import {
   agentPlan,
   aiChoiceOf,
   allAgents,
+  alternativeComputers,
   behindComputer,
   CLOUD_AWAY_MS,
   CLOUD_INSTALL_WAIT_MS,
@@ -53,6 +55,7 @@ import {
   planOfKind,
   planPickText,
   plansNotYoursOf,
+  sharedPlanLogins,
   signInAgainPlan,
   signsInOnce,
   signsInPerAgent,
@@ -498,6 +501,21 @@ describe("freePlanAccount: a plan account of theirs that thinks for one more age
     provider: null,
     keyHint: null,
     ...over,
+  });
+  test("a shared sign-in has to be active, owned and of this plan, once per account", () => {
+    forAll(
+      tuple(bool, array(tuple(bool, bool, bool, pick([null, "zai"]), pick(["a", "b", "c"])))),
+      ([everyone, rows]) => {
+        const accounts = rows.map(([mine, shared, on, provider, email], i) =>
+          account({ id: String(i), mine, shared, status: on ? "active" : "signed_out", provider, email }),
+        );
+        const eligible = accounts.filter(
+          (a, i) => a.mine && a.shared && a.status === "active" && !a.provider && (i > 0 || everyone),
+        );
+        const expected = eligible.filter((a, i) => eligible.findIndex((b) => b.email === a.email) === i);
+        expect(sharedPlanLogins(brain({ account: "0", accounts }), "claude", everyone)).toEqual(expected);
+      },
+    );
   });
   test("theirs, signed in, free or shared, of that plan", () => {
     expect(freePlanAccount([account()], "claude")?.id).toBe("a1");
@@ -1176,5 +1194,31 @@ describe("the right hand's stand-in line (ADR 0137 §7, amended 2026-11-15)", ()
     expect(card?.standIn).toEqual({ via, plan: "Claude Max", why: "limit", house: true });
     expect(standInVia(enT, card?.standIn ?? { via })).toBe("DougBot's reserve AI");
     expect(standInVia(enT, { via: "Claude da Ana" })).toBe("Claude da Ana");
+  });
+});
+
+test("437cc9bac7: live pauses override the snapshot and ready alternatives keep their order", () => {
+  forAll(array(tuple(bool, bool, bool, pick([null, true, false]))), (data) => {
+    const machines = data.map(([online, paused, available], i) => ({
+      machineId: `m${i}`,
+      name: String(i),
+      online,
+      paused,
+      options: [option("claude_code", { available })],
+    }));
+    const live = data.flatMap(([, , , paused], i) =>
+      paused === null ? [] : [{ id: `m${i}`, name: `live${i}`, paused: { paused } }],
+    );
+    const expected = data
+      .map(([online, paused, ready, current], i) => ({
+        i,
+        ready,
+        show: i !== 1 && online && !(current ?? paused),
+        name: current === null ? String(i) : `live${i}`,
+      }))
+      .filter((x) => x.show)
+      .sort((a, b) => Number(b.ready) - Number(a.ready))
+      .map(({ i, name }) => ({ id: `m${i}`, name }));
+    expect(alternativeComputers(brain({ machines }), live, "claude_code", "Host")).toEqual(expected);
   });
 });

@@ -11,20 +11,15 @@ import {
   updateOrgSettings,
   ValidationError,
 } from "../src";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, setupEach } from "./fixtures";
 
-let f: Fixture;
-afterEach(async () => {
-  const current = f;
-  f = undefined as unknown as Fixture;
-  await current?.close();
-});
+const setup = setupEach(afterEach);
 
 test("handles come from the name without accents, unique per org", async () => {
   expect(handleBase("Ana Souza", "a@x.com")).toBe("ana");
   expect(handleBase("João Pedro", "j@x.com")).toBe("joao");
   expect(handleBase("", "bia.costa@x.com")).toBe("biacosta");
-  f = await setup();
+  const f = await setup();
   await addMember(f.db, f.org.id, "member", "Bia");
   await addMember(f.db, f.org.id, "member", "bia");
   const members = await listMembers(f.db, f.org.id);
@@ -32,7 +27,7 @@ test("handles come from the name without accents, unique per org", async () => {
 });
 
 test("a person edits their handle and time zone; the org's zone is the default", async () => {
-  f = await setup();
+  const f = await setup();
   await updateOrgSettings(f.db, f.owner.id, f.org.id, { timezone: "America/Sao_Paulo" });
   const bia = await addMember(f.db, f.org.id, "member", "bia");
   expect((await listMembers(f.db, f.org.id)).find((m) => m.userId === bia.id)?.timezone).toBe("America/Sao_Paulo");
@@ -48,7 +43,7 @@ test("a person edits their handle and time zone; the org's zone is the default",
 });
 
 test("mentions of people resolve by handle, only for people in the channel, and notify them", async () => {
-  f = await setup();
+  const f = await setup();
   const bia = await addMember(f.db, f.org.id, "member", "bia");
   const caio = await addMember(f.db, f.org.id, "member", "caio");
   await listMembers(f.db, f.org.id); // assigns their handles

@@ -2,6 +2,7 @@ import { and, type Database, eq, gte, inArray, isNotNull, isNull, lt, or, rowsOf
 import { nanoUsdToUsd } from "@dougbot/providers";
 import { accountablePerson, runAuthority } from "./authority";
 import { readableChannelIds } from "./channels";
+import { formatCsv } from "./csv";
 import { ForbiddenError, NotFoundError } from "./errors";
 import { can, requireActiveMembership } from "./organizations";
 import {
@@ -619,12 +620,6 @@ export async function personUsageDetail(
   };
 }
 
-const csvCell = (v: string | number) => {
-  // A name starting with = + - @ would run as a formula in a spreadsheet: a leading ' keeps it text.
-  const s = typeof v === "string" && /^[=+\-@\t\r]/.test(v) ? `'${v}` : String(v);
-  return /[",\n\r]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s;
-};
-
 /**
  * The export (ADR 0141): one row per person per day, never a message's text. Amounts in US$; a plan's at what its
  * tokens would cost through the API, apart.
@@ -693,7 +688,8 @@ export async function peopleUsageCsv(db: Database, actorId: string, orgId: strin
     if (r.agent_id) d.agents.add(agentNames.get(r.agent_id) ?? r.agent_id);
     days.set(key, d);
   }
-  const lines = [["person", "email", "roles", "day", "requests", "tokens", "cost_usd", "plan_estimate_usd", "agents"]];
+  const lines: string[][] = [];
+  const headers = ["person", "email", "roles", "day", "requests", "tokens", "cost_usd", "plan_estimate_usd", "agents"];
   for (const d of [...days.values()].sort(
     (a, b) => a.day.localeCompare(b.day) || a.personId.localeCompare(b.personId),
   )) {
@@ -713,5 +709,5 @@ export async function peopleUsageCsv(db: Database, actorId: string, orgId: strin
       [...d.agents].sort().join("; "),
     ]);
   }
-  return `${lines.map((l) => l.map(csvCell).join(",")).join("\n")}\n`;
+  return formatCsv(headers, lines);
 }

@@ -392,8 +392,10 @@ describe("what it tells", () => {
       latest: { text: "Slack e Notion precisam ser reconectados." },
     });
 
-    await connector("Linear", { updatedAt: ago(HOUR) });
-    await connector("Sentry", { updatedAt: ago(HOUR) });
+    // When both timestamps tie, the id decides which name fits, regardless of insertion order.
+    const tied = { createdAt: ago(2 * HOUR), updatedAt: ago(HOUR) };
+    await connector("Sentry", { ...tied, id: "00000000-0000-4000-8000-000000000002" });
+    await connector("Linear", { ...tied, id: "00000000-0000-4000-8000-000000000001" });
     await f.db.update(schema.notifications).set({ readAt: NOW }).where(eq(schema.notifications.kind, "team_watch"));
     await watch(new Date(NOW.getTime() + 10 * MIN));
     const [grown] = await rows();

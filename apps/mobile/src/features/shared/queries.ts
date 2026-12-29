@@ -86,6 +86,8 @@ export function useConversations() {
   const lists = [channels, dms];
   return {
     rows,
+    work,
+    hidden,
     // The directory too: before it names the agents a member doesn't see, their DMs would flash in.
     loading: channels.isLoading || dms.isLoading || agentsLoading,
     // The server didn't answer: nothing to show (`failed`), or the kept rows weren't loaded again (`stale`).

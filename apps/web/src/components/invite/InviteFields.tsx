@@ -1,5 +1,5 @@
 import type { Channel, OrgRole } from "@dougbot/client";
-import { channelMembersQuery, useApi, useChannelCategories, useChannels, useRoles } from "@dougbot/client";
+import { useChannelCategories, useChannelMemberLists, useChannels, useRoles } from "@dougbot/client";
 import { listsAgent } from "@dougbot/client/lib/audience";
 import { joinNames } from "@dougbot/client/lib/format";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
@@ -11,12 +11,15 @@ import {
   invitableChannels,
   inviteReach,
   inviteRefusalText,
+  inviteSources,
   inviteStart,
+  missingPicks,
 } from "@dougbot/client/lib/invite-start";
 import { personalHelperRole } from "@dougbot/client/lib/personal-view";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { everyoneOf, isEveryone, sortRoles } from "@dougbot/client/lib/roles";
 import { shownName } from "@dougbot/client/lib/shown-name";
+import { groupChannels } from "@dougbot/client/lib/sidebar-view";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
 import {
   ChipField,
@@ -30,7 +33,6 @@ import {
   RoleMark,
   Select,
 } from "@dougbot/ui";
-import { useQueries } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
@@ -62,12 +64,7 @@ export function useInviteChoices(start: InviteLists, { exact = false }: { exact?
   const [taken, setTaken] = useState<InviteStart | null>(exact ? null : NONE);
   // While the roles load, the cargos stay as given; then only ones still there count.
   const picked = roles.length ? roleIds.filter((id) => roles.some((r) => r.id === id && !isEveryone(r))) : roleIds;
-  const own = inviteStart(roles, picked, NONE, NONE);
-  const first = inviteStart(roles, start.roleIds, NONE, NONE);
-  const removed = taken ?? {
-    channelIds: first.channelIds.filter((id) => !start.channelIds.includes(id)),
-    agentIds: first.agentIds.filter((id) => !start.agentIds.includes(id)),
-  };
+  const removed = taken ?? missingPicks(inviteStart(roles, start.roleIds, NONE, NONE), start);
   const set = (kind: keyof InviteStart, id: string, on: boolean) => {
     const without = (list: string[]) => list.filter((x) => x !== id);
     setAdded((a) => ({ ...a, [kind]: on ? [...without(a[kind]), id] : without(a[kind]) }));
@@ -81,13 +78,6 @@ export function useInviteChoices(start: InviteLists, { exact = false }: { exact?
       setRoleIds(ids);
     },
     start: inviteStart(roles, picked, added, removed),
-    /** The picked cargos' own channels and agents. */
-    own,
-    /** The first picked cargo that brings a channel or an agent, for its token's tip and its row. */
-    roleOf: (id: string) =>
-      sortRoles(
-        roles.filter((r) => picked.includes(r.id) && [...(r.channelIds ?? []), ...(r.agentIds ?? [])].includes(id)),
-      )[0],
     set,
   };
 }
@@ -207,7 +197,6 @@ export function ChannelsField({
 }) {
   const { t } = useTranslation();
   const { org } = useOrg();
-  const api = useApi();
   const dir = useDirectory(org.id);
   const channels = useChannels(org.id).data ?? [];
   const categories = useChannelCategories(org.id).data ?? [];
@@ -215,12 +204,14 @@ export function ChannelsField({
   const personal = isPersonal(org);
   const general = channels.find((c) => c.name === "general");
   const offered = invitableChannels(channels, choices.roleIds);
-  // Who is in each channel, read once the list first opens.
-  const rosters = useQueries({
-    queries: offered.map((c) => ({ ...channelMembersQuery(api, org.id, c.id), enabled: listed })),
-  });
+  // Private rooms already joined always show the private label, never a roster.
+  const { byId: byChannel } = useChannelMemberLists(
+    org.id,
+    listed ? offered.filter((c) => c.visibility !== "private" || !c.isMember) : [],
+  );
   const byId = new Map<string, Channel>(offered.map((c) => [c.id, c]));
-  const fromRole = new Set(choices.own.channelIds);
+  const fromRole = inviteSources(choices.roles, choices.roleIds, "channelIds");
+  const selected = new Set(choices.start.channelIds);
   const icon = (c: Channel) => (c.visibility === "private" ? "lock" : "channel");
   const tokens: ChipFieldToken[] = [
     ...(general
@@ -238,7 +229,7 @@ export function ChannelsField({
       const c = byId.get(cid) ?? (refused?.id === cid ? channels.find((x) => x.id === cid) : undefined);
       if (!c && refused?.id !== cid) return [];
       const name = c?.name ?? refused?.name ?? "?";
-      const role = choices.roleOf(cid);
+      const role = fromRole.get(cid);
       const tip = role
         ? t("invites.fromRole", { role: role.name })
         : cid === fromChannelId
@@ -257,26 +248,22 @@ export function ChannelsField({
       ];
     }),
   ];
-  const known = new Set(categories.map((g) => g.id));
-  const order = (list: Channel[]) =>
-    [...list].sort((a, b) => (a.position ?? 0) - (b.position ?? 0) || a.name.localeCompare(b.name));
   const cargoNames = sortRoles(choices.roles.filter((r) => choices.roleIds.includes(r.id))).map((r) => r.name);
   const groups = [
     {
       name: t("invites.groupRole", { count: cargoNames.length, roles: joinNames(cargoNames, t) }),
-      list: order(offered.filter((c) => fromRole.has(c.id))),
+      channels: offered
+        .filter((c) => fromRole.has(c.id))
+        .sort((a, b) => (a.position ?? 0) - (b.position ?? 0) || a.name.localeCompare(b.name)),
     },
-    {
-      name: personal ? t("invites.channelsPersonal") : t("shell.channels"),
-      list: order(offered.filter((c) => !fromRole.has(c.id) && (!c.categoryId || !known.has(c.categoryId)))),
-    },
-    ...[...categories]
-      .sort((a, b) => a.position - b.position)
-      .map((g) => ({ name: g.name, list: order(offered.filter((c) => !fromRole.has(c.id) && c.categoryId === g.id)) })),
-  ].filter((g) => g.list.length > 0);
+    ...groupChannels(
+      offered.filter((c) => !fromRole.has(c.id)),
+      [...categories].sort((a, b) => a.position - b.position),
+    ),
+  ];
   const said = (c: Channel) => {
     if (c.visibility === "private" && c.isMember) return t("members.dialog.where.private");
-    const roster = rosters[offered.indexOf(c)]?.data;
+    const roster = byChannel.get(c.id);
     if (!roster) return " ";
     const agents = roster.filter((m) => m.type === "agent").flatMap((m) => dir.agentById.get(m.id) ?? []);
     const people = roster.filter((m) => m.type === "person").length;
@@ -293,13 +280,13 @@ export function ChannelsField({
       .join(" · ");
   };
   const rows: ChipFieldOption[] = groups.flatMap((g) =>
-    g.list.map((c) => ({
+    g.channels.map((c) => ({
       value: c.id,
       label: `#${c.name}`,
       leading: <Icon name={icon(c)} size={16} />,
       description: said(c),
-      group: g.name,
-      picked: choices.start.channelIds.includes(c.id),
+      group: g.name ?? (personal ? t("invites.channelsPersonal") : t("shell.channels")),
+      picked: selected.has(c.id),
     })),
   );
   const label = personal ? t("invites.channelsPersonal") : t("invites.channels");
@@ -359,6 +346,7 @@ export function AgentsField({
   const listed = dir.agents.filter((a) => !isRightHand(a) && listsAgent(org, a));
   const reach = inviteReach(choices.roles, choices.roleIds);
   const byId = new Map(listed.map((a) => [a.id, a]));
+  const selected = new Set(choices.start.agentIds);
   const shown = choices.start.agentIds.filter((aid) => byId.has(aid) || refused?.id === aid);
   const tokens: ChipFieldToken[] = [
     ...(right
@@ -407,7 +395,7 @@ export function AgentsField({
         leading: <AgentAvatar name={a.name} appearance={lookOf(a)} size="sm" />,
         description: a.role ?? "",
         group: agentsGroup,
-        picked: choices.start.agentIds.includes(a.id),
+        picked: selected.has(a.id),
       })),
   ];
   const label = t("invites.agents");

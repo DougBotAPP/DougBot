@@ -8,14 +8,9 @@ import {
   pickOnReply,
   postPersonMessage,
 } from "../src";
-import { type Fixture, setup } from "./fixtures";
+import { setupEach } from "./fixtures";
 
-let f: Fixture;
-afterEach(async () => {
-  const current = f;
-  f = undefined as unknown as Fixture;
-  await current?.close();
-});
+const setup = setupEach(afterEach);
 
 const DRIVE = ["drive:read", "drive:write"].map((scope) => ({ connectionId: null, scope }));
 const lastText = (req: ModelRequest) => JSON.stringify(req.messages.at(-1)?.content);
@@ -23,7 +18,7 @@ const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
 
 test("an agent offers two files and marks the one it would use: its reply carries the pick", async () => {
   let call = 0;
-  f = await setup({
+  const f = await setup({
     artifactTools: true,
     toolSources: [createFilePickToolSource()],
     reply: (req: ModelRequest) => {

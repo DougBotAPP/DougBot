@@ -305,16 +305,10 @@ function stepPlan(contentKind: ContentKind, locale: string): { id: PipelineStage
       { id: "production", label: w.production },
       { id: "portal", label: w.portal },
     ];
-  if (contentKind === "reel")
-    return [
-      { id: "copy", label: w.script },
-      { id: "production", label: w.edit },
-      { id: "review", label: w.review },
-      { id: "portal", label: w.portal },
-    ];
+  const reel = contentKind === "reel";
   return [
-    { id: "copy", label: w.copy },
-    { id: "production", label: w.production },
+    { id: "copy", label: reel ? w.script : w.copy },
+    { id: "production", label: reel ? w.edit : w.production },
     { id: "review", label: w.review },
     { id: "portal", label: w.portal },
   ];
@@ -715,6 +709,8 @@ function utcDay(text: string): Date | null {
   return Number.isNaN(d.getTime()) ? null : d;
 }
 
+const weekMonths: Partial<Record<"pt-BR" | "en-US", Intl.DateTimeFormat>> = {};
+
 /** A week list's name with its days ("Semana 2 · 08 a 14 dez"), unless the name already says them. */
 export function formatPortalWeekLabel(
   list: { name: string; week?: { from: string; to: string } | null },
@@ -724,8 +720,10 @@ export function formatPortalWeekLabel(
   const to = list.week ? utcDay(list.week.to) : null;
   if (!from || !to) return list.name;
   const pt = locale.toLowerCase().startsWith("pt");
-  const month = (d: Date) =>
-    new Intl.DateTimeFormat(pt ? "pt-BR" : "en-US", { month: "short", timeZone: "UTC" }).format(d).replace(/\.$/, "");
+  const lang = pt ? "pt-BR" : "en-US";
+  weekMonths[lang] ??= new Intl.DateTimeFormat(lang, { month: "short", timeZone: "UTC" });
+  const formatter = weekMonths[lang];
+  const month = (d: Date) => formatter.format(d).replace(/\.$/, "");
   const sameMonth = from.getUTCMonth() === to.getUTCMonth() && from.getUTCFullYear() === to.getUTCFullYear();
   let range: string;
   if (pt) {
@@ -1000,6 +998,8 @@ const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : n
 const listed = <T extends string>(list: readonly T[], v: unknown): v is T =>
   typeof v === "string" && (list as readonly string[]).includes(v);
 
+const linkFields = ["cardId", "client", "listId", "listName", "taskId", "agentId", "agentName", "postId"] as const;
+
 function readExecution(raw: unknown): PersistedPipelineExecution | null {
   if (!isRecord(raw)) return null;
   const id = str(raw.id);
@@ -1009,8 +1009,7 @@ function readExecution(raw: unknown): PersistedPipelineExecution | null {
   const out: PersistedPipelineExecution = { id, action: raw.action, at, by };
   const clientRequestId = str(raw.clientRequestId);
   if (clientRequestId) out.clientRequestId = clientRequestId;
-  for (const k of ["cardId", "client", "listId", "listName", "taskId", "agentId", "agentName", "postId"] as const)
-    if (k in raw) out[k] = str(raw[k]);
+  for (const k of linkFields) if (k in raw) out[k] = str(raw[k]);
   if ("taskNumber" in raw) out.taskNumber = num(raw.taskNumber);
   const filesCount = num(raw.filesCount);
   if (filesCount !== null) out.filesCount = filesCount;
@@ -1037,21 +1036,7 @@ export function readPipelineState(state: Record<string, unknown> | null | undefi
       ? raw.executions.map(readExecution).filter((x): x is PersistedPipelineExecution => x !== null)
       : [],
   };
-  for (const k of [
-    "approvedAt",
-    "approvedBy",
-    "approvedByName",
-    "approvedLabel",
-    "cardId",
-    "client",
-    "listId",
-    "listName",
-    "taskId",
-    "agentId",
-    "agentName",
-    "postId",
-    "pendingKey",
-  ] as const)
+  for (const k of ["approvedAt", "approvedBy", "approvedByName", "approvedLabel", ...linkFields, "pendingKey"] as const)
     if (k in raw) out[k] = str(raw[k]);
   if ("taskNumber" in raw) out.taskNumber = num(raw.taskNumber);
   if (typeof raw.awaitingNextStep === "boolean") out.awaitingNextStep = raw.awaitingNextStep;

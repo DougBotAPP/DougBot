@@ -15,6 +15,7 @@ import {
   schema,
   sql,
 } from "@dougbot/db";
+import { diffLines } from "@dougbot/ui/diff";
 import {
   type AccessLine,
   accessInputOf,
@@ -29,6 +30,7 @@ import { recordAgentActions, UNDO_WINDOW_MS } from "../agent-actions";
 import { type AgentDeletionDeps, deleteAgent } from "../agent-deletion";
 import { type Agent, getAgent, updateAgent } from "../agents";
 import {
+  ACCESS_COLUMNS,
   agentEditorIds,
   agentManagerIds,
   canTalkTo,
@@ -48,7 +50,7 @@ import { cutMarked, cutText } from "../format";
 import type { Judge } from "../judge";
 import { announceMessageMemories } from "../message-memories";
 import { notify, resolveNotifications } from "../notifications";
-import { can, type Membership, requirePermission } from "../organizations";
+import { can, requirePermission } from "../organizations";
 import { enqueue } from "../outbox";
 import { maySql } from "../permissions";
 import { isRightHand } from "../right-hand";
@@ -58,6 +60,7 @@ import {
   agentApps,
   applySettings,
   deletes,
+  type ListedProposal,
   maySettle,
   type ReceiptLine,
   recordSettingsReceipt,
@@ -159,72 +162,55 @@ export function isPromotable(item: ContextItem) {
 
 /** A line diff (LCS) in unified style: ` ` kept, `-` removed, `+` added. */
 export function lineDiff(before: string, after: string): string {
-  const a = before.split("\n");
-  const b = after.split("\n");
-  const lcs: number[][] = Array.from({ length: a.length + 1 }, () => new Array<number>(b.length + 1).fill(0));
-  for (let i = a.length - 1; i >= 0; i--)
-    for (let j = b.length - 1; j >= 0; j--)
-      (lcs[i] as number[])[j] =
-        a[i] === b[j]
-          ? ((lcs[i + 1] as number[])[j + 1] ?? 0) + 1
-          : Math.max((lcs[i + 1] as number[])[j] ?? 0, (lcs[i] as number[])[j + 1] ?? 0);
-  const out: string[] = [];
-  let i = 0;
-  let j = 0;
-  while (i < a.length && j < b.length) {
-    if (a[i] === b[j]) {
-      out.push(` ${a[i]}`);
-      i++;
-      j++;
-    } else if (((lcs[i + 1] as number[])[j] ?? 0) >= ((lcs[i] as number[])[j + 1] ?? 0)) out.push(`-${a[i++]}`);
-    else out.push(`+${b[j++]}`);
-  }
-  while (i < a.length) out.push(`-${a[i++]}`);
-  while (j < b.length) out.push(`+${b[j++]}`);
-  return out.join("\n");
+  return diffLines(before.split("\n"), after.split("\n"))
+    .map(({ kind, text }) => (kind === "same" ? " " : kind === "del" ? "-" : "+") + text)
+    .join("\n");
 }
 
-/** The changes `lineDiff` finds from `base` to `after`, as spans of base lines replaced by new lines. */
-function lineHunks(base: string, after: string) {
-  const hunks: { start: number; end: number; lines: string[] }[] = [];
+/** Replacements in ascending order, with half-open spans in the base text. */
+function lineHunks(base: string[], after: string) {
+  type Hunk = { start: number; end: number; lines: string[] };
+  const hunks: Hunk[] = [];
   let at = 0;
-  let open: { start: number; end: number; lines: string[] } | null = null;
-  for (const l of lineDiff(base, after).split("\n")) {
-    if (l.startsWith(" ")) {
-      if (open) hunks.push(open);
-      open = null;
+  let open: Hunk | undefined;
+  for (const { kind, text } of diffLines(base, after.split("\n"))) {
+    if (kind === "same") {
+      open = undefined;
       at++;
       continue;
     }
-    open ??= { start: at, end: at, lines: [] };
-    if (l.startsWith("-")) {
-      open.end = ++at;
-    } else open.lines.push(l.slice(1));
+    if (!open) {
+      open = { start: at, end: at, lines: [] };
+      hunks.push(open);
+    }
+    if (kind === "del") open.end = ++at;
+    else open.lines.push(text);
   }
-  if (open) hunks.push(open);
   return hunks;
 }
 
-/**
- * Two changes made against the same text, applied together when they touch different lines (a three-way merge by
- * line; neighboring lines are different lines); null when they touch the same lines or add at one place, which only a
- * person can settle.
- */
+/** Neighboring changes merge. A shared start or overlapping spans need a person's decision. */
 export function mergeLines(base: string, ours: string, theirs: string): string | null {
-  const a = lineHunks(base, ours);
-  const b = lineHunks(base, theirs);
-  for (const x of a)
-    for (const y of b) {
-      const overlap = Math.max(x.start, y.start) < Math.min(x.end, y.end);
-      const touch =
-        x.start === y.start ||
-        (x.start === x.end && x.start > y.start && x.start < y.end) ||
-        (y.start === y.end && y.start > x.start && y.start < x.end);
-      if (overlap || touch) return null;
-    }
+  if (base === ours) return theirs;
+  if (base === theirs) return ours;
   const lines = base.split("\n");
-  for (const h of [...a, ...b].sort((x, y) => y.start - x.start)) lines.splice(h.start, h.end - h.start, ...h.lines);
-  return lines.join("\n");
+  const a = lineHunks(lines, ours);
+  const b = lineHunks(lines, theirs);
+  const out: string[] = [];
+  let i = 0,
+    j = 0,
+    at = 0;
+  while (i < a.length || j < b.length) {
+    const x = a[i],
+      y = b[j];
+    if (x && y && x.start === y.start) return null;
+    const h = !y || (x && x.start < y.start) ? a[i++] : b[j++];
+    if (!h || h.start < at) return null;
+    while (at < h.start) out.push(lines[at++] as string);
+    for (const text of h.lines) out.push(text);
+    at = h.end;
+  }
+  return out.concat(lines.slice(at)).join("\n");
 }
 
 const LEARNED = "## Learned";
@@ -279,8 +265,8 @@ export function withStructuredRule(text: string, change: string, section?: strin
     const wanted = foldHeading(targetSection);
     for (let i = 0; i < lines.length; i++) {
       const m = /^(#{1,6})\s+(.+)$/.exec(lines[i] ?? "");
-      if (m && foldHeading(m[2] ?? "") === wanted) {
-        return insertUnderHeading(i, m[1]!.length);
+      if (m?.[1] && foldHeading(m[2] ?? "") === wanted) {
+        return insertUnderHeading(i, m[1].length);
       }
     }
     const base = text.trimEnd();
@@ -292,9 +278,9 @@ export function withStructuredRule(text: string, change: string, section?: strin
   let lastLevel = 2;
   for (let i = 0; i < lines.length; i++) {
     const m = /^(#{1,6})\s+(.+)$/.exec(lines[i] ?? "");
-    if (m && foldHeading(m[2] ?? "") !== "learned") {
+    if (m?.[1] && foldHeading(m[2] ?? "") !== "learned") {
       lastHeading = i;
-      lastLevel = m[1]!.length;
+      lastLevel = m[1].length;
     }
   }
   if (lastHeading >= 0) return insertUnderHeading(lastHeading, lastLevel);
@@ -340,9 +326,7 @@ export async function proposeFromItem(
   const diff = lineDiff(current, proposedText);
   const baseHash = sha256(current);
   // Already waiting, or already refused: asking again is the noise a refusal is meant to end.
-  if (
-    await sameChange(db, { orgId: item.orgId, target, agentId, baseHash, proposedText, diff }, ["pending", "rejected"])
-  ) {
+  if ((await matchingChanges(db, item.orgId, [{ target, agentId, baseHash, proposedText, diff }], true))[0]) {
     await db.update(contextItems).set({ proposedAt: new Date() }).where(eq(contextItems.id, item.id));
     return null;
   }
@@ -440,11 +424,6 @@ export async function proposeMemoryCorrection(
   return row.id;
 }
 
-/** How many proposals wait on this person: what the sidebar counts, and what its inbox row stays for. */
-export async function proposalsWaitingFor(db: Database, actorId: string, orgId: string) {
-  return (await listProposals(db, actorId, orgId, { status: "pending" })).filter((p) => p.canDecide).length;
-}
-
 /**
  * Role and access are decided as on the agent's page (ADR 0085 addendum of 2026-11-17): its role by who edits it, its
  * access by who manages it (its owner only takes access away); a team skill by who manages the team's skills.
@@ -464,6 +443,27 @@ export const ownerDecides = (p: Pick<Proposal, "target" | "access">) =>
  */
 export const editorDecides = (p: Pick<Proposal, "target" | "settings">) =>
   p.target === "agent_role" || (p.target === "agent_settings" && settingsGroup(p) === "editor");
+
+/** Editors can decide on their own agent's learned skills, except for files that run code. */
+async function editableSkillRows(db: Database, orgId: string, rows: Proposal[]) {
+  const { skills } = schema;
+  const candidates = rows.flatMap((p) => {
+    const skill = p.target === "skill" && proposalSkillId(p);
+    return skill && p.agentId && !(p.skillPath && runsCode(p.skillPath))
+      ? [{ id: p.id, agent: p.agentId, skill: skill.toLowerCase() }]
+      : [];
+  });
+  const editable = new Set<string>();
+  if (!candidates.length) return editable;
+  const ids = [...new Set(candidates.map((p) => p.skill))];
+  const owned = await db
+    .select({ id: skills.id, agent: skills.ownerAgentId })
+    .from(skills)
+    .where(and(eq(skills.orgId, orgId), eq(skills.origin, "agent"), inArray(skills.id, ids)));
+  const owners = new Map(owned.map((s) => [s.id, s.agent]));
+  for (const p of candidates) if (owners.get(p.skill) === p.agent) editable.add(p.id);
+  return editable;
+}
 
 /**
  * Who decides: who reviews memory (instructions), configures the workspace (org context) or manages the team's
@@ -485,20 +485,12 @@ async function deciders(db: Database, p: Proposal) {
       .where(and(eq(organizationMembers.orgId, p.orgId), maySql(p.orgId, organizationMembers.userId, key)));
     for (const a of admins) ids.add(a.userId);
   }
-  if (p.agentId && p.target === "agent_instructions") {
+  if (
+    p.agentId &&
+    (p.target === "agent_instructions" ||
+      (p.target === "skill" && (await editableSkillRows(db, p.orgId, [p])).has(p.id)))
+  ) {
     for (const id of await agentEditorIds(db, p.orgId, p.agentId)) ids.add(id);
-  } else if (p.target === "skill" && p.agentId && !(p.skillPath && runsCode(p.skillPath))) {
-    const id = proposalSkillId(p);
-    if (id) {
-      const [skill] = await db
-        .select({ origin: schema.skills.origin, ownerAgentId: schema.skills.ownerAgentId })
-        .from(schema.skills)
-        .where(and(eq(schema.skills.id, id), eq(schema.skills.orgId, p.orgId)))
-        .limit(1);
-      if (skill && skill.origin === "agent" && skill.ownerAgentId === p.agentId) {
-        for (const editorId of await agentEditorIds(db, p.orgId, p.agentId)) ids.add(editorId);
-      }
-    }
   } else if (p.agentId && ownerDecides(p)) {
     const [agent] = await db.select({ owner: agents.ownerUserId }).from(agents).where(eq(agents.id, p.agentId));
     if (agent?.owner) ids.add(agent.owner);
@@ -533,73 +525,59 @@ async function proposalsVisible<T extends Proposal>(db: Database, actorId: strin
 }
 
 /**
- * The workspace's context only for who configures it, and an agent's instructions, role and access only for who
- * sees how it works (`seesAgentDetails`), `review_memory` or not.
- */
-async function proposalsShown<T extends Proposal>(db: Database, actorId: string, membership: Membership, rows: T[]) {
-  const seen = new Map<string, boolean | null>();
-  const out: T[] = [];
-  for (const r of rows) {
-    if (r.target === "org_context") {
-      if (can(membership, "configure")) out.push(r);
-      continue;
-    }
-    if (!r.agentId) {
-      out.push(r);
-      continue;
-    }
-    let sees = seen.get(r.agentId);
-    if (sees === undefined) {
-      const agent = await getAgent(db, r.orgId, r.agentId);
-      sees = agent ? seesAgentDetails(agent, actorId, membership) : null;
-      seen.set(r.agentId, sees);
-    }
-    // A deleted agent: the card that deleted it still says how it ended (only that row: its other settings stay hidden).
-    if (sees ?? (r.target === "agent_settings" && r.status !== "pending" && deletes(r))) out.push(r);
-  }
-  return out;
-}
-
-/**
  * A settings row the right hand made from a person's request and not yet sent on (ADR 0137): until they send it,
  * only they and whoever reads the conversation its card is in hear of it.
  */
-async function unsentHidden(db: Database, actorId: string, p: Proposal) {
-  if (p.target !== "agent_settings" || p.askedAt || p.requestedByUserId === actorId) return false;
-  const card = await cardOf(db, p);
-  return !card || !(await userVisibleChannels(db, p.orgId, actorId)).includes(card.channelId);
+async function hiddenUnsent(db: Database, actorId: string, orgId: string, rows: Proposal[]) {
+  const hidden = new Set(
+    rows.filter((p) => p.target === "agent_settings" && !p.askedAt && p.requestedByUserId !== actorId).map((p) => p.id),
+  );
+  if (!hidden.size) return hidden;
+  // Choose the earliest card before looking at channel access. A later copy cannot make a private card public.
+  const card = firstCard(db, contextProposals).as("card");
+  const cards = await db
+    .select({ id: contextProposals.id, channel: card.channelId })
+    .from(contextProposals)
+    .innerJoinLateral(card, sql`true`)
+    .where(
+      and(
+        eq(contextProposals.orgId, orgId),
+        inArray(contextProposals.id, [...hidden]),
+        sql`(${card.agentRunId} is not null or jsonb_typeof(${card.meta}->'actionCard'->'proposalIds') = 'array')`,
+      ),
+    );
+  if (cards.length) {
+    const visible = new Set(await userVisibleChannels(db, orgId, actorId));
+    for (const c of cards) if (visible.has(c.channel)) hidden.delete(c.id);
+  }
+  return hidden;
 }
 
-async function mayDecide(db: Database, actorId: string, p: Proposal, known?: Membership) {
-  const membership = known ?? (await requirePermission(db, actorId, p.orgId, "read"));
+async function mayDecide(
+  db: Database,
+  actorId: string,
+  p: Proposal,
+  listed?: ListedProposal & { editable: ReadonlySet<string> },
+) {
+  const membership = listed?.membership ?? (await requirePermission(db, actorId, p.orgId, "read"));
   if (p.target === "memory") return canReviewCorrection(db, actorId, p);
-  if (p.target === "agent_settings") return !(await unsentHidden(db, actorId, p)) && maySettle(db, actorId, p);
+  // A list has already checked source visibility and unsent cards. Decisions re-read both at the click.
+  if (p.target === "agent_settings")
+    return (
+      (!!listed || !(await hiddenUnsent(db, actorId, p.orgId, [p])).has(p.id)) && maySettle(db, actorId, p, listed)
+    );
+  const target = () => (listed ? listed.agent : p.agentId ? getAgent(db, p.orgId, p.agentId) : null);
   if (p.target === "skill") {
-    if (p.skillPath && runsCode(p.skillPath)) return can(membership, "manage_agents");
     if (can(membership, "manage_agents")) return true;
-    if (p.agentId) {
-      const id = proposalSkillId(p);
-      if (id) {
-        const [agent, skillRows] = await Promise.all([
-          getAgent(db, p.orgId, p.agentId),
-          db
-            .select({ origin: schema.skills.origin, ownerAgentId: schema.skills.ownerAgentId })
-            .from(schema.skills)
-            .where(and(eq(schema.skills.id, id), eq(schema.skills.orgId, p.orgId)))
-            .limit(1),
-        ]);
-        const skill = skillRows[0];
-        if (agent && skill && skill.origin === "agent" && skill.ownerAgentId === p.agentId) {
-          return editsAgent(agent, actorId, membership);
-        }
-      }
-    }
-    return false;
+    const editable = listed?.editable ?? (await editableSkillRows(db, p.orgId, [p]));
+    if (!editable.has(p.id)) return false;
+    const agent = await target();
+    return !!agent && editsAgent(agent, actorId, membership);
   }
   if (isAgentSetting(p)) {
     // A team skill: who manages the team's skills. An agent's role: who edits it; its access: who manages it, its
     // owner only taking access away (ADR 0085 addendum of 2026-11-17). With the agent gone, the workspace's key.
-    const agent = p.agentId ? await getAgent(db, p.orgId, p.agentId) : null;
+    const agent = await target();
     if (!agent) return can(membership, "manage_agents");
     if (managesAgent(agent, actorId, membership)) return true;
     if (p.target === "agent_role") return editsAgent(agent, actorId, membership);
@@ -609,23 +587,73 @@ async function mayDecide(db: Database, actorId: string, p: Proposal, known?: Mem
   if (can(membership, "review_memory")) return true;
   // Its instructions are how it works: who edits it (`editsAgent`), as on its page.
   if (p.target === "agent_instructions" && p.agentId) {
-    const agent = await getAgent(db, p.orgId, p.agentId);
+    const agent = await target();
     return (
       !!agent &&
       editsAgent(agent, actorId, membership) &&
-      (await proposalsVisible(db, actorId, p.orgId, [p])).length > 0
+      (!!listed || (await proposalsVisible(db, actorId, p.orgId, [p])).length > 0)
     );
   }
   return false;
 }
 
-export async function listProposals(
+type ProposalFilters = { status?: Proposal["status"]; agentId?: string; ids?: string[] };
+const PROPOSAL_LIMIT = 200;
+
+/** Cards and the list show at most 200 rows (ADR 0092). Only an inbox count needs further pages. */
+export async function listProposals(db: Database, actorId: string, orgId: string, options: ProposalFilters = {}) {
+  return (await proposalPage(db, actorId, orgId, options)).rows;
+}
+
+export async function readProposalInbox(
+  deps: { db: Database; pubsub?: PubSub },
+  actorId: string,
+  orgId: string,
+  options: ProposalFilters,
+) {
+  const { rows, next } = await proposalPage(deps.db, actorId, orgId, options);
+  // A filtered read, including an explicit empty ID list, tells us nothing about other decisions.
+  if (
+    options.ids === undefined &&
+    !options.agentId &&
+    (!options.status || options.status === "pending") &&
+    !rows.some((r) => r.canDecide) &&
+    (!next || !(await pendingDecisions(deps.db, actorId, orgId, true)))
+  )
+    await resolveNotifications(deps, orgId, { groupKey: WAITING_GROUP, userIds: [actorId] });
+  return rows;
+}
+
+/** How many proposals wait on this person, including pending decisions beyond the display limit. */
+export function proposalsWaitingFor(db: Database, actorId: string, orgId: string) {
+  return pendingDecisions(db, actorId, orgId, false);
+}
+
+async function pendingDecisions(db: Database, actorId: string, orgId: string, firstOnly: boolean) {
+  let total = 0;
+  let cursor: string | undefined;
+  do {
+    const { rows, next } = await proposalPage(db, actorId, orgId, { status: "pending" }, { from: cursor });
+    for (const row of rows)
+      if (row.canDecide) {
+        if (firstOnly) return 1;
+        total++;
+      }
+    cursor = next;
+  } while (cursor);
+  return total;
+}
+
+async function proposalPage(
   db: Database,
   actorId: string,
   orgId: string,
-  options: { status?: Proposal["status"]; agentId?: string; ids?: string[] } = {},
+  options: ProposalFilters,
+  count?: { from?: string },
 ) {
   const membership = await requirePermission(db, actorId, orgId, "read");
+  // Counts page by unique ID. Display order stays independent so a card's simultaneous changes
+  // are not reversed (in particular, a channel move has to happen before archiving).
   const all = await db
     .select()
     .from(contextProposals)
@@ -635,11 +663,17 @@ export async function listProposals(
         options.status ? eq(contextProposals.status, options.status) : undefined,
         options.agentId ? eq(contextProposals.agentId, options.agentId) : undefined,
         options.ids ? inArray(contextProposals.id, options.ids) : undefined,
+        count?.from ? gte(contextProposals.id, count.from) : undefined,
       ),
     )
-    // Pending first: decided ones are what the cap leaves out.
-    .orderBy(desc(sql`${contextProposals.status} = 'pending'`), desc(contextProposals.createdAt))
-    .limit(200);
+    .orderBy(
+      ...(count
+        ? [asc(contextProposals.id)]
+        : [desc(sql`${contextProposals.status} = 'pending'`), desc(contextProposals.createdAt)]),
+    )
+    .limit(PROPOSAL_LIMIT + 1);
+  const extra = all.length > PROPOSAL_LIMIT ? all.pop() : undefined;
+  const next = extra?.status === "pending" ? extra.id : undefined;
   // Even a reviewer must still see the source. Keep a person's suggestion between them and its reviewers.
   const sourceIds = all.flatMap((r) => (r.target === "memory" ? r.itemIds : []));
   const sources = new Map(
@@ -648,59 +682,78 @@ export async function listProposals(
       : []
     ).map((i) => [i.id, i]),
   );
-  const shown = await proposalsShown(db, actorId, membership, all);
+  // One snapshot of the fields used for visibility, decisions and staleness, even on a multi-agent card.
+  const agentIds = [...new Set(all.flatMap((r) => (r.agentId ? [r.agentId] : [])))];
+  const team = agentIds.length
+    ? await db
+        .select({
+          ...ACCESS_COLUMNS,
+          id: agents.id,
+          orgId: agents.orgId,
+          archivedAt: agents.archivedAt,
+          role: agents.role,
+          instructions: agents.instructions,
+        })
+        .from(agents)
+        .where(and(eq(agents.orgId, orgId), inArray(agents.id, agentIds), isNull(agents.deletedAt)))
+    : [];
+  const byId = new Map(team.map((a) => [a.id, a]));
+  const shown = all.filter((r) => {
+    if (r.target === "org_context") return can(membership, "configure");
+    if (!r.agentId) return true;
+    const agent = byId.get(r.agentId);
+    // Only the deletion receipt remains visible once its agent is gone.
+    return agent
+      ? seesAgentDetails(agent, actorId, membership)
+      : r.target === "agent_settings" && r.status !== "pending" && deletes(r);
+  });
   const rows = can(membership, "review_memory") ? shown : await proposalsVisible(db, actorId, orgId, shown);
-  const outdated = await outdatedIds(db, orgId, rows);
+  const [org] = rows.some((r) => r.status === "pending" && r.target === "org_context")
+    ? await db.select({ context: organizations.context }).from(organizations).where(eq(organizations.id, orgId))
+    : [];
+  const editable = await editableSkillRows(
+    db,
+    orgId,
+    can(membership, "manage_agents") ? [] : rows.filter((p) => p.status === "pending"),
+  );
+  const hidden = await hiddenUnsent(db, actorId, orgId, rows);
+  const hashes = new Map<string, string>();
+  const changed = (text: string | undefined, base: string) => {
+    if (text === undefined) return false;
+    let hash = hashes.get(text);
+    if (!hash) {
+      hash = sha256(text);
+      hashes.set(text, hash);
+    }
+    return hash !== base;
+  };
   const out: (Proposal & { canDecide: boolean })[] = [];
   for (const r of rows) {
+    const agent = byId.get(r.agentId ?? "");
+    const pending = r.status === "pending";
+    const archived = r.target !== "agent_settings" && !!agent?.archivedAt;
     if (r.target === "memory") {
       const item = sources.get(r.itemIds[0] ?? "");
       if (!item) continue;
       const review = can(membership, "review_memory") || (await mayEditItem(db, actorId, item));
       if (!review && actorId !== r.requestedByUserId) continue;
-      const stale = r.status === "pending" && (outdated.has(r.id) || !correctionCurrent(r, item));
-      out.push({ ...r, status: stale ? "stale" : r.status, canDecide: review && !stale && r.status === "pending" });
+      const stale = pending && (archived || !correctionCurrent(r, item));
+      out.push({ ...r, status: stale ? "stale" : r.status, canDecide: review && !stale && pending });
       continue;
     }
-    if (await unsentHidden(db, actorId, r)) continue;
-    if (outdated.has(r.id)) out.push({ ...r, status: "stale", canDecide: false });
-    else out.push({ ...r, canDecide: r.status === "pending" && (await mayDecide(db, actorId, r, membership)) });
+    if (hidden.has(r.id)) continue;
+    const text =
+      r.target === "org_context"
+        ? org?.context
+        : r.target === "agent_role"
+          ? agent?.role
+          : r.target === "agent_instructions"
+            ? agent?.instructions
+            : undefined;
+    if (pending && (archived || changed(text, r.baseHash))) out.push({ ...r, status: "stale", canDecide: false });
+    else out.push({ ...r, canDecide: pending && (await mayDecide(db, actorId, r, { membership, agent, editable })) });
   }
-  return out;
-}
-
-/**
- * Open rows accepting can only fail: their text changed since, or their agent was archived (a settings row can still
- * delete it). They show as stale, and nobody is asked to decide.
- */
-async function outdatedIds(db: Database, orgId: string, rows: Proposal[]) {
-  const open = rows.filter((r) => r.status === "pending");
-  const agentIds = [...new Set(open.flatMap((r) => (r.agentId ? [r.agentId] : [])))];
-  const team = agentIds.length
-    ? await db
-        .select({ id: agents.id, instructions: agents.instructions, role: agents.role, archivedAt: agents.archivedAt })
-        .from(agents)
-        .where(inArray(agents.id, agentIds))
-    : [];
-  const byId = new Map(team.map((a) => [a.id, a]));
-  const [org] = open.some((r) => r.target === "org_context")
-    ? await db.select({ context: organizations.context }).from(organizations).where(eq(organizations.id, orgId))
-    : [];
-  const current = (r: Proposal) => {
-    if (r.target === "org_context") return org?.context;
-    if (r.target === "agent_instructions") return byId.get(r.agentId ?? "")?.instructions;
-    if (r.target === "agent_role") return byId.get(r.agentId ?? "")?.role;
-    return undefined;
-  };
-  return new Set(
-    open
-      .filter((r) => {
-        if (r.target !== "agent_settings" && byId.get(r.agentId ?? "")?.archivedAt) return true;
-        const text = current(r);
-        return text !== undefined && sha256(text) !== r.baseHash;
-      })
-      .map((r) => r.id),
-  );
+  return { rows: out, next };
 }
 
 /**
@@ -966,7 +1019,7 @@ async function settled(deps: { db: Database; pubsub?: PubSub }, p: Proposal) {
       and(eq(notifications.orgId, p.orgId), eq(notifications.groupKey, WAITING_GROUP), isNull(notifications.doneAt)),
     );
   const done: string[] = [];
-  for (const { userId } of open) if ((await proposalsWaitingFor(deps.db, userId, p.orgId)) === 0) done.push(userId);
+  for (const { userId } of open) if (!(await pendingDecisions(deps.db, userId, p.orgId, true))) done.push(userId);
   await resolveNotifications(deps, p.orgId, { groupKey: WAITING_GROUP, userIds: done });
   // Who else could decide it has it in their count.
   const told = new Set([...(p.requestedByUserId ? [p.requestedByUserId] : []), ...(await deciders(deps.db, p))]);
@@ -1024,7 +1077,7 @@ export async function askProposal(
       ...(card ? { messageId: card.messageId, channelId: card.channelId } : {}),
       ...(target ? { agentId: target.id, label: target.name } : {}),
     },
-    latest: SERVER_REASONS[row.rationale] ? {} : { text: cutText(row.rationale, 280) },
+    latest: Object.hasOwn(SERVER_REASONS, row.rationale) ? {} : { text: cutText(row.rationale, 280) },
   }).catch(() => {});
   return row;
 }
@@ -1068,7 +1121,7 @@ export async function proposeSkillChange(
     ],
     skillPath: input.file?.path ?? null,
   };
-  const waiting = await sameChange(deps.db, row, ["pending"]);
+  const [waiting] = await matchingChanges(deps.db, input.orgId, [row]);
   if (waiting) return waiting;
   const [proposal] = await deps.db
     .insert(contextProposals)
@@ -1185,29 +1238,42 @@ function changeLine(p: ProposedChange) {
   return lines("+") || (lines("-") ? `removing "${lines("-")}"` : "");
 }
 
-/**
- * A row of the same target with one of `statuses` asking for the same change as `row`. An open one made against an
- * older text doesn't count: it reads as stale (`outdatedIds`), so it can't stand for this one.
- */
-async function sameChange(
-  db: Database,
-  row: ProposedChange & Pick<Proposal, "orgId" | "baseHash"> & { agentId?: string | null; skillPath?: string | null },
-  statuses: Proposal["status"][],
-): Promise<Proposal | undefined> {
+type Change = ProposedChange & { agentId?: string | null; skillPath?: string | null; baseHash: string };
+
+/** Look up the card in one read. A refusal survives a change of base text, an open proposal does not. */
+async function matchingChanges(db: Database, orgId: string, changes: Change[], includeRefused = false) {
+  if (!changes.length) return [];
+  const table = contextProposals;
   const rows = await db
     .select()
-    .from(contextProposals)
+    .from(table)
     .where(
       and(
-        eq(contextProposals.orgId, row.orgId),
-        eq(contextProposals.target, row.target),
-        inArray(contextProposals.status, statuses),
-        row.agentId ? eq(contextProposals.agentId, row.agentId) : isNull(contextProposals.agentId),
-        row.skillPath ? eq(contextProposals.skillPath, row.skillPath) : isNull(contextProposals.skillPath),
+        eq(table.orgId, orgId),
+        includeRefused ? inArray(table.status, ["pending", "rejected"]) : eq(table.status, "pending"),
+        or(
+          ...changes.map((row) =>
+            and(
+              eq(table.target, row.target),
+              row.agentId ? eq(table.agentId, row.agentId) : isNull(table.agentId),
+              row.skillPath ? eq(table.skillPath, row.skillPath) : isNull(table.skillPath),
+              includeRefused ? undefined : eq(table.baseHash, row.baseHash),
+            ),
+          ),
+        ),
       ),
     );
-  const line = changeLine(row);
-  return rows.find((r) => changeLine(r) === line && (r.status !== "pending" || r.baseHash === row.baseHash));
+  if (!rows.length) return [];
+  const key = (row: Change, base: string | null) =>
+    JSON.stringify([row.target, row.agentId?.toLowerCase() || null, row.skillPath || null, base, changeLine(row)]);
+  const prior = new Map<string, Proposal>();
+  for (const row of rows) {
+    const id = key(row, row.status === "pending" ? row.baseHash : null);
+    if (!prior.has(id)) prior.set(id, row);
+  }
+  return changes.map(
+    (row) => prior.get(key(row, row.baseHash)) ?? (includeRefused ? prior.get(key(row, null)) : undefined),
+  );
 }
 
 /**
@@ -1217,7 +1283,7 @@ async function sameChange(
  * can't be stored.
  */
 async function recordRefusal(db: Database, actorId: string, p: Proposal) {
-  const added = changeLine(p).slice(0, 400);
+  const added = cutText(changeLine(p), 400);
   if (!added) return;
   const agentId = p.proposedByAgentId ?? p.agentId;
   await consolidateItem(db, {
@@ -1225,7 +1291,7 @@ async function recordRefusal(db: Database, actorId: string, p: Proposal) {
     kind: "lesson",
     scopeType: agentId ? "agent" : "org",
     agentId,
-    subject: `refused: ${added.slice(0, 100)}`,
+    subject: `refused: ${cutText(added, 100)}`,
     content: `${REFUSED_CHANGE}${added}`,
     trust: "high",
     evidence: [{ type: "human", ref: p.id, at: new Date().toISOString() }],
@@ -1284,6 +1350,33 @@ async function cardResult(db: Executor, proposerId: string, rows: Proposal[], vi
     .join("\n");
 }
 
+function firstCard(db: Executor, p: Proposal | typeof contextProposals) {
+  const id = sql`${p.id}::text`;
+  const updates = sql`${messages.meta}->'memoryUpdates'`;
+  // Allow a minute for clock skew. Match the millisecond precision of a loaded proposal.
+  const since =
+    p.createdAt instanceof Date
+      ? new Date(p.createdAt.getTime() - 60_000)
+      : sql`date_trunc('milliseconds', ${p.createdAt}) - interval '60 seconds'`;
+  return db
+    .select({ id: messages.id, channelId: messages.channelId, agentRunId: messages.agentRunId, meta: messages.meta })
+    .from(messages)
+    .where(
+      and(
+        eq(messages.orgId, p.orgId),
+        sql`${messages.authorAgentId} = ${p.proposedByAgentId}`,
+        gte(messages.createdAt, since),
+        or(
+          sql`${updates} @> jsonb_build_array(jsonb_build_object('proposalIds', jsonb_build_array(${id})))`,
+          sql`${updates} @> jsonb_build_array(jsonb_build_object('proposalId', ${id}))`,
+          sql`${messages.meta}->'actionCard'->'proposalIds' @> jsonb_build_array(${id})`,
+        ),
+      ),
+    )
+    .orderBy(asc(messages.createdAt))
+    .limit(1);
+}
+
 /**
  * The card a proposal is on, from the agent's message that shows it (`meta.memoryUpdates`, or a settings card's
  * `meta.actionCard`): the run that proposed it and every row on the card. None before that message is posted, or for
@@ -1291,23 +1384,7 @@ async function cardResult(db: Executor, proposerId: string, rows: Proposal[], vi
  */
 async function cardOf(db: Executor, p: Proposal) {
   if (!p.proposedByAgentId) return null;
-  const has = (update: Record<string, unknown>) =>
-    sql`${messages.meta}->'memoryUpdates' @> ${JSON.stringify([update])}::jsonb`;
-  const onSettingsCard = sql`${messages.meta}->'actionCard'->'proposalIds' @> ${JSON.stringify([p.id])}::jsonb`;
-  const [message] = await db
-    .select({ id: messages.id, channelId: messages.channelId, agentRunId: messages.agentRunId, meta: messages.meta })
-    .from(messages)
-    .where(
-      and(
-        eq(messages.orgId, p.orgId),
-        eq(messages.authorAgentId, p.proposedByAgentId),
-        // Written after the proposal; the minute only covers clocks that disagree.
-        gte(messages.createdAt, new Date(p.createdAt.getTime() - 60_000)),
-        or(has({ proposalIds: [p.id] }), has({ proposalId: p.id }), onSettingsCard),
-      ),
-    )
-    .orderBy(asc(messages.createdAt))
-    .limit(1);
+  const [message] = await firstCard(db, p);
   if (!message) return null;
   // Lodi's weekly card (ADR 0137 §9) is posted by no run: its receipts carry none and no notice follows a decision.
   const at = { runId: message.agentRunId, messageId: message.id, channelId: message.channelId };
@@ -1498,7 +1575,7 @@ export async function proposeChange(
   const base = {
     orgId,
     proposedByAgentId: input.agentId,
-    rationale: input.rationale.slice(0, 1000) || ASKED_IN_CONVERSATION,
+    rationale: cutText(input.rationale, 1000) || ASKED_IN_CONVERSATION,
     requestedByUserId: input.requesterId,
   };
   const rows: (typeof contextProposals.$inferInsert)[] = [];
@@ -1580,8 +1657,9 @@ export async function proposeChange(
     }
   }
   const fresh: typeof rows = [];
-  for (const row of rows) {
-    if (await sameChange(db, { access: null, settings: null, ...row }, ["pending"]))
+  const waiting = await matchingChanges(db, orgId, rows);
+  for (const [i, row] of rows.entries()) {
+    if (waiting[i])
       skipped.push("This same change is already waiting for a person's decision: no need to propose it again.");
     else fresh.push(row);
   }
@@ -1695,7 +1773,7 @@ export async function proposeSettings(
         proposedText: "",
         diff: "",
         settings: row.settings as SettingLine[],
-        rationale: input.rationale.slice(0, 1000) || ASKED_IN_CONVERSATION,
+        rationale: cutText(input.rationale, 1000) || ASKED_IN_CONVERSATION,
       });
   }
   if (rows.length === 0) return { proposals: [], skipped };

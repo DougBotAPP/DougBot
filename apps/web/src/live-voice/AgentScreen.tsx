@@ -1,5 +1,6 @@
 import { type DesktopViewState, useComputerSetup, useMachines } from "@dougbot/client";
 import { computerEdition, computerName } from "@dougbot/client/lib/computer";
+import { machineForAgent } from "@dougbot/client/lib/machines";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
@@ -29,7 +30,7 @@ export function AgentScreen({
   const setupQ = useComputerSetup(org.id);
   const machinesQ = useMachines(org.id);
   const edition = computerEdition(setupQ.data) ?? "selfhost";
-  const machine = machinesQ.data?.find((m) => m.agents.some((a) => a.id === agentId)) ?? null;
+  const machine = machineForAgent(machinesQ.data, agentId) ?? null;
   const computer = computerName(t, org.name, machine, isPersonal(org));
   const yielded = openedComputer === agentId;
 

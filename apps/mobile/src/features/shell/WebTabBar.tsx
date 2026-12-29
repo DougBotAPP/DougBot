@@ -1,89 +1,21 @@
-import type { BottomTabBarProps } from "expo-router/tabs";
-import { useEffect, useState } from "react";
-import { useTranslation } from "react-i18next";
-import {
-  type LayoutChangeEvent,
-  Platform,
-  Pressable,
-  Text as RNText,
-  StyleSheet,
-  useWindowDimensions,
-  View,
-} from "react-native";
-import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
-import { DB_FONTES } from "@/brand/tokens";
-import { TAB_BADGE } from "@/lib/nav";
-import { useReducedMotion, useTheme } from "@/ui";
-import { SIMPLE_LAYOUT, useSimpleMode } from "@/ui/simple-mode";
-import { TabGlyphSvg } from "@/ui/TabGlyphSvg";
-import { CHROME_MAX_SCALE } from "@/ui/type-scale";
-import {
-  floatingTabWords,
-  type ResolvedPlace,
-  TAB_INDICATOR,
-  TAB_LIME,
-  WEB_TAB_BAR_HEIGHT,
-  WEB_TAB_BAR_SIDE_INSET,
-  webTabBarBottom,
-} from "./places";
+import { Platform, StyleSheet, View } from "react-native";
+import { useReducedMotion } from "@/ui";
+import { SIMPLE_LAYOUT } from "@/ui/simple-mode";
+import { ANDROID_TAB_PILL_GAP, ANDROID_TAB_PILL_PAD_X } from "./android-tab-bar-logic";
+import { WEB_TAB_BAR_HEIGHT, WEB_TAB_BAR_SIDE_INSET, webTabBarBottom } from "./places";
+import { type FloatingTabProps, useFloatingTabs } from "./useFloatingTabs";
 
-export interface WebTabBarProps extends BottomTabBarProps {
-  tabs: readonly ResolvedPlace[];
-}
-
-const PILL_PAD_X = 5;
-const PILL_GAP = 2;
-const LENS_SPRING = { damping: 20, stiffness: 240, mass: 1 } as const;
+export type WebTabBarProps = FloatingTabProps;
 
 /**
  * Floating translucent bottom tab bar for the phone app's web build (react-native-web / screen harness).
  * Imitates iOS 26's floating glass tab pill with a spring-gliding Vidro Lima refractive active lens at the
  * bottom of the screen, respecting the bottom safe area while reusing shared routes, icons, labels and badges.
  */
-export function WebTabBar({ state, emitter, navigateToTab, insets, tabs }: WebTabBarProps) {
-  const { scheme, colors } = useTheme();
-  const { t } = useTranslation();
-  const { fontScale } = useWindowDimensions();
-  const simple = useSimpleMode();
-  const reduced = useReducedMotion() || simple;
-  const lime = colors.accent ?? (simple ? colors.ink : TAB_LIME[scheme]);
-  const indicator = simple || colors.accent ? colors.chosen : TAB_INDICATOR[scheme];
-  const dark = scheme === "dark";
+export function WebTabBar(props: WebTabBarProps) {
+  const { insets } = props;
+  const { items, onPillLayout, simple, colors, dark } = useFloatingTabs(props, !useReducedMotion(), "web");
   const bottom = webTabBarBottom(insets.bottom);
-  const badgeRing = dark ? "rgba(24, 26, 25, 0.92)" : "rgba(250, 251, 249, 0.95)";
-
-  const [pillWidth, setPillWidth] = useState(0);
-  const activeRouteName = state.routes[state.index]?.name;
-  const activeSlot = tabs.findIndex((tab) => tab.route === activeRouteName);
-  const count = Math.max(1, tabs.length);
-  const innerWidth = Math.max(0, pillWidth - PILL_PAD_X * 2 - PILL_GAP * (count - 1));
-  const slotWidth = innerWidth / count;
-  const targetX = Math.max(activeSlot, 0) * (slotWidth + PILL_GAP);
-
-  const { labels, fontSize: labelSize } = floatingTabWords(
-    tabs,
-    slotWidth,
-    Math.min(fontScale, CHROME_MAX_SCALE),
-    t("shell.more"),
-    t("mobile.compactChats"),
-  );
-  const lensX = useSharedValue(targetX);
-  useEffect(() => {
-    if (pillWidth <= 0) return;
-    lensX.value = reduced ? targetX : withSpring(targetX, LENS_SPRING);
-  }, [targetX, pillWidth, reduced, lensX]);
-
-  const lensStyle = useAnimatedStyle(() => ({
-    opacity: activeSlot >= 0 && slotWidth > 0 ? 1 : 0,
-    width: slotWidth,
-    transform: [{ translateX: lensX.value }],
-  }));
-
-  const onPillLayout = (e: LayoutChangeEvent) => {
-    const w = e.nativeEvent.layout.width;
-    if (Number.isFinite(w) && w > 0 && Math.abs(w - pillWidth) > 0.5) setPillWidth(w);
-  };
-
   return (
     <View pointerEvents="box-none" style={[styles.wrap, { paddingBottom: bottom }]}>
       <View
@@ -103,85 +35,7 @@ export function WebTabBar({ state, emitter, navigateToTab, insets, tabs }: WebTa
           !simple && WEB_GLASS_STYLE,
         ]}
       >
-        {slotWidth > 0 ? (
-          <Animated.View
-            pointerEvents="none"
-            style={[
-              styles.lens,
-              {
-                backgroundColor: indicator,
-                borderTopColor: dark ? "rgba(206, 255, 99, 0.34)" : "rgba(93, 190, 0, 0.28)",
-                borderColor: dark ? "rgba(156, 250, 5, 0.16)" : "rgba(63, 133, 0, 0.14)",
-              },
-              simple && {
-                borderRadius: SIMPLE_LAYOUT.buttonRadius,
-                borderColor: "transparent",
-                borderTopColor: "transparent",
-              },
-              colors.accent && { borderColor: colors.accent, borderTopColor: colors.accent },
-              lensStyle,
-            ]}
-          />
-        ) : null}
-        {tabs.map((tab, index) => {
-          const routeIndex = state.routes.findIndex((r) => r.name === tab.route);
-          const route = routeIndex >= 0 ? state.routes[routeIndex] : undefined;
-          const focused = routeIndex === state.index;
-          const onPress = () => {
-            if (!route) return;
-            const event = emitter.emit({
-              type: "tabPress",
-              target: route.key,
-              canPreventDefault: true,
-            });
-            if (!focused && !event.defaultPrevented) {
-              navigateToTab(route.key);
-            }
-          };
-          return (
-            <Pressable
-              key={tab.route}
-              onPress={onPress}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: focused }}
-              aria-selected={focused}
-              accessibilityLabel={tab.a11y ? `${tab.label}, ${tab.a11y}` : tab.label}
-              style={({ pressed }) => [
-                styles.item,
-                simple && { borderRadius: SIMPLE_LAYOUT.buttonRadius },
-                focused && slotWidth <= 0 ? { backgroundColor: indicator } : null,
-                pressed ? styles.pressed : null,
-              ]}
-            >
-              <View style={styles.iconBox}>
-                <TabGlyphSvg glyph={tab.glyph} selected={focused} color={focused ? lime : colors.ink2} size={22} />
-                {tab.badge ? (
-                  <View style={[styles.badge, { backgroundColor: TAB_BADGE.background, borderColor: badgeRing }]}>
-                    <RNText
-                      numberOfLines={1}
-                      maxFontSizeMultiplier={CHROME_MAX_SCALE}
-                      style={[styles.badgeText, { color: TAB_BADGE.text }]}
-                    >
-                      {tab.badge}
-                    </RNText>
-                  </View>
-                ) : null}
-              </View>
-              <RNText
-                numberOfLines={1}
-                maxFontSizeMultiplier={CHROME_MAX_SCALE}
-                style={[
-                  styles.label,
-                  { fontSize: labelSize, lineHeight: Math.ceil(labelSize * 1.2) },
-                  focused ? styles.labelSelected : null,
-                  { color: focused ? colors.ink : colors.ink2 },
-                ]}
-              >
-                {labels[index]}
-              </RNText>
-            </Pressable>
-          );
-        })}
+        {items}
       </View>
     </View>
   );
@@ -212,9 +66,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 5,
+    paddingHorizontal: ANDROID_TAB_PILL_PAD_X,
     paddingVertical: 4,
-    gap: 2,
+    gap: ANDROID_TAB_PILL_GAP,
   },
   pillDark: {
     backgroundColor: "rgba(24, 26, 25, 0.76)",
@@ -229,60 +83,5 @@ const styles = StyleSheet.create({
     ...(Platform.OS === "web"
       ? ({ boxShadow: "0 8px 24px rgba(13, 14, 12, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.90)" } as object)
       : null),
-  },
-  item: {
-    flex: 1,
-    minWidth: 0,
-    height: "100%",
-    borderRadius: (WEB_TAB_BAR_HEIGHT - 8) / 2,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 2,
-    gap: 2,
-  },
-  lens: {
-    position: "absolute",
-    left: PILL_PAD_X,
-    top: 4,
-    bottom: 4,
-    borderRadius: (WEB_TAB_BAR_HEIGHT - 8) / 2,
-    borderWidth: 1,
-  },
-  pressed: {
-    opacity: 0.78,
-  },
-  iconBox: {
-    width: 24,
-    height: 24,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  badge: {
-    position: "absolute",
-    top: -5,
-    right: -10,
-    minWidth: 17,
-    height: 17,
-    borderRadius: 9,
-    borderWidth: 1.5,
-    paddingHorizontal: 3,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  badgeText: {
-    fontFamily: DB_FONTES.titulo700,
-    fontSize: 10,
-    lineHeight: 12,
-    textAlign: "center",
-  },
-  label: {
-    fontFamily: DB_FONTES.texto500,
-    fontSize: 10,
-    lineHeight: 12,
-    letterSpacing: -0.15,
-    textAlign: "center",
-  },
-  labelSelected: {
-    fontFamily: DB_FONTES.titulo700,
   },
 });

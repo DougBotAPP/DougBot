@@ -1,11 +1,10 @@
 import { afterEach, expect, test } from "bun:test";
-import { createTestServer, type TestServer } from "./harness";
+import { serverEach } from "./harness";
 
-let t: TestServer;
-afterEach(() => t?.close());
+const createTestServer = serverEach(afterEach);
 
 test("the git proxy is mounted at /api/git on every server and asks for the computer's credential", async () => {
-  t = await createTestServer();
+  const t = await createTestServer();
   const org = crypto.randomUUID();
   const conn = crypto.randomUUID();
   const res = await t.app.request(`/api/git/${org}/${conn}/acme/app.git/info/refs?service=git-upload-pack`);

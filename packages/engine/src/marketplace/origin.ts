@@ -1,6 +1,6 @@
-import { and, type Database, eq, inArray, schema } from "@dougbot/db";
-import { catalogForLocale } from "./catalog";
-import { feedIdFromKey, feedItemKey } from "./feed-keys";
+import { and, type Database, eq, inArray, schema, sql } from "@dougbot/db";
+import { builtinItem, isBotPayload, isSkillPayload } from "./entries";
+import { feedIdFromKey, feedItemKey, listingIdFromKey } from "./feed-keys";
 import { followedListing } from "./listing-reach";
 import {
   botReleaseHash,
@@ -25,13 +25,13 @@ import type { MarketplaceOriginView, MarketplaceSyncStatus } from "./types";
 
 const { agentSkills, contextItems, marketplaceFeedRemote, marketplaceListings, skills } = schema;
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 type AgentRow = typeof schema.agents.$inferSelect;
 type SkillRow = typeof schema.skills.$inferSelect;
 type ListingRow = typeof schema.marketplaceListings.$inferSelect;
 type ContextItemRow = typeof schema.contextItems.$inferSelect;
-type FeedRow = typeof schema.marketplaceFeedRemote.$inferSelect;
+type ReleaseRow = Pick<ListingRow, "id" | "kind" | "name" | "authorName" | "payload" | "version" | "releaseHash">;
+type LocalRelease = ReleaseRow & Pick<ListingRow, "visibility">;
+type MarketplaceStamp = schema.AgentMarketplaceStamp | schema.SkillMarketplaceStamp;
 
 interface ReleaseOrigin {
   itemKey: string;
@@ -60,25 +60,7 @@ export interface LatestSkillRelease extends ReleaseOrigin {
   metadata?: Record<string, unknown>;
 }
 
-function parseListingIdFromKey(itemKey: string): string | null {
-  if (!itemKey.startsWith("listing-")) return null;
-  const raw = itemKey.slice("listing-".length);
-  return UUID_RE.test(raw) ? raw : null;
-}
-
-function isBotPayload(
-  payload: schema.MarketplaceBotPayload | schema.MarketplaceSkillPayload,
-): payload is schema.MarketplaceBotPayload {
-  return "handle" in payload && "instructions" in payload;
-}
-
-function isSkillPayload(
-  payload: schema.MarketplaceBotPayload | schema.MarketplaceSkillPayload,
-): payload is schema.MarketplaceSkillPayload {
-  return "slug" in payload && "body" in payload && !("handle" in payload);
-}
-
-function listingOrigin(row: ListingRow): ReleaseOrigin {
+function listingOrigin(row: LocalRelease): ReleaseOrigin {
   return {
     itemKey: `listing-${row.id}`,
     listingId: row.id,
@@ -90,7 +72,7 @@ function listingOrigin(row: ListingRow): ReleaseOrigin {
   };
 }
 
-function feedOrigin(row: FeedRow): ReleaseOrigin {
+function feedOrigin(row: ReleaseRow): ReleaseOrigin {
   return {
     itemKey: feedItemKey(row.id),
     listingId: null,
@@ -114,7 +96,7 @@ function builtinOrigin(item: { id: string; name: string; authorName: string }): 
   };
 }
 
-function publishedBot(origin: ReleaseOrigin, row: ListingRow | FeedRow): LatestBotRelease | null {
+function publishedBot(origin: ReleaseOrigin, row: ReleaseRow): LatestBotRelease | null {
   if (row.kind !== "bot" || !isBotPayload(row.payload)) return null;
   const { role, instructions, knowledge, skills } = row.payload;
   const bot = { name: row.name, role, instructions, knowledge, skills };
@@ -133,11 +115,7 @@ function bundledSkill(
   return { ...origin, releaseHash: skillReleaseHash(skill), slug, description, body, metadata };
 }
 
-function publishedSkill(
-  origin: ReleaseOrigin,
-  row: ListingRow | FeedRow,
-  bundledSlug?: string,
-): LatestSkillRelease | null {
+function publishedSkill(origin: ReleaseOrigin, row: ReleaseRow, bundledSlug?: string): LatestSkillRelease | null {
   if (row.kind === "bot" && isBotPayload(row.payload) && bundledSlug) {
     return bundledSkill(origin, row.payload.skills, bundledSlug);
   }
@@ -147,34 +125,87 @@ function publishedSkill(
   return { ...origin, releaseHash, slug, description, body, metadata };
 }
 
-export function latestBotFromListing(listing: ListingRow): LatestBotRelease | null {
+export function latestBotFromListing(listing: LocalRelease): LatestBotRelease | null {
   return publishedBot(listingOrigin(listing), listing);
 }
 
-export function latestSkillFromListing(listing: ListingRow, bundledSlug?: string): LatestSkillRelease | null {
+export function latestSkillFromListing(listing: LocalRelease, bundledSlug?: string): LatestSkillRelease | null {
   return publishedSkill(listingOrigin(listing), listing, bundledSlug);
 }
 
 /** A feed item's release as this server last read it (docs/adr/doug-0151-marketplace-feed.md). */
-export function latestBotFromFeed(row: FeedRow): LatestBotRelease | null {
+export function latestBotFromFeed(row: ReleaseRow): LatestBotRelease | null {
   return publishedBot(feedOrigin(row), row);
 }
 
-export function latestSkillFromFeed(row: FeedRow, bundledSlug?: string): LatestSkillRelease | null {
+export function latestSkillFromFeed(row: ReleaseRow, bundledSlug?: string): LatestSkillRelease | null {
   return publishedSkill(feedOrigin(row), row, bundledSlug);
 }
 
-async function feedRows(db: Database, itemKeys: readonly string[]): Promise<Map<string, FeedRow>> {
-  const ids = [...new Set(itemKeys.map(feedIdFromKey).filter((id): id is string => Boolean(id)))];
-  if (ids.length === 0) return new Map();
-  const rows = await db.select().from(marketplaceFeedRemote).where(inArray(marketplaceFeedRemote.id, ids));
-  return new Map(rows.map((r) => [feedItemKey(r.id), r]));
+function releaseId(stamp: MarketplaceStamp) {
+  if (stamp.source === "builtin") return null;
+  if (stamp.source === "feed") return feedIdFromKey(stamp.itemKey);
+  return stamp.listingId?.toLowerCase() ?? listingIdFromKey(stamp.itemKey);
+}
+
+function releaseColumns({
+  id,
+  kind,
+  name,
+  authorName,
+  payload,
+  version,
+  releaseHash,
+}: typeof marketplaceListings | typeof marketplaceFeedRemote) {
+  return { id, kind, name, authorName, payload, version, releaseHash };
+}
+
+type PublishedRelease = LocalRelease & { remote: boolean };
+
+// Each table owns its UUID namespace. A local listing can share its UUID with an unrelated feed item.
+export async function resolveMarketplaceReleases(db: Database, orgId: string, stamps: readonly MarketplaceStamp[]) {
+  const local = new Set<string>();
+  const remote = new Set<string>();
+  for (const stamp of stamps) {
+    const id = releaseId(stamp);
+    if (id) (stamp.source === "feed" ? remote : local).add(id);
+  }
+  const listings = local.size
+    ? db
+        .select({
+          ...releaseColumns(marketplaceListings),
+          visibility: marketplaceListings.visibility,
+          remote: sql<boolean>`false`,
+        })
+        .from(marketplaceListings)
+        .where(and(inArray(marketplaceListings.id, [...local]), followedListing(orgId)))
+    : undefined;
+  const feed = remote.size
+    ? db
+        .select({
+          ...releaseColumns(marketplaceFeedRemote),
+          visibility: sql<"public">`'public'::text`,
+          remote: sql<boolean>`true`,
+        })
+        .from(marketplaceFeedRemote)
+        .where(inArray(marketplaceFeedRemote.id, [...remote]))
+    : undefined;
+  const rows = await (listings && feed ? listings.unionAll(feed) : (listings ?? feed ?? []));
+  const byKey = new Map(rows.map((row) => [row.remote ? feedItemKey(row.id) : `listing-${row.id}`, row]));
+  const read = (stamp: MarketplaceStamp) => {
+    const id = releaseId(stamp);
+    return id ? byKey.get(`${stamp.source}-${id}`) : undefined;
+  };
+  return {
+    bot: (stamp: schema.AgentMarketplaceStamp) => latestBot(stamp, read(stamp)),
+    skill: (stamp: schema.SkillMarketplaceStamp, fallbackSlug?: string) =>
+      latestSkill(stamp, read(stamp), fallbackSlug),
+  };
 }
 
 function latestBuiltinBot(itemKey: string, locale?: "pt" | "en"): LatestBotRelease | null {
-  const catalog = catalogForLocale(locale ?? "pt");
-  const bot = catalog.bots.find((b) => b.id === itemKey);
-  if (!bot) return null;
+  const bot = builtinItem(itemKey, locale ?? "pt");
+  if (!bot || !("handle" in bot)) return null;
   return {
     ...builtinOrigin(bot),
     releaseHash: botReleaseHash(bot),
@@ -187,13 +218,9 @@ function latestBuiltinBot(itemKey: string, locale?: "pt" | "en"): LatestBotRelea
 }
 
 function latestBuiltinSkill(itemKey: string, locale?: "pt" | "en", bundledSlug?: string): LatestSkillRelease | null {
-  const catalog = catalogForLocale(locale ?? "pt");
-  if (itemKey.startsWith("builtin-bot-") && bundledSlug) {
-    const bot = catalog.bots.find((b) => b.id === itemKey);
-    return bot ? bundledSkill(builtinOrigin(bot), bot.skills, bundledSlug) : null;
-  }
-  const skill = catalog.skills.find((s) => s.id === itemKey);
+  const skill = builtinItem(itemKey, locale ?? "pt");
   if (!skill) return null;
+  if ("handle" in skill) return bundledSlug ? bundledSkill(builtinOrigin(skill), skill.skills, bundledSlug) : null;
   return {
     ...builtinOrigin(skill),
     releaseHash: skillReleaseHash(skill),
@@ -203,23 +230,25 @@ function latestBuiltinSkill(itemKey: string, locale?: "pt" | "en", bundledSlug?:
   };
 }
 
+function latestBot(stamp: schema.AgentMarketplaceStamp, row?: PublishedRelease) {
+  if (stamp.source === "builtin") return latestBuiltinBot(stamp.itemKey, stamp.locale);
+  if (!row) return null;
+  return row.remote ? latestBotFromFeed(row) : latestBotFromListing(row);
+}
+
+function latestSkill(stamp: schema.SkillMarketplaceStamp, row?: PublishedRelease, fallbackSlug?: string) {
+  const slug = stamp.sourceKind === "bot_bundle" ? (stamp.bundledSlug ?? fallbackSlug) : undefined;
+  if (stamp.source === "builtin") return latestBuiltinSkill(stamp.itemKey, stamp.locale, slug);
+  if (!row) return null;
+  return row.remote ? latestSkillFromFeed(row, slug) : latestSkillFromListing(row, slug);
+}
+
 export async function resolveLatestBotForStamp(
   db: Database,
   orgId: string,
   stamp: schema.AgentMarketplaceStamp,
 ): Promise<LatestBotRelease | null> {
-  if (stamp.source === "builtin") return latestBuiltinBot(stamp.itemKey, stamp.locale);
-  if (stamp.source === "feed") {
-    const row = (await feedRows(db, [stamp.itemKey])).get(stamp.itemKey);
-    return row ? latestBotFromFeed(row) : null;
-  }
-  const listingId = stamp.listingId ?? parseListingIdFromKey(stamp.itemKey);
-  if (!listingId) return null;
-  const [listing] = await db
-    .select()
-    .from(marketplaceListings)
-    .where(and(eq(marketplaceListings.id, listingId), eq(marketplaceListings.kind, "bot"), followedListing(orgId)));
-  return listing ? latestBotFromListing(listing) : null;
+  return (await resolveMarketplaceReleases(db, orgId, [stamp])).bot(stamp);
 }
 
 export async function resolveLatestSkillForStamp(
@@ -228,23 +257,10 @@ export async function resolveLatestSkillForStamp(
   stamp: schema.SkillMarketplaceStamp,
   fallbackSlug?: string,
 ): Promise<LatestSkillRelease | null> {
-  const bundledSlug = stamp.sourceKind === "bot_bundle" ? (stamp.bundledSlug ?? fallbackSlug) : undefined;
-  if (stamp.source === "builtin") return latestBuiltinSkill(stamp.itemKey, stamp.locale, bundledSlug);
-  if (stamp.source === "feed") {
-    const row = (await feedRows(db, [stamp.itemKey])).get(stamp.itemKey);
-    return row ? latestSkillFromFeed(row, bundledSlug) : null;
-  }
-  const listingId = stamp.listingId ?? parseListingIdFromKey(stamp.itemKey);
-  if (!listingId) return null;
-  const [listing] = await db
-    .select()
-    .from(marketplaceListings)
-    .where(and(eq(marketplaceListings.id, listingId), followedListing(orgId)));
-  return listing ? latestSkillFromListing(listing, bundledSlug) : null;
+  return (await resolveMarketplaceReleases(db, orgId, [stamp])).skill(stamp, fallbackSlug);
 }
 
 interface AttachedSkillSnapshot {
-  skillId: string;
   slug: string;
   description: string;
   body: string;
@@ -252,8 +268,6 @@ interface AttachedSkillSnapshot {
   deletedAt: Date | null;
   marketplaceSource: schema.SkillMarketplaceStamp | null;
 }
-
-type MarketplaceStamp = schema.AgentMarketplaceStamp | schema.SkillMarketplaceStamp;
 
 function lastSyncView(stamp: MarketplaceStamp): MarketplaceOriginView["lastSync"] {
   const sync = stamp.lastSync;
@@ -420,29 +434,15 @@ export async function marketplaceOriginForAgents(
   );
   if (stamped.length === 0) return new Map();
 
-  const listingIds = [
-    ...new Set(
-      stamped
-        .map((a) => a.marketplaceSource.listingId ?? parseListingIdFromKey(a.marketplaceSource.itemKey))
-        .filter((id): id is string => Boolean(id)),
-    ),
-  ];
   const knowledgeIds = [...new Set(stamped.flatMap((a) => a.marketplaceSource.knowledgeItemIds))];
-  const agentIds = stamped.map((a) => a.id);
+  const agentIds = [...new Set(stamped.map((a) => a.id))];
 
-  const [listingRows, knowledgeRows, skillRows, feedByKey] = await Promise.all([
-    listingIds.length > 0
-      ? db
-          .select()
-          .from(marketplaceListings)
-          .where(
-            and(
-              inArray(marketplaceListings.id, listingIds),
-              eq(marketplaceListings.kind, "bot"),
-              followedListing(orgId),
-            ),
-          )
-      : Promise.resolve([]),
+  const [read, knowledgeRows, skillRows] = await Promise.all([
+    resolveMarketplaceReleases(
+      db,
+      orgId,
+      stamped.map((a) => a.marketplaceSource),
+    ),
     knowledgeIds.length > 0
       ? db
           .select()
@@ -453,7 +453,6 @@ export async function marketplaceOriginForAgents(
       .select({
         agentId: agentSkills.agentId,
         enabled: agentSkills.enabled,
-        skillId: skills.id,
         slug: skills.slug,
         description: skills.description,
         body: skills.body,
@@ -463,43 +462,20 @@ export async function marketplaceOriginForAgents(
       .from(agentSkills)
       .innerJoin(skills, eq(skills.id, agentSkills.skillId))
       .where(and(eq(agentSkills.orgId, orgId), inArray(agentSkills.agentId, agentIds))),
-    feedRows(
-      db,
-      stamped.filter((a) => a.marketplaceSource.source === "feed").map((a) => a.marketplaceSource.itemKey),
-    ),
   ]);
 
-  const listingsById = new Map(listingRows.map((l) => [l.id, l]));
   const knowledgeById = new Map(knowledgeRows.map((k) => [k.id, k]));
   const skillsByAgent = new Map<string, AttachedSkillSnapshot[]>();
   for (const row of skillRows) {
     const list = skillsByAgent.get(row.agentId) ?? [];
-    list.push({
-      skillId: row.skillId,
-      slug: row.slug,
-      description: row.description,
-      body: row.body,
-      enabled: row.enabled,
-      deletedAt: row.deletedAt,
-      marketplaceSource: row.marketplaceSource,
-    });
+    list.push(row);
     skillsByAgent.set(row.agentId, list);
   }
 
   const out = new Map<string, MarketplaceOriginView>();
   for (const agent of stamped) {
     const stamp = agent.marketplaceSource;
-    let latest: LatestBotRelease | null = null;
-    if (stamp.source === "builtin") {
-      latest = latestBuiltinBot(stamp.itemKey, stamp.locale);
-    } else if (stamp.source === "feed") {
-      const row = feedByKey.get(stamp.itemKey);
-      latest = row ? latestBotFromFeed(row) : null;
-    } else {
-      const id = stamp.listingId ?? parseListingIdFromKey(stamp.itemKey);
-      const listing = id ? listingsById.get(id) : undefined;
-      latest = listing ? latestBotFromListing(listing) : null;
-    }
+    const latest = read.bot(stamp);
     out.set(agent.id, evaluateBotOrigin(agent, stamp, latest, knowledgeById, skillsByAgent.get(agent.id) ?? []));
   }
   return out;
@@ -524,44 +500,17 @@ export async function marketplaceOriginForSkills(
   );
   if (stamped.length === 0) return new Map();
 
-  const listingIds = [
-    ...new Set(
-      stamped
-        .map((s) => s.marketplaceSource.listingId ?? parseListingIdFromKey(s.marketplaceSource.itemKey))
-        .filter((id): id is string => Boolean(id)),
-    ),
-  ];
-
-  const listingRows =
-    listingIds.length > 0
-      ? await db
-          .select()
-          .from(marketplaceListings)
-          .where(and(inArray(marketplaceListings.id, listingIds), followedListing(orgId)))
-      : [];
-  const listingsById = new Map(listingRows.map((l) => [l.id, l]));
-  const feedByKey = await feedRows(
+  const read = await resolveMarketplaceReleases(
     db,
-    stamped.filter((s) => s.marketplaceSource.source === "feed").map((s) => s.marketplaceSource.itemKey),
+    orgId,
+    stamped.map((s) => s.marketplaceSource),
   );
-
   const out = new Map<string, MarketplaceOriginView>();
   for (const skill of stamped) {
     const { body, marketplaceSource: stamp } = skill;
     // Read as empty, a text left out would show the skill as customized.
     if (body === null) throw new Error("A Marketplace skill was read without its text");
-    const bundledSlug = stamp.sourceKind === "bot_bundle" ? (stamp.bundledSlug ?? skill.slug) : undefined;
-    let latest: LatestSkillRelease | null = null;
-    if (stamp.source === "builtin") {
-      latest = latestBuiltinSkill(stamp.itemKey, stamp.locale, bundledSlug);
-    } else if (stamp.source === "feed") {
-      const row = feedByKey.get(stamp.itemKey);
-      latest = row ? latestSkillFromFeed(row, bundledSlug) : null;
-    } else {
-      const id = stamp.listingId ?? parseListingIdFromKey(stamp.itemKey);
-      const listing = id ? listingsById.get(id) : undefined;
-      latest = listing ? latestSkillFromListing(listing, bundledSlug) : null;
-    }
+    const latest = read.skill(stamp, skill.slug);
     out.set(skill.id, evaluateSkillOrigin({ ...skill, body }, stamp, latest));
   }
   return out;

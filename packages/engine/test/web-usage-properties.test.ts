@@ -6,12 +6,18 @@ import {
   BRAVE_SEARCH_NANO_USD,
   brainSwitchOf,
   buildTelemetryReport,
+  CONSULTATION_CHAIN_MAX,
   classifyHandoffReason,
   conversationUsage,
+  createIssue,
+  createOrganization,
   FIRECRAWL_SCRAPE_NANO_USD,
   listMessages,
+  monthStartUtc,
+  openPersonAgentDm,
   orgPlanUsage,
   runsUsage,
+  runUsageDetail,
   sessionHandoffInfo,
   usageReport,
   usageSummary,
@@ -19,7 +25,8 @@ import {
 } from "../src";
 import { enableCaches } from "../src/cache";
 import { forgetConversationBrain, recordConversationBrain } from "../src/history/handoff";
-import { type Fixture, setup } from "./fixtures";
+import { operatorUsage } from "../src/operator-jobs";
+import { addMember, type Fixture, setup } from "./fixtures";
 
 let f: Fixture;
 beforeEach(async () => {
@@ -51,13 +58,14 @@ const reads = [
   web("firecrawl", FIRECRAWL_SCRAPE_NANO_USD),
 ];
 
-async function run(ms: number, brain = "model") {
+async function run(ms: number, brain = "model", channelId = f.general.id, issueId?: string) {
   const triggerMessageId = crypto.randomUUID();
   const row = {
     id: crypto.randomUUID(),
     orgId: f.org.id,
     agentId: f.agent.id,
-    channelId: f.general.id,
+    channelId,
+    issueId,
     threadRootId: triggerMessageId,
     triggerMessageId,
     brain,
@@ -194,6 +202,20 @@ test("0ca0572d24 8636532208: web-only runs never take a page slot, but web steps
   expect(conversation.models.map((m) => m.model)).toEqual([api.model]);
 });
 
+const telemetry = () =>
+  buildTelemetryReport(
+    f.db,
+    {
+      version: "test",
+      edition: "selfhost",
+      install: "native",
+      os: "linux",
+      arch: "x64",
+      host: { size: { cpus: 2, memoryGb: 4, diskGb: 80 }, container: false },
+    },
+    at(100),
+  );
+
 test("06cd705148 49ed0f2280: a free model call still counts even when it and the web reads have zero tokens", async () => {
   const { db, owner, org, general, agent } = f;
   const onlyWeb = await run(0);
@@ -222,18 +244,7 @@ test("06cd705148 49ed0f2280: a free model call still counts even when it and the
   });
   const plan = await orgPlanUsage(db, owner.id, org.id, at(100));
   expect(plan.costBreakdown).toMatchObject({ freeModelsCalls: 1, paidCalls: 1, paidActualUsd: 0.0001 });
-  const report = await buildTelemetryReport(
-    db,
-    {
-      version: "test",
-      edition: "selfhost",
-      install: "native",
-      os: "linux",
-      arch: "x64",
-      host: { size: { cpus: 2, memoryGb: 4, diskGb: 80 }, container: false },
-    },
-    at(100),
-  );
+  const report = await telemetry();
   expect(report.lastDay.models).toEqual([
     { provider: api.provider, model: api.model, calls: 2, inputTokens: 23, outputTokens: 3 },
   ]);
@@ -289,5 +300,200 @@ test("rechecking the current turn's handoff cannot replace the last brain seen b
     expect(fresh.result).toBeNull();
   } finally {
     enableCaches(false);
+  }
+});
+
+test("49ed0f2280 06cd705148: reply and report totals preserve every valid token counter across calls", async () => {
+  const { db, owner, org, general, agent } = f;
+  const r = await run(0);
+  await db.insert(schema.messages).values({
+    orgId: org.id,
+    channelId: general.id,
+    agentRunId: r.id,
+    authorType: "agent",
+    authorAgentId: agent.id,
+    body: "Done",
+  });
+  const max = 2 ** 31 - 1;
+  let input = 0,
+    output = 0;
+  for (const [i, value] of [0, 1, max, 2 ** 30, max].entries()) {
+    const call = { ...api, inputTokens: value, outputTokens: value, cacheReadTokens: i, cacheWriteTokens: value };
+    await record(r.id, 2 * i, call, web("fetch"));
+    input += 2 * value + i;
+    output += value;
+    const tokens = { inputTokens: input, outputTokens: output };
+    const messages = await listMessages(db, owner.id, org.id, general.id);
+    expect(messages.find((m) => m.agentRunId === r.id)?.usage).toEqual({ model: api.model, ...tokens });
+    const report = await usageReport(db, owner.id, org.id, { since: at(0) });
+    expect(report.agents.find((a) => a.agentId === agent.id)).toMatchObject({ ...tokens, calls: i + 1 });
+    expect(report.byKind.find((k) => k.kind === "agent")).toMatchObject(tokens);
+  }
+  const aggregate = await operatorUsage(db, { orgId: org.id, from: at(0), to: at(100), groupBy: "model", limit: 1 });
+  expect(aggregate?.groups[0]).toMatchObject({ group: api.model, output });
+  expect((await telemetry()).lastDay.models).toEqual([
+    { model: api.model, provider: api.provider, calls: 5, inputTokens: input, outputTokens: output },
+  ]);
+});
+
+test("b30aded893 515d7f65de 494c93f899: each report window keeps the calendar budget and separates payers", async () => {
+  const { db, org, owner, agent } = f;
+  const month = +monthStartUtc(new Date());
+  const rows = [-1, 0, 1].flatMap((offset) =>
+    ["org", "wallet", "platform", "plan", "house"].flatMap((billedTo) =>
+      (["agent", "router", "summary"] as const).map((kind, i) => ({
+        ...api,
+        orgId: org.id,
+        agentId: agent.id,
+        requestedModel: api.model,
+        kind,
+        billedTo,
+        provider: i === 0 && billedTo === "wallet" ? WEB_USAGE_PROVIDER : api.provider,
+        createdAt: new Date(month + offset),
+        partial: i === 1,
+        costNanoUsd: 100_000_000 * (i + 1),
+      })),
+    ),
+  );
+  await db.insert(schema.usageRecords).values(rows);
+  for (const offset of [-2, -1, 0, 1, 2]) {
+    const since = new Date(month + offset);
+    const selected = rows.filter((r) => r.createdAt >= since);
+    const own = selected.filter((r) => ["org", "wallet"].includes(r.billedTo));
+    const platform = selected.filter((r) => r.billedTo === "platform");
+    const cost = (entries: typeof rows) => entries.reduce((n, r) => n + r.costNanoUsd, 0);
+    const { queries, result } = await countQueries(() => usageReport(db, owner.id, org.id, { since }));
+    expect(queries).toBeLessThanOrEqual(4);
+    expect(result.totalNanoUsd).toBe(cost(own));
+    expect(result.platformBilled).toEqual({ calls: platform.length, costNanoUsd: cost(platform) });
+    expect(result.byKind.reduce((n, r) => n + r.partialCalls, 0)).toBe(own.filter((r) => r.partial).length);
+    expect(result.agents.find((a) => a.agentId === agent.id)).toMatchObject({
+      calls: selected.filter((r) => r.provider !== WEB_USAGE_PROVIDER).length,
+      costNanoUsd: cost(selected),
+      // Four model calls at each of two instants in the current month at $0.10 each, against the $50 default.
+      budgetUsedPercent: 1.6,
+    });
+  }
+});
+
+test("c51f4bbc30 0ca0572d24: each page counts visible runs after following tasks beyond the window", async () => {
+  const { db, org, owner, agent } = f;
+  const member = await addMember(db, org.id, "member", "bia");
+  const dm = await openPersonAgentDm(db, org.id, owner.id, agent.id);
+  const issue = await createIssue({ db, pubsub: f.pubsub }, { type: "person", userId: owner.id }, org.id, {
+    title: "Shared",
+  });
+  let parent = await run(-1, "model", dm.id, issue.id);
+  const candidates = [];
+  for (let depth = 1; depth <= CONSULTATION_CHAIN_MAX + 3; depth++) {
+    const r = await run(Math.floor(depth / 2), "model", dm.id);
+    await record(r.id, depth, api);
+    await db.insert(schema.agentConsultations).values({
+      orgId: org.id,
+      askerRunId: parent.id,
+      askerAgentId: agent.id,
+      targetAgentId: agent.id,
+      channelId: dm.id,
+      messageId: r.triggerMessageId,
+      targetRunId: depth % 2 ? r.id : null,
+      waitId: r.id,
+      question: "Help",
+      chain: [agent.id],
+      expiresAt: at(100),
+    });
+    candidates.push({ ...r, depth });
+    parent = r;
+  }
+  candidates.sort((a, b) => +b.createdAt - +a.createdAt || b.id.localeCompare(a.id));
+  for (const viewer of [member, owner]) {
+    const visible = candidates.filter((r) => viewer === owner || r.depth <= CONSULTATION_CHAIN_MAX);
+    for (let limit = 1; limit <= visible.length + 1; limit++) {
+      const { queries, result } = await countQueries(() =>
+        runsUsage(db, viewer.id, org.id, { from: at(0), to: at(100), agentId: agent.id, limit }),
+      );
+      expect(queries).toBeLessThanOrEqual(3);
+      expect(result.truncated).toBe(limit < visible.length);
+      expect(result.runs.map((r) => [r.runId, r.task?.id, r.place?.channelId])).toEqual(
+        visible
+          .slice(0, limit)
+          .map((r) => [
+            r.id,
+            r.depth <= CONSULTATION_CHAIN_MAX ? issue.id : undefined,
+            viewer === owner ? dm.id : undefined,
+          ]),
+      );
+    }
+  }
+});
+
+test("59730938e1: hidden runs never disclose the model route or sign-in details", async () => {
+  const { db, owner, org, agent } = f;
+  const member = await addMember(db, org.id, "member", "bia");
+  const dm = await openPersonAgentDm(db, org.id, member.id, agent.id);
+  const r = await run(0, "model", dm.id);
+  await record(r.id, 0, api);
+  const machineId = crypto.randomUUID();
+  const accountId = crypto.randomUUID();
+  await db.insert(schema.machines).values({ id: machineId, orgId: org.id, name: "Computer", pairedByUserId: owner.id });
+  await db
+    .insert(schema.machineAccounts)
+    .values({ id: accountId, machineId, orgId: org.id, createdBy: owner.id, kind: "codex", label: "Private" });
+  for (const [i, provider] of ["ChatGPT", "Claude", "Gemini"].entries()) {
+    await addRunStep(db, r, "model_call", {
+      provider,
+      turn: i,
+      accountId,
+      route: "reserve",
+      resumed: true,
+      inputTokens: i,
+      outputTokens: 0,
+    });
+  }
+  for (const viewer of [member, owner]) {
+    const { calls, run } = await runUsageDetail(db, viewer.id, org.id, r.id);
+    expect(run.hidden).toBe(viewer === owner);
+    expect(calls.map((c) => c.provider)).toEqual(
+      run.hidden ? [undefined, undefined, undefined] : ["ChatGPT", "Claude", "Gemini"],
+    );
+    expect(
+      calls.every(
+        (c) =>
+          c.resumed === (run.hidden ? undefined : true) &&
+          c.route === (run.hidden ? undefined : "reserve") &&
+          !c.account,
+      ),
+    ).toBe(true);
+  }
+});
+
+test("a missing or foreign channel cannot provide a place or displace an eligible run", async () => {
+  const { db, org, owner } = f;
+  const local = await run(0);
+  await record(local.id, 0, api);
+  const other = await createOrganization(db, owner.id, { name: "Elsewhere" });
+  for (const channelId of [crypto.randomUUID(), other.general.id]) {
+    const invalid = await run(1, "model", channelId);
+    await record(invalid.id, 1, api);
+    const page = await runsUsage(db, owner.id, org.id, { from: at(0), to: at(2), limit: 1 });
+    expect(page.runs.map((r) => r.runId)).toEqual([local.id]);
+    expect(page.truncated).toBe(false);
+    await expect(runUsageDetail(db, owner.id, org.id, invalid.id)).rejects.toThrow("Run not found");
+  }
+});
+
+test("3f8ddeb9b8 fa4508f6e8: the host counts once across workspaces and private model names never leave", async () => {
+  const { db, owner, org } = f;
+  const r = await run(0);
+  for (const [i, model] of ["my-deployment", "Acme Prod", "internal/backup", "private-123"].entries()) {
+    const current = i === 0 ? org : (await createOrganization(db, owner.id, { name: `Workspace ${i}` })).organization;
+    await db
+      .insert(schema.machines)
+      .values({ orgId: current.id, name: "Server", kind: "host", os: "linux", arch: "x64", lastSeenAt: at(0) });
+    await record(r.id, i, { ...api, model });
+    const report = await telemetry();
+    expect(report.computers).toMatchObject([{ kind: "host", count: 1 }]);
+    expect(report.lastDay.models).toEqual([
+      { provider: api.provider, model: "other", calls: i + 1, inputTokens: 23 * (i + 1), outputTokens: 3 * (i + 1) },
+    ]);
   }
 });

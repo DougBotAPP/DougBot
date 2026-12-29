@@ -43,6 +43,7 @@ export function homeWidgetsOf(
 
 /** The row cut into pages of two. */
 export function widgetPages<T>(list: readonly T[], per = WIDGETS_PER_PAGE): T[][] {
+  if (!Number.isSafeInteger(per) || per < 1) per = WIDGETS_PER_PAGE;
   const pages: T[][] = [];
   for (let i = 0; i < list.length; i += per) pages.push(list.slice(i, i + per));
   return pages;

@@ -38,7 +38,7 @@ import {
   startGitHubAppInstall,
   validGitHubAppSignature,
 } from "@dougbot/engine";
-import { serverText } from "@dougbot/i18n";
+import { serverText } from "@dougbot/i18n/server";
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
 import { sessionUser } from "../auth";
 import { apiError, errorResponse, isExpectedError } from "../http/errors";

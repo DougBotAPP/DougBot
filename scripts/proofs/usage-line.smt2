@@ -1,0 +1,110 @@
+; One usage line, partitioned by agent for switches. Keys are the mathematical
+; ranks of (class, first pause, creation time, UUID) in lexicographic order.
+(define-fun prior ((a Int)(b Int)(c Int)(d Int)(e Int)(f Int)(g Int)(h Int)) Bool
+ (or (< a e) (and (= a e) (or (< b f) (and (= b f)
+     (or (< c g) (and (= c g) (< d h))))))))
+(declare-const a Int)
+(declare-const b Int)
+(declare-const c Int)
+(declare-const d Int)
+(declare-const e Int)
+(declare-const f Int)
+(declare-const g Int)
+(declare-const h Int)
+(declare-const i Int)
+(declare-const j Int)
+(declare-const k Int)
+(declare-const l Int)
+
+(echo "distinct run ids break any tie in exactly one direction")
+(push)
+(assert (distinct d h))
+(assert (not (xor (prior a b c d e f g h) (prior e f g h a b c d))))
+(check-sat)
+(pop)
+
+(echo "the position comparison is transitive")
+(push)
+(assert (and (prior a b c d e f g h) (prior e f g h i j k l)))
+(assert (not (prior a b c d i j k l)))
+(check-sat)
+(pop)
+
+; Position in a lane equals the number of accepted earlier tokens for it.
+(declare-const counts (Array Int Int))
+(declare-const token Bool)
+(declare-const start Int)
+(define-fun next () (Array Int Int) (ite token (store counts a (+ 1 (select counts a))) counts))
+(define-fun scheduled ((n Int)) Int (+ start (* 60000 n)))
+
+(echo "two consecutive accepted waits for an agent start one minute apart")
+(push)
+(assert token)
+(assert (not (= 60000 (- (scheduled (select next a)) (scheduled (select counts a))))))
+(check-sat)
+(pop)
+
+(echo "an invalid token or another agent never consumes a position")
+(push)
+(assert (or (not token) (distinct a b)))
+(assert (distinct (select next b) (select counts b)))
+(check-sat)
+(pop)
+
+; Ordered active queue. Moving slot p to the front, or removing it, compacts
+; all remaining ranks without gaps. Zero is the absent slot.
+(declare-const n Int)
+(declare-const p Int)
+(declare-const promote Bool)
+(assert (<= 1 p n 12))
+(define-fun slot ((x Int)) Int
+ (ite (= x p) (ite promote 1 0) (+ x (ite (< p x) (- 1) 0) (ite promote 1 0))))
+(define-fun lastSlot () Int (ite promote n (- n 1)))
+
+(echo "each remaining slot is within the new queue")
+(push)
+(assert (and (<= 1 a n) (distinct p a)))
+(assert (not (<= 1 (slot a) lastSlot)))
+(check-sat)
+(pop)
+
+(echo "moving a single slot preserves strict order among every other pair")
+(push)
+(assert (and (<= 1 a) (< a b) (<= b n) (distinct p a b)))
+(assert (>= (slot a) (slot b)))
+(check-sat)
+(pop)
+
+(echo "a promotion leaves exactly one primary")
+(push)
+(assert (and promote (<= 1 a n)))
+(assert (xor (= (slot a) 1) (= a p)))
+(check-sat)
+(pop)
+
+(echo "every destination rank has a preimage")
+(push)
+(assert (<= 1 b lastSlot))
+(define-fun offset () Int (- b (ite promote 1 0)))
+(define-fun original () Int (ite (= offset 0) p (ite (< offset p) offset (+ offset 1))))
+(assert (not (and (<= 1 original n) (= (slot original) b))))
+(check-sat)
+(pop)
+
+; Stable partition of distinct model IDs. The two buckets store counts
+; after trimming their own tails. The combined list is trimmed to 60.
+(define-fun cap ((m Int)) Int (ite (< m 60) m 60))
+(define-fun shown ((rank Int)) Bool (< rank 60))
+(echo "trimming both buckets to 60 first preserves the size of the final list")
+(push)
+(assert (and (>= a 0) (>= b 0)))
+(assert (distinct (cap (+ a b)) (cap (+ (cap a) (cap b)))))
+(check-sat)
+(pop)
+
+(echo "a foreign model at zero-based index b is kept iff its global rank is below 60")
+(push)
+(assert (and (>= a 0) (>= b 0)))
+(assert (xor (and (shown b) (shown (+ (cap a) b))) (shown (+ a b))))
+(check-sat)
+(pop)

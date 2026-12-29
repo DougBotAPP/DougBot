@@ -1,5 +1,20 @@
 import type { PubSub } from "@dougbot/adapters";
-import { and, asc, type Database, type Executor, eq, inArray, isNull, notInArray, or, schema, sql } from "@dougbot/db";
+import {
+  and,
+  asc,
+  type Database,
+  type Executor,
+  eq,
+  inArray,
+  isNull,
+  notInArray,
+  or,
+  schema,
+  sql,
+  type Transaction,
+  textArray,
+} from "@dougbot/db";
+import { ROLE_NAME_MAX, ROLES_MAX, withRowLevel } from "@dougbot/tokens/roles";
 import type { AgentMailLoss } from "./audience";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
@@ -16,12 +31,12 @@ import {
   lockOrgMembers,
   type Membership,
   outranks,
-  requireActiveMembership,
   requirePermission,
 } from "./organizations";
 import {
   COMPUTER_STEPS,
   COMPUTERS_ROW,
+  computerLevel,
   EVERYONE_DEFAULTS,
   isRolePermission,
   PERMISSION_AREAS,
@@ -48,13 +63,9 @@ const {
   channels,
   orgRoles,
   organizationMemberRoles,
-  organizationMembers,
 } = schema;
 
-export const ROLE_NAME_MAX = 40;
-/** A workspace's roles at most, `everyone` aside. */
-export const ROLES_MAX = 100;
-
+export { ROLE_NAME_MAX, ROLES_MAX, withRowLevel };
 export interface RoleView {
   id: string;
   kind: "custom" | "everyone";
@@ -114,8 +125,7 @@ const byOrder = <T extends { kind: string; position: number; name: string }>(a: 
  */
 function holdsAll(actor: Membership, keys: readonly string[]) {
   if (actor.role === "owner") return true;
-  const mine = roleGrants(actor.permissions as ReadonlySet<string>);
-  return keys.every((k) => !isRolePermission(k) || mine.has(k));
+  return keys.every((k) => !isRolePermission(k) || actor.permissions.has(k));
 }
 
 /** Whether `actor` may change `role`: hold `manage_roles` (or own the workspace) and stand above it. */
@@ -235,7 +245,7 @@ const pickIcon = (v: string | undefined, fallback: RoleIcon) =>
  * role already had stay even when the actor lacks them: they only add or remove what they hold.
  */
 function settableKeys(actor: Membership, next: readonly string[], before: readonly string[] = []) {
-  const mine = actor.role === "owner" ? null : roleGrants(actor.permissions as ReadonlySet<string>);
+  const mine = actor.role === "owner" ? null : actor.permissions;
   const wanted = new Set(next.filter(isRolePermission));
   for (const k of wanted) {
     if (mine && !mine.has(k) && !before.includes(k))
@@ -248,10 +258,14 @@ function settableKeys(actor: Membership, next: readonly string[], before: readon
   return [...wanted];
 }
 
-const announceRoles = async (pubsub: PubSub | undefined, orgId: string) => {
-  // People's permissions follow their roles: their apps read `me`, the people and the roles again.
-  await announceMembers(pubsub, orgId);
-};
+// A demotion, a change to the role itself or a new target rank may commit while a
+// request waits. Read authority after taking the same lock as membership changes.
+// Keep the original role-order lock too for workers on the preceding release.
+async function roleManager(tx: Transaction, actorId: string, orgId: string) {
+  await lockOrgMembers(tx, orgId);
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`org-roles:${orgId}`}))`);
+  return requirePermission(tx, actorId, orgId, "manage_roles");
+}
 
 /**
  * Agents a role's change rewrote (who they answer, who edits them), once its transaction committed: their cached rows
@@ -286,10 +300,7 @@ export async function createRole(
   },
   options: { pubsub?: PubSub } = {},
 ) {
-  const actor = await requirePermission(db, actorId, orgId, "manage_roles");
-  const name = cleanName(input.name);
-  const source = input.copyFrom ? await copySource(db, actor, orgId, input.copyFrom) : null;
-  const permissions = settableKeys(actor, input.permissions ?? source?.permissions ?? []);
+  orgId = orgId.toLowerCase();
   const reach = {
     channelIds: [] as string[],
     agentIds: [] as string[],
@@ -298,7 +309,10 @@ export async function createRole(
     exceptions: [] as { channelId: string; allow: string[]; deny: string[] }[],
   };
   const role = await db.transaction(async (tx) => {
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`org-roles:${orgId}`}))`);
+    const actor = await roleManager(tx, actorId, orgId);
+    const name = cleanName(input.name);
+    const source = input.copyFrom ? await copySource(tx, actor, orgId, input.copyFrom) : null;
+    const permissions = settableKeys(actor, input.permissions ?? source?.permissions ?? []);
     const [count] = await tx
       .select({ n: sql<number>`count(*)::int`, last: sql<number>`coalesce(max(${orgRoles.position}), -1)::int` })
       .from(orgRoles)
@@ -394,7 +408,7 @@ export async function createRole(
   caches.channelOverrides.deletePrefix(`${orgId}:`);
   await agentsChanged(options.pubsub, orgId, [...reach.agentIds, ...reach.editorOf]);
   if (reach.channelIds.length > 0) await publishChannelsChanged(options.pubsub, orgId);
-  await announceRoles(options.pubsub, orgId);
+  await announceMembers(options.pubsub, orgId);
   return role;
 }
 
@@ -430,23 +444,24 @@ export async function updateRole(
   },
   options: { pubsub?: PubSub } = {},
 ) {
-  const actor = await requirePermission(db, actorId, orgId, "manage_roles");
-  const role = await loadRole(db, orgId, roleId);
-  if (!mayEdit(actor, role)) throw new ForbiddenError("Only someone above this role changes it", "role.above_you");
-  const everyone = role.kind === "everyone";
-  const set: Partial<typeof orgRoles.$inferInsert> = {};
-  if (patch.name !== undefined && !everyone) set.name = cleanName(patch.name);
-  if (patch.icon !== undefined && !everyone) set.icon = pickIcon(patch.icon, role.icon as RoleIcon);
-  if (patch.color !== undefined) set.color = pickColor(patch.color, role.color as RoleColor);
-  if (patch.mentionable !== undefined && !everyone) set.mentionable = patch.mentionable;
-  if (patch.hoist !== undefined && !everyone) set.hoist = patch.hoist;
-  if (patch.permissions !== undefined) {
-    const next = settableKeys(actor, patch.permissions, role.permissions);
-    // `everyone` never holds `administrator`: it would make every member one.
-    set.permissions = everyone ? next.filter((k) => k !== "administrator") : next;
-  }
-  if (Object.keys(set).length === 0) return role;
-  const [row] = await db.transaction(async (tx) => {
+  orgId = orgId.toLowerCase();
+  const result = await db.transaction(async (tx) => {
+    const actor = await roleManager(tx, actorId, orgId);
+    const role = await loadRole(tx, orgId, roleId);
+    if (!mayEdit(actor, role)) throw new ForbiddenError("Only someone above this role changes it", "role.above_you");
+    const everyone = role.kind === "everyone";
+    const set: Partial<typeof orgRoles.$inferInsert> = {};
+    if (patch.name !== undefined && !everyone) set.name = cleanName(patch.name);
+    if (patch.icon !== undefined && !everyone) set.icon = pickIcon(patch.icon, role.icon as RoleIcon);
+    if (patch.color !== undefined) set.color = pickColor(patch.color, role.color as RoleColor);
+    if (patch.mentionable !== undefined && !everyone) set.mentionable = patch.mentionable;
+    if (patch.hoist !== undefined && !everyone) set.hoist = patch.hoist;
+    if (patch.permissions !== undefined) {
+      const next = settableKeys(actor, patch.permissions, role.permissions);
+      // `everyone` never holds `administrator`: it would make every member one.
+      set.permissions = everyone ? next.filter((k) => k !== "administrator") : next;
+    }
+    if (Object.keys(set).length === 0) return { role, changed: false };
     const updated = await tx.update(orgRoles).set(set).where(eq(orgRoles.id, role.id)).returning();
     await recordAudit(tx, {
       orgId,
@@ -458,10 +473,10 @@ export async function updateRole(
         ...(set.permissions ? { from: role.permissions, to: set.permissions } : {}),
       },
     });
-    return updated;
+    return { role: updated[0] ?? role, changed: true };
   });
-  await announceRoles(options.pubsub, orgId);
-  return row ?? role;
+  if (result.changed) await announceMembers(options.pubsub, orgId);
+  return result.role;
 }
 
 /**
@@ -472,14 +487,7 @@ export async function updateRole(
 export function rowLevel(keys: readonly string[], row: string): number {
   const own = roleGrants(keys.filter((k) => k !== "administrator"));
   if (row !== COMPUTERS_ROW) return own.has(row as RolePermission) ? 1 : 0;
-  return COMPUTER_STEPS.reduce((step, k, i) => (own.has(k) ? i + 1 : step), 0);
-}
-
-/** `keys` with `row` at `level` (on the ladder, its step's key alone), the rest untouched. */
-export function withRowLevel(keys: readonly string[], row: string, level: number): string[] {
-  const rowKeys: readonly string[] = row === COMPUTERS_ROW ? COMPUTER_STEPS : [row];
-  const key = row === COMPUTERS_ROW ? COMPUTER_STEPS[level - 1] : level > 0 ? row : undefined;
-  return [...keys.filter((k) => !rowKeys.includes(k)), ...(key ? [key] : [])];
+  return computerLevel(own);
 }
 
 /** Who holds a row: `everyone`'s level and each custom role's, by id. */
@@ -504,14 +512,14 @@ export async function setRowHolders(
   next: { everyone: number; roles: readonly { id: string; level: number }[] },
   options: { pubsub?: PubSub } = {},
 ): Promise<{ before: RowLevels; after: RowLevels }> {
-  const actor = await requirePermission(db, actorId, orgId, "manage_roles");
+  orgId = orgId.toLowerCase();
   if (!PERMISSION_ROWS.includes(row)) throw new ValidationError("Unknown permission", "role.row_unknown", { row });
   const max = row === COMPUTERS_ROW ? COMPUTER_STEPS.length : 1;
   if ([next.everyone, ...next.roles.map((r) => r.level)].some((l) => !Number.isInteger(l) || l < 0 || l > max))
     throw new ValidationError(`Each level is 0 to ${max}`, "role.level_invalid", { max });
-  const listed = new Map(next.roles.map((r) => [r.id, r.level]));
+  const listed = new Map(next.roles.map((r) => [r.id.toLowerCase(), r.level]));
   const done = await db.transaction(async (tx) => {
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`org-roles:${orgId}`}))`);
+    const actor = await roleManager(tx, actorId, orgId);
     const rows = (await tx.select().from(orgRoles).where(eq(orgRoles.orgId, orgId))).sort(byOrder);
     const custom = new Set(rows.filter((r) => r.kind === "custom").map((r) => r.id));
     if ([...listed.keys()].some((id) => !custom.has(id))) throw new ValidationError("Unknown role", "role.unknown");
@@ -537,7 +545,10 @@ export async function setRowHolders(
         });
     }
     if (changed.length === 0) return { before, after, changed: false };
-    for (const c of changed) await tx.update(orgRoles).set({ permissions: c.keys }).where(eq(orgRoles.id, c.role.id));
+    const grants = changed.map(({ role, keys }) => ({ id: role.id, permissions: keys }));
+    await tx.execute(sql`update ${orgRoles} r set permissions=g.permissions
+      from jsonb_to_recordset(${JSON.stringify(grants)}::jsonb) as g(id uuid, permissions text[])
+      where r.org_id=${orgId} and r.id=g.id`);
     await recordAudit(tx, {
       orgId,
       ...actingFor(actorId),
@@ -553,7 +564,7 @@ export async function setRowHolders(
     });
     return { before, after, changed: true };
   });
-  if (done.changed) await announceRoles(options.pubsub, orgId);
+  if (done.changed) await announceMembers(options.pubsub, orgId);
   return { before: done.before, after: done.after };
 }
 
@@ -565,13 +576,12 @@ export async function deleteRole(
   roleId: string,
   options: { pubsub?: PubSub } = {},
 ) {
-  const actor = await requirePermission(db, actorId, orgId, "manage_roles");
-  const role = await loadRole(db, orgId, roleId);
-  if (role.kind === "everyone") throw new ForbiddenError("Every workspace keeps its base role", "role.base");
-  if (!mayEdit(actor, role)) throw new ForbiddenError("Only someone above this role changes it", "role.above_you");
+  orgId = orgId.toLowerCase();
   const { leavers, unedited } = await db.transaction(async (tx) => {
-    // The lock joinChannel takes for a role channel: a join at the same moment sees the role gone, or is dropped here.
-    await lockOrgMembers(tx, orgId);
+    const actor = await roleManager(tx, actorId, orgId);
+    const role = await loadRole(tx, orgId, roleId);
+    if (role.kind === "everyone") throw new ForbiddenError("Every workspace keeps its base role", "role.base");
+    if (!mayEdit(actor, role)) throw new ForbiddenError("Only someone above this role changes it", "role.above_you");
     const holders = (
       await tx
         .select({ userId: organizationMemberRoles.userId })
@@ -629,7 +639,7 @@ export async function deleteRole(
   caches.channelOverrides.deletePrefix(`${orgId}:`);
   await agentsChanged(options.pubsub, orgId, unedited);
   await announceChannelLeavers({ db, pubsub: options.pubsub }, orgId, leavers);
-  await announceRoles(options.pubsub, orgId);
+  await announceMembers(options.pubsub, orgId);
 }
 
 /**
@@ -643,35 +653,55 @@ export async function reorderRoles(
   ids: string[],
   options: { pubsub?: PubSub } = {},
 ) {
-  const actor = await requirePermission(db, actorId, orgId, "manage_roles");
+  orgId = orgId.toLowerCase();
   await db.transaction(async (tx) => {
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`org-roles:${orgId}`}))`);
+    const actor = await roleManager(tx, actorId, orgId);
     const current = (
       await tx
         .select({ id: orgRoles.id, position: orgRoles.position, name: orgRoles.name, kind: orgRoles.kind })
         .from(orgRoles)
         .where(and(eq(orgRoles.orgId, orgId), eq(orgRoles.kind, "custom")))
     ).sort(byOrder);
-    const known = new Set(current.map((r) => r.id));
-    const next = [...new Set(ids)].filter((id) => known.has(id));
+    const known = new Map(current.map((r) => [r.id, r.name]));
+    const next = [...new Set(ids.map((id) => id.toLowerCase()))].filter((id) => known.has(id));
     if (next.length !== current.length) throw new ValidationError("Send every role once", "role.order_incomplete");
     current.forEach((r, i) => {
       // A role the actor doesn't stand above keeps its slot.
       if (!outranks(actor, r.position) && next[i] !== r.id)
         throw new ForbiddenError("Only someone above a role moves it", "role.above_you");
     });
-    for (const [i, id] of next.entries()) {
-      await tx.update(orgRoles).set({ position: i }).where(eq(orgRoles.id, id));
-    }
+    await tx.execute(sql`update ${orgRoles} r set position=q.place-1
+      from unnest(${textArray(next)}::uuid[]) with ordinality q(id,place)
+      where r.org_id=${orgId} and r.id=q.id and r.position<>q.place-1`);
     await recordAudit(tx, {
       orgId,
       ...actingFor(actorId),
       action: "role.reordered",
       target: { type: "organization", id: orgId },
-      details: { order: next.map((id) => current.find((r) => r.id === id)?.name ?? id) },
+      details: { order: next.map((id) => known.get(id) ?? id) },
     });
   });
-  await announceRoles(options.pubsub, orgId);
+  await announceMembers(options.pubsub, orgId);
+}
+
+const roleChoices = (ids: readonly string[]) => [...new Set(ids.map((id) => id.toLowerCase()))];
+
+/** Role lookups follow the invitation's order, regardless of the database plan. */
+async function customRoles(db: Executor, orgId: string, ids: string[]) {
+  if (!ids.length) return [];
+  const rows = await db
+    .select({
+      id: orgRoles.id,
+      name: orgRoles.name,
+      color: orgRoles.color,
+      icon: orgRoles.icon,
+      position: orgRoles.position,
+      permissions: orgRoles.permissions,
+    })
+    .from(orgRoles)
+    .where(and(eq(orgRoles.orgId, orgId), eq(orgRoles.kind, "custom"), inArray(orgRoles.id, ids)));
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  return ids.flatMap((id) => byId.get(id) ?? []);
 }
 
 /**
@@ -680,14 +710,9 @@ export async function reorderRoles(
  * the result keeps the ids in the workspace.
  */
 export async function givableRoleIds(db: Executor, actor: Membership, orgId: string, ids: readonly string[]) {
-  const wanted = [...new Set(ids)];
-  if (wanted.length === 0) return [];
-  const rows = await db
-    .select({ id: orgRoles.id, kind: orgRoles.kind, position: orgRoles.position, permissions: orgRoles.permissions })
-    .from(orgRoles)
-    .where(and(eq(orgRoles.orgId, orgId), inArray(orgRoles.id, wanted)));
-  if (rows.length !== wanted.length || rows.some((r) => r.kind !== "custom"))
-    throw new ValidationError("Unknown role", "role.unknown");
+  const wanted = roleChoices(ids);
+  const rows = await customRoles(db, orgId, wanted);
+  if (rows.length !== wanted.length) throw new ValidationError("Unknown role", "role.unknown");
   if (rows.some((r) => !outranks(actor, r.position)))
     throw new ForbiddenError("You can only give roles below your own", "role.above_you");
   if (rows.some((r) => !holdsAll(actor, r.permissions)))
@@ -695,32 +720,24 @@ export async function givableRoleIds(db: Executor, actor: Membership, orgId: str
   return rows.map((r) => r.id);
 }
 
-/**
- * The ids among `ids` that `actor` could still give today (`givableRoleIds`, by someone who may invite), the others
- * left out: none when `actor` is no longer a member.
- */
+/** What the inviter can still grant, in the same order on preview and acceptance. */
+export async function stillGivableRoles(db: Executor, actor: Membership | null, orgId: string, ids: readonly string[]) {
+  if (!actor || !can(actor, "invite_people")) return [];
+  const rows = await customRoles(db, orgId, roleChoices(ids));
+  return rows.filter((r) => outranks(actor, r.position) && holdsAll(actor, r.permissions));
+}
+
 export async function stillGivableRoleIds(
   db: Executor,
   actor: Membership | null,
   orgId: string,
   ids: readonly string[],
 ) {
-  if (!actor || !can(actor, "invite_people") || ids.length === 0) return [];
-  const rows = await db
-    .select({ id: orgRoles.id, position: orgRoles.position, permissions: orgRoles.permissions })
-    .from(orgRoles)
-    .where(and(eq(orgRoles.orgId, orgId), eq(orgRoles.kind, "custom"), inArray(orgRoles.id, [...new Set(ids)])));
-  return rows.filter((r) => outranks(actor, r.position) && holdsAll(actor, r.permissions)).map((r) => r.id);
+  return (await stillGivableRoles(db, actor, orgId, ids)).map((r) => r.id);
 }
 
-/** The ids among `ids` that are still custom roles of the workspace. */
 export async function rolesStillThere(db: Executor, orgId: string, ids: readonly string[]) {
-  if (ids.length === 0) return [];
-  const rows = await db
-    .select({ id: orgRoles.id })
-    .from(orgRoles)
-    .where(and(eq(orgRoles.orgId, orgId), eq(orgRoles.kind, "custom"), inArray(orgRoles.id, [...new Set(ids)])));
-  return rows.map((r) => r.id);
+  return (await customRoles(db, orgId, roleChoices(ids))).map((r) => r.id);
 }
 
 /** Adds roles to a member in the caller's transaction, skipping any no longer in the workspace. */
@@ -733,18 +750,32 @@ export async function addMemberRolesInTx(
 ) {
   if (roleIds.length === 0) return;
   const before = await memberRoleIds(tx, orgId, userId);
-  const there = await tx
-    .select({ id: orgRoles.id })
-    .from(orgRoles)
-    .where(and(eq(orgRoles.orgId, orgId), eq(orgRoles.kind, "custom"), inArray(orgRoles.id, [...new Set(roleIds)])));
-  if (there.length === 0) return;
+  const there = await rolesStillThere(tx, orgId, roleIds);
+  await grantRoles(
+    tx,
+    orgId,
+    userId,
+    before,
+    there.filter((id) => !before.includes(id)),
+    actorId,
+  );
+}
+
+// The caller has already checked that these new roles belong to the workspace.
+async function grantRoles(
+  tx: Executor,
+  orgId: string,
+  userId: string,
+  before: string[],
+  added: string[],
+  actorId: string,
+) {
+  if (!added.length) return;
   await tx
     .insert(organizationMemberRoles)
-    .values(there.map((r) => ({ orgId, userId, roleId: r.id })))
+    .values(added.map((roleId) => ({ orgId, userId, roleId })))
     .onConflictDoNothing();
-  // Loaded here: audience builds on this module.
   const { dropMailForNewRoleMember } = await import("./audience");
-  const added = there.map((r) => r.id).filter((id) => !before.includes(id));
   await dropMailForNewRoleMember(tx, orgId, userId, before, added, actorId);
 }
 
@@ -775,19 +806,19 @@ export async function setMemberRoles(
    */
   options: { pubsub?: PubSub; via?: string; mailLossSeen?: readonly string[] } = {},
 ) {
-  const actor = await requirePermission(db, actorId, orgId, "manage_members");
-  const via = await memberCardVia(db, orgId, options.via, targetUserId);
-  const target = await getMembership(db, targetUserId, orgId, { includeBlocked: true });
-  if (!target) throw new ConflictError("That user is not a member");
-  if (target.role === "owner" && actor.role !== "owner")
-    throw new ForbiddenError("Only owners change an owner's roles", "role.above_you");
-  if (actorId !== targetUserId && !outranks(actor, target.rank))
-    throw new ForbiddenError("Only someone above them changes their roles", "role.above_you");
-  const next = [...new Set(roleIds)];
-  // Read and checked under the lock: two people changing the same person's roles at once never undo each other.
+  orgId = orgId.toLowerCase();
+  const next = [...new Set(roleIds.map((id) => id.toLowerCase()))];
   const changed = await db.transaction(async (tx): Promise<false | ChannelLeaver[]> => {
     await lockOrgMembers(tx, orgId);
-    const before = await memberRoleIds(tx, orgId, targetUserId);
+    const actor = await requirePermission(tx, actorId, orgId, "manage_members");
+    const via = await memberCardVia(tx, orgId, options.via, targetUserId);
+    const target = await getMembership(tx, targetUserId, orgId, { includeBlocked: true });
+    if (!target) throw new ConflictError("That user is not a member");
+    if (target.role === "owner" && actor.role !== "owner")
+      throw new ForbiddenError("Only owners change an owner's roles", "role.above_you");
+    if (actorId !== targetUserId && !outranks(actor, target.rank))
+      throw new ForbiddenError("Only someone above them changes their roles", "role.above_you");
+    const before = target.roleIds;
     const added = next.filter((id) => !before.includes(id));
     const removed = before.filter((id) => !next.includes(id));
     await givableRoleIds(tx, actor, orgId, [...added, ...removed]);
@@ -801,7 +832,7 @@ export async function setMemberRoles(
     }
     // Added before the others go: the mailboxes drop by the roles held before, as the check above and the preview
     // count them, so swapping one role for another that opens the same agent takes nothing.
-    await addMemberRolesInTx(tx, orgId, targetUserId, added, actorId);
+    await grantRoles(tx, orgId, targetUserId, before, added, actorId);
     if (removed.length > 0)
       await tx
         .delete(organizationMemberRoles)

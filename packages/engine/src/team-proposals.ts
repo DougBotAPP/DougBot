@@ -1,7 +1,7 @@
 import { holdEvents, type PubSub } from "@dougbot/adapters";
 import { and, type Database, eq, inArray, isNull, or, schema, sql } from "@dougbot/db";
-import { serverText } from "@dougbot/i18n";
 import type { AppLocale } from "@dougbot/i18n/locale";
+import { serverText } from "@dougbot/i18n/server";
 import type * as AppApi from "@dougbot/ui/app-api";
 import {
   agentsLike,
@@ -11,6 +11,7 @@ import {
   giveApps,
   type ProposedRoutine,
   suggestAgentAi,
+  type TemplateSchedules,
 } from "./agent-proposals";
 import {
   type Agent,
@@ -57,7 +58,7 @@ import type { Notice } from "./notices";
 import { can, getMembership, requirePermission } from "./organizations";
 import { personBehindCall, personLocale } from "./requester";
 import { RIGHT_HAND } from "./right-hand";
-import { createRoutine, deleteRoutine } from "./routines";
+import { createRoutine, deleteRoutine, routineTimezone } from "./routines";
 import { AGENT_GOAL_PROPERTIES, agentGoalOf, type RunGoal } from "./run-goal";
 import { deliverNoticeToRun } from "./run-resume";
 import { bodyCode } from "./run-tools";
@@ -65,6 +66,7 @@ import { SKILL_NAME } from "./skills";
 import { billingHold } from "./standing";
 import { APPROVAL_TTL_MS } from "./tools/gateway";
 import type { JsonSchema } from "./tools/json-schema";
+import { failed } from "./tools/output";
 import type { ToolContext, ToolDefinition, ToolOutput } from "./tools/types";
 import { releaseHeldLine } from "./unmade-claims";
 import { isPersonalWorkspace } from "./workspace-mode";
@@ -192,10 +194,6 @@ export const teamProposalOf = (meta: Record<string, unknown> | null | undefined)
 const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 const obj = (v: unknown) => (v && typeof v === "object" ? (v as Record<string, unknown>) : {});
-const failed = (error: unknown): ToolOutput => ({
-  content: `Failed: ${error instanceof Error ? error.message : String(error)}`,
-  isError: true,
-});
 
 /** "Tom de voz da Acme" → `tom-de-voz-da-acme`; a script with no Latin letters gets `skill-<n>`. */
 export function skillSlug(title: string, n: number) {
@@ -259,6 +257,58 @@ export const blockedError = (names: string[]) =>
     `${names.map((n) => `#${n}`).join(", ")}: a channel you can't name here (private, or archived by someone else). Pick another name.`,
   );
 
+/** One read per gallery request. Creation still checks handles and channel access inside its transaction. */
+export async function templateContext(
+  db: Database,
+  orgId: string,
+  userId: string,
+  locale: AppLocale,
+  keys: readonly string[],
+  personal?: boolean,
+) {
+  const bases = new Map(
+    keys.map((key) => {
+      const name = serverText(locale, key);
+      return [key, CHANNEL_NAME_PATTERN.test(name) ? name : serverText("en", key)];
+    }),
+  );
+  const names = [...new Set(bases.values())];
+  const { organizations } = schema;
+  const [[org], taken, zone, places] = await Promise.all([
+    db.select({ name: organizations.name }).from(organizations).where(eq(organizations.id, orgId)),
+    takenHandles(db, orgId),
+    routineTimezone(db, userId, orgId),
+    channelPlaces(db, orgId, userId, names),
+  ]);
+  const blocked = new Set(places.blocked);
+  const resolve = (base: string) => {
+    let name = base;
+    for (let n = 2; blocked.has(name); n++) name = `${base}-${n}`;
+    return name;
+  };
+  // A suffixed name can itself be private or archived. Check only names that a card actually uses below.
+  const resolved = blocked.size ? await channelPlaces(db, orgId, userId, names.map(resolve)) : places;
+  return {
+    org: org?.name ?? "",
+    personal,
+    schedules: new Map() as TemplateSchedules,
+    taken,
+    zone,
+    channel(key: string) {
+      const base = bases.get(key);
+      if (!base) throw new Error(`Unknown template channel: ${key}`);
+      return resolve(base);
+    },
+    fresh(names: string[]) {
+      const denied = names.filter((n) => resolved.blocked.includes(n));
+      if (denied.length) throw blockedError(denied);
+      return names.filter((n) => !resolved.existing.has(n));
+    },
+  };
+}
+
+export type TemplateContext = Awaited<ReturnType<typeof templateContext>>;
+
 /** The channels the team's agents live in, each once: an agent with none lives in its DM with the person. */
 const teamChannels = (agents: readonly Pick<TeamAgent, "channel">[]) => [
   ...new Set(agents.flatMap((a) => (a.channel ? [a.channel] : []))),
@@ -278,12 +328,13 @@ export async function checkTeam(
   at: DraftPlace,
   input: Record<string, unknown>,
   locale: AppLocale,
+  template?: TemplateContext,
 ): Promise<TeamParams> {
   const raw = list(input.agents).map(obj);
   if (raw.length === 0 || raw.length > MAX_TEAM_AGENTS) {
     throw new ValidationError(`Propose 1 to ${MAX_TEAM_AGENTS} agents.`);
   }
-  const taken = await takenHandles(deps.db, at.orgId);
+  const taken = template?.taken ?? (await takenHandles(deps.db, at.orgId));
   const seen = new Set<string>();
   const team: TeamAgent[] = [];
   for (const a of raw) {
@@ -308,7 +359,7 @@ export async function checkTeam(
       throw new ValidationError(`At most ${MAX_ROUTINES_PER_AGENT} routines for ${name}.`);
     }
     const routines: ProposedRoutine[] = [];
-    for (const r of routinesIn) routines.push(await checkRoutine(deps, at, r));
+    for (const r of routinesIn) routines.push(await checkRoutine(deps, at, r, template?.zone, template?.schedules));
     // Each agent's goal (docs/adr/doug-0162-agent-goal.md): `propose_team` requires it, a gallery template has none.
     const goal = agentGoalOf({ goal: a.goal, done_when: a.done_when });
     team.push({
@@ -325,7 +376,10 @@ export async function checkTeam(
       ...(goal ? { goal } : {}),
     });
   }
-  const { fresh, blocked } = await channelPlaces(deps.db, at.orgId, at.personId, teamChannels(team));
+  const names = teamChannels(team);
+  const { fresh, blocked } = template
+    ? { fresh: template.fresh(names), blocked: [] }
+    : await channelPlaces(deps.db, at.orgId, at.personId, names);
   if (blocked.length > 0) throw blockedError(blocked);
   const skillsIn = list(input.skills).map(obj);
   if (skillsIn.length > MAX_TEAM_SKILLS) throw new ValidationError(`At most ${MAX_TEAM_SKILLS} skills.`);
@@ -349,14 +403,21 @@ export async function checkTeam(
     };
   });
   // A personal workspace's weekly check looks at the person's own agents, named for them (ADR 0159).
-  const personal = input.weekly_check === true && (await isPersonalWorkspace(deps.db, at.orgId));
+  const personal =
+    input.weekly_check === true && (template?.personal ?? (await isPersonalWorkspace(deps.db, at.orgId)));
   const weekly =
     input.weekly_check === true
-      ? await checkRoutine(deps, at, {
-          schedule: WEEKLY_CHECK_CRON,
-          prompt: personal ? WEEKLY_CHECK_PROMPT_PERSONAL : WEEKLY_CHECK_PROMPT,
-          title: serverText(locale, personal ? "teamPlan.weekly.namePersonal" : "teamPlan.weekly.name"),
-        })
+      ? await checkRoutine(
+          deps,
+          at,
+          {
+            schedule: WEEKLY_CHECK_CRON,
+            prompt: personal ? WEEKLY_CHECK_PROMPT_PERSONAL : WEEKLY_CHECK_PROMPT,
+            title: serverText(locale, personal ? "teamPlan.weekly.namePersonal" : "teamPlan.weekly.name"),
+          },
+          template?.zone,
+          template?.schedules,
+        )
       : null;
   return {
     lead: str(input.lead).slice(0, 300),

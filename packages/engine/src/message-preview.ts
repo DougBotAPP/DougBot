@@ -1,49 +1,16 @@
-import { serverText } from "@dougbot/i18n";
 import { formatList } from "@dougbot/i18n/format";
+import { serverText } from "@dougbot/i18n/server";
 import { withoutAnswerDirectives } from "@dougbot/ui/answer/cards";
 import { clipWhole } from "@dougbot/ui/clip";
 import { type MessageFile, messageFileOf } from "@dougbot/ui/message-file";
+import { noticeWords } from "@dougbot/ui/message-notices";
+import { voiceOf, voiceText } from "@dougbot/ui/message-voice";
 import { hiddenHostsOf } from "./hidden-instructions";
 import { appAuthorOf } from "./integrations/author";
 import { type MessageMedia, mediaOf } from "./media";
 
-/** `meta.voice` of a message (ADR 0100): all the apps need to draw and play it. */
-export interface MessageVoice {
-  clipId: string;
-  durationMs: number;
-  peaks: number[];
-  /** When the recording stops playing (ISO); absent: it stays. */
-  expiresAt?: string;
-  /** `body` is our placeholder, not what was said: never offered as the message's words. */
-  noWords?: true;
-  /**
-   * `noWords` for a message with typed text: apps that predate `text` hide a `noWords` body, which holds the typed text
-   * too, so they show it whole in the transcript instead. Read as `noWords`.
-   */
-  unheard?: true;
-  /** What the person typed beside the take: `body` starts with it, then a blank line, then the words. */
-  text?: string;
-  /**
-   * The voice eraser (ADR 0100, addendum 2026-12-15): facts its sender put right in the words before sending, without
-   * recording again. `body` holds the corrected words; the audio still says `from`.
-   */
-  fixes?: { kind: string; from: string; to: string }[];
-}
-
-/** A message's voice recording, if it is one. */
-export function voiceOf(meta: Record<string, unknown> | null | undefined): MessageVoice | null {
-  const v = meta?.voice as Partial<MessageVoice> | undefined;
-  return v && typeof v.clipId === "string" && typeof v.durationMs === "number"
-    ? {
-        clipId: v.clipId,
-        durationMs: v.durationMs,
-        peaks: Array.isArray(v.peaks) ? v.peaks : [],
-        ...(typeof v.expiresAt === "string" ? { expiresAt: v.expiresAt } : {}),
-        ...(v.noWords === true || v.unheard === true ? { noWords: true as const } : {}),
-        ...(typeof v.text === "string" && v.text ? { text: v.text } : {}),
-      }
-    : null;
-}
+export type { MessageVoice } from "@dougbot/ui/message-voice";
+export { voiceOf };
 
 /**
  * What a message whose run read pages that hid instructions for agents (ADR 0117, addendum) says of it in plain text,
@@ -73,7 +40,7 @@ export function fileOnlyOf(
   body: string | null | undefined,
   meta: Record<string, unknown> | null | undefined,
 ): MessageFile | null {
-  if ((body ?? "").trim() !== "" || voiceOf(meta) || mediaOf(meta)) return null;
+  if ((body ?? "").trim() !== "" || voiceText(meta) !== undefined || mediaOf(meta)) return null;
   return messageFileOf(meta);
 }
 
@@ -81,8 +48,10 @@ export function fileOnlyOf(
  * A message's text for what lists it (previews, notifications, quotes, snippets): its words (`readableWords`), and of
  * a message of only files the first one's name, which an app that knows no better shows as it is.
  */
-export const readableBody = (body: string, meta: Record<string, unknown> | null | undefined) =>
-  readableWords(body, meta) || (fileOnlyOf(body, meta)?.name ?? "");
+export function readableBody(body: string, meta: Record<string, unknown> | null | undefined) {
+  const words = readableWords(body, meta);
+  return words.trim() ? words : (fileOnlyOf(body, meta)?.name ?? words);
+}
 
 /**
  * What a person wrote or reads in a message, for what must never take a file's name for words (what a voice says
@@ -96,8 +65,8 @@ export const readableWords = (body: string, meta: Record<string, unknown> | null
   withHiddenLine(listedBody(body, meta), meta);
 
 const listedBody = (body: string, meta: Record<string, unknown> | null | undefined) => {
-  const voice = voiceOf(meta);
-  if (voice) return voice.text ?? "";
+  const typed = voiceText(meta);
+  if (typed !== undefined) return typed;
   // A review's decision: its body is the agent's instructions; people read the decision and their own words.
   const review = meta?.videoReview as
     | { decision?: unknown; title?: unknown; version?: unknown; said?: unknown }
@@ -106,12 +75,7 @@ const listedBody = (body: string, meta: Record<string, unknown> | null | undefin
     const head = `${review.decision === "approve" ? "Aprovado:" : "Ajustes em"} «${review.title}» V${String(review.version)}`;
     return typeof review.said === "string" && review.said ? `${head}\n\n${review.said}` : head;
   }
-  const notice = meta?.notice as { kind?: unknown; refs?: { answer?: unknown } } | undefined;
-  // A reply's card lines (docs/adr/doug-0054-rich-answers.md) are drawn only in the conversation.
-  if (!notice || typeof notice !== "object") return withoutAnswerDirectives(body);
-  if (notice.kind === "routine_handoff" || notice.kind === "talker_reply" || notice.kind === "github_event")
-    return body;
-  return notice.kind === "consult_reply" && typeof notice.refs?.answer === "string" ? notice.refs.answer : "";
+  return noticeWords(body, meta) ?? withoutAnswerDirectives(body);
 };
 
 /** What a GitHub event's line says (`chat.notice.github.*`): the refs the apps word it by. */
@@ -159,8 +123,8 @@ export function previewMediaKind(
   body: string | null | undefined,
   meta: Record<string, unknown> | null | undefined,
 ): PreviewMediaKind | null {
-  const voice = voiceOf(meta);
-  if (voice) return voice.text ? null : "voice";
+  const typed = voiceText(meta);
+  if (typed !== undefined) return typed ? null : "voice";
   if ((body ?? "").trim() !== "") return null;
   return mediaOf(meta)?.kind ?? fileOnlyOf(body, meta)?.kind ?? null;
 }

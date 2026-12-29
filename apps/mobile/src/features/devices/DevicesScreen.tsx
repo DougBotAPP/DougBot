@@ -2,6 +2,7 @@ import type { ComputerDevice } from "@dougbot/client";
 import { useComputerSetup, useMachines } from "@dougbot/client";
 import { computerName, setupPending, setupView } from "@dougbot/client/lib/computer";
 import { settingsFrozen } from "@dougbot/client/lib/deletion";
+import { sortDevices } from "@dougbot/client/lib/devices";
 import { can } from "@dougbot/client/lib/permissions";
 import { helpUrl } from "@dougbot/client/lib/server";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
@@ -140,7 +141,7 @@ function DeviceList({ devices, pairs }: { devices: ComputerDevice[]; pairs: bool
     );
   return (
     <GroupedList>
-      {devices.flatMap((d) => {
+      {sortDevices(devices).flatMap((d) => {
         const name = computerName(t, org?.name ?? "", { kind: d.machineKind, name: d.name }, isPersonal(org));
         return [
           <GroupedRow

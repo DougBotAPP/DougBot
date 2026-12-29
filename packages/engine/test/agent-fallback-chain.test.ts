@@ -19,7 +19,6 @@ import {
   handleWhatsAppEvent,
   listMessages,
   listWhatsAppMessages,
-  type MachineStatus,
   notePlanLimit,
   postPersonMessage,
   removeCredentialCopies,
@@ -40,7 +39,7 @@ import {
 import { customFallbackHealth, noteProviderFailure } from "../src/brains/select";
 import { wakeParkedOnAiChange } from "../src/outage-wake";
 import { type Fixture, setup } from "./fixtures";
-import { pairMachine } from "./machine-fixtures";
+import { pairMachine, linuxStatus as statusOf } from "./machine-fixtures";
 
 let f: Fixture | undefined;
 afterEach(async () => {
@@ -52,21 +51,6 @@ afterEach(async () => {
   const fx = f;
   f = undefined;
   await fx?.close();
-});
-
-const statusOf = (machineId: string): MachineStatus => ({
-  id: machineId,
-  orgId: "org",
-  name: "Box",
-  online: true,
-  execAllowed: true,
-  os: "linux",
-  protocol: MACHINE_PROTOCOL_VERSION,
-  executors: {
-    claude: { version: "2.1.318", loggedIn: true },
-    codex: { version: "0.118.0" },
-    detectedAt: new Date().toISOString(),
-  },
 });
 
 describe("per-agent multi-LLM fallback chain", () => {

@@ -8,11 +8,11 @@ import {
 } from "@dougbot/engine";
 import { z } from "@hono/zod-openapi";
 import { BrowserHandoff, SEAT_NOTE, SeatQuery } from "./browser";
-import { type AppDeps, createAppRouter, errors, json, OrgParams, requireSession, sessionRoutes } from "./context";
+import { type AppDeps, described, errors, OrgParams, organizationRoutes, returns, scalar } from "./context";
 
 const tags = ["Agent desktop"];
 
-const AgentParams = OrgParams.extend({ agentId: z.uuid() });
+const AgentParams = OrgParams.extend({ agentId: scalar.uuid });
 
 const PeekQuery = SeatQuery.extend({
   peek: z.literal("1").optional().openapi({
@@ -22,31 +22,26 @@ const PeekQuery = SeatQuery.extend({
 
 const DesktopStatus = z
   .object({
-    available: z.boolean(),
-    reason: z.string().nullable().openapi({
-      description:
-        "Why it can't be shown now: `no_desktop`, `no_computer`, `offline`, `runner_outdated`, `not_allowed` (its switch is off), `desktop_unavailable`, `browser_only` (this person's roles give them its browser, not its whole computer).",
-    }),
-    detail: z.string().nullable().openapi({ description: "What the computer says it lacks (what to install)." }),
-    running: z.boolean().openapi({
-      description: "Whether it runs now. One that doesn't starts when a stream opens, and then stays on.",
-    }),
-    startedAt: z.string().nullable(),
-    controllerUserId: z.string().nullable(),
+    available: scalar.boolean,
+    reason: described.nullableText(
+      "Why it can't be shown now: `no_desktop`, `no_computer`, `offline`, `runner_outdated`, `not_allowed` (its switch is off), `desktop_unavailable`, `browser_only` (this person's roles give them its browser, not its whole computer).",
+    ),
+    detail: described.nullableText("What the computer says it lacks (what to install)."),
+    running: described.boolean("Whether it runs now. One that doesn't starts when a stream opens, and then stays on."),
+    startedAt: scalar.nullableText,
+    controllerUserId: scalar.nullableText,
     handoff: BrowserHandoff.nullable().openapi({
       description:
         "The open handoff holding the desktop: its own, or the browser's when the agent's browser runs on its desktop (`screen`).",
     }),
-    viewers: z.number().int(),
-    canControl: z.boolean().openapi({ description: "This person may take control of the desktop." }),
+    viewers: scalar.integer,
+    canControl: described.boolean("This person may take control of the desktop."),
     controlRefusal: z.enum(["pairer", "owner_plan", "role", "not_allowed"]).nullable().openapi({
       description:
         "Why not: `pairer` (only the person who connected the computer), `owner_plan` (only the agent's owner and admins who manage agents while it thinks with the owner's plan), `role` (their roles give them the agents' browsers, not the whole computer), `not_allowed` (neither an admin nor its owner).",
     }),
-    held: z.boolean().openapi({
-      description: "The agent is held, or its workspace is on hold: people may watch, nobody takes control.",
-    }),
-    browserOnDesktop: z.boolean().openapi({ description: "The agent's browser runs on this desktop (ADR 0058 §7)." }),
+    held: described.boolean("The agent is held, or its workspace is on hold: people may watch, nobody takes control."),
+    browserOnDesktop: described.boolean("The agent's browser runs on this desktop (ADR 0058 §7)."),
   })
   .openapi("DesktopStatus");
 
@@ -54,10 +49,10 @@ const DesktopPicture = z
   .object({
     picture: z
       .object({
-        data: z.string().openapi({ description: "A JPEG, base64." }),
-        width: z.number().int(),
-        height: z.number().int(),
-        capturedAt: z.string(),
+        data: described.text("A JPEG, base64."),
+        width: scalar.integer,
+        height: scalar.integer,
+        capturedAt: scalar.text,
       })
       .nullable(),
     reason: z.enum(["stopped", "hidden", "unavailable"]).nullable().openapi({
@@ -69,25 +64,25 @@ const DesktopPicture = z
 
 const Hold = z
   .object({
-    id: z.uuid(),
-    agentId: z.uuid(),
-    machineId: z.uuid(),
-    what: z.string().openapi({ description: "What is kept, in the agent's words for people." }),
-    why: z.string(),
+    id: scalar.uuid,
+    agentId: scalar.uuid,
+    machineId: scalar.uuid,
+    what: described.text("What is kept, in the agent's words for people."),
+    why: scalar.text,
     kind: z.enum(["program", "browser", "time"]).openapi({
       description: "What it is bound to: one of the agent's programs (it ends with it), its browser, or a time alone.",
     }),
-    since: z.string(),
-    until: z.string().nullable().openapi({ description: "When it ends at the latest; null: when its program stops." }),
+    since: scalar.text,
+    until: described.nullableText("When it ends at the latest; null: when its program stops."),
   })
   .openapi("Hold");
 
 const AgentHolds = z
   .object({
     holds: z.array(Hold),
-    canStop: z.boolean().openapi({
-      description: "This person may stop them: who may use the agent's computer, and the admins of computers.",
-    }),
+    canStop: described.boolean(
+      "This person may stop them: who may use the agent's computer, and the admins of computers.",
+    ),
   })
   .openapi("AgentHolds");
 
@@ -101,38 +96,35 @@ const PICTURES_PER_MINUTE = { limit: 120, windowMs: 60_000 };
  */
 export function desktopRoutes(deps: AppDeps) {
   const { db } = deps;
-  const app = createAppRouter(deps);
-  const endpoints = sessionRoutes(app, tags);
-  app.use("/organizations/*", requireSession(deps.auth));
+  const { app, workspace } = organizationRoutes(deps, tags);
   const desktopDeps = () => ({ db, hub: deps.extras?.sandbox?.machines?.hub, streams: deps.extras?.streams });
 
-  endpoints.get(
-    "/organizations/{orgId}/agents/{agentId}/desktop",
+  workspace.get(
+    "/agents/{agentId}/desktop",
     {
       summary: "An agent's desktop: whether it can be shown and runs, who is in control, what this person may do",
       description: SEAT_NOTE,
-      request: { params: AgentParams, query: PeekQuery },
-      responses: { 200: json(DesktopStatus), ...errors },
+      params: AgentParams,
+      query: PeekQuery,
+      responses: returns.ok(DesktopStatus),
     },
-    async (c) => {
-      const { orgId, agentId } = c.req.valid("param");
+    async (c, { orgId, agentId }, userId) => {
       const { seat, peek } = c.req.valid("query");
       const shared = seat === SHARED_SEAT;
-      return c.json(await desktopStatus(desktopDeps(), c.get("user").id, orgId, agentId, shared, peek === "1"), 200);
+      return c.json(await desktopStatus(desktopDeps(), userId, orgId, agentId, shared, peek === "1"), 200);
     },
   );
 
-  endpoints.get(
-    "/organizations/{orgId}/agents/{agentId}/desktop/picture",
+  workspace.get(
+    "/agents/{agentId}/desktop/picture",
     {
       summary: "A recent picture of an agent's screen, for whoever may watch it; never starts a stopped one",
       description: SEAT_NOTE,
-      request: { params: AgentParams, query: SeatQuery },
-      responses: { 200: json(DesktopPicture), ...errors },
+      params: AgentParams,
+      query: SeatQuery,
+      responses: returns.ok(DesktopPicture),
     },
-    async (c) => {
-      const { orgId, agentId } = c.req.valid("param");
-      const userId = c.get("user").id;
+    async (c, { orgId, agentId }, userId) => {
       const limit = await deps.adapters.rateLimiter.consume(`desktop-picture:${userId}`, PICTURES_PER_MINUTE);
       if (!limit.allowed) throw new TooManyError("Slow down");
       const shared = c.req.valid("query").seat === SHARED_SEAT;
@@ -140,31 +132,28 @@ export function desktopRoutes(deps: AppDeps) {
     },
   );
 
-  endpoints.get(
-    "/organizations/{orgId}/agents/{agentId}/holds",
+  workspace.get(
+    "/agents/{agentId}/holds",
     {
       summary: "What the agent keeps running on its computer (keep_running, ADR 0176), for whoever may watch it",
-      request: { params: AgentParams },
-      responses: { 200: json(AgentHolds), ...errors },
+      params: AgentParams,
+      responses: returns.ok(AgentHolds),
     },
-    async (c) => {
-      const { orgId, agentId } = c.req.valid("param");
-      return c.json(await agentHoldsFor({ db, pubsub: deps.adapters.pubsub }, c.get("user").id, orgId, agentId), 200);
-    },
+    async (c, { orgId, agentId }, userId) =>
+      c.json(await agentHoldsFor({ db, pubsub: deps.adapters.pubsub }, userId, orgId, agentId), 200),
   );
 
-  endpoints.delete(
-    "/organizations/{orgId}/agents/{agentId}/holds/{holdId}",
+  workspace.delete(
+    "/agents/{agentId}/holds/{holdId}",
     {
       summary: "Stop what the agent keeps running: the hold ends, and its program stops (or its browser closes)",
-      request: { params: AgentParams.extend({ holdId: z.uuid() }) },
+      params: AgentParams.extend({ holdId: scalar.uuid }),
       responses: { 204: { description: "Stopped" }, ...errors },
     },
-    async (c) => {
-      const { orgId, agentId, holdId } = c.req.valid("param");
+    async (c, { orgId, agentId, holdId }, userId) => {
       await stopAgentHold(
         { db, pubsub: deps.adapters.pubsub, hub: deps.extras?.sandbox?.machines?.hub },
-        c.get("user").id,
+        userId,
         orgId,
         agentId,
         holdId,

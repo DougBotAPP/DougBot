@@ -1,35 +1,39 @@
 import type { Artifact, ArtifactContent, ArtifactFileContent, ArtifactRef } from "@dougbot/client";
 import { isLiveFileKind, useArtifact } from "@dougbot/client";
-import { documentStart, KIND_ICON, parseDelimited, patchCounts } from "@dougbot/client/lib/artifacts";
-import { fileIcon, formatBytes, pictureRatio, previewKind, previewKindOfName } from "@dougbot/client/lib/files";
+import {
+  CODE_EXT,
+  coverKeys,
+  coverTable,
+  diffSummary,
+  documentStart,
+  KIND_ICON,
+  parseDelimited,
+  patchCounts,
+  SIGNED_PERCENT,
+} from "@dougbot/client/lib/artifacts";
+import {
+  extensionOf as extOf,
+  fileIcon,
+  formatBytes,
+  pictureRatio,
+  previewKind,
+  previewKindOfName,
+} from "@dougbot/client/lib/files";
 import { PREVIEW_WAIT_MS, usePreviewGivesWay } from "@dougbot/client/lib/preview-wait";
 import { Button, Icon, type IconName, Menu, Tip } from "@dougbot/ui";
 import { useNavigate } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
-import {
-  type CSSProperties,
-  lazy,
-  type ReactNode,
-  Suspense,
-  useCallback,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-} from "react";
+import { type CSSProperties, type ReactNode, Suspense, useCallback, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { MenuEntries } from "@/components/DesktopMenus";
+import { lazyNamed } from "@/lib/ready-lazy";
 
-const LazyChoicesCard = lazy(() => import("@/components/blocks/ChoicesCard").then((m) => ({ default: m.ChoicesCard })));
-const LazyLiveBlockCard = lazy(() =>
-  import("@/components/blocks/LiveBlock").then((m) => ({ default: m.LiveBlockCard })),
-);
-const LazyPollCard = lazy(() => import("@/components/blocks/PollCard").then((m) => ({ default: m.PollCard })));
-const LazyLiveCover = lazy(() => import("@/components/live/LiveCover").then((m) => ({ default: m.LiveCover })));
-const LazyAppPreviewCard = lazy(() =>
-  import("@/components/local-apps/AppPreviewCard").then((m) => ({ default: m.AppPreviewCard })),
-);
+const LazyChoicesCard = lazyNamed(() => import("@/components/blocks/ChoicesCard"), "ChoicesCard");
+const LazyLiveBlockCard = lazyNamed(() => import("@/components/blocks/LiveBlock"), "LiveBlockCard");
+const LazyPollCard = lazyNamed(() => import("@/components/blocks/PollCard"), "PollCard");
+const LazyLiveCover = lazyNamed(() => import("@/components/live/LiveCover"), "LiveCover");
+const LazyAppPreviewCard = lazyNamed(() => import("@/components/local-apps/AppPreviewCard"), "AppPreviewCard");
 
 import { openLivePage } from "@/components/live/open";
 import { useSaveAsAppAction } from "@/components/local-apps/SaveAsApp";
@@ -48,7 +52,6 @@ import { useFileShare } from "./ShareDialog";
 
 /** What a cover shows of a table, a code change or a text file: the rest is in the viewer. */
 const COVER_ROWS = 5;
-const COVER_COLUMNS = 3;
 const COVER_FILES = 4;
 const COVER_LINES = 12;
 /** The start of a document drawn on its cover (cut at a line, never mid-word). */
@@ -149,8 +152,8 @@ export function ArtifactCard({ artifact: ref }: { artifact: ArtifactRef }) {
   // Open, download, Compartilhar, its link (through the share dialog while only its conversation sees it), and the
   // trash for who may delete it: the right click and the More menu.
   const actions = (): MenuEntry[] => [
-    { kind: "item", id: "open", label: t("contextMenu.open"), icon: "eye", run: open },
-    { kind: "item", id: "download", label: t("contextMenu.download"), icon: "download", run: save },
+    { kind: "item", id: "open", label: t("common.open"), icon: "eye", run: open },
+    { kind: "item", id: "download", label: t("common.download"), icon: "download", run: save },
     ...(localAppsOn && a.kind === "html"
       ? ([
           {
@@ -171,7 +174,7 @@ export function ArtifactCard({ artifact: ref }: { artifact: ArtifactRef }) {
     {
       kind: "item",
       id: "copy-link",
-      label: t("contextMenu.copyLink"),
+      label: t("common.copyLink"),
       icon: "link",
       run: () => share.copyLink(a, a.shownVersion < a.version ? a.shownVersion : undefined),
     },
@@ -370,8 +373,6 @@ function LoadingTile({
 const ratioProps = (ratio: number | undefined) =>
   ratio ? { "data-ratio": true, style: { "--ratio": String(ratio) } as CSSProperties } : {};
 
-const extOf = (name: string) => /\.([a-z0-9]{1,8})$/i.exec(name.trim())?.[1]?.toLowerCase() ?? "";
-
 /** "PDF · 1,2 MB": the file's extension stands for its kind (no word to translate), then its size. */
 function fileMeta(content: ArtifactFileContent, size: string) {
   const ext = extOf(content.name).toUpperCase();
@@ -385,12 +386,7 @@ function metaOf(t: TFunction, content: ArtifactContent, version: number) {
     case "table":
       return `${kind} · ${t("artifacts.rows", { count: content.rows.length })}`;
     case "diff": {
-      const total = { added: 0, removed: 0 };
-      for (const f of content.files) {
-        const c = patchCounts(f.patch);
-        total.added += c.added;
-        total.removed += c.removed;
-      }
+      const { counts: total } = diffSummary(content.files);
       return `${t("artifacts.files", { count: content.files.length })} · ${t("artifacts.counts", total)}`;
     }
     // Live files (ADR 0196): how many sheets or slides; a canvas by its kind alone.
@@ -566,39 +562,33 @@ function Cover({ content, title }: { content: ArtifactContent; title: string }) 
   }
 }
 
-/** A signed percentage ("+12%", "−3%"): its cell takes the up or down tone. */
-const SIGNED = /^([+\-−])\s?\d[\d.,]*\s?%$/;
-/** A column of numbers, amounts or percentages lines up on the right. */
-const NUMBER = /^[+\-−]?\s?(?:[A-Z]{0,3}\$|€|£)?\s?\d[\d.,\s]*%?$/;
-
 function CoverTable({ columns, rows }: { columns: string[]; rows: string[][] }) {
-  const cols = columns.slice(0, COVER_COLUMNS);
-  const shown = rows.slice(0, COVER_ROWS);
-  const numeric = cols.map((_, j) => {
-    const cells = shown.map((r) => (r[j] ?? "").trim()).filter(Boolean);
-    return cells.length > 0 && cells.every((c) => NUMBER.test(c));
-  });
+  const { cols, shown, numeric } = coverTable(columns, rows, COVER_ROWS);
+  const columnKeys = coverKeys(cols);
+  const rowKeys = coverKeys(shown);
   return (
     <table className="artifact-tile__table">
       <thead>
         <tr>
           {cols.map((c, j) => (
-            <th key={c} className={numeric[j] ? "is-num" : undefined}>
+            <th key={columnKeys[j]} className={numeric[j] ? "is-num" : undefined}>
               {c}
             </th>
           ))}
         </tr>
       </thead>
       <tbody>
-        {shown.map((r) => (
-          // A static drawing of a few rows: the row's own text is its key.
-          <tr key={r.join("\u001f")}>
+        {shown.map((r, i) => (
+          <tr key={rowKeys[i]}>
             {cols.map((_, j) => {
               const cell = (r[j] ?? "").trim();
-              const sign = SIGNED.exec(cell)?.[1];
+              const sign = SIGNED_PERCENT.exec(cell)?.[1];
               const tone = sign ? (sign === "+" ? "is-up" : "is-down") : "";
               return (
-                <td key={cols[j]} className={[numeric[j] ? "is-num" : "", tone].filter(Boolean).join(" ") || undefined}>
+                <td
+                  key={columnKeys[j]}
+                  className={[numeric[j] ? "is-num" : "", tone].filter(Boolean).join(" ") || undefined}
+                >
                   {cell}
                 </td>
               );
@@ -650,13 +640,6 @@ function PictureCover({
   );
 }
 
-/** Code files read in the code font; any other text in the app's. */
-const CODE_EXT = new Set(
-  "ts tsx js jsx mjs cjs json py rb go rs java kt swift c h cc cpp hpp cs php sh bash zsh yml yaml toml sql css scss html xml vue svelte lua dart".split(
-    " ",
-  ),
-);
-
 /** An uploaded file's cover: a CSV as its table, a small text file as its first lines, anything else its type. */
 function FileCover({ content }: { content: ArtifactFileContent }) {
   const ext = extOf(content.name);
@@ -668,7 +651,7 @@ function FileCover({ content }: { content: ArtifactFileContent }) {
   }
   if (ext === "md" || ext === "markdown")
     return <Markdown source={documentStart(text, COVER_CHARS)} excerpt className="artifact-tile__doc" />;
-  const lines = text.split("\n").slice(0, COVER_LINES).join("\n");
+  const lines = text.split("\n", COVER_LINES).join("\n");
   return CODE_EXT.has(ext) ? (
     <pre className="artifact-tile__code">
       <code>{lines}</code>

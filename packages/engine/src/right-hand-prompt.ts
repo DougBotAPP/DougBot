@@ -6,12 +6,13 @@ import { type AiStatusDeps, agentAiStates, orgHasAi } from "./ai-status";
 import { portalDigest, portalZone } from "./approval-portal-watch";
 import { seesAgentDetails } from "./audience";
 import { BRAIN_NAMES, isComputerBrain } from "./brains/types";
-import { listChannels } from "./channels";
+import { listChannelSummaries } from "./channels";
 import type { WorkspaceComputer } from "./context";
 import { DOUG_CENTRAL_PROMPT, dougCentralPrefsOf } from "./doug-central-prefs";
 import { DOUG_RIGHT_HAND, dougAgent } from "./doug-team";
 import { brandMissing } from "./doug-team/brand";
 import { withMissingSkills } from "./doug-team/protected";
+import { groupBy } from "./groups";
 import { disksLine } from "./machine-disks";
 import { can, getMembership, type Membership } from "./organizations";
 import type { RolePermission } from "./permissions";
@@ -343,7 +344,7 @@ async function workspaceSnapshot(
   const { db } = deps;
   const { orgId, agent, personId } = input;
   const owner = membership?.role === "owner";
-  const [team, people, channels, budgets, apps, workspace, computers, self] = await Promise.all([
+  const [team, people, open, budgets, apps, workspace, computers, self] = await Promise.all([
     db
       .select()
       .from(agents)
@@ -357,7 +358,7 @@ async function workspaceSnapshot(
       .where(and(eq(organizationMembers.orgId, orgId), accountInUse))
       .orderBy(organizationMembers.createdAt)
       .limit(SNAPSHOT_MAX + 1),
-    listChannels(db, personId, orgId),
+    listChannelSummaries(db, personId, orgId, { limit: SNAPSHOT_MAX }),
     agentBudgetsThisMonth(db, orgId),
     db
       .select({ label: connectorConnections.label })
@@ -400,10 +401,9 @@ async function workspaceSnapshot(
         .from(schema.machineAccounts)
         .where(and(eq(schema.machineAccounts.orgId, orgId), inArray(schema.machineAccounts.id, accountIds)))
     : [];
-  const open = channels.slice(0, SNAPSHOT_MAX);
   const seats = open.length
     ? await db
-        .select({ channelId: channelMembers.channelId, agentId: channelMembers.agentId, userId: channelMembers.userId })
+        .select({ channelId: channelMembers.channelId, agentId: channelMembers.agentId })
         .from(channelMembers)
         .where(
           and(
@@ -418,7 +418,9 @@ async function workspaceSnapshot(
   // In a channel others read the reply: only the channels everyone may see are named there.
   const named = input.inDm ? open : open.filter((c) => c.visibility === "public");
   const channelName = new Map(named.map((c) => [c.id, c.name]));
-  const seatsOf = (agentId: string) => seats.filter((s) => s.agentId === agentId);
+  const byAgent = groupBy(seats, (s) => s.agentId ?? undefined);
+  const byChannel = groupBy(seats, (s) => s.channelId);
+  const seatsOf = (agentId: string) => byAgent.get(agentId) ?? [];
   const channelsOf = (agentId: string) =>
     seatsOf(agentId).flatMap((s) => (channelName.has(s.channelId) ? [`#${channelName.get(s.channelId)}`] : []));
   const ai = deps.ai ? { db, ...deps.ai } : null;
@@ -549,7 +551,7 @@ async function workspaceSnapshot(
         .map((p) => `${p.name}${p.handle ? ` (@${p.handle})` : ""}${p.role === "owner" ? ", owner" : ""}`)
         .join("; ")}.`,
       named.length
-        ? `${input.inDm ? "Channels they see" : "Public channels"}: ${named.map((c) => `#${c.name} (${seats.filter((s) => s.channelId === c.id).length} members)`).join(", ")}.`
+        ? `${input.inDm ? "Channels they see" : "Public channels"}: ${named.map((c) => `#${c.name} (${byChannel.get(c.id)?.length ?? 0} members)`).join(", ")}.`
         : "",
       apps.length && input.inDm ? `Apps connected: ${apps.map((a) => a.label).join(", ")}.` : "",
     ]

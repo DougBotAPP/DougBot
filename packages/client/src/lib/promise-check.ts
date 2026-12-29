@@ -9,6 +9,10 @@
  * date alone ("a reunião é sexta") is no promise and is left alone.
  */
 
+import type { TFunction } from "i18next";
+import type { PromiseVerdict } from "../send-checks/api";
+import { capitalize, dateFormat, relativeDay, toYmd as ymd } from "./format";
+
 export type PromiseLang = "pt" | "en";
 
 export interface FoundPromise {
@@ -60,7 +64,6 @@ const EN_TIME = /\b((?:by|at|before|until)\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)\
 const EN_TIME_AFTER = /^(\s*,?\s*(?:at|by|before)?\s*)(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/i;
 
 const pad = (n: number) => String(n).padStart(2, "0");
-const ymd = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const at = (base: Date, days: number) => new Date(base.getFullYear(), base.getMonth(), base.getDate() + days);
 const hhmm = (h: number, m: number) => (h >= 0 && h < 24 && m >= 0 && m < 60 ? `${pad(h)}:${pad(m)}` : null);
 const daysBetween = (from: string, to: string) =>
@@ -72,15 +75,12 @@ function weekdayFrom(now: Date, weekday: number) {
 
 function dateFrom(now: Date, day: number, month?: number): Date | null {
   if (day < 1 || day > 31 || (month !== undefined && (month < 1 || month > 12))) return null;
-  const today = at(now, 0);
-  if (month === undefined) {
-    const here = new Date(now.getFullYear(), now.getMonth(), day);
-    if (here.getDate() !== day) return null;
-    return here >= today ? here : new Date(now.getFullYear(), now.getMonth() + 1, day);
-  }
-  const thisYear = new Date(now.getFullYear(), month - 1, day);
-  if (thisYear.getDate() !== day) return null;
-  return thisYear >= today ? thisYear : new Date(now.getFullYear() + 1, month - 1, day);
+  // Choose the month and year first. Date silently rolls a missing February day into March.
+  const current = now.getMonth();
+  const target = month === undefined ? current + Number(day < now.getDate()) : month - 1;
+  const passed = target < current || (target === current && day < now.getDate());
+  const date = new Date(now.getFullYear() + Number(passed), target, day);
+  return date.getDate() === day ? date : null;
 }
 
 function enHour(h: number, ampm: string) {
@@ -252,4 +252,27 @@ export function deviceTimezone(): string {
   } catch {
     return "UTC";
   }
+}
+
+/** Compare calendar days, including across daylight saving changes. */
+export function promiseDayName(day: string, locale: string, now = new Date()) {
+  const diff = daysBetween(ymd(now), day);
+  const said =
+    diff === 0 || diff === 1
+      ? relativeDay(locale, diff)
+      : dateFormat(locale, diff < 7 ? { weekday: "long" } : { weekday: "long", day: "numeric" }).format(
+          new Date(`${day}T12:00:00`),
+        );
+  return capitalize(said, locale);
+}
+
+export function promiseConflict(t: TFunction, locale: string, conflict: NonNullable<PromiseVerdict["conflict"]>) {
+  if (conflict.kind === "busy_day")
+    return t("promiseCheck.busy", {
+      day: promiseDayName(conflict.day, locale),
+      count: conflict.tasks + conflict.cards + conflict.meetings,
+    });
+  return conflict.title
+    ? t("promiseCheck.meeting", { title: conflict.title, until: conflict.until })
+    : t("promiseCheck.meetingPrivate", { until: conflict.until });
 }

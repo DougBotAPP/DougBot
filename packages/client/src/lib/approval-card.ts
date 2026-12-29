@@ -1,3 +1,4 @@
+import { groupBy } from "@dougbot/ui/groups";
 import type { Approval } from "../api/types";
 import { approveAlwaysOffered, isDocEdit } from "./approval-kind";
 import { approvalOriginShort, approvalWhy } from "./approval-origin";
@@ -9,15 +10,80 @@ export const APPROVAL_REASON_MAX = 1000;
 export const byAsked = (a: Pick<Approval, "createdAt" | "id">, b: Pick<Approval, "createdAt" | "id">) =>
   a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id);
 
+const indexes = new WeakMap<readonly Approval[], ReturnType<typeof pageIndex>>();
+const empty: readonly Approval[] = [];
+
+/** Chat, notifications and digests share one index per immutable query response. */
+export function approvalIndex(list: readonly Approval[] = empty) {
+  const cached = indexes.get(list);
+  if (cached) return cached;
+  const index = pageIndex(list);
+  indexes.set(list, index);
+  return index;
+}
+
+// A lone request is common. Build each index only on its second lookup.
+function pageIndex(list: readonly Approval[]) {
+  let ids: Map<string, Approval> | undefined;
+  let messages: Map<string, Approval[]> | undefined;
+  let runs: Map<string, Approval[]> | null | undefined;
+  let readId = false,
+    readCard = false;
+  return {
+    get(id: string) {
+      if (!readId) {
+        readId = true;
+        return list.find((a) => a.id === id);
+      }
+      if (!ids) {
+        ids = new Map();
+        for (const a of list) if (!ids.has(a.id)) ids.set(a.id, a);
+      }
+      return ids.get(id);
+    },
+    waiting(runId: string, now: number, exclude?: Pick<ReadonlySet<string>, "has">) {
+      if (runs === undefined) runs = null;
+      else runs ??= groupBy(list, (a) => a.runId ?? undefined);
+      let first: Approval | null = null;
+      for (const a of runs ? (runs.get(runId) ?? empty) : list) {
+        if (a.runId !== runId || !a.messageId || !a.canDecide || exclude?.has(a.messageId)) continue;
+        if (asOfNow(a, now).status === "pending" && (!first || byAsked(a, first) < 0)) first = a;
+      }
+      return first;
+    },
+    card(messageId: string, first?: Approval, older?: readonly Approval[]) {
+      if (!readCard || (first && first.messageId !== messageId)) {
+        readCard = true;
+        return approvalCardItems(list, messageId, first, older);
+      }
+      messages ??= groupBy(list, (a) => a.messageId ?? undefined);
+      return approvalCardItems(messages.get(messageId), messageId, first, older);
+    },
+  };
+}
+
+export function listedApprovals(list: readonly Approval[] | undefined, ids: readonly string[]) {
+  const page = approvalIndex(list);
+  return ids.flatMap((id) => page.get(id) ?? []);
+}
+
 /**
  * The requests on one approval card, oldest first: the card's own (`first`) and every request of the agent
  * that joined it in that conversation (same `messageId`, server side `openApprovalCard`).
  */
-export function approvalCardItems(list: readonly Approval[] | undefined, messageId: string, first?: Approval) {
+export function approvalCardItems(
+  list: readonly Approval[] | undefined,
+  messageId: string,
+  first?: Approval,
+  older?: readonly Approval[],
+) {
   const byId = new Map<string, Approval>();
   // The first copy of an id wins: callers put the freshest list first.
-  for (const a of [...(list ?? []), ...(first ? [first] : [])])
-    if ((a.messageId === messageId || a === first) && !byId.has(a.id)) byId.set(a.id, a);
+  for (const source of [list, older]) {
+    if (!source) continue;
+    for (const a of source) if ((a.messageId === messageId || a === first) && !byId.has(a.id)) byId.set(a.id, a);
+  }
+  if (first && !byId.has(first.id)) byId.set(first.id, first);
   return [...byId.values()].sort(byAsked);
 }
 
@@ -50,8 +116,17 @@ export const approvalCardSettled = (items: readonly Approval[]) => items.length 
 
 /** The card's shared deadline: the earliest of its waiting items (null: nothing waits). */
 export function cardDeadline(items: readonly Approval[]): string | null {
-  const pending = items.filter((a) => a.status === "pending").map((a) => a.expiresAt);
-  return pending.length ? pending.reduce((a, b) => (a < b ? a : b)) : null;
+  let first: string | null = null,
+    at = Infinity;
+  for (const a of items) {
+    if (a.status !== "pending") continue;
+    const end = Date.parse(a.expiresAt);
+    if (end < at) {
+      first = a.expiresAt;
+      at = end;
+    }
+  }
+  return first;
 }
 
 /**
@@ -59,9 +134,9 @@ export function cardDeadline(items: readonly Approval[]): string | null {
  * card come together at the place of its first one, each card's in the order asked; one without a card stands alone.
  */
 export function approvalCards(list: readonly Approval[]): Approval[][] {
-  const cards = new Map<string, Approval[]>();
+  const cards = new Map<string | Approval, Approval[]>();
   for (const a of [...list].sort(byAsked)) {
-    const key = a.messageId ?? a.id;
+    const key = a.messageId ?? a;
     const card = cards.get(key);
     if (card) card.push(a);
     else cards.set(key, [a]);
@@ -96,50 +171,77 @@ function settledAt(a: Approval): string | null {
 }
 
 /**
- * The order on one card (ADR 0182, the server's `approval-order.ts`): the agent's actions run in the order it asked,
- * whatever the order they were decided in. An approved action still to do waits for its own run's requests still
- * waiting for a person (the run goes on once all of them are decided), and for every request of another run asked
- * before its run's place (its earliest action still to do) that isn't settled: waiting for a person, or approved with
- * no result yet. Actions approved ahead and a mission's requests stand outside the line. An edit of a Google Doc waits
- * for no other run: each one of its round is done on its own.
+ * A run waits for its own pending requests and, on older shared cards, for earlier unfinished
+ * actions from other runs (ADR 0182). Its first unclaimed action fixes its place. A Google Doc
+ * edit never waits for another run. Scheduled and mission requests stand outside the line.
  */
 export function approvalLine(card: readonly Approval[]): Map<string, LinePlace> {
-  const items = [...card].sort(byAsked);
-  const lined = (a: Approval) => Boolean(a.runId) && !a.runAt;
-  const toDo = (a: Approval) => a.status === "approved" && !a.executedAt && !a.result && lined(a);
-  const out = new Map<string, LinePlace>();
+  return addLine([...card].sort(byAsked), new Map());
+}
+
+function toDo(a: Approval) {
+  return a.status === "approved" && !a.executedAt && !a.result && a.runId && !a.runAt;
+}
+
+function addLine(items: Approval[], out: Map<string, LinePlace>) {
+  const count = items.length;
+  const runs = new Map<string, { pending: number; earlier?: number; latest: string }>();
+  // The earliest blockers of two distinct runs suffice to skip any one run.
+  let first = count,
+    second = count,
+    latest = "";
+  if (items.some(toDo))
+    items.forEach((a, i) => {
+      if (!a.runId || a.runAt) return;
+      let run = runs.get(a.runId);
+      if (!run) {
+        run = { pending: count, latest: "" };
+        runs.set(a.runId, run);
+      }
+      const end = settledAt(a);
+      if (end !== null) {
+        if (end > latest) latest = end;
+        if (end > run.latest) run.latest = end;
+        return;
+      }
+      const other = items[first]?.runId !== a.runId;
+      if (a.status === "pending") run.pending = Math.min(run.pending, i);
+      else if (!a.executedAt && run.earlier === undefined) {
+        run.earlier = other ? first : second;
+        run.latest = latest;
+      }
+      if (first === count) first = i;
+      else if (other && second === count) second = i;
+    });
   items.forEach((a, i) => {
-    let waitsOn: Approval | null = null;
+    let at = count;
     let freeSince: string | null = null;
-    if (toDo(a)) {
-      const place = items.findIndex((x) => x.runId === a.runId && toDo(x));
-      // The first in the line it waits for: its own run's request still waiting, or another run's asked before it.
-      waitsOn =
-        items.find(
-          (b, j) =>
-            b.id !== a.id &&
-            lined(b) &&
-            (b.runId === a.runId
-              ? b.status === "pending"
-              : !isDocEdit(a) && j < place && (b.status === "pending" || (b.status === "approved" && !b.result))),
-        ) ?? null;
-      if (!waitsOn) {
-        const times = items
-          .filter((b, j) => b.id !== a.id && lined(b) && (j < place || b.runId === a.runId))
-          .map(settledAt)
-          .filter((x): x is string => x !== null);
-        freeSince = [a.decidedAt ?? a.createdAt, ...times].reduce((x, y) => (x > y ? x : y));
+    if (a.runId && toDo(a)) {
+      const run = runs.get(a.runId);
+      if (run) {
+        at = isDocEdit(a) ? run.pending : Math.min(run.pending, run.earlier ?? count);
+        if (at === count) {
+          const decided = a.decidedAt ?? a.createdAt;
+          freeSince = decided > run.latest ? decided : run.latest;
+        }
       }
     }
-    const waitsOnAt = waitsOn ? items.indexOf(waitsOn) + 1 : null;
-    out.set(a.id, { position: i + 1, count: items.length, waitsOn, waitsOnAt, freeSince });
+    out.set(a.id, {
+      position: i + 1,
+      count,
+      waitsOn: items[at] ?? null,
+      waitsOnAt: at < count ? at + 1 : null,
+      freeSince,
+    });
   });
   return out;
 }
 
-/** `approvalLine` of every card in a list, by request id. */
-export function approvalLines(list: readonly Approval[]): Map<string, LinePlace> {
-  return new Map(approvalCards(list).flatMap((card) => [...approvalLine(card)]));
+/** `approvalLine` of every card in a list, by request id. The cards are already sorted. */
+export function approvalLines(list: readonly Approval[]) {
+  const out = new Map<string, LinePlace>();
+  for (const card of approvalCards(list)) addLine(card, out);
+  return out;
 }
 
 /**
@@ -291,26 +393,12 @@ export function workApproval(
   runId: string | null,
   shownId: string | null = null,
   now = Date.now(),
-  excludeMessageIds?: ReadonlySet<string>,
+  excludeMessageIds?: Pick<ReadonlySet<string>, "has">,
 ): Approval | null {
-  if (!list) return null;
-  if (shownId) {
-    const shown = list.find((a) => a.id === shownId);
-    if (shown) {
-      if (shown.messageId && excludeMessageIds?.has(shown.messageId)) return null;
-      return shown;
-    }
-  }
-  if (!runId) return null;
-  const waiting = list
-    .filter(
-      (a) =>
-        a.runId === runId &&
-        a.messageId &&
-        !excludeMessageIds?.has(a.messageId) &&
-        a.canDecide &&
-        asOfNow(a, now).status === "pending",
-    )
-    .sort(byAsked);
-  return waiting[0] ?? null;
+  if (!list?.length) return null;
+  const page = approvalIndex(list);
+  const shown = shownId && page.get(shownId);
+  if (shown && (!runId || shown.runId === runId))
+    return shown.messageId && excludeMessageIds?.has(shown.messageId) ? null : shown;
+  return runId ? page.waiting(runId, now, excludeMessageIds) : null;
 }

@@ -1,7 +1,7 @@
 import { type GifKey, isAgentesCloud, NotFoundError, pinnedOwner, ValidationError } from "@dougbot/engine";
 import { createRoute, z } from "@hono/zod-openapi";
 import { apiError, errorResponse } from "../../http/errors";
-import { type AppDeps, body, createAppRouter, errors, json, requireSession, security } from "./context";
+import { type AppDeps, body, createAppRouter, described, errors, json, requireSession, security } from "./context";
 
 const tags = ["System"];
 
@@ -11,7 +11,7 @@ const KeyView = z
       .enum(["env", "settings"])
       .nullable()
       .openapi({ description: "`env`: `GIPHY_API_KEY`, read-only here. `settings`: added here. Null: none." }),
-    hint: z.string().nullable().openapi({ description: "The key's last 4 characters. The key is never returned." }),
+    hint: described.nullableText("The key's last 4 characters. The key is never returned."),
     state: z.enum(["off", "ok", "invalid"]).openapi({
       description:
         "`invalid`: a saved key that doesn't open on this server (another `DOUGBOT_SECRET`), or one in `GIPHY_API_KEY` that can't be a key. `off`: none.",

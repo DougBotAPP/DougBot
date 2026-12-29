@@ -1,3 +1,4 @@
+import { wordPrefix } from "@dougbot/ui/clip";
 import type { ArtifactKind } from "../api/types";
 
 /*
@@ -75,7 +76,7 @@ export function deliveryExtension(input: {
   if (input.format) return input.format.toLowerCase();
   const fromName = input.fileName ? extensionOfName(input.fileName) : null;
   const type = (input.contentType ?? "").split(";")[0]?.trim().toLowerCase() ?? "";
-  const known = TYPE_EXTENSIONS[type];
+  const known = Object.hasOwn(TYPE_EXTENSIONS, type) ? TYPE_EXTENSIONS[type] : undefined;
   if (known) return fromName && known.includes(fromName) ? fromName : (known[0] ?? "bin");
   if (fromName) return fromName;
   return KIND_EXTENSION[input.kind] ?? "bin";
@@ -112,11 +113,7 @@ export function cleanStem(text: string, max = 90): string {
     .trim()
     .replace(/^[.\s-]+/, "")
     .replace(/[.\s-]+$/, "");
-  if (cleaned.length <= max) return cleaned;
-  // Cut at a word where one is near the limit.
-  const cut = cleaned.slice(0, max);
-  const space = cut.lastIndexOf(" ");
-  return (space > max * 0.6 ? cut.slice(0, space) : cut).replace(/[.\s-]+$/, "");
+  return wordPrefix(cleaned, max, max * 0.6).replace(/[.\s-]+$/, "");
 }
 
 /** A title without a trailing extension it carries ("Relatório.pdf" → "Relatório") or a version it names ("Logo v2"). */
@@ -188,11 +185,22 @@ export function deliveryFileName(input: DeliveryNameInput): string {
  */
 export function uniqueNames(names: string[]): string[] {
   const taken = new Set<string>();
+  const next = new Map<string, number>();
   return names.map((name) => {
+    const key = name.toLowerCase();
+    if (!taken.has(key)) {
+      taken.add(key);
+      return name;
+    }
     const ext = extensionOfName(name);
     const stem = ext ? name.slice(0, -(ext.length + 1)) : name;
-    let candidate = name;
-    for (let n = 2; taken.has(candidate.toLowerCase()); n++) candidate = `${stem} (${n})${ext ? `.${ext}` : ""}`;
+    const numbered = (n: number) => `${stem} (${n})${ext ? `.${ext}` : ""}`;
+    // Lowercase the numbered form: inserting a space can change a Greek final sigma.
+    const family = numbered(2).toLowerCase();
+    let n = next.get(family) ?? 2;
+    let candidate = numbered(n);
+    while (taken.has(candidate.toLowerCase())) candidate = numbered(++n);
+    next.set(family, n + 1);
     taken.add(candidate.toLowerCase());
     return candidate;
   });
@@ -253,7 +261,6 @@ export function approvedKit(
 ): { folder: string; files: KitFile[] } {
   const approved = items
     .filter((i) => i.approved !== false && Boolean(i.approvedAt))
-    .slice()
     .sort(
       (a, b) =>
         a.deliveredAt.localeCompare(b.deliveredAt) ||

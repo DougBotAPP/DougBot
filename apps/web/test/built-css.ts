@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { type ChildNode, parse, type Rule } from "postcss";
 import { build } from "vite";
 
 const WEB = join(import.meta.dir, "..");
@@ -7,14 +8,28 @@ const WEB = join(import.meta.dir, "..");
  * Stylesheets as the production build writes them: Vite's own CSS pipeline (its minifier and targets). The app's
  * own unless `inputs` names others (paths under apps/web, a page's or a component's), built together.
  */
-export async function builtCss(...inputs: string[]) {
+export function builtCss(...inputs: string[]) {
+  // All tests in this run read the same production entry. Page-specific builds
+  // still run with their exact input order and chunk boundaries.
+  if (!inputs.length || (inputs.length === 1 && inputs[0] === "src/styles.css")) {
+    app ??= compile(["src/styles.css"]).catch((error) => {
+      app = undefined;
+      throw error;
+    });
+    return app;
+  }
+  return compile(inputs);
+}
+let app: Promise<string> | undefined;
+
+async function compile(inputs: string[]) {
   const out = await build({
     configFile: false,
     logLevel: "silent",
     root: WEB,
     build: {
       write: false,
-      rollupOptions: { input: (inputs.length ? inputs : ["src/styles.css"]).map((i) => join(WEB, i)) },
+      rollupOptions: { input: inputs.map((i) => join(WEB, i)) },
     },
   });
   return (Array.isArray(out) ? out : [out])
@@ -23,109 +38,138 @@ export async function builtCss(...inputs: string[]) {
     .join("\n");
 }
 
-/**
- * A stylesheet without its comments and its at-rule blocks (`@media`, `@supports`…): what applies at every width. A
- * cascade layer's block (`@layer base { … }`: the kit and the app's base sheets) applies at every width, so it keeps
- * what applies at every width inside it.
- */
-export function topLevel(css: string) {
-  const text = css.replace(/\/\*[\s\S]*?\*\//g, "");
-  let out = "";
-  for (let i = 0; i < text.length; i++) {
-    if (text[i] !== "@") {
-      out += text[i];
-      continue;
-    }
-    const open = text.indexOf("{", i);
-    const semi = text.indexOf(";", i);
-    if (open < 0 || (semi >= 0 && semi < open)) {
-      i = semi < 0 ? text.length : semi;
-      continue;
-    }
-    let depth = 0;
-    let end = open;
-    for (; end < text.length; end++) {
-      if (text[end] === "{") depth++;
-      else if (text[end] === "}" && --depth === 0) break;
-    }
-    if (/^@layer\b/.test(text.slice(i, open))) out += topLevel(text.slice(open + 1, end));
-    i = end;
-  }
-  return out;
-}
-
 /** A block's condition as the minifier writes it: `(max-width: 720px)` as `(width<=720px)`, spaces out. */
 const condition = (query: string) =>
-  query
-    .replace(/\(\s*max-(width|height)\s*:\s*([\d.]+px)\s*\)/g, "($1<=$2)")
-    .replace(/\(\s*min-(width|height)\s*:\s*([\d.]+px)\s*\)/g, "($1>=$2)")
-    .replace(/\s+/g, "")
-    .toLowerCase();
+  query.replace(
+    /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\\.|\(\s*(max|min)-(width|height)\s*:\s*([\d.]+px)\s*\)|\s+/g,
+    (token, bound, axis, size) =>
+      bound ? `(${axis}${bound === "max" ? "<=" : ">="}${size})` : token.trim() ? token : "",
+  );
 
-/**
- * The rules of every block opened as `block` (`@media (max-width: 720px)`, `@supports (…)`), however its condition is
- * written, as one sheet.
- */
-export function atRule(css: string, block: string) {
-  const text = css.replace(/\/\*[\s\S]*?\*\//g, "");
-  const name = block.match(/^@[\w-]+/)?.[0] ?? "@media";
-  const wanted = condition(block.slice(name.length));
-  let out = "";
-  for (let at = text.indexOf(name); at >= 0; at = text.indexOf(name, at + 1)) {
-    const open = text.indexOf("{", at);
-    if (condition(text.slice(at + name.length, open)) !== wanted) continue;
-    let depth = 0;
-    let end = open;
-    for (; end < text.length; end++) {
-      if (text[end] === "{") depth++;
-      else if (text[end] === "}" && --depth === 0) break;
-    }
-    out += `${text.slice(open + 1, end)}\n`;
-  }
-  return out;
+/** Keep quoted attribute values intact. In particular, :not(.a) .b and :not(.a).b differ. */
+function normal(selector: string) {
+  return selector
+    .trim()
+    .replace(
+      /=(?:"([\w-]+)"|'([\w-]+)')|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\\.|::(?:before|after)\b|\s*([>+~,])\s*|\(\s*|\s*\)|\s+/g,
+      (token, double, single, join) => {
+        if (double || single) return `=${double || single}`;
+        if (join) return join;
+        if (token.startsWith("::")) return token.slice(1);
+        if (token.startsWith("\\")) return token;
+        return token.trim() || " ";
+      },
+    );
 }
 
-/** A selector as the minifier writes it: spaces and quotes out, `::before` as `:before`. */
-const normal = (selector: string) =>
-  selector
-    .replace(/\s*([>+~,()])\s*/g, "$1")
-    .replace(/="([^"]*)"/g, "=$1")
-    .replace(/::(before|after)\b/g, ":$1")
-    .replace(/\s+/g, " ")
-    .trim();
+type Pair = readonly [string, string];
+type Style = { selectors: string[]; declarations: Pair[] };
+const pairs = (r: Rule) =>
+  r.nodes.flatMap((d) =>
+    d.type === "decl" ? [[d.prop, d.value + (d.important ? (d.raws.important ?? " !important") : "")] as const] : [],
+  );
 
-/** Every rule, in order (an at-rule block's too), as its selectors, normalised, and its [property, value] pairs. */
+function parseSheet(css: string) {
+  const root = parse(css);
+  if (css.includes("/*"))
+    root.walkComments((c) => {
+      c.remove();
+    });
+  return root;
+}
+
+/** Source selectors and enclosing queries for cross-file checks. Keyframe stops aren't elements. */
+export function sourceRules(css: string) {
+  const result: (Style & { media: string[] })[] = [];
+  parseSheet(css).walkRules((rule) => {
+    const media: string[] = [];
+    for (let n = rule.parent; n && n.type !== "root"; n = n.parent) {
+      if (n.type !== "atrule") continue;
+      if (n.name.endsWith("keyframes")) return;
+      if (n.name === "media") media.unshift(n.params);
+    }
+    const selectors = rule.selectors.map((s) =>
+      s.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\\.|\s+/g, (token) => (token.trim() ? token : " ")),
+    );
+    result.push({ selectors, media, declarations: pairs(rule) });
+  });
+  return result;
+}
+
+function readSheet(css: string) {
+  const root = parseSheet(css);
+  const all: Style[] = [];
+  // Minified builds rarely have comments. Use their source spans directly when
+  // no comments were removed. PostCSS offsets refer to its BOM-free input.
+  const hasComments = css.includes("/*");
+  const text = (node: ChildNode) => {
+    const source = node.source;
+    return source?.start && source.end && !hasComments
+      ? source.input.css.slice(source.start.offset, source.end.offset)
+      : node.toString();
+  };
+  const blocks = new Map<string, string>();
+  const base: string[] = [];
+  function walk(nodes: ChildNode[], unconditional: boolean) {
+    for (const node of nodes) {
+      if (node.type === "atrule" && node.nodes) {
+        const key = condition(`@${node.name} ${node.params}`);
+        const block = text(node);
+        // A quoted parameter can itself contain an opening brace.
+        const header =
+          1 + node.name.length + (node.raws.afterName?.length ?? 0) + (node.raws.params?.raw ?? node.params).length;
+        const body = block.slice(block.indexOf("{", header) + 1, -1);
+        blocks.set(key, `${blocks.get(key) ?? ""}${body}\n`);
+        walk(node.nodes, unconditional && node.name === "layer");
+      } else if (node.type === "rule") {
+        if (unconditional) base.push(text(node));
+        all.push({ selectors: node.selectors.map(normal), declarations: pairs(node) });
+      }
+    }
+  }
+  walk(root.nodes, true);
+  // Whole-sheet checks never look up individual selectors.
+  let index: Map<string, Pair[]> | undefined;
+  function lookup(selector: string) {
+    if (!index) {
+      index = new Map();
+      for (const { selectors, declarations } of all) {
+        for (const key of selectors.length > 1 ? new Set(selectors) : selectors) {
+          const prior = index.get(key);
+          index.set(key, prior ? prior.concat(declarations) : declarations);
+        }
+      }
+    }
+    return index.get(selector) ?? [];
+  }
+  return { all, lookup, blocks, base: base.join("") };
+}
+
+// A handful of large sheets recur throughout the suite. Bound memory when
+// checking every component or generating many distinct property examples.
+const recent = new Map<string, ReturnType<typeof readSheet>>();
+function sheet(css: string) {
+  let found = recent.get(css);
+  if (found) recent.delete(css);
+  else {
+    found = readSheet(css);
+    if (recent.size === 8) recent.delete(recent.keys().next().value as string);
+  }
+  recent.set(css, found);
+  return found;
+}
+
+export const topLevel = (css: string) => sheet(css).base;
+export const atRule = (css: string, block: string) => sheet(css).blocks.get(condition(block)) ?? "";
+
+const copy = (pairs: Pair[]) => pairs.map(([p, v]) => [p, v] as const);
 export function rules(css: string) {
-  return [...css.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({
-    selectors: splitList(normal(m[1] ?? "")),
-    declarations: (m[2] ?? "")
-      .split(";")
-      .map((d) => d.trim())
-      .filter(Boolean)
-      .map((d) => [d.slice(0, d.indexOf(":")).trim(), d.slice(d.indexOf(":") + 1).trim()] as const),
+  return sheet(css).all.map(({ selectors, declarations }) => ({
+    selectors: [...selectors],
+    declarations: copy(declarations),
   }));
 }
 
-/** The declarations of every rule whose selector list holds `selector`, in order, as [property, value]. */
 export function declarations(css: string, selector: string) {
-  const wanted = normal(selector);
-  return rules(css)
-    .filter((r) => r.selectors.includes(wanted))
-    .flatMap((r) => r.declarations);
-}
-
-/** A selector list's selectors, split on its top-level commas only (`:is(a, b)` stays one). */
-function splitList(list: string) {
-  const out: string[] = [];
-  let depth = 0;
-  let start = 0;
-  for (let i = 0; i < list.length; i++) {
-    if (list[i] === "(") depth++;
-    else if (list[i] === ")") depth--;
-    else if (list[i] === "," && depth === 0) {
-      out.push(list.slice(start, i));
-      start = i + 1;
-    }
-  }
-  return [...out, list.slice(start)];
+  return copy(sheet(css).lookup(normal(selector)));
 }

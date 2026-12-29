@@ -383,6 +383,23 @@ interface ReleaseFiles {
   text: (asset: GitHubAsset) => Promise<string>;
 }
 
+// Share only outstanding metadata requests within one reader. A completed lookup
+// (even a failed one) leaves no entry. Each download still owns its response body.
+function pendingReads<T>() {
+  const pending = new Map<string, Promise<T>>();
+  return (key: string, read: () => Promise<T>) => {
+    const active = pending.get(key);
+    if (active) return active;
+    const result = Promise.resolve()
+      .then(read)
+      .finally(() => {
+        pending.delete(key);
+      });
+    pending.set(key, result);
+    return result;
+  };
+}
+
 /**
  * Reads one kind of release, by tag prefix (`desktop-v*`, or `v*` for the server), with the token
  * (`fetch` injectable: tests use a fake GitHub). The newest one with what `key` needs (`has`: a
@@ -405,6 +422,8 @@ function releaseReader<T, K extends string>(
   const latest = new Map<K, { good?: Answer; pending?: Promise<T | null>; retryAt: number }>();
   type Answer = { at: number; value: T | null };
   let list: Catalog | null = null;
+  const readList = pendingReads<Catalog>();
+  const readTag = pendingReads<GitHubRelease | null>();
   const headers = () => ({
     authorization: `Bearer ${options.token}`,
     accept: "application/vnd.github+json",
@@ -448,10 +467,12 @@ function releaseReader<T, K extends string>(
   async function releaseList(): Promise<Catalog> {
     if (options.publicCatalog) return options.publicCatalog();
     if (list && now() - list.at < LATEST_TTL_MS) return list;
-    const at = now();
-    const releases = (await getJson<GitHubRelease[]>(`/repos/${options.repo}/releases?per_page=30`)) ?? [];
-    list = { at, releases };
-    return list;
+    return readList(options.repo, async () => {
+      const at = now();
+      const releases = (await getJson<GitHubRelease[]>(`/repos/${options.repo}/releases?per_page=30`)) ?? [];
+      list = { at, releases };
+      return list;
+    });
   }
 
   async function readLatest(key: K): Promise<Answer> {
@@ -476,7 +497,9 @@ function releaseReader<T, K extends string>(
     const tag = `${options.prefix}${version}`;
     const release = options.publicCatalog
       ? (await options.publicCatalog()).releases.find((entry) => entry.tag_name === tag)
-      : await getJson<GitHubRelease>(`/repos/${options.repo}/releases/tags/${encodeURIComponent(tag)}`);
+      : await readTag(tag, () =>
+          getJson<GitHubRelease>(`/repos/${options.repo}/releases/tags/${encodeURIComponent(tag)}`),
+        );
     if (!release || release.draft || release.tag_name !== tag) return null;
     return (release.assets ?? []).find((a) => a.name === file) ?? null;
   }
@@ -688,6 +711,7 @@ export function createDownloadMirror(options: { repo: string; fetch?: typeof fet
   const http = options.fetch ?? fetch;
   const now = options.now ?? Date.now;
   const known = new Map<string, { at: number; url: string | null }>();
+  const probe = pendingReads<string | null>();
   return {
     /** GitHub's public address for `name` in the release tagged `tag`, or null when the mirror doesn't have that very file. */
     async url(tag: string, name: string, size: number | undefined): Promise<string | null> {
@@ -695,21 +719,23 @@ export function createDownloadMirror(options: { repo: string; fetch?: typeof fet
       const key = `${url} ${size ?? ""}`;
       const kept = known.get(key);
       if (kept && now() - kept.at < (kept.url ? MIRROR_FOUND_TTL_MS : MIRROR_MISSING_TTL_MS)) return kept.url;
-      try {
-        const res = await http(url, {
-          method: "HEAD",
-          redirect: "follow",
-          headers: { "user-agent": "DougBot" },
-          signal: AbortSignal.timeout(MIRROR_TIMEOUT_MS),
-        });
-        const length = Number(res.headers.get("content-length") ?? Number.NaN);
-        const same = res.ok && (size === undefined || length === size);
-        known.set(key, { at: now(), url: same ? url : null });
-        return same ? url : null;
-      } catch {
-        // Not kept: the next download asks again.
-        return null;
-      }
+      return probe(key, async () => {
+        try {
+          const res = await http(url, {
+            method: "HEAD",
+            redirect: "follow",
+            headers: { "user-agent": "DougBot" },
+            signal: AbortSignal.timeout(MIRROR_TIMEOUT_MS),
+          });
+          const length = Number(res.headers.get("content-length") ?? Number.NaN);
+          const same = res.ok && (size === undefined || length === size);
+          known.set(key, { at: now(), url: same ? url : null });
+          return same ? url : null;
+        } catch {
+          // Not kept: the next download asks again.
+          return null;
+        }
+      });
     },
   };
 }

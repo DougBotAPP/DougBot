@@ -1,7 +1,15 @@
-import { customModelId, endpointModelId, parseCustomModel } from "@dougbot/providers/catalog";
+import {
+  AUTO_MODEL as AUTO,
+  customModelId,
+  endpointModelId,
+  isAutoModel as isAuto,
+  parseCustomModel,
+} from "@dougbot/providers/catalog";
+import { addToGroup } from "@dougbot/ui/groups";
 import type { TFunction } from "i18next";
 import type { AiStatus, Credential, Model } from "../api/types";
 import { CUSTOM_PROVIDER } from "./endpoints";
+import { rowLookup } from "./row-lookup";
 import { serverHost } from "./server";
 
 interface ProviderEntry {
@@ -232,6 +240,17 @@ export function providersWithKeys(credentials: readonly KeyLike[]) {
   return new Set(credentials.filter((c) => !c.revokedAt).map((c) => c.provider as string));
 }
 
+function modelAvailability(credentials: readonly KeyLike[], platform: boolean) {
+  const providers = providersWithKeys(credentials);
+  if (platform) providers.add("anthropic");
+  const live = new Set(credentials.filter((c) => !c.revokedAt).map((c) => c.id));
+  return (m: Model) => m.available ?? (m.endpoint ? live.has(m.endpoint.credentialId) : providers.has(m.provider));
+}
+
+/** The quota switch needs only the first usable model, including an endpoint's. */
+export const hasUsableModel = (models: readonly Model[], credentials: readonly KeyLike[], platform: boolean) =>
+  models.some(modelAvailability(credentials, platform));
+
 export interface ModelChoice {
   model: Model;
   available: boolean;
@@ -245,19 +264,14 @@ export interface ModelChoice {
  * workspace can't use are left out: only its good picks show, to say a key opens them.
  */
 export function modelChoices(models: Model[], credentials: readonly KeyLike[], platform: boolean) {
-  const withKey = providersWithKeys(credentials);
-  const live = new Set(credentials.filter((c) => !c.revokedAt).map((c) => c.id));
+  const availableFor = modelAvailability(credentials, platform);
   const groups = new Map<string, ModelChoice[]>();
   for (const model of models) {
     // A workspace endpoint's models (ADR 0146), under its name: only this workspace's, only while its key lives.
     const group = model.endpoint?.name ?? model.provider;
-    const available =
-      model.available ??
-      (model.endpoint
-        ? live.has(model.endpoint.credentialId)
-        : withKey.has(model.provider) || (platform && model.provider === "anthropic"));
+    const available = availableFor(model);
     if ((model.pick === false || model.endpoint) && !available) continue;
-    groups.set(group, [...(groups.get(group) ?? []), { model, available }]);
+    addToGroup(groups, group, { model, available });
   }
   return [...groups.entries()];
 }
@@ -284,8 +298,7 @@ export const usableModels = (choices: ReturnType<typeof modelChoices>) =>
  * "Automático": the value an agent's model, a computer brain's model or
  * its effort holds when each run picks them (the server's `auto-model.ts`).
  */
-export const AUTO = "auto";
-export const isAuto = (value: string | null | undefined) => value === AUTO;
+export { AUTO, isAuto };
 
 /** A workspace key runs this agent model: Automático (it follows the key), or one of the key's provider's. */
 export const keyRuns = (
@@ -324,21 +337,39 @@ export function modelOnKey(key: KeyWithEndpoint, model: string | undefined, mode
   return { model: endpointModelId(key.id, own) ?? AUTO };
 }
 
+// Each immutable catalog can be read by hundreds of agents before their AI status arrives.
+const soleProvider = new WeakMap<readonly Model[], string | null>();
+
 /**
  * Whose API an agent's model runs on: the model's provider; for Automático, the one provider the workspace can use
  * (undefined when it can use several, or the model is unknown).
  */
 export function apiProviderOf(model: string | null | undefined, models: readonly Model[]): string | undefined {
-  if (!isAuto(model)) return models.find((m) => m.id === model)?.provider;
-  const usable = new Set(models.filter((m) => m.available).map((m) => m.provider));
-  return usable.size === 1 ? [...usable][0] : undefined;
+  if (!isAuto(model)) return model == null ? undefined : modelById(models, model)?.provider;
+  if (!models.length) return undefined;
+  const cached = soleProvider.get(models);
+  if (cached !== undefined) return cached ?? undefined;
+  let only: string | null = null;
+  for (const m of models) {
+    if (!m.available) continue;
+    if (only !== null && m.provider !== only) {
+      only = null;
+      break;
+    }
+    only = m.provider;
+  }
+  soleProvider.set(models, only);
+  return only ?? undefined;
 }
+
+const agentById = rowLookup<Pick<AiStatus["agents"][number], "agentId" | "provider">>((a) => a.agentId, "first");
+export const modelById = rowLookup<Model>((m) => m.id, "first");
 
 /** The maker of the key an agent on Automático thinks with, as the AI status says (none while it can't think). */
 export const autoMakerOf = (
   status: { agents: readonly Pick<AiStatus["agents"][number], "agentId" | "provider">[] } | undefined,
   agentId: string,
-) => status?.agents.find((a) => a.agentId === agentId)?.provider;
+) => agentById(status?.agents, agentId)?.provider;
 
 /**
  * What an agent on an API key thinks with, by name: its model ("Sonnet 5.5"), or on Automático the maker of the key it

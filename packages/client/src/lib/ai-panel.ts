@@ -1,8 +1,9 @@
-import type { ModelTier } from "@dougbot/providers";
+import { dateFormat, perLocale } from "@dougbot/i18n/format";
+import type { ModelTier } from "@dougbot/providers/catalog";
 import { planState } from "@dougbot/ui/plan-state";
 import type { TFunction } from "i18next";
 import type { AgentBrain, AiAccounts, MachineAccount, Model, PlanUsage, PlanWindow } from "../api/types";
-import { breakableEmail } from "./ai-accounts";
+import { breakableEmail, titledPlan } from "./ai-accounts";
 import { type EffortLevel, effortOf } from "./brain-advanced";
 import {
   modelPickerModels,
@@ -10,10 +11,12 @@ import {
   type PickerAccount,
   type PickerModel,
   type PickerTile,
+  planRow,
 } from "./brain-picker";
 import { isContextLimit } from "./context-limits";
-import { PLAN_ALIASES, type PlanAlias, planModelValue, planName, planOf } from "./plans";
-import { apiProviderOf, isAuto, type ModelChoice } from "./providers";
+import { PLAN_ALIASES, type PlanAlias, planOf } from "./plans";
+import { apiProviderOf, modelById as byId, isAuto, type ModelChoice } from "./providers";
+import { rowLookup } from "./row-lookup";
 
 /*
  * The phone's Painel de IA (the accounts the person pays for and which agent thinks with what) and its sheet that
@@ -59,31 +62,28 @@ export interface AccountCard {
 }
 
 /** The account's name with its plan as people say it ("Claude Max"), once: the label may already carry it. */
-export const accountCardTitle = (a: Pick<MachineAccount, "label" | "plan">) =>
-  a.plan && !a.label.toLowerCase().split(/\s+/).includes(a.plan.toLowerCase())
-    ? `${a.label} ${planName(a.plan)}`
-    : a.label;
+export const accountCardTitle = (a: Pick<MachineAccount, "label" | "plan">) => titledPlan(a, " ");
 
 const passed = (iso: string | undefined, now: number) => iso !== undefined && Date.parse(iso) <= now;
 
-const barOf = (w: PlanWindow, now: number): AccountBar => ({
-  window: w.kind,
-  ...(w.label ? { label: w.label } : {}),
-  used: passed(w.resetsAt, now) ? 0 : Math.round(w.usedPercent),
-  ...(w.resetsAt && !passed(w.resetsAt, now) ? { resetsAt: w.resetsAt } : {}),
-});
-
-/** The order a plan's own windows renew in: the shortest first. */
-const SHORTEST: readonly PlanWindow["kind"][] = ["five_hour", "seven_day", "monthly"];
+const barOf = (w: PlanWindow, now: number): AccountBar => {
+  const expired = passed(w.resetsAt, now);
+  return {
+    window: w.kind,
+    ...(w.label ? { label: w.label } : {}),
+    used: expired ? 0 : Math.round(w.usedPercent),
+    ...(w.resetsAt && !expired ? { resetsAt: w.resetsAt } : {}),
+  };
+};
 
 /**
  * An account's two bars: the plan window that renews first (the 5 hours; a coding plan with only a month, that) and the
  * week under it. A model's own window never stands for the account's.
  */
 export function accountBars(usage: PlanUsage | null | undefined, now = Date.now()): Pick<AccountCard, "main" | "week"> {
-  const own = (usage?.windows ?? []).filter((w) => SHORTEST.includes(w.kind));
-  const first = SHORTEST.map((k) => own.find((w) => w.kind === k)).find(Boolean);
-  const week = own.find((w) => w.kind === "seven_day");
+  const windows = usage?.windows;
+  const week = windows?.find((w) => w.kind === "seven_day");
+  const first = windows?.find((w) => w.kind === "five_hour") ?? week ?? windows?.find((w) => w.kind === "monthly");
   return {
     main: first ? barOf(first, now) : null,
     week: week && week !== first ? barOf(week, now) : null,
@@ -156,7 +156,7 @@ export function hourWords(locale: string, iso: string): string {
     const m = d.getMinutes();
     return m === 0 ? `${h}h` : `${h}h${String(m).padStart(2, "0")}`;
   }
-  return new Intl.DateTimeFormat(locale, {
+  return dateFormat(locale, {
     hour: "numeric",
     ...(d.getMinutes() === 0 ? {} : { minute: "2-digit" }),
   }).format(d);
@@ -172,7 +172,7 @@ export function renewsWhen(locale: string, bar: Pick<AccountBar, "resetsAt">, no
   const sameDay = at.toDateString() === now.toDateString();
   const hour = hourWords(locale, bar.resetsAt);
   if (sameDay) return { day: null, hour };
-  const day = new Intl.DateTimeFormat(locale, { weekday: "short" }).format(at).replace(/\.$/, "");
+  const day = dateFormat(locale, { weekday: "short" }).format(at).replace(/\.$/, "");
   return { day, hour };
 }
 
@@ -234,30 +234,49 @@ export interface IntentOption extends IntentPlace {
   cost: number;
 }
 
-const sameAccount = (a: PickerAccount | undefined, b: PickerAccount | undefined) => (a?.id ?? null) === (b?.id ?? null);
+const samePlace = (a: IntentPlace, b: IntentPlace) =>
+  a.tile.key === b.tile.key && (a.account?.id ?? null) === (b.account?.id ?? null);
 
 /** Two options are the same pick: the same AI, account and model. */
-export const samePick = (a: IntentOption, b: IntentOption) =>
-  a.tile.key === b.tile.key && sameAccount(a.account, b.account) && a.model.value === b.model.value;
+export const samePick = (a: IntentOption, b: IntentOption) => samePlace(a, b) && a.model.value === b.model.value;
 
 /** A place the agent thinks on now. */
 const isCurrentPlace = (view: Pick<AgentBrain, "brain" | "account">, p: IntentPlace) =>
   p.tile.current &&
   (p.tile.kind === "model" || (view.brain === p.tile.kind && (p.account?.id ?? null) === view.account));
 
-/** How full a place is now: its tightest window, unknown as empty; a key has no quota (0). */
-const usedOf = (p: IntentPlace, now: number) => (p.account?.usage ? planState(p.account.usage, now).used : 0);
-
 const limitedNow = (p: IntentPlace, now: number) =>
   p.account?.usage ? planState(p.account.usage, now).state === "limited" : false;
+
+const byValue = rowLookup<AgentBrain["options"][number]["models"][number]>((m) => m.value, "first");
+const catalogLabels = new WeakMap<readonly Model[], (label: string) => string>();
+
+/** Preserve catalog order even when a short label matches an earlier suffix and a later exact name. */
+function labelLookup(models: readonly Model[]) {
+  const cached = catalogLabels.get(models);
+  if (cached) return cached;
+  const labels = new Map<string, string>();
+  for (const { label } of models) {
+    for (let start = 0; ; ) {
+      const key = label.slice(start);
+      if (!labels.has(key)) labels.set(key, label);
+      const space = label.indexOf(" ", start);
+      if (space < 0) break;
+      start = space + 1;
+    }
+  }
+  const lookup = (key: string) => labels.get(key) ?? key;
+  catalogLabels.set(models, lookup);
+  return lookup;
+}
 
 /** A catalog model by id, where a dated or `[1m]` id or a thinking level's slug (`gemini-4-argon-high`) names its base. */
 function catalogModel(models: readonly Model[], id: string | undefined) {
   if (!id) return undefined;
-  const exact = models.find((m) => m.id === id);
+  const exact = byId(models, id);
   if (exact) return exact;
   const base = id.replace(/\[[^\]]*\]$/, "").replace(/-\d{8}$/, "");
-  return models.find((m) => m.id === base) ?? models.find((m) => base.startsWith(`${m.id}-`));
+  return byId(models, base) ?? models.find((m) => base.startsWith(`${m.id}-`));
 }
 
 /**
@@ -271,16 +290,16 @@ function modelFacts(
   models: readonly Model[],
 ): { tier: ModelTier | undefined; price: number | undefined } {
   if (place.tile.kind === "model") {
-    const m = models.find((x) => x.id === value);
+    const m = byId(models, value);
     return { tier: m?.tier, price: m ? m.inputUsdPerMTok + m.outputUsdPerMTok : undefined };
   }
   const plan = planOf(place.account?.provider);
   if (plan) {
-    const m = plan.claudeCode.models.find((x) => planModelValue(x) === value);
+    const m = planRow(plan.claudeCode.models, value);
     const tier = m?.alias ? ALIAS_TIER[m.alias] : m?.tag ? TAG_TIER[m.tag] : undefined;
     return { tier, price: undefined };
   }
-  const option = view.options.find((o) => o.kind === place.tile.kind)?.models.find((o) => o.value === value);
+  const option = byValue(view.options.find((o) => o.kind === place.tile.kind)?.models, value);
   const row = catalogModel(models, option?.modelId ?? value);
   const alias = PLAN_ALIASES.find((a) => a === value);
   return {
@@ -294,69 +313,75 @@ function modelFacts(
  * the catalog gives no size to counts as large when it costs more than that place's medium one: a maker's flagship,
  * which people choose (Fable, GPT-6 Astra). Automático and models the plan refused are left out.
  */
-export function intentOptions(
+export function intentMenu(
   t: TFunction,
   locale: string,
-  view: Pick<
-    AgentBrain,
-    | "brain"
-    | "model"
-    | "effectiveModel"
-    | "options"
-    | "accounts"
-    | "account"
-    | "ownSignIn"
-    | "ownUsage"
-    | "lackedModels"
-  > & { ownSignedOut?: Parameters<typeof modelPickerTiles>[1]["ownSignedOut"] },
+  view: Parameters<typeof modelPickerTiles>[1] & Pick<AgentBrain, "effectiveModel" | "lackedModels">,
   ownerUserId: string | null,
   api: [string, ModelChoice[]][],
   apiModel: string | null,
   models: readonly Model[],
-): IntentOption[] {
-  const tiles = modelPickerTiles(t, view, ownerUserId, api, apiModel, models);
-  const out: IntentOption[] = [];
-  for (const tile of tiles) {
-    const accounts: (PickerAccount | undefined)[] = tile.kind === "model" ? [undefined] : tile.accounts;
-    for (const account of accounts) {
-      // Nobody signed in there: never an option as if it were ready.
-      if (account?.signedOut) continue;
-      const place = { tile, account };
-      const rows = modelPickerModels(t, locale, view, tile, account, api, apiModel).filter(
-        (m) => !m.auto && !m.refused,
-      );
-      const facts = rows.map((m) => ({ m, ...modelFacts(view, place, m.value, models) }));
-      const medium = facts.find((f) => f.tier === "medium")?.price;
-      for (const f of facts) {
-        const tier =
-          f.tier ?? (medium !== undefined && f.price !== undefined && f.price > medium ? "large" : undefined);
-        if (!tier) continue;
-        const key = tile.kind === "model" ? models.find((x) => x.id === f.m.value) : undefined;
-        out.push({
-          ...place,
-          model: f.m,
-          label: fullModelName(f.m.label, models),
-          tier,
-          prices: key ? { input: key.inputUsdPerMTok, output: key.outputUsdPerMTok } : null,
-          current: f.m.checked,
-          sized: f.tier !== undefined,
-          cost: f.price ?? 0,
-        });
-      }
+  now = Date.now(),
+) {
+  const places = intentPlaces(t, view, ownerUserId, api, apiModel, models);
+  const stuck = limitedHere(view, places, now);
+  const stuckPlace = stuck ? places.find((p) => p.account === stuck) : undefined;
+  const autoPlace =
+    places.find((p) => isCurrentPlace(view, p)) ??
+    (view.brain === "model" ? places.find((p) => p.tile.kind === "model") : undefined);
+  const label = labelLookup(models);
+  let auto: AutoOption | null = null;
+  const options: IntentOption[] = [];
+  // Direct sign-ins on the same tile share its CLI list. Only the current account
+  // has a checked row. Key accounts have their own model lists and refusals.
+  let direct: { tile: PickerTile; rows: IntentOption[] } | undefined;
+  for (const place of places) {
+    const { tile, account } = place;
+    if (account?.signedOut) continue;
+    const shared = account && account.provider === null && place !== autoPlace;
+    if (shared && direct?.tile === tile) {
+      for (const o of direct.rows) options.push({ ...o, account, model: { ...o.model } });
+      continue;
     }
+    const start = options.length;
+    const rows = modelPickerModels(t, locale, view, tile, account, api, apiModel, now);
+    if (place === autoPlace && !stuck) {
+      const model = rows.find((m) => m.auto);
+      if (model) auto = { ...place, model, current: tile.kind === "model" ? isAuto(apiModel) : model.checked };
+    }
+    const facts = rows
+      .filter((m) => !m.auto && !m.refused)
+      .map((m) => ({ m, ...modelFacts(view, place, m.value, models) }));
+    const medium = facts.find((f) => f.tier === "medium")?.price;
+    for (const f of facts) {
+      const tier = f.tier ?? (medium !== undefined && f.price !== undefined && f.price > medium ? "large" : undefined);
+      if (!tier) continue;
+      const key = tile.kind === "model" ? byId(models, f.m.value) : undefined;
+      options.push({
+        ...place,
+        model: f.m,
+        label: label(f.m.label),
+        tier,
+        prices: key ? { input: key.inputUsdPerMTok, output: key.outputUsdPerMTok } : null,
+        current: f.m.checked,
+        sized: f.tier !== undefined,
+        cost: f.price ?? 0,
+      });
+    }
+    if (shared && tile.accounts.length > 1) direct = { tile, rows: options.slice(start) };
   }
-  return out;
+  return { options, places, auto, stuck, stuckPlace, picks: intentChoices(view, options, now, stuck !== null) };
 }
+
+export const intentOptions = (...args: Parameters<typeof intentMenu>) => intentMenu(...args).options;
+export const autoOption = (...args: Parameters<typeof intentMenu>) => intentMenu(...args).auto;
 
 /**
  * Of one place's models of a size, the one an intent takes: one the catalog or the plan sized before one only its price
  * called large (Opus before Fable), then the costliest for the smartest and the cheapest otherwise, then the list's order.
  */
-function bestOf(options: IntentOption[], intent: Intent): IntentOption | undefined {
-  return [...options].sort(
-    (a, b) => Number(b.sized) - Number(a.sized) || (intent === "smart" ? b.cost - a.cost : a.cost - b.cost),
-  )[0];
-}
+const better = (a: IntentOption, b: IntentOption, intent: Intent) =>
+  a.sized !== b.sized ? a.sized : intent === "smart" ? a.cost > b.cost : a.cost < b.cost;
 
 /**
  * Every account and key the picker lists, models aside: `limitedHere` reads the current one from here, since a place at
@@ -365,7 +390,7 @@ function bestOf(options: IntentOption[], intent: Intent): IntentOption | undefin
  */
 export function intentPlaces(
   t: TFunction,
-  view: Parameters<typeof intentOptions>[2],
+  view: Parameters<typeof modelPickerTiles>[1],
   ownerUserId: string | null,
   api: [string, ModelChoice[]][],
   apiModel: string | null,
@@ -395,26 +420,24 @@ export function intentChoices(
   now = Date.now(),
   stuck = limitedHere(view, options, now) !== null,
 ): { intent: Intent; option: IntentOption }[] {
-  const open = options.filter((o) => (!stuck && isCurrentPlace(view, o)) || !limitedNow(o, now));
   return INTENTS.flatMap((intent) => {
     const tier = INTENT_TIER[intent];
-    const sized = open.filter((o) => o.tier === tier);
-    const current = sized.find((o) => o.current);
-    if (current) return [{ intent, option: current }];
-    const here = bestOf(
-      sized.filter((o) => isCurrentPlace(view, o)),
-      intent,
-    );
-    if (here) return [{ intent, option: here }];
-    const places = [...new Set(sized.map((o) => `${o.tile.key}|${o.account?.id ?? ""}`))];
-    const ranked = places
-      .map((key) => sized.filter((o) => `${o.tile.key}|${o.account?.id ?? ""}` === key))
-      .sort(
-        (a, b) =>
-          Number(a[0]?.tile.kind === "model") - Number(b[0]?.tile.kind === "model") ||
-          usedOf(a[0] as IntentOption, now) - usedOf(b[0] as IntentOption, now),
-      );
-    const pick = ranked[0] ? bestOf(ranked[0], intent) : undefined;
+    let pick: IntentOption | undefined;
+    let rank = Infinity;
+    for (const o of options) {
+      if (o.tier !== tier) continue;
+      const here = isCurrentPlace(view, o);
+      const usage = o.account?.usage;
+      const state = usage ? planState(usage, now) : null;
+      if ((stuck || !here) && state?.state === "limited") continue;
+      if (o.current) return [{ intent, option: o }];
+      // Strict improvement preserves picker order across places with equal use.
+      const next = here ? -1 : o.tile.kind === "model" ? Infinity : (state?.used ?? 0);
+      if (!pick || next < rank || (samePlace(o, pick) && better(o, pick, intent))) {
+        pick = o;
+        rank = next;
+      }
+    }
     return pick ? [{ intent, option: pick }] : [];
   });
 }
@@ -430,6 +453,18 @@ export function limitedHere(
 ): PickerAccount | null {
   const here = options.find((o) => isCurrentPlace(view, o) && o.account);
   return here?.account && limitedNow(here, now) ? here.account : null;
+}
+
+/** A manual choice can outlive a refresh. Return only a current, available row of this size. */
+export function selectedIntent(
+  menu: Pick<ReturnType<typeof intentMenu>, "options" | "picks">,
+  intent: Intent,
+  moved?: IntentOption,
+  now = Date.now(),
+) {
+  const suggested = menu.picks.find((p) => p.intent === intent)?.option;
+  if (!suggested || !moved) return suggested;
+  return menu.options.find((o) => o.tier === suggested.tier && samePick(o, moved) && !limitedNow(o, now)) ?? suggested;
 }
 
 /** An option thinks somewhere else than the agent does now: its line names the account it would move to. */
@@ -449,14 +484,18 @@ export function placesFor(
 ): IntentOption[] {
   // The current account stays listed while it has room or its limit is not what the sheet is about; never once it is.
   const sized = options.filter((o) => o.tier === chosen.tier && ((!stuck && o.current) || !limitedNow(o, now)));
-  const keys = [...new Set(sized.map((o) => `${o.tile.key}|${o.account?.id ?? ""}`))];
-  const picks = keys.flatMap((key) => {
-    const here = sized.filter((o) => `${o.tile.key}|${o.account?.id ?? ""}` === key);
-    const same = here.find((o) => samePick(o, chosen));
-    const best = same ?? here.find((o) => o.current) ?? bestOf(here, intent);
-    return best ? [best] : [];
-  });
-  return picks.sort((a, b) => Number(samePick(b, chosen)) - Number(samePick(a, chosen)));
+  if (sized.length < 2) return sized;
+  const best = new Map<string, IntentOption>();
+  const priority = (o: IntentOption) => (samePick(o, chosen) ? 2 : o.current ? 1 : 0);
+  for (const o of sized) {
+    const key = `${o.tile.key}|${o.account?.id ?? ""}`;
+    const old = best.get(key);
+    if (!old || priority(o) > priority(old) || (!priority(old) && better(o, old, intent))) best.set(key, o);
+  }
+  const picks = [...best.values()];
+  const index = picks.findIndex((o) => samePick(o, chosen));
+  if (index > 0) picks.unshift(...picks.splice(index, 1));
+  return picks;
 }
 
 /** "Automático" where the agent thinks now: a pick of the same account or key, with no size of its own. */
@@ -464,34 +503,6 @@ export interface AutoOption extends IntentPlace {
   model: PickerModel;
   /** The agent is on Automático there now. */
   current: boolean;
-}
-
-/**
- * "Automático" as the sheet's fourth choice: the model (and its effort) picked per task, on the account or key the
- * agent thinks with now, so it never moves it. Null where that place lists no Automático.
- */
-export function autoOption(
-  t: TFunction,
-  locale: string,
-  view: Pick<
-    AgentBrain,
-    "brain" | "model" | "effectiveModel" | "options" | "accounts" | "account" | "ownSignIn" | "ownUsage"
-  >,
-  ownerUserId: string | null,
-  api: [string, ModelChoice[]][],
-  apiModel: string | null,
-  models: readonly Model[],
-): AutoOption | null {
-  const tiles = modelPickerTiles(t, view, ownerUserId, api, apiModel, models);
-  // On a key Automático is any maker's model, so no key's tile is current: the first stands for them all.
-  const tile =
-    tiles.find((x) => x.current) ?? (view.brain === "model" ? tiles.find((x) => x.kind === "model") : undefined);
-  if (!tile) return null;
-  const account = tile.kind === "model" ? undefined : tile.accounts.find((a) => a.id === view.account);
-  if (tile.kind !== "model" && !account) return null;
-  const model = modelPickerModels(t, locale, view, tile, account, api, apiModel).find((m) => m.auto);
-  if (!model) return null;
-  return { tile, account, model, current: tile.kind === "model" ? isAuto(apiModel) : model.checked };
 }
 
 /** How the agent thinks now, as the sheet's "Agora" lists it, each fact one row. */
@@ -539,19 +550,25 @@ export function agentNow(
 /** A rough dollar in reais for list prices (a fixed rate, read 2026-11-17): the line says "≈". */
 export const BRL_PER_USD = 5.4;
 
+const brl = (digits: number) =>
+  perLocale(
+    (locale) =>
+      new Intl.NumberFormat(locale, {
+        style: "currency",
+        currency: "BRL",
+        minimumFractionDigits: digits,
+        maximumFractionDigits: digits,
+      }),
+  );
+const reais = brl(0),
+  cents = brl(2);
+
 /** A key's list prices in reais per million tokens, input and output: cents under R$ 10 ("R$ 2,70"), whole above ("R$ 54"). */
 export function pricesInReais(prices: { input: number; output: number }, locale = "pt-BR") {
-  const fmt = (usd: number) => {
-    const digits = usd * BRL_PER_USD < 10 ? 2 : 0;
-    return new Intl.NumberFormat(locale, {
-      style: "currency",
-      currency: "BRL",
-      minimumFractionDigits: digits,
-      maximumFractionDigits: digits,
-    })
+  const fmt = (usd: number) =>
+    (usd * BRL_PER_USD < 10 ? cents : reais)(locale)
       .format(usd * BRL_PER_USD)
       .replace(/\u00a0/g, " ");
-  };
   return { input: fmt(prices.input), output: fmt(prices.output) };
 }
 
@@ -565,11 +582,18 @@ export function standInFor<A extends Pick<MachineAccount, "id" | "mine" | "statu
   accounts: readonly A[],
   thinksWith: string | null | undefined,
 ): A | null {
-  return (
-    [...accounts]
-      .filter((a) => a.mine && typeof a.useOrder === "number" && a.id !== thinksWith && a.status === "active")
-      .sort((a, b) => (a.useOrder ?? 0) - (b.useOrder ?? 0))[0] ?? null
-  );
+  let best: A | null = null;
+  for (const a of accounts) {
+    if (
+      a.mine &&
+      a.id !== thinksWith &&
+      a.status === "active" &&
+      typeof a.useOrder === "number" &&
+      (!best || a.useOrder < (best.useOrder ?? Infinity))
+    )
+      best = a;
+  }
+  return best;
 }
 
 /**

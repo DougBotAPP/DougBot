@@ -1,3 +1,4 @@
+import { IMPORT_LIMITS, IMPORT_NOTE_CHARS } from "@dougbot/tokens/imports";
 import {
   AGENT_ACCESSORIES,
   AGENT_COLORS,
@@ -73,7 +74,7 @@ export interface ParseOptions {
 /** OpenMausBot's limit for a package (PACKAGE_MAX_BYTES): the cap for one file, except a whole-team export. */
 export const IMPORT_MAX_BYTES = 4 * 1024 * 1024;
 /** What one import may send (IMPORT_LIMITS.bodyBytes in packages/engine/src/imports.ts): the cap for a whole-team export. */
-export const IMPORT_TEXT_MAX_BYTES = 32 * 1024 * 1024;
+export const IMPORT_TEXT_MAX_BYTES = IMPORT_LIMITS.bodyBytes;
 /** The name the import gives pasted text. */
 export const PASTED = "pasted";
 /** One JSON with a whole team in it (OpenBot.run's, OpenMausBot's, ours): its memories can run past `IMPORT_MAX_BYTES`. */
@@ -82,8 +83,6 @@ const MANIFEST_PATH =
 /** The most of one file the import reads. */
 export const importFileCap = (path: string) =>
   path === PASTED || MANIFEST_PATH.test(path) ? IMPORT_TEXT_MAX_BYTES : IMPORT_MAX_BYTES;
-/** Our note limit (`FIELD.note` in packages/engine/src/imports.ts): longer memory is split, never cut. */
-const NOTE_MAX = 8000;
 
 export type LeftOutKind =
   | "skill"
@@ -570,6 +569,23 @@ export interface DraftNote {
   content: string;
 }
 
+/** Keys only accumulate. Remember the first suffix still worth trying for each
+ * base, but check it against every key, including literal names like "job-2". */
+export function keyAllocator(separator: "-" | "~") {
+  const next = new Map<string, number>();
+  return (base: string, preferred = base) => {
+    let key = preferred;
+    if (next.has(key)) {
+      let n = next.get(base) ?? 2;
+      do key = `${base}${separator}${n++}`;
+      while (next.has(key));
+      if (next.has(base)) next.set(base, n);
+    }
+    next.set(key, 2);
+    return key;
+  };
+}
+
 /**
  * What a parser found. `finish` (index.ts) then checks the references,
  * scrubs the text, splits long notes and lists the files nobody read.
@@ -579,6 +595,7 @@ export class Draft {
   readonly skills: BundleSkill[] = [];
   readonly channels: BundleChannel[] = [];
   readonly routines: BundleRoutine[] = [];
+  readonly #routineKey = keyAllocator("-");
   readonly notes: DraftNote[] = [];
   readonly todo: BundleTodo[] = [];
   readonly leftOut: LeftOut[] = [];
@@ -738,9 +755,7 @@ export class Draft {
       this.left("routine", r.label ?? r.name);
       return;
     }
-    const base = r.key || slug(r.name) || "routine";
-    let key = base;
-    for (let n = 2; this.routines.some((x) => x.key === key); n++) key = `${base}-${n}`;
+    const key = this.#routineKey(r.key || slug(r.name) || "routine");
     this.routines.push({
       key,
       name: r.name.trim() || r.prompt.trim().split("\n")[0]?.slice(0, 80) || key,
@@ -763,7 +778,7 @@ export function channelName(name: string): string {
 }
 
 /** Text split at paragraph (else line) breaks into parts of at most `max` characters. */
-export function splitNote(text: string, max = NOTE_MAX): string[] {
+export function splitNote(text: string, max: number = IMPORT_NOTE_CHARS): string[] {
   const out: string[] = [];
   let rest = text.trim();
   while (rest.length > max) {

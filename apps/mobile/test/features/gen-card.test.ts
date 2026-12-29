@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { aspectRatio, genCardWidth } from "../../src/features/files/gen-card-logic";
+import { aspectRatio } from "@dougbot/client/lib/generation-look";
+import { genCardWidth } from "../../src/features/files/gen-card-logic";
 
 const read = (path: string) => readFileSync(join(import.meta.dir, "../..", path), "utf8");
 

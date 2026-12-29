@@ -1,4 +1,5 @@
 import {
+  elapsedClock as clock,
   useAddReviewNote,
   useDecideVideoReview,
   useVideoReview,
@@ -7,26 +8,30 @@ import {
   type VideoReviewSummary,
 } from "@dougbot/client";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
-import { useCommentSteps } from "@dougbot/client/lib/review-comments";
 import { shownName } from "@dougbot/client/lib/shown-name";
 import { Button, Dialog, DialogBody, Icon, Spinner, Textarea } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
-import { type KeyboardEvent, type PointerEvent, useCallback, useEffect, useRef, useState } from "react";
+import { type KeyboardEvent, useCallback, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { ErrorState } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { CommentSteps } from "@/components/video-review/CommentSteps";
+import {
+  keepWatched,
+  noteRows,
+  percentOf,
+  scrubEvents,
+  useVideoClock,
+  useVideoComments,
+  watchedAt,
+} from "@/components/video-review/playback";
 import { ReviewComparison } from "@/components/video-review/ReviewComparison";
 import type { ReviewWords } from "@/components/video-review/words";
 import { useToast } from "@/lib/toast";
 import "@/components/video-review/timeline-studio.css";
 
-/** `48000` → `0:48`: the mock's short clock (the full page keeps frames). */
-export function clock(ms: number) {
-  const s = Math.max(0, Math.floor(ms / 1000));
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
-}
+export { clock, watchedAt };
 
 export function ReviewPreview({
   summary,
@@ -77,28 +82,6 @@ export function shownNotes(review: VideoReview): VideoReviewNote[] {
   return [...now, ...before].sort((a, b) => at(a) - at(b));
 }
 
-/**
- * Where this person stopped watching a version, kept in this browser (a convenience: nothing anyone else sees): the
- * piece opens there again and the timeline's lime shows how far they got, as the mock's. Seconds, per version.
- */
-const watchedKey = (reviewId: string, version: number) => `agentes.review.watched.${reviewId}.${version}`;
-export function watchedAt(reviewId: string, version: number): number {
-  try {
-    const ms = Number(localStorage.getItem(watchedKey(reviewId, version)));
-    return Number.isFinite(ms) && ms > 0 ? ms : 0;
-  } catch {
-    return 0;
-  }
-}
-function keepWatched(reviewId: string, version: number, ms: number) {
-  try {
-    if (ms > 0) localStorage.setItem(watchedKey(reviewId, version), String(Math.round(ms)));
-    else localStorage.removeItem(watchedKey(reviewId, version));
-  } catch {
-    // No storage here (a private window): the piece opens at its start, as before.
-  }
-}
-
 function FeaturedBody({
   review,
   w,
@@ -128,27 +111,18 @@ function FeaturedBody({
   const latest = review.versions.find((v) => v.version === review.version) ?? review.versions.at(-1);
   const image = latest?.pages[0] ?? review.cover;
   const imageVersion = latest?.pages[0] ? latest.version : (review.coverVersion ?? review.version);
-  const notes = shownNotes(review);
-  const unsent = review.notes.filter((n) => n.version === review.version && !n.sent).length;
+  const notes = useMemo(() => shownNotes(review), [review]);
+  const unsent = useMemo(() => notes.reduce((n, note) => n + Number(!note.sent), 0), [notes]);
   const maker = review.agent ?? review.sender ?? null;
   const makerShown = review.agent ? shownName(review.agent.name) : (review.sender?.name ?? "");
   const open = review.status === "in_review" && review.sender?.id !== me.user.id;
   const failed = () => toast.show(w.failed, "error");
   // Until the video says how long it is, the comments' own times stand in, so the pins have a place.
-  const span = Math.max(duration, ...notes.map((n) => (n.endMs ?? n.atMs ?? 0) + 1000));
-
-  // Playing, a fast clock for the timeline's lime (`timeupdate` comes only four times a second).
-  useEffect(() => {
-    const v = video.current;
-    if (!playing || !v) return;
-    let frame = 0;
-    const tick = () => {
-      setNowMs(Math.round(v.currentTime * 1000));
-      frame = requestAnimationFrame(tick);
-    };
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
-  }, [playing]);
+  const span = useMemo(
+    () => notes.reduce((end, n) => Math.max(end, (n.endMs ?? n.atMs ?? 0) + 1000), duration),
+    [duration, notes],
+  );
+  useVideoClock(video, playing, setNowMs);
 
   const toggle = useCallback(() => {
     const v = video.current;
@@ -166,16 +140,7 @@ function FeaturedBody({
     [span],
   );
 
-  const comments = useCommentSteps(
-    review.notes,
-    review.version,
-    nowMs,
-    (ms) => {
-      video.current?.pause();
-      seek(ms);
-    },
-    w,
-  );
+  const comments = useVideoComments(video, review.notes, review.version, nowMs, seek, w);
   const startComment = () => {
     video.current?.pause();
     setDraft({ atMs: design ? null : Math.round((video.current?.currentTime ?? nowMs / 1000) * 1000) });
@@ -207,28 +172,53 @@ function FeaturedBody({
     if (send) await decideAs("changes");
   };
 
-  const who = (n: VideoReviewNote) => {
-    const name = n.author?.id === me.user.id ? t("reviewHome.you") : (n.author?.name ?? "");
-    const said = n.fromClient
-      ? w.editor.fromPortal
-      : n.sent && n.version < review.version
-        ? w.version(n.version)
-        : n.sent && makerShown
-          ? t("reviewHome.sentTo", agentGrammar(makerShown))
-          : n.voice
-            ? w.voice
-            : "";
-    return [name, said].filter(Boolean).join(" · ");
-  };
-  const where = (n: VideoReviewNote) =>
-    n.atMs !== null
-      ? clock(n.atMs)
-      : n.page !== null
-        ? t("reviewHome.slide", { n: n.page })
-        : design
-          ? w.design.whole
-          : w.whole;
-  const timed = notes.filter((n) => n.atMs !== null);
+  const { go, current: selected } = comments;
+  const renderHistory = useMemo(() => {
+    const who = (n: VideoReviewNote) => {
+      const name = n.author?.id === me.user.id ? t("reviewHome.you") : (n.author?.name ?? "");
+      const said = n.fromClient
+        ? w.editor.fromPortal
+        : n.sent && n.version < review.version
+          ? w.version(n.version)
+          : n.sent && makerShown
+            ? t("reviewHome.sentTo", agentGrammar(makerShown))
+            : n.voice
+              ? w.voice
+              : "";
+      return [name, said].filter(Boolean).join(" · ");
+    };
+    const where = (n: VideoReviewNote) =>
+      n.atMs !== null
+        ? clock(n.atMs)
+        : n.page !== null
+          ? t("reviewHome.slide", { n: n.page })
+          : design
+            ? w.design.whole
+            : w.whole;
+    return noteRows(notes, (n, active) => (
+      <li key={n.id} className="rh-note" data-previous={(n.sent && n.version < review.version) || undefined}>
+        {n.atMs !== null && !design ? (
+          <button type="button" className="rh-tc" onClick={() => go(n)} aria-current={active || undefined}>
+            {where(n)}
+          </button>
+        ) : (
+          <span className="rh-tc rh-tc--whole">{where(n)}</span>
+        )}
+        <span className="rh-note__text">
+          <span className="rh-note__body">{n.body || (n.kind ? w.kinds[n.kind] : "")}</span>
+          <small>{who(n)}</small>
+        </span>
+      </li>
+    ));
+  }, [notes, me.user.id, makerShown, t, w, design, review.version, go]);
+  const history = useMemo(
+    () => (
+      <ul className="rh-notes__list" aria-label={t("reviewHome.comments")}>
+        {renderHistory(selected)}
+      </ul>
+    ),
+    [renderHistory, selected, t],
+  );
 
   const fullLink = (
     <Link to="/org/$orgId/review/$reviewId" params={{ orgId: org.id, reviewId: review.id }} className="rh-more__link">
@@ -335,7 +325,7 @@ function FeaturedBody({
 
       {!design && (
         <>
-          <Timeline nowMs={nowMs} span={span} notes={timed} all={notes} onSeek={seek} onNote={comments.go} w={w} />
+          <Timeline nowMs={nowMs} span={span} notes={notes} onSeek={seek} onNote={comments.go} w={w} />
           {latest && <CommentSteps steps={comments} w={w} />}
         </>
       )}
@@ -344,28 +334,7 @@ function FeaturedBody({
         {notes.length === 0 ? (
           <p className="rh-notes__none">{open ? t("reviewHome.noComments") : t("reviewHome.noCommentsClosed")}</p>
         ) : (
-          <ul className="rh-notes__list" aria-label={t("reviewHome.comments")}>
-            {notes.map((n) => (
-              <li key={n.id} className="rh-note" data-previous={(n.sent && n.version < review.version) || undefined}>
-                {n.atMs !== null && !design ? (
-                  <button
-                    type="button"
-                    className="rh-tc"
-                    onClick={() => comments.go(n)}
-                    aria-current={comments.current?.id === n.id || undefined}
-                  >
-                    {where(n)}
-                  </button>
-                ) : (
-                  <span className="rh-tc rh-tc--whole">{where(n)}</span>
-                )}
-                <span className="rh-note__text">
-                  <span className="rh-note__body">{n.body || (n.kind ? w.kinds[n.kind] : "")}</span>
-                  <small>{who(n)}</small>
-                </span>
-              </li>
-            ))}
-          </ul>
+          history
         )}
       </div>
 
@@ -483,7 +452,6 @@ function Timeline({
   nowMs,
   span,
   notes,
-  all,
   onSeek,
   onNote,
   w,
@@ -491,26 +459,34 @@ function Timeline({
   nowMs: number;
   span: number;
   notes: VideoReviewNote[];
-  all: VideoReviewNote[];
   onSeek: (ms: number) => void;
   onNote: (note: VideoReviewNote) => void;
   w: ReviewWords;
 }) {
   const { t } = useTranslation();
-  const bar = useRef<HTMLDivElement>(null);
-  const pct = (ms: number) => `${span > 0 ? Math.min(100, Math.max(0, (ms / span) * 100)) : 0}%`;
-  const msAt = (clientX: number) => {
-    const box = bar.current?.getBoundingClientRect();
-    if (!box || box.width === 0) return 0;
-    return Math.round(Math.min(1, Math.max(0, (clientX - box.left) / box.width)) * span);
-  };
-  const down = (e: PointerEvent<HTMLDivElement>) => {
-    e.currentTarget.setPointerCapture?.(e.pointerId);
-    onSeek(msAt(e.clientX));
-  };
-  const move = (e: PointerEvent<HTMLDivElement>) => {
-    if (e.currentTarget.hasPointerCapture?.(e.pointerId)) onSeek(msAt(e.clientX));
-  };
+  const pins = useMemo(
+    () => (
+      <ul className="rh-tl__pins" aria-label={t("reviewHome.pins")}>
+        {notes.map((n, i) => {
+          if (n.atMs === null) return null;
+          const number = i + 1;
+          return (
+            <li key={n.id} style={{ insetInlineStart: percentOf(n.atMs, span) }}>
+              <button
+                type="button"
+                className="rh-pin"
+                aria-label={t("reviewHome.pin", { n: number, time: clock(n.atMs) })}
+                onClick={() => onNote(n)}
+              >
+                {number}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    ),
+    [notes, span, onNote, t],
+  );
   const key = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
       e.preventDefault();
@@ -520,7 +496,6 @@ function Timeline({
   return (
     <div className="rh-tl">
       <div
-        ref={bar}
         className="rh-tl__bar"
         role="slider"
         tabIndex={0}
@@ -529,30 +504,13 @@ function Timeline({
         aria-valuemax={Math.round(span)}
         aria-valuenow={Math.round(nowMs)}
         aria-valuetext={clock(nowMs)}
-        onPointerDown={down}
-        onPointerMove={move}
+        {...scrubEvents(span, onSeek)}
         onKeyDown={key}
       >
         <span className="rh-tl__line" />
-        <span className="rh-tl__done" style={{ width: pct(nowMs) }} />
+        <span className="rh-tl__done" style={{ width: percentOf(nowMs, span) }} />
       </div>
-      <ul className="rh-tl__pins" aria-label={t("reviewHome.pins")}>
-        {notes.map((n) => {
-          const number = all.indexOf(n) + 1;
-          return (
-            <li key={n.id} style={{ insetInlineStart: pct(n.atMs ?? 0) }}>
-              <button
-                type="button"
-                className="rh-pin"
-                aria-label={t("reviewHome.pin", { n: number, time: clock(n.atMs ?? 0) })}
-                onClick={() => onNote(n)}
-              >
-                {number}
-              </button>
-            </li>
-          );
-        })}
-      </ul>
+      {pins}
     </div>
   );
 }

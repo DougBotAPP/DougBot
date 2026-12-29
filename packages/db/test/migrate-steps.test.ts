@@ -57,13 +57,37 @@ test("an index of a busy table is built in no transaction, and again when a buil
     expect(await refusal(db)).toContain("CONCURRENTLY cannot run inside a transaction block");
     await migrateInSteps(db, migrationsFolder, beforeBusy + 1);
     expect(await state()).toEqual({ applied: beforeBusy + 1, valid: 3 });
-    // Builds that were cut short: their indexes are there, invalid, and the migration unrecorded.
-    await pg.exec(
-      `update pg_index set indisvalid = false where indexrelid = any (${BUSY});
-       delete from drizzle.__drizzle_migrations where created_at = ${migrations[beforeBusy]?.folderMillis}`,
-    );
+    // b1cbe33e18, 36eb6c364b. A retry can itself stop after any committed statement.
+    const build = migrations[beforeBusy];
+    if (!build) throw new Error("Missing operator indexes");
+    for (let cut = 0; cut <= build.sql.length; cut++) {
+      await pg.exec(
+        `update pg_index set indisvalid = false where indexrelid = any (${BUSY});
+         delete from drizzle.__drizzle_migrations where created_at = ${build.folderMillis}`,
+      );
+      for (const statement of build.sql.slice(0, cut)) await pg.exec(statement);
+      await migrateInSteps(db, migrationsFolder, beforeBusy + 1);
+      expect(await state()).toEqual({ applied: beforeBusy + 1, valid: 3 });
+    }
     await migrateInSteps(db, migrationsFolder);
     expect(await state()).toEqual({ applied: migrations.length, valid: 3 });
+    // Interrupt the installation's extra schema before creation, during the build and just before recording it.
+    for (const cut of ["missing", "invalid", "built"]) {
+      await pg.exec("delete from drizzle.__extra_schema");
+      const names = [
+        "usage_records_plan_day_idx",
+        "autonomy_signals_wake_trigger_idx",
+        "marketplace_installs_key_idx",
+        "marketplace_listings_feed_item_idx",
+      ];
+      const indexes = `array[${names.map((name) => `'${name}'`).join(",")}]::regclass[]`;
+      if (cut === "missing") await pg.exec(`drop index ${names.join(",")}`);
+      if (cut === "invalid")
+        await pg.exec(`update pg_index set indisvalid = false where indexrelid = any (${indexes})`);
+      await migrateInSteps(db, migrationsFolder);
+      const { rows } = await pg.query(`select indisvalid from pg_index where indexrelid = any (${indexes})`);
+      expect(rows).toEqual(names.map(() => ({ indisvalid: true })));
+    }
   } finally {
     await pg.close();
   }

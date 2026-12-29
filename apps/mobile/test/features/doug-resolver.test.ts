@@ -1,12 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { serverBody } from "@dougbot/client/lib/message-body";
 import { proofLine, proofOf } from "@dougbot/client/lib/proof";
-import { resources } from "@dougbot/i18n";
-import { LOCALE_CODES } from "@dougbot/i18n/locale";
+import { type AppLocale, LOCALE_CODES } from "@dougbot/i18n/locale";
 import { compileBlock, parseBlockSpec, viewBlock } from "@dougbot/ui/blocks/spec";
-import i18next from "i18next";
-import { FEATURES } from "../../src/features/i18n/locales";
-import { withMobileKeys } from "../../src/i18n/merge";
+import { translator } from "./fixtures";
 
 /**
  * What the phone's next build gets of the solver work (docs/adr/doug-0038 to doug-0041 and the 2026-11-20 addendum
@@ -15,14 +12,7 @@ import { withMobileKeys } from "../../src/i18n/merge";
 
 const source = (path: string) => Bun.file(new URL(`../../src/${path}`, import.meta.url).pathname).text();
 
-/** The app's `t` in one language, as it loads it: the shared strings with the phone's own. */
-async function appT(code: string) {
-  const i18n = i18next.createInstance();
-  const shared = (resources as Record<string, { translation: Record<string, unknown> }>)[code]?.translation ?? {};
-  const merged = withMobileKeys({ [code]: { translation: shared } }, { [code]: FEATURES[code as never] })[code];
-  await i18n.init({ lng: code, resources: { [code]: merged ?? {} }, interpolation: { escapeValue: false } });
-  return i18n.t;
-}
+const appT = (code: AppLocale) => translator(code, false);
 
 describe("proof on delivery (doug-0040)", () => {
   test("files already shown as cards and tasks as chips aren't said again; the rest behind +N", () => {
@@ -134,7 +124,7 @@ describe("the learned line's routine offer (ADR 0120 addendum 2026-11-20)", () =
     expect(after.parts.map((p) => p.kind)).toEqual(["note"]);
     // The phone's block presses them through `POST …/blocks/{id}/acts/{act}` (`useBlockAct`), once.
     const block = await source("features/blocks/SpecBlock.tsx");
-    expect(block).toContain("const acting = useBlockAct(orgId, id);");
+    expect(block).toContain("= useBlockActions(");
     expect(block).toContain("if (b.act) copy.act(b.act);");
     expect(block).toContain("(b.act !== null && copy.acting)");
   });

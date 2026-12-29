@@ -1,7 +1,6 @@
 import { holdEvents, type PubSub } from "@dougbot/adapters";
 import {
   and,
-  arrayContains,
   asc,
   type Database,
   type Executor,
@@ -12,6 +11,7 @@ import {
   rowsOf,
   schema,
   sql,
+  textArray,
 } from "@dougbot/db";
 import {
   AUTO_MODEL,
@@ -42,11 +42,13 @@ import { actingFor } from "./audit-chain";
 import { type AutonomySettings, autonomySettings, chosenAutonomy } from "./autonomy-settings";
 import { isComputerBrain } from "./brains/types";
 import { BUSY_MESSAGE_MODES, type BusyMessageMode, isBusyMessageMode } from "./busy-mode";
-import { caches, markOrgResource } from "./cache";
+import { cached, caches, cachesEnabled, markOrgResource } from "./cache";
 import { newAgentCliSession } from "./cli-session/default";
 import { modelInfoFor, usableCredentialRow } from "./credentials";
 import { ConflictError, ForbiddenError, isUniqueViolation, NotFoundError, ValidationError } from "./errors";
 import { publishAgentsChanged } from "./events";
+import { addToGroup } from "./groups";
+import { forgetHandleCaches, freeHandle, HANDLE_PATTERN, lockHandles, takenHandles, withHandleLock } from "./handles";
 import type { CommandApproval } from "./missions";
 import { recordOperatorEvent } from "./operator-events";
 import { can, getMembership, type Membership, requireActiveMembership, requirePermission } from "./organizations";
@@ -79,33 +81,7 @@ export type MediaImageVia = (typeof MEDIA_IMAGE_VIAS)[number];
 
 export type Agent = typeof agents.$inferSelect;
 
-export const HANDLE_PATTERN = /^[a-z0-9][a-z0-9_-]{1,31}$/;
-
-/** Every handle an agent can't take: the other agents' (archived and deleted ones too), the ones they had, people's. */
-export async function takenHandles(db: Executor, orgId: string, exceptAgentId?: string): Promise<Set<string>> {
-  const [bots, people] = await Promise.all([
-    db
-      .select({ id: agents.id, handle: agents.handle, previous: agents.previousHandles })
-      .from(agents)
-      .where(eq(agents.orgId, orgId)),
-    db
-      .select({ handle: organizationMembers.handle })
-      .from(organizationMembers)
-      .where(eq(organizationMembers.orgId, orgId)),
-  ]);
-  return new Set([
-    ...bots.flatMap((b) => (b.id === exceptAgentId ? [] : [b.handle, ...b.previous])),
-    ...people.flatMap((p) => (p.handle ? [p.handle] : [])),
-  ]);
-}
-
-/** `base` with the first free number after a dash (`scout` → `scout-2`) in 32 characters, as the apps suggest. */
-export function freeHandle(base: string, taken: Set<string>) {
-  for (let n = 2; ; n++) {
-    const handle = `${base.slice(0, 31 - String(n).length).replace(/[-_]+$/, "")}-${n}`;
-    if (!taken.has(handle)) return handle;
-  }
-}
+export { freeHandle, HANDLE_PATTERN, takenHandles } from "./handles";
 
 /** "@ada is taken", with the first free one (`ada-2`) for the apps to offer. */
 const handleTaken = (handle: string, taken: Set<string>) => {
@@ -381,12 +357,6 @@ export async function createAgent(
   // talks to it but isn't shown the details of every agent made while the person was alone.
   const personal = await isPersonalWorkspace(db, orgId);
   const mode = audienceMode ?? (ownerUserId && personal ? ("owner" as const) : undefined);
-  // Another agent's old handle still names that agent.
-  const [held] = await db
-    .select({ id: agents.id })
-    .from(agents)
-    .where(and(eq(agents.orgId, orgId), arrayContains(agents.previousHandles, [values.handle])));
-  if (held) throw handleTaken(values.handle, await takenHandles(db, orgId));
   // An agent born on "Automático" is automatic on every brain: switched to Claude Code or Codex later, it
   // starts with the model and effort picked per run (written here, so agents made before Automático keep theirs).
   const brainAuto = isAutoModel(values.model) ? { brainModel: AUTO_MODEL, brainEffort: AUTO_MODEL } : {};
@@ -401,7 +371,10 @@ export async function createAgent(
   try {
     // One transaction: a value refused on the way (a role of its editors that isn't the workspace's) makes no agent.
     agent = await db.transaction(async (raw) => {
+      await lockHandles(raw, orgId);
       const tx = raw as unknown as Database;
+      const held = await takenHandles(tx, orgId, undefined, values.handle);
+      if (held.has(values.handle)) throw handleTaken(values.handle, await takenHandles(tx, orgId));
       const [row] = await tx
         .insert(agents)
         .values({
@@ -675,8 +648,6 @@ export async function updateAgent(
       : { ...cleaned, autonomyBrakes: chosenAutonomy({ ...current.autonomyBrakes, ...cleaned.autonomyBrakes }) };
   await validateAgentFields(db, orgId, input);
   const handle = input.handle;
-  const taken = handle === undefined ? null : await takenHandles(db, orgId, agentId);
-  if (handle !== undefined && taken?.has(handle)) throw handleTaken(handle, taken);
   const owner = input.ownerUserId;
   const before = owner !== undefined ? current : null;
   // Who answers for it says nothing of what it thinks with: its plan stays while it serves the agent, and only with no
@@ -726,19 +697,21 @@ export async function updateAgent(
     // Its role draws its bot on its desktop's wallpaper and pins T3 Code on a programmer's dock (doug-0163).
     (stored.role !== undefined && !sameAgentValue(current.role, stored.role)) ||
     (owner !== undefined && owner !== current.ownerUserId);
-  let agent: Agent | undefined;
-  try {
-    [agent] = await db
-      .update(agents)
-      .set({ ...stored, ...level, ...handover, ...previous, ...editors, updatedAt: new Date() })
-      .where(and(eq(agents.id, agentId), eq(agents.orgId, orgId), isNull(agents.deletedAt)))
-      .returning();
-  } catch (error) {
-    // Taken since it was read: that read still names a free one, and a read now would fail inside a caller's
-    // transaction (`editAgent`), which the violation aborted.
-    if (handle !== undefined && taken && isUniqueViolation(error)) throw handleTaken(handle, taken);
-    throw error;
-  }
+  const save = async (tx: Executor) => {
+    const taken = handle === undefined ? null : await takenHandles(tx, orgId, agentId);
+    if (handle !== undefined && taken?.has(handle)) throw handleTaken(handle, taken);
+    try {
+      return await tx
+        .update(agents)
+        .set({ ...stored, ...level, ...handover, ...previous, ...editors, updatedAt: new Date() })
+        .where(and(eq(agents.id, agentId), eq(agents.orgId, orgId), isNull(agents.deletedAt)))
+        .returning();
+    } catch (error) {
+      if (handle !== undefined && taken && isUniqueViolation(error)) throw handleTaken(handle, taken);
+      throw error;
+    }
+  };
+  const [agent] = handle === undefined ? await save(db) : await withHandleLock(db, orgId, save);
   if (!agent) throw new NotFoundError("Agent not found");
   caches.agents.delete(`${orgId}:${agentId}`);
   caches.agents.delete(`${orgId}:team`);
@@ -754,9 +727,7 @@ export async function updateAgent(
     (handle !== undefined && handle !== current.handle)
   ) {
     // What other runs read of it (who is in a channel, archived and old handles) names it as it is now.
-    caches.agents.delete(`${orgId}:archived`);
-    caches.agents.delete(`${orgId}:old-handles`);
-    caches.channelMembers.deletePrefix(`${orgId}:`);
+    forgetHandleCaches(orgId);
   }
   if (before && newOwner && (!kept || kept.brainAccountId !== before.brainAccountId)) {
     await recordAudit(db, {
@@ -935,9 +906,7 @@ function forgetAgentCaches(orgId: string, agentId: string) {
   caches.agents.delete(`${orgId}:team`);
   caches.agents.delete(`${orgId}:right-hand`);
   markOrgResource(orgId, "cliSessionAgents");
-  caches.agents.delete(`${orgId}:archived`);
-  caches.agents.delete(`${orgId}:old-handles`);
-  caches.channelMembers.deletePrefix(`${orgId}:`);
+  forgetHandleCaches(orgId);
 }
 
 export async function archiveAgent(
@@ -979,10 +948,7 @@ export async function archiveAgent(
   if (gone) await publishAgentsChanged(pubsub, orgId);
 }
 
-/**
- * Brings an archived agent back (an archive's Undo, ADR 0137): its handle was kept for it all along (`takenHandles`
- * holds archived agents'), so nothing else took it meanwhile. Not a deleted one.
- */
+/** Undo an archive (ADR 0137). A person may have claimed this handle while the agent was away. */
 export async function unarchiveAgent(
   db: Database,
   actorId: string,
@@ -991,11 +957,23 @@ export async function unarchiveAgent(
   options: { pubsub?: PubSub } = {},
 ) {
   await requireAgentManager(db, actorId, orgId, agentId);
-  const [back] = await db
-    .update(agents)
-    .set({ archivedAt: null, updatedAt: new Date() })
-    .where(and(eq(agents.id, agentId), eq(agents.orgId, orgId), isNull(agents.deletedAt)))
-    .returning({ name: agents.name, handle: agents.handle });
+  const [back] = await withHandleLock(db, orgId, async (tx) => {
+    const target = and(eq(agents.id, agentId), eq(agents.orgId, orgId), isNull(agents.deletedAt));
+    const [claimed] = await tx
+      .select({ handle: agents.handle })
+      .from(agents)
+      .innerJoin(
+        organizationMembers,
+        and(eq(organizationMembers.orgId, agents.orgId), eq(organizationMembers.handle, agents.handle)),
+      )
+      .where(target);
+    if (claimed) throw handleTaken(claimed.handle, await takenHandles(tx, orgId, agentId));
+    return tx
+      .update(agents)
+      .set({ archivedAt: null, updatedAt: new Date() })
+      .where(target)
+      .returning({ name: agents.name, handle: agents.handle });
+  });
   if (!back) throw new NotFoundError("Agent not found");
   await recordAudit(db, {
     orgId,
@@ -1125,13 +1103,13 @@ export const agentView = (a: Agent) => ({
 });
 
 /** A handle as a tool's input names it ("@Ada ") → as stored ("ada"). */
-export const handleOf = (raw: unknown) => String(raw).replace(/^@/, "").trim().toLowerCase();
+export const handleOf = (raw: unknown) => String(raw).trimStart().replace(/^@/, "").trim().toLowerCase();
 
 /**
  * `handles` with the import ids they were written as read as their agents' handles now. An import gave an agent the other app's id
  * cut to 32 characters (`agent-e9665a97-c8d5-423f-ae59-25`, OpenBot.run's) until migration 0132 named it, and
  * routines, memory and messages written before still cite it: that handle is read again from the import's key
- * (`import_items.key`), never stored, and names the agent while no agent here has it as its own.
+ * (`import_items.key`), never stored, and names the agent while no person or agent here has it as their own.
  */
 async function importedHandles(db: Executor, orgId: string, handles: string[]): Promise<string[]> {
   const old = handles.filter((h) => HANDLE_PATTERN.test(h) && isIdHandle(h));
@@ -1146,12 +1124,13 @@ async function importedHandles(db: Executor, orgId: string, handles: string[]): 
         eq(importItems.orgId, orgId),
         eq(importItems.kind, "agent"),
         isNull(agents.archivedAt),
-        inArray(key, old),
+        sql`${key} = any(${textArray([...new Set(old)])})`,
+        sql`not exists (select 1 from ${organizationMembers} om where om.org_id = ${orgId}::uuid and om.handle = ${key})`,
         sql`not exists (select 1 from ${agents} held where held.org_id = ${orgId}::uuid and held.handle = ${key})`,
       ),
     )
     // Two people who imported the same file: the first import held the handle (the second got a suffix).
-    .orderBy(key, asc(importItems.createdAt));
+    .orderBy(key, asc(importItems.createdAt), asc(importItems.id));
   const now = new Map(rows.map((r) => [r.old, r.handle]));
   return handles.map((h) => now.get(h) ?? h);
 }
@@ -1166,7 +1145,7 @@ type Named = { id: string; handle: string };
  * here drops it, another replica's within the cache's TTL.
  */
 function loadOldHandles(db: Executor, orgId: string): Promise<Map<string, Named>> {
-  return caches.agents.getOrLoad(`${orgId}:old-handles`, async () => {
+  return cached(db, caches.agents, `${orgId}:old-handles`, async () => {
     const rows = rowsOf<Named & { old: string }>(
       await db.execute(sql`select distinct on (u.old) u.old, ag.id, ag.handle
         from ${agents} ag cross join unnest(ag.previous_handles) as u(old)
@@ -1177,7 +1156,7 @@ function loadOldHandles(db: Executor, orgId: string): Promise<Map<string, Named>
         order by u.old, ag.created_at`),
     );
     return new Map(rows.map((r) => [r.old, { id: r.id, handle: r.handle }]));
-  }) as Promise<Map<string, Named>>;
+  });
 }
 
 /**
@@ -1199,7 +1178,7 @@ export async function currentHandles(db: Executor, orgId: string, handles: strin
 /** The old handles that still name each agent (`loadOldHandles`), by its id. */
 export async function oldHandlesByAgent(db: Executor, orgId: string): Promise<Map<string, string[]>> {
   const out = new Map<string, string[]>();
-  for (const [old, a] of await loadOldHandles(db, orgId)) out.set(a.id, [...(out.get(a.id) ?? []), old]);
+  for (const [old, a] of await loadOldHandles(db, orgId)) addToGroup(out, a.id, old);
   return out;
 }
 
@@ -1221,16 +1200,49 @@ export async function agentsByHandle(db: Executor, orgId: string, raw: unknown, 
               isNull(options.archived ? agents.deletedAt : agents.archivedAt),
             ),
           );
-  const missing = handles.filter((h) => !rows.some((r) => r.handle === h));
-  /** The row a handle as written names, an old one included. */
-  const rowOf = (h: unknown) => {
-    const now = current[written.indexOf(handleOf(h))] ?? handleOf(h);
-    return rows.find((r) => r.handle === now);
+  const byHandle = new Map(rows.map((row) => [row.handle, row]));
+  const missing = handles.filter((h) => !byHandle.has(h));
+  const aliases = new Map(written.map((h, i) => [h, current[i] ?? h]));
+  const rowOf = (raw: unknown) => {
+    const h = handleOf(raw);
+    return byHandle.get(aliases.get(h) ?? h);
   };
   return { handles, rows, missing, rowOf };
 }
 
 /** `getAgent` through the per-process cache (run path). */
 export function getAgentCached(db: Database, orgId: string, agentId: string): Promise<Agent | null> {
-  return caches.agents.getOrLoad(`${orgId}:${agentId}`, () => getAgent(db, orgId, agentId)) as Promise<Agent | null>;
+  return cached(db, caches.agents, `${orgId}:${agentId}`, () => getAgent(db, orgId, agentId));
+}
+
+const matchingAgents = (orgId: string, ids: string[]) =>
+  and(eq(agents.orgId, orgId), inArray(agents.id, ids), isNull(agents.deletedAt));
+
+/** A roster uses only the computer and builtin. Reuse full cached agents, filling all misses together. */
+export function agentHomes(db: Database, orgId: string, ids: string[]) {
+  if (!cachesEnabled(db))
+    return db
+      .select({ id: agents.id, orgId: agents.orgId, machineId: agents.machineId, builtin: agents.builtin })
+      .from(agents)
+      .where(matchingAgents(orgId, ids));
+  return cachedAgentRows(db, orgId, ids);
+}
+
+export function cachedAgentRows(db: Database, orgId: string, ids: string[]) {
+  if (ids.length === 1) return Promise.all(ids.map((id) => getAgentCached(db, orgId, id)));
+  const missing: string[] = [];
+  // cached registers each miss synchronously, before the next microtask issues the shared query.
+  const batch = Promise.resolve().then(async () => {
+    if (!missing.length) return new Map<string, Agent>();
+    const rows = await db.select().from(agents).where(matchingAgents(orgId, missing));
+    return new Map(rows.map((a) => [a.id, a]));
+  });
+  return Promise.all(
+    [...new Set(ids)].map((id) =>
+      cached<Agent | null>(db, caches.agents, `${orgId}:${id}`, async () => {
+        missing.push(id);
+        return (await batch).get(id.toLowerCase()) ?? null;
+      }),
+    ),
+  );
 }

@@ -1,6 +1,8 @@
+import { addToGroup } from "@dougbot/ui/groups";
 import type { ApiClient } from "../api/client";
 import { ApiError } from "../api/http";
 import type { AccessInput, AccessScope, AccessState, AccessTool, AgentAccess, ScopeGrant, ToolRef } from "../api/types";
+import { rowLookup } from "./row-lookup";
 
 /**
  * One access model for everything an agent can use: per connector (and per
@@ -127,7 +129,10 @@ function builtinResources(builtins: AccessScope[], all: boolean): AccessResource
   for (const s of builtins) {
     const area = builtinArea(s.scope);
     // A scope with no tools has no level to show; its grant is still saved back (`inputFromAccess` reads the tree).
-    if (area && s.tools.length > 0) by.set(area, [...(by.get(area) ?? []), s]);
+    if (!area || !s.tools.length) continue;
+    const scopes = by.get(area);
+    if (scopes) scopes.push(s);
+    else by.set(area, [s]);
   }
   const order = (a: string) => (AREA_ORDER.includes(a) ? AREA_ORDER.indexOf(a) : AREA_ORDER.length);
   return [...by.entries()]
@@ -163,6 +168,9 @@ export function resourcesOf(access: AgentAccess): AccessResource[] {
   return [...access.connectors.map(connectorResource), ...builtinResources(access.builtins, access.all)];
 }
 
+/** Resolve a matrix row in column order, keeping the first resource with each id. */
+export const accessCell = rowLookup<AccessResource>((r) => r.id, "first");
+
 /** The tools a level gives (sensitive ones included: they still ask). */
 export function toolsAt(r: Pick<AccessResource, "tools" | "readScopes">, level: LevelState): AccessTool[] {
   if (level === "write") return r.tools;
@@ -181,19 +189,17 @@ export function levelOf(r: AccessResource): LevelState {
   const top: Level = r.levels.includes("write") ? "write" : "read";
   // Nothing to compare (a server not reviewed yet): the whole connection or its read scope says what was chosen.
   if (tools.length === 0) return r.whole ? top : r.readGranted ? "read" : "none";
-  const granted = tools.filter((t) => on(t.state));
-  if (granted.length === 0) return "none";
-  const reads = toolsAt(r, "read");
-  const onlyReads = reads.length === tools.length;
-  if (granted.length === tools.length) {
-    // Every tool is a read tool: "Ler" unless the whole connection is granted.
-    if (onlyReads && r.levels.includes("read") && !r.whole) return "read";
-    return top;
+  const reads = new Set(r.readScopes);
+  let granted = 0;
+  let matchesRead = r.levels.includes("read");
+  for (const tool of tools) {
+    const enabled = on(tool.state);
+    if (enabled) granted++;
+    if (matchesRead && enabled !== reads.has(tool.scope)) matchesRead = false;
   }
-  if (r.levels.includes("read") && granted.length === reads.length && granted.every((t) => reads.includes(t))) {
-    return "read";
-  }
-  return "custom";
+  if (!granted) return "none";
+  if (matchesRead && (granted < tools.length || !r.whole)) return "read";
+  return granted === tools.length ? top : "custom";
 }
 
 /** Every resource's level, by id. */
@@ -204,7 +210,33 @@ export function levelsOf(access: AgentAccess | undefined): Record<string, LevelS
 
 /** One resource's level (`connector:{connectionId}` or `area:{area}`); none when unknown. */
 export function levelIn(access: AgentAccess | undefined, resourceId: string): LevelState {
-  return levelsOf(access)[resourceId] ?? "none";
+  if (!access) return "none";
+  if (resourceId.startsWith("connector:")) {
+    const id = resourceId.slice("connector:".length);
+    for (let i = access.connectors.length - 1; i >= 0; i--) {
+      const c = access.connectors[i];
+      if (c?.connectionId === id) return levelOf(connectorResource(c));
+    }
+    return "none";
+  }
+  const area = builtinResources(access.builtins, access.all).find((r) => r.id === resourceId);
+  return area ? levelOf(area) : "none";
+}
+
+/** Build once per connector list, in directory order. As in levelsOf, the last entry for an id wins. */
+export function connectorUsers<T extends { id: string }>(agents: T[], byAgent: ReadonlyMap<string, AgentAccess>) {
+  const users = new Map<string, T[]>();
+  for (const agent of agents) {
+    const tree = byAgent.get(agent.id);
+    if (!tree) continue;
+    const active = new Set<string>();
+    for (const c of tree.connectors) {
+      if (levelOf(connectorResource(c)) === "none") active.delete(c.connectionId);
+      else active.add(c.connectionId);
+    }
+    for (const id of active) addToGroup(users, id, agent);
+  }
+  return users;
 }
 
 /** The level everyone has ("Todos os agentes"), or null when they differ (or there is nobody). */

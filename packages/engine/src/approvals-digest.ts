@@ -1,11 +1,11 @@
 import type { PubSub } from "@dougbot/adapters";
 import { and, asc, type Database, type Executor, eq, gt, rowsOf, schema, sql } from "@dougbot/db";
 import { activeCoversTo } from "./approval-covers";
-import { adminsDecide, decidableBySql, decidingKeys, notifiedIds } from "./approvals";
+import { decidableBySql, notifiedByApproval, recipientFields } from "./approvals";
 import { personAgentDmKey } from "./dms";
 import { NotFoundError } from "./errors";
 import { stringsOf } from "./format";
-import { enqueue } from "./outbox";
+import { enqueue, enqueueMissing } from "./outbox";
 import { defineLodiLane } from "./right-hand-lane";
 import { readLodiPrefs } from "./right-hand-prefs";
 import { lodiFor, postFromLodi, saidOnce, setCardOnMessage } from "./right-hand-proactive";
@@ -47,17 +47,32 @@ const MAX_ON_CARD = 50;
 
 /** Queues the digest's job for these people, on the next 10-minute mark at least 10 minutes from `now`. */
 export async function queueApprovalsDigest(db: Executor, orgId: string, userIds: string[], now = new Date()) {
+  const ids = [...new Set(userIds)];
+  if (!ids.length) return;
   const runAt = new Date(Math.ceil((now.getTime() + WAIT_MS) / WAIT_MS) * WAIT_MS);
-  for (const userId of new Set(userIds)) {
+  const kind = APPROVALS_DIGEST_JOB;
+  const prefix = `${kind}:${orgId}:`;
+  const slot = runAt.toISOString();
+  const userId = ids[0];
+  if (ids.length === 1 && userId !== undefined) {
     await enqueue(db, {
       orgId,
-      kind: APPROVALS_DIGEST_JOB,
+      kind,
       payload: { userId },
       runAt,
-      dedupeKey: `${APPROVALS_DIGEST_JOB}:${orgId}:${userId}:${runAt.toISOString()}`,
+      dedupeKey: `${prefix}${userId}:${slot}`,
       maxAttempts: 4,
     });
+    return;
   }
+  await enqueueMissing(
+    db,
+    kind,
+    sql`
+    select ${orgId}::uuid, ${prefix}::text || person || ':' || ${slot}, jsonb_build_object('userId', person),
+      ${slot}::timestamptz from jsonb_array_elements_text(${JSON.stringify(ids)}::jsonb) as person`,
+    4,
+  );
 }
 
 /**
@@ -78,7 +93,7 @@ export async function digestWaitingOn(db: Database, orgId: string, userId: strin
   // clock `notifiedIds` reads its covers on.
   const covers = (await activeCoversTo(db, orgId, userId)).length > 0;
   const rows = await db
-    .select()
+    .select(recipientFields)
     .from(approvals)
     .where(
       and(
@@ -89,27 +104,13 @@ export async function digestWaitingOn(db: Database, orgId: string, userId: strin
         covers ? undefined : sql`not ${toldSomeoneElse(userId)}`,
       ),
     )
-    .orderBy(asc(approvals.createdAt))
+    .orderBy(asc(approvals.createdAt), asc(approvals.id))
     .limit(200);
-  // Who is told depends on these alone, and most of a person's approvals share them. An access request goes to who
-  // manages its own agent (`approverIds`, ADR 0085 addendum of 2026-11-17): its agent is part of what it depends on.
-  const toldOf = new Map<string, Promise<string[]>>();
-  const mine: string[] = [];
-  for (const row of rows) {
-    const key = JSON.stringify([
-      decidingKeys(row),
-      adminsDecide(row),
-      adminsDecide(row) ? row.agentId : null,
-      row.ownerUserId,
-      row.approvers,
-      row.requestedByUserId,
-      row.highRisk,
-    ]);
-    const told = toldOf.get(key) ?? notifiedIds(db, row);
-    toldOf.set(key, told);
-    if ((await told).includes(userId)) mine.push(row.id);
-  }
-  return mine.slice(0, MAX_ON_CARD);
+  const told = await notifiedByApproval(db, rows);
+  return rows
+    .filter((row) => told.get(row)?.includes(userId))
+    .slice(0, MAX_ON_CARD)
+    .map((row) => row.id);
 }
 
 /**
@@ -143,19 +144,28 @@ export async function postApprovalsDigest(
   payload: Record<string, unknown>,
   now = new Date(),
 ): Promise<boolean> {
-  const { db } = deps;
   const userId = typeof payload.userId === "string" ? payload.userId : "";
-  if (!userId) return false;
+  return !!userId && (await digestCardIds(deps, orgId, userId, now)).length > 0;
+}
+
+/** Only an approval actually listed on the card can yield its reminder to the digest. */
+export async function digestCardIds(
+  deps: { db: Database; pubsub?: PubSub },
+  orgId: string,
+  userId: string,
+  now: Date,
+): Promise<string[]> {
+  const { db } = deps;
   // Someone who left since the job was queued has nothing waiting.
   const member = await readLodiPrefs(db, orgId, userId).catch((error) => {
     if (error instanceof NotFoundError) return null;
     throw error;
   });
-  if (!member || member.prefs.digestOff) return false;
+  if (!member || member.prefs.digestOff) return [];
   const lodi = await lodiFor(db, orgId, userId);
-  if (!lodi) return false;
+  if (!lodi) return [];
   const waiting = await digestWaitingOn(db, orgId, userId, now);
-  if (waiting.length < DIGEST_FROM) return false;
+  if (waiting.length < DIGEST_FROM) return [];
 
   const fresh = (tx: Executor) => lastCard(tx, orgId, lodi.id, userId, new Date(now.getTime() - FRESH_MS));
   const open = (card: { ids: string[] } | null) => card?.ids.some((id) => waiting.includes(id)) === true;
@@ -168,7 +178,7 @@ export async function postApprovalsDigest(
     const dropped = new Set(settled.slice(0, Math.max(0, all.length - MAX_ON_CARD)));
     const ids = all.filter((id) => !dropped.has(id));
     if (ids.join() !== last.ids.join()) await setCardOnMessage(deps, orgId, last.id, cardOf(userId, ids, last.why));
-    return true;
+    return ids;
   }
   const day = localDate(now, member.dayTimezone);
   /** Takes one of the day's places, inside the post's transaction: a post that fails gives it back. */
@@ -190,7 +200,9 @@ export async function postApprovalsDigest(
     lodi,
   });
   // Not posted: another worker's card holds them, or the day's places are spent and none does.
-  return posted !== null || open(await fresh(db));
+  if (posted !== null) return waiting;
+  const card = await fresh(db);
+  return card && open(card) ? card.ids : [];
 }
 
 export const approvalsDigestLane = defineLodiLane({

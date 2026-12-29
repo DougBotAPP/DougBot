@@ -368,6 +368,37 @@ describe("CSS invariants on synthetic sheets", () => {
     expect(kinds.has("hidden")).toBeTrue();
   });
 
+  // f087c005d8, 0a3a6c9adc, 03b24a295f. Losing any one overlay in either stylesheet must be detected.
+  test("each desktop overlay must be covered independently in the bundle and the injected rules", () => {
+    const css = (except?: string) =>
+      `html[data-desktop] :is(${OVERLAY_NO_DRAG.filter((s) => s !== except).join(",")}){-webkit-app-region:no-drag}`;
+    for (const removed of OVERLAY_NO_DRAG) {
+      for (const side of ["desktop.css", "DRAG_CSS"]) {
+        const bundle = side === "desktop.css" ? css(removed) : css();
+        const extra = side === "DRAG_CSS" ? css(removed) : css();
+        expect(dragFindings(new Sheet(bundle), extra, { requireOverlays: true }).findings).toEqual([
+          `${side} não marca ${removed} com no-drag`,
+        ]);
+      }
+    }
+  });
+
+  // 03b24a295f. A zoomed window may sit between common breakpoints, including a one-pixel media range.
+  test("fixed controls are detected at every integer desktop width, with 48px excluded from the drag band", () => {
+    const ranges = Array.from({ length: 734 }, (_, i) => i + 548);
+    const css = ranges.map((w) => `@media (width = ${w}px){.at-${w}{position:fixed;top:47px}}`).join("");
+    const hits = fixedTopBandFindings(new Sheet(css)).findings;
+    expect(hits.map((s) => s.split(" ")[0])).toEqual(ranges.slice(1, -1).map((w) => `.at-${w}`));
+    for (const top of ["5vh", "5.99%", "47.99px", "6vh", "6%", "48px"]) {
+      const expected = top.startsWith("5") || top.startsWith("47") ? 1 : 0;
+      for (const rule of [`top:${top}`, `top:0;inset:${top} 0`, `inset:${top}!important;top:0`]) {
+        expect(fixedTopBandFindings(new Sheet(`.control{position:fixed;${rule}}`)).findings.length, rule).toBe(
+          expected,
+        );
+      }
+    }
+  });
+
   test("drag regions, keyframes and the pause of loops", () => {
     const overlayRule = `html[data-desktop] :is(${OVERLAY_NO_DRAG.join(",")}){-webkit-app-region:no-drag}`;
     const sheet = new Sheet(
@@ -491,6 +522,7 @@ describe("the code as it is", () => {
       "a.xml-characters",
       "a.runs.enum",
       "a.runs.terminal",
+      "a.runs.continue",
       "a.runs.reach",
       "a.runs.active",
       "a.runs.writes",
@@ -505,6 +537,33 @@ describe("the code as it is", () => {
     const subscribers = results.filter((r) => r.id.startsWith("a.sight-sub:"));
     expect(subscribers.length).toBeGreaterThanOrEqual(6);
     for (const r of subscribers) expect([r.id, r.verdict]).toEqual([r.id, "PROVADO"]);
+  });
+
+  test("all inbox filters, transitions, replays and removals preserve the SQL view", () => {
+    expect(results.find((r) => r.id === "a.notification-filters")).toMatchObject({
+      verdict: "PROVADO",
+      explored: 8 * 8 * 4 * 6,
+    });
+    expect(results.find((r) => r.id === "a.notification-order")).toMatchObject({
+      verdict: "PROVADO",
+      explored: 6 * 48 ** 2 * 3,
+    });
+  });
+
+  test("CLI composition and submitted arguments cover every subset of three ordinary and reserved field names", () => {
+    expect(results.find((r) => r.id === "a.tool-schema")).toMatchObject({ verdict: "PROVADO", explored: 3 * 27 ** 2 });
+    expect(results.find((r) => r.id === "a.tool-arguments")).toMatchObject({ verdict: "PROVADO", explored: 27 * 8 });
+  });
+
+  test("every review refresh and account action respects the current restrictions", () => {
+    expect(results.find((r) => r.id === "a.review-refresh")).toMatchObject({
+      verdict: "PROVADO",
+      explored: 4 * (4 + 2 + 2 + 3) * 2 * 5 * 2 * 2 * 4,
+    });
+    expect(results.find((r) => r.id === "c.connection-rights")).toMatchObject({
+      verdict: "PROVADO",
+      explored: 3 * 2 * 2 * 7,
+    });
   });
 
   test("all stylesheet and chrome invariants hold", () => {
@@ -532,6 +591,72 @@ describe("the code as it is", () => {
     const result = results.find((r) => r.id === "c.channel-rights");
     expect(result?.verdict).toBe("PROVADO");
     expect(result?.explored).toBe((2 ** 3 + 2) * 3 ** (3 * 4));
+  });
+
+  test("Drive links cover every audience, with and without channel and thread ids", () => {
+    expect(results.find((r) => r.id === "c.drive-links")).toMatchObject({ verdict: "PROVADO", explored: 68 });
+  });
+
+  test("Drive sharing covers every subset of two users and roles, everyone and missing settings", () => {
+    expect(results.find((r) => r.id === "c.drive-sharing")).toMatchObject({ verdict: "PROVADO", explored: 18 * 4 });
+  });
+
+  test("link notices cover all drafts up to the five-link limit, including pending requests and retries", () => {
+    const explored = [0, 1, 2, 3, 4, 5].reduce((sum, n) => sum + 6 ** n + 2 * (6 ** n - 5 ** n), 0);
+    expect(results.find((r) => r.id === "c.link-receipts")).toMatchObject({ verdict: "PROVADO", explored });
+  });
+
+  test("plural fallback covers both contexts independently in every language", async () => {
+    const { LOCALE_CODES } = await import("../packages/i18n/src/locale");
+    expect(results.find((r) => r.id === "a.plural-fallbacks")).toMatchObject({
+      verdict: "PROVADO",
+      explored: LOCALE_CODES.length * 2 ** 12,
+    });
+  });
+
+  test("each history up to ten rows and reaction stream up to five rows is covered", () => {
+    const cases = (n: number, width: number, limits = false) =>
+      Array.from({ length: n + 1 }, (_, i) => width ** i * (limits ? i + 2 : 1)).reduce((a, b) => a + b);
+    expect(results.find((r) => r.id === "a.root-history")).toMatchObject({
+      verdict: "PROVADO",
+      explored: cases(10, 2, true),
+    });
+    expect(results.find((r) => r.id === "a.reaction-groups")).toMatchObject({
+      verdict: "PROVADO",
+      explored: cases(5, 9),
+    });
+  });
+
+  test("each retry state is closed under every late event in the model", () => {
+    expect(results.find((r) => r.id === "a.receipt-retry")).toMatchObject({
+      verdict: "PROVADO",
+      explored: 4 * 3 * 7 * 16,
+    });
+  });
+
+  test("a shared thread covers all deadlines and confirmation subsets", () => {
+    expect(results.find((r) => r.id === "a.reply-deadlines")).toMatchObject({
+      verdict: "PROVADO",
+      explored: 4 ** 3 * 2 ** 3,
+    });
+  });
+
+  test("saved account and queue combinations on either side of snapshot expiry", () => {
+    expect(results.find((r) => r.id === "a.snapshot-owner")).toMatchObject({
+      verdict: "PROVADO",
+      explored: 2 * 2 * 3 * 2 * 5 * 5,
+    });
+  });
+
+  test("every channel and thread placement of two users' two local sends and their echoes", () => {
+    expect(results.find((r) => r.id === "a.send-identity")).toMatchObject({ verdict: "PROVADO", explored: 3 ** 8 });
+  });
+
+  test("all editing positions, timestamps and pending flags up to five messages", () => {
+    expect(results.find((r) => r.id === "a.message-edits")).toMatchObject({
+      verdict: "PROVADO",
+      explored: (4 * (8 ** 6 - 1)) / 7,
+    });
   });
 
   test("security contracts hold", () => {

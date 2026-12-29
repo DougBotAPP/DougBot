@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { array, bool, forAll, int, pick, record } from "@dougbot/ui/testing/property";
 import type { TFunction } from "i18next";
 import type { AppNotification } from "../src/api/types";
 import { upcomingAt } from "../src/lib/format";
@@ -144,5 +145,29 @@ describe("what a person may do of a new workspace's setup", () => {
     expect(stepPermissions({ permissions: ["manage_credentials"] }, "u-ana", agents).connectAi).toBe(true);
     // Before the person loads, an agent with no owner isn't theirs.
     expect(stepPermissions({ permissions: ["read"] }, null, agents).connectAi).toBe(false);
+  });
+});
+
+test("2dbfcde61c, 9297f14440: a waiting flag cannot make a retired or ring-only notice appear on Home", () => {
+  for (const kind of ["connector_tool_changed", "whatsapp_message"] as const) {
+    expect(homeWaiting([n({ id: kind, kind: kind as AppNotification["kind"], waiting: true })], NOW)).toEqual([]);
+  }
+});
+
+test("05679d9513: the earliest active runs exclude widgets, keep ties stable and pass at the exact deadline", () => {
+  const slot = record({ active: bool, widget: bool, minutes: pick([null, -2, 0, 1, 2, 3, 7, 60]) });
+  forAll(record({ slots: array(slot, { max: 80 }), limit: int(-1, 15) }), ({ slots, limit }) => {
+    const runs = Object.freeze(
+      slots.map(({ active, minutes, widget }, i) => ({
+        id: String(i),
+        active,
+        nextRunAt: minutes === null ? null : at(-minutes),
+        target: widget ? { type: "widget" as const, widgetId: "w", dashboardId: "d" } : undefined,
+      })),
+    );
+    const expected = runs
+      .filter((r) => r.active && !r.target && r.nextRunAt && r.nextRunAt > at(0))
+      .sort((a, b) => (a.nextRunAt ?? "").localeCompare(b.nextRunAt ?? ""));
+    for (const max of [0, 1, 2, 3, limit]) expect(upcomingRoutines(runs, NOW, max)).toEqual(expected.slice(0, max));
   });
 });

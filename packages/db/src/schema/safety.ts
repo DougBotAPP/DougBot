@@ -1,5 +1,6 @@
-import { index, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { index, pgTable, primaryKey, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { users } from "./auth";
+import { cascadeText, cascadeUuid, timestampNow, uuidV7PrimaryKey } from "./columns";
 import { organizations } from "./tenancy";
 
 /**
@@ -10,24 +11,18 @@ import { organizations } from "./tenancy";
 export const contentReports = pgTable(
   "content_reports",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    orgId: cascadeUuid(() => organizations.id),
     channelId: uuid().notNull(),
     messageId: uuid().notNull(),
     /** Who wrote the message (`person` or `agent`) and their id, as it was when reported. */
     authorType: text().notNull(),
     authorId: text(),
-    reporterUserId: text()
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
+    reporterUserId: cascadeText(() => users.id),
     /** A word of the engine's list (`REPORT_REASONS`). */
     reason: text().notNull(),
     note: text(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
   },
   (t) => [uniqueIndex().on(t.orgId, t.reporterUserId, t.messageId), index().on(t.orgId, t.createdAt)],
 );
@@ -39,16 +34,10 @@ export const contentReports = pgTable(
 export const userBlocks = pgTable(
   "user_blocks",
   {
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
-    blockerUserId: text()
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
-    blockedUserId: text()
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    orgId: cascadeUuid(() => organizations.id),
+    blockerUserId: cascadeText(() => users.id),
+    blockedUserId: cascadeText(() => users.id),
+    createdAt: timestampNow(),
   },
   (t) => [primaryKey({ columns: [t.orgId, t.blockerUserId, t.blockedUserId] }), index().on(t.orgId, t.blockedUserId)],
 );

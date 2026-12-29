@@ -5,10 +5,12 @@
  * it, and the "Lembrar depois" times. No React, no i18n: the page turns these
  * into words.
  */
+import { alertRefOf, INBOX_FILTERS, MENTION_KINDS, UNLISTED_KINDS } from "@dougbot/tokens/notifications";
 import type {
   AiStatus,
   AlertMessageRef,
   AppNotification,
+  NotificationCount,
   NotificationCounts,
   NotificationFilter,
   NotificationKind,
@@ -16,18 +18,14 @@ import type {
 } from "../api/types";
 import { cleanNotificationApprovalTitle, isCodeApprovalTitle } from "./approval-lead";
 import { billingHoldOf } from "./billing";
-import { alertAlone } from "./routine-alerts";
 import type { Words } from "./routine-view";
 import { secretNoticeLine } from "./secret-requests";
 
 /** The inbox's filters, each counted ("Concluídas" is apart: `done`). */
-export const NOTIFICATION_FILTERS = ["all", "mentions", "waiting", "unread", "reactions"] as const satisfies Exclude<
-  NotificationFilter,
-  "done"
->[];
+export const NOTIFICATION_FILTERS = [...INBOX_FILTERS] as const satisfies Exclude<NotificationFilter, "done">[];
 
-/** Kinds counted under "Menções": someone talks to me. */
-const MENTION_KINDS: NotificationKind[] = ["mention", "dm", "agent_question"];
+const mentions = new Set<string>(MENTION_KINDS);
+const unlisted = new Set<string>(UNLISTED_KINDS);
 
 /**
  * Waiting ones in this order: an agent's secret request (it expires in minutes), an agent's question, an
@@ -82,13 +80,14 @@ export function canReadAll(
 }
 
 export function matchesFilter(n: AppNotification, filter: NotificationFilter, now = Date.now()) {
+  if (unlisted.has(n.kind)) return false;
   if (filter === "done") return !!n.doneAt;
   if (!isVisible(n, now)) return false;
   switch (filter) {
     case "all":
       return true;
     case "mentions":
-      return MENTION_KINDS.includes(n.kind);
+      return mentions.has(n.kind);
     case "waiting":
       return n.waiting;
     case "unread":
@@ -101,31 +100,16 @@ export function matchesFilter(n: AppNotification, filter: NotificationFilter, no
 /** Server order: waiting first, then the most recently updated. */
 export function compareNotifications(a: AppNotification, b: AppNotification) {
   if (a.waiting !== b.waiting) return a.waiting ? -1 : 1;
-  return b.updatedAt.localeCompare(a.updatedAt);
+  return b.updatedAt.localeCompare(a.updatedAt) || b.id.localeCompare(a.id);
 }
 
 /** "Concluídas": the latest marked done first. */
-const compareDone = (a: AppNotification, b: AppNotification) => (b.doneAt ?? "").localeCompare(a.doneAt ?? "");
+const compareDone = (a: AppNotification, b: AppNotification) =>
+  (b.doneAt ?? "").localeCompare(a.doneAt ?? "") || b.id.localeCompare(a.id);
 
 /** The waiting section's order (expiring requests first, unlisted kinds with approvals), newest first within a rank. */
 export function sortWaiting(list: AppNotification[]) {
   return [...list].sort((a, b) => waitingRank(a.kind) - waitingRank(b.kind) || b.updatedAt.localeCompare(a.updatedAt));
-}
-
-/** How the counts move when one item changes from `before` to `after` (either may be missing). */
-export function countsDelta(
-  counts: NotificationCounts,
-  before: AppNotification | undefined,
-  after: AppNotification | undefined,
-  now = Date.now(),
-): NotificationCounts {
-  const next = { ...counts };
-  for (const f of NOTIFICATION_FILTERS) {
-    const was = before ? matchesFilter(before, f, now) : false;
-    const is = after ? matchesFilter(after, f, now) : false;
-    next[f] = Math.max(0, next[f] + (is ? 1 : 0) - (was ? 1 : 0));
-  }
-  return next;
 }
 
 /** The pages of one filter's list (React Query's infinite data). */
@@ -134,57 +118,112 @@ export interface NotificationPages {
   pageParams: unknown[];
 }
 
-const findIn = (data: NotificationPages, id: string) => {
-  for (const p of data.pages) {
-    const hit = p.items.find((n) => n.id === id);
-    if (hit) return hit;
+/** One change per id, counted once even when the row appears under several tabs. */
+export function notificationBatch(
+  before: ReadonlyMap<string, AppNotification>,
+  after: ReadonlyMap<string, AppNotification | undefined>,
+  now = Date.now(),
+) {
+  const delta = { all: 0, unread: 0, mentions: 0, reactions: 0, waiting: 0 };
+  for (const [id, item] of after) {
+    const old = before.get(id);
+    for (const f of NOTIFICATION_FILTERS) {
+      if (old && matchesFilter(old, f, now)) delta[f]--;
+      if (item && matchesFilter(item, f, now)) delta[f]++;
+    }
   }
-  return undefined;
-};
+  return { after, delta, now };
+}
 
-/**
- * One item changed (a live event, or my own action): it leaves every page,
- * comes back in place on the first page when it still matches the filter,
- * and the counts move. `before` is the item as known anywhere (another
- * filter's list) when this list doesn't have it.
- */
+/** Keep each cursor and its original sort boundary. A changed row may cross pages in either direction. */
+export function updateNotificationPages(
+  data: NotificationPages,
+  filter: NotificationFilter,
+  { after, delta, now }: ReturnType<typeof notificationBatch>,
+  readAll = false,
+): NotificationPages {
+  const first = data.pages[0];
+  if (!first) return data;
+  const counts = { ...first.counts };
+  for (const f of NOTIFICATION_FILTERS) counts[f] = Math.max(0, counts[f] + delta[f]);
+  if (readAll) counts.unread = 0;
+  let changed = NOTIFICATION_FILTERS.some((f) => counts[f] !== first.counts[f]);
+  const compare = filter === "done" ? compareDone : compareNotifications;
+  const incoming: AppNotification[] = [];
+  for (const item of after.values()) if (item && matchesFilter(item, filter, now)) incoming.push(item);
+  incoming.sort(compare);
+  let at = 0;
+  const pages = data.pages.map((page, i) => {
+    const end = page.items.at(-1);
+    const start = at;
+    while (at < incoming.length) {
+      const row = incoming[at];
+      if (!row || (i !== data.pages.length - 1 && (!end || compare(row, end) > 0))) break;
+      at++;
+    }
+    const recount = i === 0 && changed;
+    if (start === at && !page.items.some((n) => after.has(n.id))) return recount ? { ...page, counts } : page;
+    const items = page.items.filter((n) => !after.has(n.id)).concat(incoming.slice(start, at));
+    if (at > start && items.length > at - start) items.sort(compare);
+    changed = true;
+    return { ...page, items, counts: recount ? counts : page.counts };
+  });
+  return changed ? { ...data, pages } : data;
+}
+
+function previous(data: NotificationPages, id: string, before?: AppNotification) {
+  for (const page of data.pages) {
+    const row = page.items.find((n) => n.id === id);
+    if (row) return new Map([[id, row]]);
+  }
+  return new Map(before ? [[id, before]] : []);
+}
+
 export function upsertInPages(
   data: NotificationPages,
   filter: NotificationFilter,
   item: AppNotification,
   before?: AppNotification,
   now = Date.now(),
-): NotificationPages {
-  const old = findIn(data, item.id) ?? before;
-  const [first, ...rest] = data.pages.map((p) => ({ ...p, items: p.items.filter((n) => n.id !== item.id) }));
-  if (!first) return data;
-  const items = matchesFilter(item, filter, now)
-    ? [...first.items, item].sort(filter === "done" ? compareDone : compareNotifications)
-    : first.items;
-  return {
-    ...data,
-    pages: [{ ...first, items, counts: countsDelta(first.counts, old, item, now) }, ...rest],
-  };
+) {
+  return updateNotificationPages(
+    data,
+    filter,
+    notificationBatch(previous(data, item.id, before), new Map([[item.id, item]]), now),
+  );
 }
 
-/** Gone (auto-resolved): out of every page, and out of the counts. */
-export function removeFromPages(
-  data: NotificationPages,
-  id: string,
-  before?: AppNotification,
-  now = Date.now(),
-): NotificationPages {
-  const old = findIn(data, id) ?? before;
-  const pages = data.pages.map((p) => ({ ...p, items: p.items.filter((n) => n.id !== id) }));
-  const [first, ...rest] = pages;
-  if (!first) return data;
-  return { ...data, pages: [{ ...first, counts: countsDelta(first.counts, old, undefined, now) }, ...rest] };
+export function removeFromPages(data: NotificationPages, id: string, before?: AppNotification, now = Date.now()) {
+  return updateNotificationPages(
+    data,
+    "all",
+    notificationBatch(previous(data, id, before), new Map([[id, undefined]]), now),
+  );
+}
+
+/** At most this many ids in one `POST /api/app/push/stale` call (matches `PUSH_STALE_MAX` on the server). */
+export const STALE_PUSH_BATCH = 100;
+
+/**
+ * Splits unique non-empty notification ids into batches of at most `size` for `api.push.stale`.
+ */
+export function stalePushBatches(ids: readonly string[], size = STALE_PUSH_BATCH): string[][] {
+  if (!Number.isInteger(size) || size <= 0 || size > STALE_PUSH_BATCH) throw new RangeError("Invalid push batch size");
+  const unique = [...new Set(ids.filter((id) => id.length > 0))];
+  const out: string[][] = [];
+  for (let i = 0; i < unique.length; i += size) out.push(unique.slice(i, i + size));
+  return out;
+}
+
+/** Whether the badge went down: something was read or resolved without its own per-item event (e.g. `readAll`). */
+export function countsDropped(before: NotificationCount | undefined, after: NotificationCount): boolean {
+  return before !== undefined && (after.unread < before.unread || after.waiting < before.waiting);
 }
 
 /** The server's numbers for the badge win over what we counted. */
 export function withServerCounts(data: NotificationPages, unread: number, waiting: number): NotificationPages {
   const [first, ...rest] = data.pages;
-  if (!first) return data;
+  if (!first || (first.counts.unread === unread && first.counts.waiting === waiting)) return data;
   return { ...data, pages: [{ ...first, counts: { ...first.counts, unread, waiting } }, ...rest] };
 }
 
@@ -193,16 +232,24 @@ export const allItems = (data: NotificationPages | undefined) => data?.pages.fla
 export type DayGroup = "today" | "yesterday" | "week" | "older";
 export const DAY_GROUPS: DayGroup[] = ["today", "yesterday", "week", "older"];
 
-const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+// Local midnights, including days that are shorter or longer than 24 hours.
+function dayCuts(now: Date) {
+  const y = now.getFullYear(),
+    m = now.getMonth(),
+    d = now.getDate();
+  return {
+    today: new Date(y, m, d).getTime(),
+    yesterday: new Date(y, m, d - 1).getTime(),
+    week: new Date(y, m, d - 6).getTime(),
+  };
+}
+function bucket(iso: string, cuts: ReturnType<typeof dayCuts>): DayGroup {
+  const at = Date.parse(iso);
+  return at >= cuts.today ? "today" : at >= cuts.yesterday ? "yesterday" : at >= cuts.week ? "week" : "older";
+}
 
 /** Hoje, Ontem, Esta semana (the last 7 days), Mais antigas: by the last update, in local time. */
-export function dayGroupOf(iso: string, now = new Date()): DayGroup {
-  const days = Math.round((startOfDay(now) - startOfDay(new Date(iso))) / 86_400_000);
-  if (days <= 0) return "today";
-  if (days === 1) return "yesterday";
-  if (days < 7) return "week";
-  return "older";
-}
+export const dayGroupOf = (iso: string, now = new Date()) => bucket(iso, dayCuts(now));
 
 /** Not waiting, by day group, in order; empty groups left out. `at`: the time it goes by ("Concluídas": `doneAt`). */
 export function groupByDay(
@@ -210,9 +257,72 @@ export function groupByDay(
   now = new Date(),
   at: (n: AppNotification) => string = (n) => n.updatedAt,
 ): [DayGroup, AppNotification[]][] {
+  if (!list.length) return [];
+  return groups(list, dayCuts(now), at);
+}
+
+function groups(list: AppNotification[], cuts: ReturnType<typeof dayCuts>, at: (n: AppNotification) => string) {
   const out = new Map<DayGroup, AppNotification[]>(DAY_GROUPS.map((g) => [g, []]));
-  for (const n of [...list].sort((a, b) => at(b).localeCompare(at(a)))) out.get(dayGroupOf(at(n), now))?.push(n);
+  for (const n of [...list].sort((a, b) => at(b).localeCompare(at(a)))) out.get(bucket(at(n), cuts))?.push(n);
   return [...out].filter(([, l]) => l.length > 0);
+}
+
+type Sections = { waiting: AppNotification[]; days: [DayGroup, AppNotification[]][] };
+type Snapshot = {
+  filter: NotificationFilter;
+  from: number;
+  until: number;
+  cuts?: ReturnType<typeof dayCuts>;
+  view: Sections & { items: AppNotification[] };
+};
+const views = new WeakMap<NotificationPages, Snapshot>();
+
+function snapshot(items: AppNotification[], filter: NotificationFilter, now: Date): Snapshot {
+  const waiting: AppNotification[] = [],
+    rest: AppNotification[] = [];
+  const from = now.getTime();
+  let until = Infinity;
+  for (const n of items) {
+    if (filter !== "done" && n.snoozedUntil) {
+      const wake = Date.parse(n.snoozedUntil);
+      if (wake > from) {
+        until = Math.min(until, wake);
+        continue;
+      }
+    }
+    if (!matchesFilter(n, filter, from)) continue;
+    if (filter !== "done" && n.waiting) waiting.push(n);
+    else rest.push(n);
+  }
+  const cuts = rest.length ? dayCuts(now) : undefined;
+  const days = cuts ? groups(rest, cuts, filter === "done" ? (n) => n.doneAt ?? n.updatedAt : (n) => n.updatedAt) : [];
+  return { filter, from, until, cuts, view: { items, waiting: sortWaiting(waiting), days } };
+}
+
+/** Waiting rows lead. Completed rows are grouped by completion date regardless of rank. */
+export function activitySections(items: AppNotification[], filter: NotificationFilter, now = new Date()): Sections {
+  const { waiting, days } = snapshot(items, filter, now).view;
+  return { waiting, days };
+}
+
+/** One view per immutable query result. Snooze expiry, clock rollback and local calendar changes invalidate it. */
+export function inboxSections(
+  data: NotificationPages | undefined,
+  filter: NotificationFilter,
+  now = new Date(),
+): Snapshot["view"] {
+  if (!data) return { items: [], waiting: [], days: [] };
+  const prior = views.get(data);
+  if (prior && prior.filter === filter && prior.from <= now.getTime() && now.getTime() < prior.until) {
+    const cuts = prior.cuts;
+    if (!cuts) return prior.view;
+    const current = dayCuts(now);
+    if (cuts.today === current.today && cuts.yesterday === current.yesterday && cuts.week === current.week)
+      return prior.view;
+  }
+  const result = snapshot(prior?.view.items ?? allItems(data), filter, now);
+  views.set(data, result);
+  return result.view;
 }
 
 /**
@@ -565,18 +675,7 @@ export function routineAlertSettingsTarget(n: Pick<AppNotification, "source">): 
 
 /** Reads `meta.alertRef` on a DM message sent in reply to a `routine_alert`. */
 export function messageAlertRef(meta: Record<string, unknown> | undefined): AlertMessageRef | null {
-  const raw = meta?.alertRef;
-  if (!raw || typeof raw !== "object") return null;
-  const r = raw as Record<string, unknown>;
-  const key = typeof r.key === "string" ? r.key.trim() : "";
-  const title = typeof r.title === "string" ? r.title.trim() : "";
-  if (!key || !title) return null;
-  return {
-    key,
-    title,
-    ...(typeof r.routineId === "string" && r.routineId ? { routineId: r.routineId } : {}),
-    ...(typeof r.routineName === "string" && r.routineName ? { routineName: r.routineName } : {}),
-  };
+  return alertRefOf(meta);
 }
 
 /**
@@ -780,9 +879,6 @@ export function openTarget(
   // What a routine found opens the agent's message in its conversation (below); without one, the routine.
   if (ROUTINE_TROUBLE.has(n.kind) || (n.kind === "routine_finished" && !s.messageId && !s.threadId))
     return s.routineId ? { to: "/org/$orgId/routines", search: { open: s.routineId } } : { to: "/org/$orgId/routines" };
-  // What a routine found that needs me (doug-0165) opens the message it posted (below); with none, its own words, in
-  // the inbox's dialog (`alertAlone`). Never the routine: its instructions aren't what the person came to read.
-  if (alertAlone(n)) return { to: "/org/$orgId/notifications", search: { open: n.id } };
   // An agent's answer or request in my DM with it opens that DM (a DM has no channel page of its own); one in a thread
   // there opens the thread, the only place its message is.
   if (s.dmId && n.actors[0]?.type === "agent" && !s.threadId)

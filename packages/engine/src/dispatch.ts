@@ -17,12 +17,13 @@ import {
 import { audienceSql } from "./audience";
 import { fromMeeting, messageRoot, personOfMessage, routinePostRun, runAuthorityById } from "./authority";
 import { effectiveBusyMessageModeInTx } from "./busy-mode";
-import { caches, cachesEnabled } from "./cache";
+import { caches } from "./cache";
 import { agentLineRank, frontOfLine } from "./computer-queue";
 import { holdForMessage, sessionRunOfMeta } from "./conversation-sessions";
 import { dmAgents, isAgentOnlyDm } from "./dms";
 import { messageAt } from "./message-place";
 import { getMessage, type Message } from "./messages";
+import { INBOX_JOB, mayHaveRows } from "./org-rows";
 import { enqueue } from "./outbox";
 import { quotedRunId } from "./parallel-work";
 import { portalTaskWaitsBehind } from "./portal-agent-work";
@@ -43,12 +44,13 @@ import {
 } from "./run-scope";
 import type { AgentRun } from "./runs";
 import { holdOf, hopLimitReached, pauseStretch, personAskedLately, stretchOf, stretchStop } from "./stretch";
+import { atCapacity, LATER_MAX_LOOKS, laterDelay, type WakeCounts, wakeCounts } from "./wake-capacity";
 import { sharesWorkings } from "./workings";
 
 const { agentConsultations, agents, agentWorks, channelMembers, channels, agentRuns, messages, outbox } = schema;
 
 /** The outbox job that looks again at an agent's wake waiting outside any run (`StartRunOptions.park`). */
-export const INBOX_JOB = "agent_inbox.deliver";
+export { INBOX_JOB };
 
 /** Default concurrent non-main-person-DM runs per agent (docs/adr/doug-0090-agent-handoff-contract.md). */
 export const AGENT_TASK_LIMIT_DEFAULT = 4;
@@ -137,6 +139,8 @@ export interface StartRunOptions {
    * look's number) and starts or joins one once the agent has nothing in line; a person's message never waits so.
    */
   park?: number;
+  /** Only time spent waiting for autonomy capacity advances this counter (ADR 0131 §7). */
+  brakeLook?: number;
   /** A parked wake: when it started waiting. Its run's place in the computer's line counts from then. */
   parkedSince?: number;
   /**
@@ -154,6 +158,38 @@ export interface StartRunOptions {
    * did (`placeAfter`), and the message joins only the agent's active run there.
    */
   after?: Pick<AgentRun, "threadRootId" | "replyInThread">;
+}
+
+async function parkWake(
+  tx: Executor,
+  message: Trigger,
+  agentId: string,
+  trigger: RunTrigger,
+  options: StartRunOptions,
+  parkReason?: "task_limit" | "autonomy",
+) {
+  const look = options.park ?? 1;
+  const delayed = parkReason === "autonomy";
+  const brakeLook = options.brakeLook ?? 0;
+  const now = Date.now();
+  await enqueue(tx, {
+    orgId: message.orgId,
+    kind: INBOX_JOB,
+    payload: {
+      messageId: message.id,
+      agentId,
+      trigger,
+      look,
+      since: options.parkedSince ?? now,
+      ...(parkReason ? { parkReason } : {}),
+      ...(delayed || brakeLook ? { brakeLook: delayed ? brakeLook + 1 : brakeLook } : {}),
+      ...(options.background ? { background: true } : {}),
+    },
+    dedupeKey: `${INBOX_JOB}:${agentId}:${message.id}:${look}`,
+    runAt: new Date(now + (delayed ? laterDelay(brakeLook) : INBOX_LOOK_MS)),
+  });
+  caches.orgResources.delete(`${message.orgId}:parkedWakes`);
+  return null;
 }
 
 /**
@@ -284,21 +320,7 @@ export async function startOrJoinRun(
     const inLine = await agentLineRank(tx, message.orgId, agentId);
     // Work a person asked for lately never waits behind the agent's own chatter.
     if (inLine !== null && (inLine < 2 || !(await personAskedLately(tx, message.orgId, stretchOf(message))))) {
-      await enqueue(tx, {
-        orgId: message.orgId,
-        kind: INBOX_JOB,
-        payload: {
-          messageId: message.id,
-          agentId,
-          trigger,
-          look: options.park,
-          since: options.parkedSince ?? Date.now(),
-        },
-        dedupeKey: `${INBOX_JOB}:${agentId}:${message.id}:${options.park}`,
-        runAt: new Date(Date.now() + INBOX_LOOK_MS),
-      });
-      caches.orgResources.delete(`${message.orgId}:parkedWakes`);
-      return null;
+      return parkWake(tx, message, agentId, trigger, options);
     }
   }
   // Agents started it (its trigger is an agent's, hop 1 or more): within its stretch's limits. A routine's background
@@ -319,9 +341,13 @@ export async function startOrJoinRun(
     .from(channels)
     .where(and(eq(channels.orgId, message.orgId), eq(channels.id, message.channelId)));
   const isMainPersonDm = !options.background && !message.threadId && chan?.kind === "dm" && !isAgentOnlyDm(chan);
-  if (!isMainPersonDm) {
+  const checkWake =
+    message.authorAgentId && !options.granted && !options.background && (options.brakeLook ?? 0) < LATER_MAX_LOOKS;
+  if (!isMainPersonDm || checkWake) {
+    // Distinct items can pass triage together. Read both limits in a fresh statement AFTER
+    // acquiring the agent lock, held through insertion. A snapshot taken before waiting is stale.
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`task_limit:${message.orgId}:${agentId}`}))`);
-    const [limitRow] = rowsOf<{ task_limit: number | null; active_count: number }>(
+    const [limitRow] = rowsOf<{ task_limit: number | null; active_count: number } & WakeCounts>(
       await tx.execute(sql`select
         (select a.task_limit from ${agents} a where a.org_id = ${message.orgId}::uuid and a.id = ${agentId}::uuid) as task_limit,
         (select count(*)::int from ${agentRuns} r
@@ -334,29 +360,14 @@ export async function startOrJoinRun(
               and c.kind = 'dm'
               and coalesce(c.dm_key, '') like '%u:%'
               and r.thread_root_id = r.trigger_message_id
-            )) as active_count`),
+            )) as active_count
+        ${checkWake ? sql`, capacity.* from (${wakeCounts(sql`${message.orgId}`, sql`${agentId}`, message.id)}) capacity` : sql``}`),
     );
+    if (checkWake && limitRow && atCapacity(limitRow))
+      return parkWake(tx, message, agentId, trigger, options, "autonomy");
     const taskLimit = Math.max(1, Number(limitRow?.task_limit ?? AGENT_TASK_LIMIT_DEFAULT));
-    if (Number(limitRow?.active_count ?? 0) >= taskLimit) {
-      const look = options.park ?? 1;
-      await enqueue(tx, {
-        orgId: message.orgId,
-        kind: INBOX_JOB,
-        payload: {
-          messageId: message.id,
-          agentId,
-          trigger,
-          look,
-          since: options.parkedSince ?? Date.now(),
-          parkReason: "task_limit",
-          ...(options.background ? { background: true } : {}),
-        },
-        dedupeKey: `${INBOX_JOB}:${agentId}:${message.id}:${look}`,
-        runAt: new Date(Date.now() + INBOX_LOOK_MS),
-      });
-      caches.orgResources.delete(`${message.orgId}:parkedWakes`);
-      return null;
-    }
+    if (!isMainPersonDm && Number(limitRow?.active_count ?? 0) >= taskLimit)
+      return parkWake(tx, message, agentId, trigger, options, "task_limit");
   }
   const [run] = await tx
     .insert(agentRuns)
@@ -400,6 +411,7 @@ export async function deliverParked(
     agentId: string;
     trigger: RunTrigger;
     look: number;
+    brakeLook?: number;
     since?: number;
     background?: boolean;
   },
@@ -422,32 +434,15 @@ export async function deliverParked(
     if (!(await mayWakeConsultation(tx, message, input.agentId))) return;
     // A portal task waits behind the agent's portal tasks with an earlier production day
     // (docs/adr/doug-0104-portal-agent-queue.md): it looks again later, its place in line kept.
-    if (await portalTaskWaitsBehind(tx, orgId, input.agentId, message.id)) {
-      const look = input.look + 1;
-      await enqueue(tx, {
-        orgId,
-        kind: INBOX_JOB,
-        payload: {
-          messageId: message.id,
-          agentId: input.agentId,
-          trigger: input.trigger,
-          look,
-          since: input.since ?? Date.now(),
-          parkReason: "task_limit",
-          ...(input.background ? { background: true } : {}),
-        },
-        dedupeKey: `${INBOX_JOB}:${input.agentId}:${message.id}:${look}`,
-        runAt: new Date(Date.now() + INBOX_LOOK_MS),
-      });
-      caches.orgResources.delete(`${orgId}:parkedWakes`);
-      await takeConsultation(tx, { orgId, messageId: message.id, agentId: input.agentId }, null);
-      return;
-    }
-    const out = await startOrJoinRun(tx, message, input.agentId, input.trigger, {
+    const options = {
       park: input.look + 1,
       parkedSince: input.since ?? Date.now(),
-      ...(input.background ? { background: true } : {}),
-    });
+      brakeLook: input.brakeLook ?? 0,
+      background: input.background ?? false,
+    };
+    const out = (await portalTaskWaitsBehind(tx, orgId, input.agentId, message.id))
+      ? await parkWake(tx, message, input.agentId, input.trigger, options, "task_limit")
+      : await startOrJoinRun(tx, message, input.agentId, input.trigger, options);
     await takeConsultation(
       tx,
       { orgId, messageId: message.id, agentId: input.agentId },
@@ -459,20 +454,10 @@ export async function deliverParked(
 /**
  * Wakes parked `INBOX_JOB` items immediately instead of waiting for `INBOX_LOOK_MS`:
  * - `task_limit` parked wakes whenever any run frees a slot (even if the agent has another run in a computer line);
- * - all parked wakes once the agent leaves its computer's line.
+ * - computer waits once the agent leaves its line. Autonomy timers keep their own deadline.
  */
 export async function kickParkedWakes(db: Executor, orgId: string, agentId: string) {
-  if (cachesEnabled() && !("rollback" in db)) {
-    const hasParked = await caches.orgResources.getOrLoad(`${orgId}:parkedWakes`, async () => {
-      const [row] = await db
-        .select({ id: outbox.id })
-        .from(outbox)
-        .where(and(eq(outbox.orgId, orgId), eq(outbox.kind, INBOX_JOB), eq(outbox.status, "pending")))
-        .limit(1);
-      return Boolean(row);
-    });
-    if (!hasParked) return;
-  }
+  if (!(await mayHaveRows(db, orgId, "parkedWakes"))) return;
   const inLine = (await agentLineRank(db, orgId, agentId)) !== null;
   const now = new Date();
   await db
@@ -485,7 +470,9 @@ export async function kickParkedWakes(db: Executor, orgId: string, agentId: stri
         eq(outbox.status, "pending"),
         sql`${outbox.payload}->>'agentId' = ${agentId}`,
         sql`${outbox.nextAttemptAt} > ${now}`,
-        inLine ? sql`${outbox.payload}->>'parkReason' = 'task_limit'` : undefined,
+        inLine
+          ? sql`${outbox.payload}->>'parkReason' = 'task_limit'`
+          : sql`${outbox.payload}->>'parkReason' is distinct from 'autonomy'`,
       ),
     );
 }
@@ -801,7 +788,13 @@ async function deliveredAgents(tx: Executor, message: Message) {
   return new Set(previous.map((r) => r.agentId));
 }
 
-async function dispatchPosted(db: Database, message: Message, agentIds: string[], trigger: "dm" | "mention") {
+async function dispatchPosted(
+  db: Database,
+  message: Message,
+  agentIds: string[],
+  trigger: "dm" | "mention",
+  brakeLook = 0,
+) {
   if (!agentIds.length) return [];
   return db.transaction(async (tx) => {
     const seen = await deliveredAgents(tx, message);
@@ -812,7 +805,7 @@ async function dispatchPosted(db: Database, message: Message, agentIds: string[]
       trigger,
       {
         several: agentIds.length > 1,
-        ...(message.authorAgentId ? { park: 1 } : {}),
+        ...(message.authorAgentId ? { park: 1, brakeLook } : {}),
       },
     );
   });
@@ -826,7 +819,7 @@ async function dispatchPosted(db: Database, message: Message, agentIds: string[]
 export async function dispatchMentions(
   db: Database,
   input: { orgId: string; messageId: string },
-  options: { maxHops: number; onlyAgentIds?: string[] },
+  options: { maxHops: number; onlyAgentIds?: string[]; brakeLook?: number },
 ): Promise<DispatchResult> {
   const message = await getMessage(db, input.orgId, input.messageId);
   if (!message) return { runs: [], skipped: "message_missing" };
@@ -847,6 +840,7 @@ export async function dispatchMentions(
     message,
     eligible.map((a) => a.id),
     "mention",
+    options.brakeLook,
   );
   const woken = new Set(eligible.map((a) => a.id));
   const present = new Map(here.map((a) => [a.id, a.handle]));

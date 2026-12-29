@@ -17,192 +17,160 @@ import {
 } from "@dougbot/engine";
 import { z } from "@hono/zod-openapi";
 import { ApprovalOrigin } from "./approvals";
-import { type AppDeps, body, createAppRouter, errors, json, OrgParams, requireSession, sessionRoutes } from "./context";
+import { type AppDeps, body, described, OrgParams, objectBody, organizationRoutes, returns, scalar } from "./context";
 
 const tags = ["Notifications"];
 
-const Actor = z.object({ type: z.enum(["user", "agent"]), id: z.string() });
+const Actor = z.object({ type: z.enum(["user", "agent"]), id: scalar.text });
 
 /** Where a notification is from and what it opens. */
 export const NotificationSource = z.object({
-  channelId: z.string().optional(),
-  threadId: z.string().optional(),
-  messageId: z.string().optional(),
-  dmId: z.string().optional(),
-  issueId: z.string().optional(),
-  issueNumber: z.number().int().optional(),
-  boardId: z.string().optional(),
-  cardId: z.string().optional(),
-  topicId: z.string().optional(),
-  approvalId: z.string().optional(),
-  questionId: z.string().optional(),
-  missionId: z.string().optional(),
-  routineId: z.string().optional(),
-  runId: z.string().optional(),
-  machineId: z.string().optional(),
-  handoffId: z.string().optional(),
-  proposalId: z
-    .string()
-    .optional()
-    .openapi({ description: "`change_request`: the proposal to decide (`POST …/proposals/{id}/accept`)." }),
-  action: z.string().optional().openapi({
-    description: "`change_request` of a right hand's card (`messageId`, `GET …/action-cards/{messageId}`): its action.",
-  }),
+  channelId: scalar.optionalText,
+  threadId: scalar.optionalText,
+  messageId: scalar.optionalText,
+  dmId: scalar.optionalText,
+  issueId: scalar.optionalText,
+  issueNumber: scalar.optionalInteger,
+  boardId: scalar.optionalText,
+  cardId: scalar.optionalText,
+  topicId: scalar.optionalText,
+  approvalId: scalar.optionalText,
+  questionId: scalar.optionalText,
+  missionId: scalar.optionalText,
+  routineId: scalar.optionalText,
+  runId: scalar.optionalText,
+  machineId: scalar.optionalText,
+  handoffId: scalar.optionalText,
+  proposalId: described.optionalText("`change_request`: the proposal to decide (`POST …/proposals/{id}/accept`)."),
+  action: described.optionalText(
+    "`change_request` of a right hand's card (`messageId`, `GET …/action-cards/{messageId}`): its action.",
+  ),
   screen: z.enum(SCREEN_KINDS).optional(),
-  agentId: z
-    .string()
-    .optional()
-    .openapi({ description: "`org_standing` to `agent_hold`: the agent held (its name in `label`)." }),
-  userId: z
-    .string()
-    .optional()
-    .openapi({ description: "`agent_unreached`: the routine's creator, whom the agent's owner may let in." }),
-  dashboardId: z
-    .string()
-    .optional()
-    .openapi({ description: "`widget_alert`, `widget_failed`, `dashboard_proposal`: the board (ADR 0135)." }),
-  widgetId: z.string().optional().openapi({ description: "`widget_alert`, `widget_failed`: the widget." }),
-  artifactId: z.string().optional().openapi({
-    description: "A message in a live file's conversation (ADR 0199): the file, opened with it at `messageId`.",
-  }),
-  accountId: z
-    .string()
-    .optional()
-    .openapi({ description: "`plan_lent`: the plan's account (`POST …/ai-accounts/{id}/take-back`)." }),
-  companyRequestId: z
-    .string()
-    .optional()
-    .openapi({ description: "`company_request`: the company's request on the installation's page." }),
-  url: z.string().optional().openapi({ description: "`routine_alert`: validated external https URL." }),
-  refLabel: z.string().optional().openapi({ description: "`routine_alert`: label of the referenced destination." }),
-  label: z.string().optional(),
+  agentId: described.optionalText("`org_standing` to `agent_hold`: the agent held (its name in `label`)."),
+  userId: described.optionalText("`agent_unreached`: the routine's creator, whom the agent's owner may let in."),
+  dashboardId: described.optionalText("`widget_alert`, `widget_failed`, `dashboard_proposal`: the board (ADR 0135)."),
+  widgetId: described.optionalText("`widget_alert`, `widget_failed`: the widget."),
+  artifactId: described.optionalText(
+    "A message in a live file's conversation (ADR 0199): the file, opened with it at `messageId`.",
+  ),
+  accountId: described.optionalText("`plan_lent`: the plan's account (`POST …/ai-accounts/{id}/take-back`)."),
+  companyRequestId: described.optionalText("`company_request`: the company's request on the installation's page."),
+  url: described.optionalText("`routine_alert`: validated external https URL."),
+  refLabel: described.optionalText("`routine_alert`: label of the referenced destination."),
+  label: scalar.optionalText,
 });
 
 const Notification = z
   .object({
-    id: z.uuid(),
+    id: scalar.uuid,
     kind: z.enum(NOTIFICATION_KINDS),
-    waiting: z.boolean(),
+    waiting: scalar.boolean,
     actors: z.array(Actor),
-    count: z.number().int(),
+    count: scalar.integer,
     source: NotificationSource,
     latest: z.object({
-      text: z.string().optional(),
-      title: z.string().optional(),
-      dueAt: z.string().optional().openapi({
-        description: "`routine_alert`: when what the routine found must be dealt with, when it has a deadline.",
-      }),
+      text: scalar.optionalText,
+      title: scalar.optionalText,
+      dueAt: described.optionalText(
+        "`routine_alert`: when what the routine found must be dealt with, when it has a deadline.",
+      ),
       card: z
-        .record(z.string(), z.unknown())
+        .record(scalar.text, z.unknown())
         .optional()
         .openapi({ description: "`routine_alert`: structured ready-to-decide visual card payload." }),
       reply: z
         .object({
-          text: z.string(),
-          at: z.string(),
-          messageId: z.string(),
-          channelId: z.string(),
+          text: scalar.text,
+          at: scalar.text,
+          messageId: scalar.text,
+          channelId: scalar.text,
         })
         .optional()
         .openapi({ description: "`routine_alert`: the person's latest reply sent to the agent's DM." }),
-      executorAgentId: z
-        .string()
-        .optional()
-        .openapi({ description: "`routine_alert`: optional specialist agent executing the decision." }),
-      emojis: z.array(z.string()).optional(),
-      quote: z.string().optional(),
-      statusFrom: z.string().optional(),
-      statusTo: z.string().optional(),
-      billingHold: z.string().optional().openapi({
-        description:
-          "`org_standing`: the billing hold put on (`payment`, `unpaid`, `ended`), said in the person's words.",
-      }),
-      steps: z
-        .object({ done: z.number().int(), total: z.number().int(), failedAt: z.number().int().optional() })
-        .optional(),
-      suggestions: z.array(z.string()).optional(),
-      expiresAt: z.string().optional(),
-      round: z.number().int().optional(),
-      rounds: z.number().int().optional(),
-      reason: z
-        .string()
-        .optional()
-        .openapi({ description: "`routine_paused`: why it paused; `routine_failed`: its run's code (both coded)." }),
-      detail: z.string().optional().openapi({
-        description:
-          "`widget_failed` with `missing_credential`: why its agent has no AI (`no_key`, `not_signed_in`, `plan_not_shared`…, coded).",
-      }),
+      executorAgentId: described.optionalText("`routine_alert`: optional specialist agent executing the decision."),
+      emojis: z.array(scalar.text).optional(),
+      quote: scalar.optionalText,
+      statusFrom: scalar.optionalText,
+      statusTo: scalar.optionalText,
+      billingHold: described.optionalText(
+        "`org_standing`: the billing hold put on (`payment`, `unpaid`, `ended`), said in the person's words.",
+      ),
+      steps: z.object({ done: scalar.integer, total: scalar.integer, failedAt: scalar.optionalInteger }).optional(),
+      suggestions: z.array(scalar.text).optional(),
+      expiresAt: scalar.optionalText,
+      round: scalar.optionalInteger,
+      rounds: scalar.optionalInteger,
+      reason: described.optionalText("`routine_paused`: why it paused; `routine_failed`: its run's code (both coded)."),
+      detail: described.optionalText(
+        "`widget_failed` with `missing_credential`: why its agent has no AI (`no_key`, `not_signed_in`, `plan_not_shared`…, coded).",
+      ),
       origin: ApprovalOrigin.optional().openapi({
         description: "`approval`: asked while nobody watched, by a routine or by unattended work.",
       }),
       names: z
-        .array(z.string())
+        .array(scalar.text)
         .optional()
         .openapi({ description: "`join_request`: the first two people who asked, in the order they asked." }),
-      diskUse: z.number().optional().openapi({ description: "`computer_disk_full`: the share of the disk in use." }),
-      diskFreeGb: z.number().optional().openapi({ description: "`computer_disk_full`: the GB left on it." }),
-      credits: z.number().optional().openapi({ description: "`wallet_credits`: the credits the wallet had left." }),
+      diskUse: described.optionalNumber("`computer_disk_full`: the share of the disk in use."),
+      diskFreeGb: described.optionalNumber("`computer_disk_full`: the GB left on it."),
+      credits: described.optionalNumber("`wallet_credits`: the credits the wallet had left."),
       failures: z
         .array(
           z.object({
-            key: z.string(),
-            agentId: z.string(),
-            channelId: z.string(),
-            threadId: z.string().optional(),
-            messageId: z.string(),
-            label: z.string().optional(),
+            key: scalar.text,
+            agentId: scalar.text,
+            channelId: scalar.text,
+            threadId: scalar.optionalText,
+            messageId: scalar.text,
+            label: scalar.optionalText,
           }),
         )
         .optional()
         .openapi({ description: "`run_failed`: every run the row stands for, failed for one cause close together." }),
-      plan: z.string().optional().openapi({
-        description:
-          "`run_failed` on a computer brain: the plan's name its cause names; `plan_lent`, `plan_model_dropped`: the plan's.",
-      }),
-      nowModel: z.string().optional().openapi({
-        description: "`plan_model_dropped`: the model the agent's turns run now (`title`: the one that left).",
-      }),
-      holdKind: z
-        .string()
-        .optional()
-        .openapi({ description: "`org_standing` to `agent_hold`: `network` or `operator`, never the hold's reason." }),
-      cloud: z.boolean().optional().openapi({
-        description:
-          "`org_standing` on DougBot Cloud: the apps read `text` as the restriction, with how to contest it.",
-      }),
-      still: z.number().optional().openapi({
-        description:
-          "A reminder of what the person left unread in the waiting inbox: how many things still wait, this one included.",
-      }),
-      percent: z.number().optional(),
-      limitUsd: z.number().optional(),
-      limitTokens: z.number().optional().openapi({ description: "`usage_cap`: the token limit reached." }),
+      plan: described.optionalText(
+        "`run_failed` on a computer brain: the plan's name its cause names; `plan_lent`, `plan_model_dropped`: the plan's.",
+      ),
+      nowModel: described.optionalText(
+        "`plan_model_dropped`: the model the agent's turns run now (`title`: the one that left).",
+      ),
+      holdKind: described.optionalText(
+        "`org_standing` to `agent_hold`: `network` or `operator`, never the hold's reason.",
+      ),
+      cloud: described.optionalBoolean(
+        "`org_standing` on DougBot Cloud: the apps read `text` as the restriction, with how to contest it.",
+      ),
+      still: described.optionalNumber(
+        "A reminder of what the person left unread in the waiting inbox: how many things still wait, this one included.",
+      ),
+      percent: scalar.optionalNumber,
+      limitUsd: scalar.optionalNumber,
+      limitTokens: described.optionalNumber("`usage_cap`: the token limit reached."),
     }),
-    readAt: z.string().nullable(),
-    doneAt: z.string().nullable(),
-    snoozedUntil: z.string().nullable(),
-    createdAt: z.string(),
-    updatedAt: z.string(),
+    readAt: scalar.nullableText,
+    doneAt: scalar.nullableText,
+    snoozedUntil: scalar.nullableText,
+    createdAt: scalar.text,
+    updatedAt: scalar.text,
   })
   .openapi("Notification");
 
 const Filter = z.enum(NOTIFICATION_FILTERS);
 const Counts = z.object({
-  all: z.number().int(),
-  mentions: z.number().int(),
-  waiting: z.number().int(),
-  unread: z.number().int(),
-  reactions: z.number().int(),
+  all: scalar.integer,
+  mentions: scalar.integer,
+  waiting: scalar.integer,
+  unread: scalar.integer,
+  reactions: scalar.integer,
 });
-const NotificationParams = OrgParams.extend({ notificationId: z.uuid() });
+const NotificationParams = OrgParams.extend({ notificationId: scalar.uuid });
 
 const NoticeCategory = z.enum(NOTICE_CATEGORIES).openapi({
   description:
     "`waiting` (approvals, questions, help in the browser, anything waiting on you), `replies` (an agent's answer to you), `mentions` (mentions and DMs), `threads`, `tasks`, `routines` (missions and routines that stopped or failed), `computers`, `reactions`.",
 });
 const NoticePrefs = z.object({
-  categories: z.array(z.object({ id: NoticeCategory, on: z.boolean() })),
-  phones: z.number().int().openapi({ description: "Your phones that get pushes (the phone app)." }),
+  categories: z.array(z.object({ id: NoticeCategory, on: scalar.boolean })),
+  phones: described.integer("Your phones that get pushes (the phone app)."),
 });
 
 /**
@@ -213,152 +181,126 @@ const NoticePrefs = z.object({
  */
 export function notificationRoutes(deps: AppDeps) {
   const { db, adapters } = deps;
-  const app = createAppRouter(deps);
-  const endpoints = sessionRoutes(app, tags);
-  app.use("/organizations/*", requireSession(deps.auth));
+  const { app, workspace } = organizationRoutes(deps, tags);
   const nd = { db, pubsub: adapters.pubsub };
 
-  endpoints.get(
-    "/organizations/{orgId}/notifications",
+  workspace.get(
+    "/notifications",
     {
       summary: "The inbox: waiting first, then newest; counts per filter (done and snoozed left out)",
-      request: {
-        params: OrgParams,
-        query: z.object({
-          filter: Filter.optional(),
-          cursor: z.string().max(400).optional(),
-          limit: z.coerce.number().int().min(1).max(100).optional(),
-        }),
-      },
-      responses: {
-        200: json(z.object({ items: z.array(Notification), counts: Counts, nextCursor: z.string().nullable() })),
-        ...errors,
-      },
+      query: z.object({
+        filter: Filter.optional(),
+        cursor: z.string().max(400).optional(),
+        limit: z.coerce.number().int().min(1).max(100).optional(),
+      }),
+      responses: returns.object({ items: z.array(Notification), counts: Counts, nextCursor: scalar.nullableText }),
     },
-    async (c) => {
-      const { orgId } = c.req.valid("param");
+    async (c, { orgId }, userId) => {
       const q = c.req.valid("query");
-      return c.json(await listNotifications(nd, c.get("user").id, orgId, q), 200);
+      return c.json(await listNotifications(nd, userId, orgId, q), 200);
     },
   );
 
-  endpoints.get(
-    "/organizations/{orgId}/notifications/count",
+  workspace.get(
+    "/notifications/count",
     {
       summary: "Unread and waiting (the sidebar badge)",
-      request: { params: OrgParams },
-      responses: { 200: json(z.object({ unread: z.number().int(), waiting: z.number().int() })), ...errors },
+      responses: returns.object({ unread: scalar.integer, waiting: scalar.integer }),
     },
-    async (c) => {
-      const { orgId } = c.req.valid("param");
-      return c.json(await notificationCounts(nd, c.get("user").id, orgId), 200);
-    },
+    async (c, { orgId }, userId) => c.json(await notificationCounts(nd, userId, orgId), 200),
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/notifications/read-all",
+  workspace.post(
+    "/notifications/read-all",
     {
       summary: "Mark everything (in a filter) read; returns the ids changed, for the undo",
-      request: { params: OrgParams, body: body(z.object({ filter: Filter.optional() })) },
-      responses: { 200: json(z.object({ ids: z.array(z.uuid()) })), ...errors },
+      body: objectBody({ filter: Filter.optional() }),
+      responses: returns.object({ ids: z.array(scalar.uuid) }),
     },
-    async (c) => {
-      const { orgId } = c.req.valid("param");
+    async (c, { orgId }, userId) => {
       const { filter } = c.req.valid("json");
-      return c.json(await markAllNotificationsRead(nd, c.get("user").id, orgId, filter), 200);
+      return c.json(await markAllNotificationsRead(nd, userId, orgId, filter), 200);
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/notifications/done-all",
+  workspace.post(
+    "/notifications/done-all",
     {
       summary: "Done for everything (in a filter) but what waits on you; returns the ids changed, for the undo",
       description:
         "Each leaves the inbox as with `POST …/{notificationId}/done` (undo it there with `done: false`). Approvals and questions waiting on you stay until answered; `waiting` and `done` change nothing.",
-      request: { params: OrgParams, body: body(z.object({ filter: Filter.optional() })) },
-      responses: { 200: json(z.object({ ids: z.array(z.uuid()) })), ...errors },
+      body: objectBody({ filter: Filter.optional() }),
+      responses: returns.object({ ids: z.array(scalar.uuid) }),
     },
-    async (c) => {
-      const { orgId } = c.req.valid("param");
+    async (c, { orgId }, userId) => {
       const { filter } = c.req.valid("json");
-      return c.json(await markAllNotificationsDone(nd, c.get("user").id, orgId, filter), 200);
+      return c.json(await markAllNotificationsDone(nd, userId, orgId, filter), 200);
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/notifications/{notificationId}/read",
+  workspace.post(
+    "/notifications/{notificationId}/read",
     {
       summary: "Mark one read or unread",
-      request: { params: NotificationParams, body: body(z.object({ read: z.boolean() })) },
-      responses: { 200: json(Notification), ...errors },
+      params: NotificationParams,
+      body: objectBody({ read: scalar.boolean }),
+      responses: returns.ok(Notification),
     },
-    async (c) => {
-      const { orgId, notificationId } = c.req.valid("param");
+    async (c, { orgId, notificationId }, userId) => {
       const { read } = c.req.valid("json");
-      return c.json(await markNotificationRead(nd, c.get("user").id, orgId, notificationId, read), 200);
+      return c.json(await markNotificationRead(nd, userId, orgId, notificationId, read), 200);
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/notifications/{notificationId}/done",
+  workspace.post(
+    "/notifications/{notificationId}/done",
     {
       summary: "Done (out of the inbox), or undo it",
-      request: { params: NotificationParams, body: body(z.object({ done: z.boolean() })) },
-      responses: { 200: json(Notification), ...errors },
+      params: NotificationParams,
+      body: objectBody({ done: scalar.boolean }),
+      responses: returns.ok(Notification),
     },
-    async (c) => {
-      const { orgId, notificationId } = c.req.valid("param");
+    async (c, { orgId, notificationId }, userId) => {
       const { done } = c.req.valid("json");
-      return c.json(await markNotificationDone(nd, c.get("user").id, orgId, notificationId, done), 200);
+      return c.json(await markNotificationDone(nd, userId, orgId, notificationId, done), 200);
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/notifications/{notificationId}/snooze",
+  workspace.post(
+    "/notifications/{notificationId}/snooze",
     {
       summary: "Hide it until a time (it comes back on top); `until: null` undoes it",
-      request: {
-        params: NotificationParams,
-        body: body(z.object({ until: z.iso.datetime({ offset: true }).nullable() })),
-      },
-      responses: { 200: json(Notification), ...errors },
+      params: NotificationParams,
+      body: objectBody({ until: z.iso.datetime({ offset: true }).nullable() }),
+      responses: returns.ok(Notification),
     },
-    async (c) => {
-      const { orgId, notificationId } = c.req.valid("param");
+    async (c, { orgId, notificationId }, userId) => {
       const { until } = c.req.valid("json");
       return c.json(
-        await snoozeNotification(nd, c.get("user").id, orgId, notificationId, until === null ? null : new Date(until)),
+        await snoozeNotification(nd, userId, orgId, notificationId, until === null ? null : new Date(until)),
         200,
       );
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/notifications/{notificationId}/reply",
+  workspace.post(
+    "/notifications/{notificationId}/reply",
     {
       summary: "Reply to a routine alert in the agent's DM, preserving the alert open until resolved",
-      request: {
-        params: NotificationParams,
-        body: body(z.object({ text: z.string().min(1).max(4000) })),
-      },
-      responses: {
-        200: json(
-          z.object({
-            notification: Notification,
-            messageId: z.uuid(),
-            channelId: z.uuid(),
-          }),
-        ),
-        ...errors,
-      },
+      params: NotificationParams,
+      body: objectBody({ text: z.string().min(1).max(4000) }),
+      responses: returns.object({
+        notification: Notification,
+        messageId: scalar.uuid,
+        channelId: scalar.uuid,
+      }),
     },
-    async (c) => {
-      const { orgId, notificationId } = c.req.valid("param");
+    async (c, { orgId, notificationId }, userId) => {
       const { text } = c.req.valid("json");
       return c.json(
         await replyRoutineAlert(
           { db, pubsub: deps.adapters.pubsub, judge: deps.extras?.context?.judge },
-          c.get("user").id,
+          userId,
           orgId,
           notificationId,
           { text },
@@ -368,54 +310,46 @@ export function notificationRoutes(deps: AppDeps) {
     },
   );
 
-  endpoints.get(
-    "/organizations/{orgId}/notification-prefs",
+  workspace.get(
+    "/notification-prefs",
     {
       summary: "What reaches my devices as a notification in this workspace",
       description:
         "Per category, on or off (ADR 0071 §8): pushes to the phone app and browsers, and the desktop app's banners. The inbox keeps everything either way.",
-      request: { params: OrgParams },
-      responses: { 200: json(NoticePrefs), ...errors },
+      responses: returns.ok(NoticePrefs),
     },
-    async (c) => {
-      const { orgId } = c.req.valid("param");
-      return c.json(await noticePrefsView(db, orgId, c.get("user").id), 200);
-    },
+    async (c, { orgId }, userId) => c.json(await noticePrefsView(db, orgId, userId), 200),
   );
 
-  endpoints.put(
-    "/organizations/{orgId}/notification-prefs",
+  workspace.put(
+    "/notification-prefs",
     {
       summary: "Turn one category of notifications on or off for me in this workspace",
-      request: { params: OrgParams, body: body(z.object({ category: NoticeCategory, on: z.boolean() })) },
-      responses: { 200: json(NoticePrefs), ...errors },
+      body: objectBody({ category: NoticeCategory, on: scalar.boolean }),
+      responses: returns.ok(NoticePrefs),
     },
-    async (c) => {
-      const { orgId } = c.req.valid("param");
+    async (c, { orgId }, userId) => {
       const { category, on } = c.req.valid("json");
-      return c.json(await setNoticePref(db, orgId, c.get("user").id, category, on), 200);
+      return c.json(await setNoticePref(db, orgId, userId, category, on), 200);
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/admin-asks",
+  workspace.post(
+    "/admin-asks",
     {
       summary: '"Pedir a um admin": an inbox row for whoever may do it, which does it or opens where it is done',
       description:
         "`channel_agent` (`channelId`, `agentId`): who manages channels, an Adicionar on the row, done once the agent is added. `create_agents`: who gives roles. `webhook` (`provider`): who sets up connectors. Refused: `admin_ask.self` (409) to someone who may do it.",
-      request: {
-        params: OrgParams,
-        body: body(
-          z.discriminatedUnion("what", [
-            z.object({ what: z.literal("channel_agent"), channelId: z.uuid(), agentId: z.uuid() }),
-            z.object({ what: z.literal("create_agents") }),
-            z.object({ what: z.literal("webhook"), provider: z.enum(["github", "sentry", "frameio"]) }),
-          ]),
-        ),
-      },
-      responses: { 200: json(z.object({ sent: z.number().int() })), ...errors },
+      body: body(
+        z.discriminatedUnion("what", [
+          z.object({ what: z.literal("channel_agent"), channelId: scalar.uuid, agentId: scalar.uuid }),
+          z.object({ what: z.literal("create_agents") }),
+          z.object({ what: z.literal("webhook"), provider: z.enum(["github", "sentry", "frameio"]) }),
+        ]),
+      ),
+      responses: returns.object({ sent: scalar.integer }),
     },
-    async (c) => c.json(await askAdmins(nd, c.get("user").id, c.req.valid("param").orgId, c.req.valid("json")), 200),
+    async (c, { orgId }, userId) => c.json(await askAdmins(nd, userId, orgId, c.req.valid("json")), 200),
   );
 
   return app;

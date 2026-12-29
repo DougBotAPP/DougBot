@@ -26,7 +26,7 @@ import {
   updateArtifact,
   writeDocx,
 } from "../src";
-import { type Fixture, setup } from "./fixtures";
+import { type Fixture, mentionRun, setup } from "./fixtures";
 import { liveDocsFor, personActor } from "./live-fixtures";
 import { DOC_PICTURE, docxDocument, packageProblems, partsOf } from "./office-fixtures";
 
@@ -85,20 +85,7 @@ async function runFor() {
     author: { type: "person", userId: f.owner.id },
     body: "@dev escreve",
   });
-  const [run] = await f.db
-    .insert(schema.agentRuns)
-    .values({
-      orgId: f.org.id,
-      agentId: f.agent.id,
-      channelId: f.general.id,
-      threadRootId: msg.id,
-      triggerMessageId: msg.id,
-      trigger: "mention",
-      hop: 1,
-      status: "running",
-    })
-    .returning();
-  if (!run) throw new Error("no run");
+  const run = await mentionRun(f, msg.id, { status: "running" });
   return run;
 }
 

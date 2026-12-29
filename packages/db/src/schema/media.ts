@@ -1,7 +1,8 @@
 import { sql } from "drizzle-orm";
-import { check, index, integer, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { check, index, integer, jsonb, pgTable, text, uuid } from "drizzle-orm/pg-core";
 import { agents } from "./agents";
 import { users } from "./auth";
+import { cascadeUuid, timestampNow, timestamptz } from "./columns";
 import { organizations } from "./tenancy";
 
 /**
@@ -13,9 +14,7 @@ export const mediaGenerations = pgTable(
   "media_generations",
   {
     id: uuid().primaryKey(),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
     kind: text().$type<"image" | "video">().notNull(),
     model: text().notNull(),
     prompt: text().notNull(),
@@ -37,8 +36,8 @@ export const mediaGenerations = pgTable(
     channelId: uuid(),
     threadId: uuid(),
     artifactId: uuid(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    finishedAt: timestamp({ withTimezone: true }),
+    createdAt: timestampNow(),
+    finishedAt: timestamptz(),
   },
   (t) => [
     index("media_generations_org").on(t.orgId, t.createdAt),
@@ -57,12 +56,8 @@ export const agentPictures = pgTable(
   "agent_pictures",
   {
     id: uuid().primaryKey(),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
-    agentId: uuid()
-      .notNull()
-      .references(() => agents.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
+    agentId: cascadeUuid(() => agents.id),
     userId: text().references(() => users.id, { onDelete: "set null" }),
     kind: text().$type<"portrait" | "mood">().notNull(),
     /** A mood's state: `idle`, `working`, `waiting` or `sleeping`. */
@@ -81,8 +76,8 @@ export const agentPictures = pgTable(
     loop: text().$type<"frames" | "bounce">(),
     /** The finished file's name beside the agent's photo. */
     file: text(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    finishedAt: timestamp({ withTimezone: true }),
+    createdAt: timestampNow(),
+    finishedAt: timestamptz(),
   },
   (t) => [index("agent_pictures_agent").on(t.agentId, t.createdAt), index("agent_pictures_org").on(t.orgId)],
 );
@@ -98,7 +93,7 @@ export const instanceMediaCatalog = pgTable(
     id: integer().primaryKey().default(1),
     /** The catalog as the service sent it (`GET /v1/catalog?v=2`). */
     catalog: jsonb().notNull(),
-    fetchedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    fetchedAt: timestampNow(),
   },
   (t) => [check("instance_media_catalog_one_row", sql`${t.id} = 1`)],
 );

@@ -12,17 +12,12 @@ import {
   setWebhookSecret,
   type WebhookDeps,
 } from "../src";
-import { type Fixture, setup } from "./fixtures";
+import { type Fixture, setupEach } from "./fixtures";
 import { routineDeps } from "./routine-fixtures";
 
 /** ADR 0130, addendum 2026-11-14: Frame.io's comments and uploads start routines, read through its connection. */
 
-let f: Fixture;
-afterEach(async () => {
-  const current = f;
-  f = undefined as unknown as Fixture;
-  await current?.close();
-});
+const setup = setupEach(afterEach);
 
 const PUBLIC = "https://agentes.test";
 const ACCOUNT = "acc-1";
@@ -91,7 +86,7 @@ describe("Frame.io's events", () => {
 });
 
 /** A Frame.io connection, the agent allowed to read it (or not), and a fake server answering its reads. */
-async function frameio(read = true) {
+async function frameio(f: Fixture, read = true) {
   const [connection] = await f.db
     .insert(schema.connectorConnections)
     .values({
@@ -143,14 +138,14 @@ async function frameio(read = true) {
   return { connection, calls, deps };
 }
 
-const runsOf = (routineId: string) =>
+const runsOf = (f: Fixture, routineId: string) =>
   f.db
     .select()
     .from(schema.routineRuns)
     .where(eq(schema.routineRuns.routineId, routineId))
     .orderBy(asc(schema.routineRuns.createdAt));
 
-async function commentRoutine() {
+async function commentRoutine(f: Fixture) {
   return createRoutine(routineDeps(f), f.owner.id, f.org.id, {
     agentId: f.agent.id,
     prompt: "Leia o comentário e organize o ajuste.",
@@ -161,9 +156,9 @@ async function commentRoutine() {
 
 describe("Frame.io's webhook", () => {
   test("a comment fires its routine with the words, author, timecode, file and link read in code; a retry fires nothing", async () => {
-    f = await setup();
-    const { deps, calls } = await frameio();
-    const routine = await commentRoutine();
+    const f = await setup();
+    const { deps, calls } = await frameio(f);
+    const routine = await commentRoutine(f);
     const hook = await createWebhookEndpoint(deps, f.owner.id, f.org.id, "frameio", PUBLIC);
     const body = call("comment.created", COMMENT);
     // No secret pasted yet: the address alone (Frame.io's page may show none).
@@ -171,7 +166,7 @@ describe("Frame.io's webhook", () => {
     expect(first).toEqual({ fired: 1, event: "frameio.comment_created" });
     expect(calls.map((c) => c.name)).toEqual(["mandatory_init", "read_comments", "read_assets"]);
     expect(calls[1]?.args).toEqual({ account_id: ACCOUNT, target: { type: "comment", id: COMMENT } });
-    const [run] = await runsOf(routine.id);
+    const [run] = await runsOf(f, routine.id);
     expect(run?.event).toMatchObject({
       type: "frameio.comment_created",
       summary:
@@ -186,13 +181,13 @@ describe("Frame.io's webhook", () => {
       fired: 0,
       event: "frameio.comment_created",
     });
-    expect(await runsOf(routine.id)).toHaveLength(1);
+    expect(await runsOf(f, routine.id)).toHaveLength(1);
   });
 
   test("once its signing secret is pasted, only calls signed with it pass", async () => {
-    f = await setup();
-    const { deps } = await frameio();
-    await commentRoutine();
+    const f = await setup();
+    const { deps } = await frameio(f);
+    await commentRoutine(f);
     const hook = await createWebhookEndpoint(deps, f.owner.id, f.org.id, "frameio", PUBLIC);
     await setWebhookSecret(deps, f.owner.id, f.org.id, "frameio", "frameio-signing-secret", PUBLIC);
     const body = call("comment.created", COMMENT);
@@ -209,19 +204,19 @@ describe("Frame.io's webhook", () => {
   });
 
   test("an agent that may not read the Frame.io connection gets the ids alone", async () => {
-    f = await setup();
-    const { deps } = await frameio(false);
-    const routine = await commentRoutine();
+    const f = await setup();
+    const { deps } = await frameio(f, false);
+    const routine = await commentRoutine(f);
     const hook = await createWebhookEndpoint(deps, f.owner.id, f.org.id, "frameio", PUBLIC);
     await handleWebhook(deps, "frameio", hook.id, new Headers(), call("comment.created", COMMENT));
-    const [run] = await runsOf(routine.id);
+    const [run] = await runsOf(f, routine.id);
     expect(run?.event).toMatchObject({ summary: "New comment on Frame.io", resourceId: COMMENT });
     expect(run?.event).not.toHaveProperty("text");
   });
 
   test("a finished upload fires the upload routine with the file's name and link; no routine waiting reads nothing", async () => {
-    f = await setup();
-    const { deps, calls } = await frameio();
+    const f = await setup();
+    const { deps, calls } = await frameio(f);
     const hook = await createWebhookEndpoint(deps, f.owner.id, f.org.id, "frameio", PUBLIC);
     const upload = call("file.upload.completed", FILE);
     expect(await handleWebhook(deps, "frameio", hook.id, new Headers(), upload)).toEqual({
@@ -242,7 +237,7 @@ describe("Frame.io's webhook", () => {
       new Headers({ "x-retry": "1" }),
       call("file.upload.completed", "f-2"),
     );
-    const [run] = await runsOf(routine.id);
+    const [run] = await runsOf(f, routine.id);
     expect(run?.event).toMatchObject({
       type: "frameio.file_uploaded",
       summary: "New file on Frame.io: Short 03 v2.mp4",

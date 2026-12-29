@@ -7,6 +7,8 @@
 
 export type ForgottenKind = "photo" | "video" | "document" | "file";
 
+type PromptMessage = { meta?: Record<string, unknown> | null; createdAt: string };
+
 /** Lower case without accents, so "vídeo" and "video" read the same. */
 const plain = (text: string) => text.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
@@ -31,9 +33,12 @@ const BELOW = new RegExp(
 const ALREADY_THERE =
   /\b(?:voce|vc|tu|ele|ela|you|usted|o doug|the agent)\b[^.?!\n]{0,24}\b(?:mandou|enviou|gerou|criou|fez|postou|sent|made|generated|created|shared|envio|genero|creo|hizo)\b/;
 
+const isPhoto = new RegExp(`^(?:${PHOTO})$`);
+const isVideo = new RegExp(`^(?:${VIDEO})$`);
+
 function kindOf(word: string): ForgottenKind {
-  if (new RegExp(`^(?:${PHOTO})$`).test(word)) return "photo";
-  if (new RegExp(`^(?:${VIDEO})$`).test(word)) return "video";
+  if (isPhoto.test(word)) return "photo";
+  if (isVideo.test(word)) return "video";
   if (/^(?:anexo|attachment|file|files|arquivo|arquivos|archivo)$/.test(word)) return "file";
   return "document";
 }
@@ -48,15 +53,36 @@ export const FORGOTTEN_RECENT_FILE_MS = 10 * 60_000;
  */
 export function forgottenAttachment(
   text: string,
-  { attached = false, lastFileAgoMs }: { attached?: boolean; lastFileAgoMs?: number | null } = {},
+  {
+    attached = false,
+    lastFileAgoMs,
+    messages,
+  }: {
+    attached?: boolean;
+    lastFileAgoMs?: number | null;
+    messages?: readonly PromptMessage[];
+  } = {},
 ): ForgottenKind | null {
   if (attached) return null;
   if (lastFileAgoMs != null && lastFileAgoMs >= 0 && lastFileAgoMs < FORGOTTEN_RECENT_FILE_MS) return null;
+  // For large pastes, a recent attachment can spare a much more expensive Unicode and regex pass.
+  const historyFirst = text.length > 256 && messages && text.length * 4 > messages.length;
+  if (historyFirst && hasRecentFile(messages)) return null;
   const words = plain(text);
   if (!words.trim() || /https?:\/\/|www\./.test(words)) return null;
   if (ALREADY_THERE.test(words)) return null;
   const pointed = POINTED.exec(words) ?? BELOW.exec(words);
-  if (pointed?.[1]) return kindOf(pointed[1]);
-  if (ENCLOSED.test(words)) return "file";
-  return null;
+  const kind = pointed?.[1] ? kindOf(pointed[1]) : ENCLOSED.test(words) ? "file" : null;
+  return kind && !historyFirst && messages && hasRecentFile(messages) ? null : kind;
+}
+
+// Match the latest ISO date even on unordered pages.
+function hasRecentFile(messages: readonly PromptMessage[]) {
+  let latest = "";
+  for (const m of messages) {
+    const files = m.meta?.artifacts;
+    if (Array.isArray(files) && files.length && m.createdAt > latest) latest = m.createdAt;
+  }
+  const age = latest ? Date.now() - Date.parse(latest) : NaN;
+  return age >= 0 && age < FORGOTTEN_RECENT_FILE_MS;
 }

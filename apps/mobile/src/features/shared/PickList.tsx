@@ -1,5 +1,5 @@
 import { type BrainPickOption, brainPickText, pickGroups } from "@dougbot/client/lib/brain-picker";
-import { matchesWords } from "@dougbot/ui/search";
+import { wordMatcher } from "@dougbot/ui/search";
 import { Fragment, type ReactNode, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
@@ -34,10 +34,10 @@ export function PickList<O extends PickRow>({
 }) {
   const { t } = useTranslation();
   const [q, setQ] = useState("");
-  const groups = useMemo(
-    () => pickGroups(q.trim() ? options.filter((o) => matchesWords(brainPickText(o), q)) : options),
-    [options, q],
-  );
+  const groups = useMemo(() => {
+    const matches = wordMatcher(q);
+    return pickGroups(q.trim() ? options.filter((o) => matches(brainPickText(o))) : options);
+  }, [options, q]);
   return (
     <>
       <SearchField

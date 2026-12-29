@@ -8,8 +8,8 @@ import { agentStateIn, agentStateOfRun, type LiveRun } from "@dougbot/client";
 import { workFromSteps, workHeader } from "@dougbot/client/lib/work";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { LiveTools, SavedTools } from "@/components/ToolCalls";
-import { createI18n } from "@/i18n";
 import { ADA_ID, createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
+import { createI18n } from "./i18n";
 import { renderApp, renderPage, screen, settle } from "./render";
 
 afterEach(() => cleanup());

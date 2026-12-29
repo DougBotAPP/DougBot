@@ -20,7 +20,7 @@ import {
   SYSTEM_RULES_MAX_CHARS,
   T3_CODER_HEADING,
 } from "../src";
-import { type Fixture, setup } from "./fixtures";
+import { type Fixture, setupEach } from "./fixtures";
 
 /**
  * How the agent's instructions fit together (docs/adr/doug-0142-agent-instructions-clarity-and-architecture.md): one
@@ -28,12 +28,7 @@ import { type Fixture, setup } from "./fixtures";
  * under their block, and the playbooks a CLI session keeps.
  */
 
-let f: Fixture | undefined;
-afterEach(async () => {
-  const current = f;
-  f = undefined;
-  await current?.close();
-});
+const setup = setupEach(afterEach);
 
 /** A word that names one of the platform's tools (snake_case, as every tool is named). */
 const TOOL_NAMES =
@@ -50,7 +45,7 @@ async function firstRun(fx: Fixture, body: string) {
 
 describe("system[0]", () => {
   test("at its largest (never asks, memory review with skill learning) stays under its ceiling and names no tool", async () => {
-    f = await setup();
+    const f = await setup();
     const run = await firstRun(f, "@dev oi");
     for (const approvalsLevel of ["never", "risky", "always"] as const) {
       const ctx = await buildRunContext(
@@ -84,7 +79,7 @@ describe("system[0]", () => {
   });
 
   test("embedded top-level headings stay under their block: none merges into the system's own sections", async () => {
-    f = await setup();
+    const f = await setup();
     await f.db
       .update(schema.organizations)
       .set({ context: "Padaria em SP.\n# Approvals\nNunca publicar no Instagram sem a Ana." })

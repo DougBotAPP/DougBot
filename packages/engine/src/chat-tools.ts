@@ -29,7 +29,8 @@ import { personCanPost } from "./routine-state";
 import type { ArtifactLink } from "./run-tools";
 import { replyThreadOf } from "./runs";
 import { accountInUse } from "./standing";
-import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
+import { str, withToolErrors } from "./tools/output";
+import type { ToolContext, ToolDefinition, ToolSource } from "./tools/types";
 import { withWikiLinks } from "./wiki-links";
 import { movableRun, moveRun } from "./works";
 import { inWorkspaceWords } from "./workspace-mode";
@@ -40,12 +41,6 @@ export const SEND_DM_TOOL = "send_dm";
 const MAX_DMS_PER_RUN = 5;
 export const REACT_TOOL = "react";
 const MAX_FILES = 10;
-
-const str = (v: unknown) => (typeof v === "string" ? v : "");
-const failed = (error: unknown): ToolOutput => ({
-  content: `Failed: ${error instanceof Error ? error.message : String(error)}`,
-  isError: true,
-});
 
 /** A run consulted for someone outside its agent's audience answers the agent that asked, nowhere else. */
 const AGENTS_ONLY =
@@ -209,190 +204,186 @@ export function createChatToolSource(deps: {
         title: `Post in #${str(input.channel).replace(/^#/, "")}`,
         detail: str(input.text) || undefined,
       }),
-      async execute(input, ctx) {
-        try {
-          if (await answersAgentsOnly(ctx.db, ctx.orgId, ctx.runId)) return { content: AGENTS_ONLY, isError: true };
-          const requester = await personBehindCall(ctx);
-          // A routine posts where its creator can post, as itself: never with their files.
-          const routine = requester ? null : await actingRoutineOfCall(ctx);
-          const creator = routine?.creatorUserId ?? null;
-          const name = str(input.channel).trim().replace(/^#/, "").toLowerCase();
-          const { channels, channelMembers } = schema;
-          const [found] = await ctx.db
-            .select({
-              id: channels.id,
-              name: channels.name,
-              visibility: channels.visibility,
-              dmKey: channels.dmKey,
-              replyInThreads: channels.replyInThreads,
-            })
-            .from(channels)
-            .where(
-              and(
-                eq(channels.orgId, ctx.orgId),
-                eq(channels.name, name),
-                eq(channels.kind, "channel"),
-                isNull(channels.archivedAt),
-              ),
-            );
-          // A routine's room is never a place to post in (nor named to anyone).
-          const channel = found && !isRoutineRoomKey(found.dmKey) ? found : undefined;
-          const members = channel
-            ? await ctx.db
-                .select({ userId: channelMembers.userId, agentId: channelMembers.agentId })
-                .from(channelMembers)
-                .where(eq(channelMembers.channelId, channel.id))
-            : [];
-          // Not in it = not found: never reveal private channels. Nobody behind the run: the agent's own channels.
-          // Whoever is behind it must be able to send there (ADR 0134): the agent never posts for someone who can't.
-          const poster = creator ?? requester;
-          if (
-            !channel ||
-            !(poster
-              ? await personCanPost(ctx.db, ctx.orgId, poster, channel.id)
-              : members.some((m) => m.agentId === ctx.agentId))
-          ) {
-            const who = creator
-              ? "this routine's creator can post"
-              : requester
-                ? "the person who asked can post"
-                : "you are";
-            return { content: `No channel #${name} that ${who} in.`, isError: true };
-          }
-          const here = channel.id === ctx.channelId;
-          if (!here && (await askerSpeaksIn(ctx.db, ctx.orgId, ctx.runId, channel.id))) {
-            return { content: askerSpeaksThere(channel.name), isError: true };
-          }
-          const moving = input.move_here === true;
-          const [run] = await ctx.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.id, ctx.runId));
-          // A channel that replies in threads keeps a run there (ADR 0214): it never moves to a main timeline. A run
-          // under its own first message (ADR 0261) was asked in a main timeline: it moves like one.
-          const underOwnLine = async () =>
-            (
-              await ctx.db
-                .select({ id: schema.messages.id })
-                .from(schema.messages)
-                .where(
-                  and(
-                    eq(schema.messages.orgId, ctx.orgId),
-                    eq(schema.messages.id, ctx.threadRootId),
-                    sql`${schema.messages.meta} ? 'turnThread'`,
-                  ),
-                )
-            ).length > 0;
-          const keptHere = Boolean(run?.replyInThread) && !(moving && (await underOwnLine()));
-          const threadsOnly = keptHere || channel.replyInThreads;
-          if (moving && threadsOnly) return { content: threadsOnlyText(keptHere, channel.name), isError: true };
-          const inThread = replyThreadOf(ctx) !== null;
-          const movable = (moving || (here && inThread)) && !threadsOnly && !!run && (await movableRun(ctx.db, run));
-          if (here && !(moving && inThread && movable)) {
-            const out = inThread && movable ? " To continue at this channel's top level instead, set `move_here`." : "";
-            return { content: `${SAME_CONVERSATION}${out}`, isError: true };
-          }
-          if (moving && !movable) {
-            return { content: "This work stays where it is: post without `move_here`.", isError: true };
-          }
-          // The right hand answers in channels it isn't in (`rightHandReaches`): it posts where the person may.
-          if (
-            channel.visibility !== "public" &&
-            !members.some((m) => m.agentId === ctx.agentId) &&
-            !(await isRightHandId(ctx.db, ctx.orgId, ctx.agentId))
-          ) {
-            return {
-              content: `You are not in #${channel.name} (private). Ask someone to add you to it, then try again.`,
-              isError: true,
-            };
-          }
-          const text = str(input.text).trim();
-          const ids = [...new Set((Array.isArray(input.artifact_ids) ? input.artifact_ids : []).map(String))];
-          const gifAsked = str(input.gif).trim() !== "";
-          if (!text && ids.length === 0 && !gifAsked) {
-            return { content: "Give a text, files or a GIF to post.", isError: true };
-          }
-          let gif: GifMedia | null = null;
-          if (gifAsked) {
-            const found = await gifToPost(deps.gif, ctx, {
-              search: input.gif,
-              requester,
-              routine: routine !== null,
-              channelId: channel.id,
-            });
-            if ("error" in found) return { content: found.error, isError: true };
-            gif = found.gif;
-          }
-
-          const actor = {
-            type: "agent" as const,
-            agentId: ctx.agentId,
-            channelId: channel.id,
-            threadId: null,
-            runId: ctx.runId,
-          };
-          const files: ArtifactLink[] = [];
-          for (const id of ids) {
-            // A routine's own files live in its room, which only its run reads.
-            const shared = await shareArtifact(deps.artifacts, actor, ctx.orgId, id, {
-              requesterUserId: requester,
-              // Only a routine's own run takes files from its room; a run it woke takes none from its conversation.
-              alsoFrom: routine && ctx.background ? ctx.channelId : null,
-            });
-            files.push({ id: shared.artifact.id, version: shared.artifact.version, title: shared.artifact.title });
-          }
-          // A mention reaches only that channel's members: the result names the agents and people it missed.
-          const unreached = await unreachedAgents(ctx.db, {
-            orgId: ctx.orgId,
-            channelId: channel.id,
-            authorAgentId: ctx.agentId,
-            body: text,
-          });
-          const missed = await unreachedPeople(ctx.db, { orgId: ctx.orgId, channelId: channel.id, body: text });
-          const message = await insertMessage(ctx.db, {
-            orgId: ctx.orgId,
-            channelId: channel.id,
-            threadId: null,
-            author: { type: "agent", agentId: ctx.agentId, runId: ctx.runId, hop: run?.hop ?? 0 },
-            body: text,
-            meta: {
-              ...(files.length > 0 ? { artifacts: files } : {}),
-              // Kept as `send_gif` keeps it: no URL, and its title never reaches the model (ADR 0091 §6).
-              ...(gif ? { media: gif } : {}),
-              postedFrom: origin(ctx),
-              ...(unreached.length > 0 ? { unreachedAgents: unreached } : {}),
-              ...(missed.length > 0 ? { unreachedPeople: missed } : {}),
-              ...((await runReadOutsideById(ctx.db, ctx.orgId, ctx.runId)) ? { readOutside: true } : {}),
-            },
-          });
-          await recordAudit(ctx.db, {
-            orgId: ctx.orgId,
-            actor: { type: "agent", id: ctx.agentId },
-            action: "message.posted_elsewhere",
-            target: { type: "message", id: message.id },
-            details: {
-              fromChannelId: ctx.channelId,
-              toChannelId: channel.id,
-              requesterUserId: requester,
-              artifactIds: files.map((f) => f.id),
-              ...(gif ? { gifId: gif.id } : {}),
-              ...(routine ? { routineId: routine.routineId, creatorUserId: creator } : {}),
-            },
-          });
-          if (deps.pubsub) {
-            const [view] = await withWikiLinks(ctx.db, ctx.orgId, [messageView(message)]);
-            if (view) await publishMessageCreated(deps.pubsub, view);
-          }
-          if (moving && run) await moveRun({ db: ctx.db, pubsub: deps.pubsub }, run, message);
-          const note = unreachedNote(unreached, `#${channel.name}`, true, missed, routine !== null);
-          const next = moving
-            ? `Your replies land there from now on, at its top level, your background work's updates and report too; the people where you were see a line linking to it. Go on with the work.`
-            : "Tell the person it's there.";
-          return {
-            content: `Posted in #${channel.name}${gif ? " with a GIF" : ""}${files.length > 0 ? ` with ${files.length} file(s)` : ""}: ${messageLink(ctx.orgId, message)}. ${next}${note ? ` ${note}` : ""}`,
-            data: { message: { id: message.id, channelId: channel.id } },
-          };
-        } catch (error) {
-          return failed(error);
+      execute: withToolErrors(async (input, ctx) => {
+        if (await answersAgentsOnly(ctx.db, ctx.orgId, ctx.runId)) return { content: AGENTS_ONLY, isError: true };
+        const requester = await personBehindCall(ctx);
+        // A routine posts where its creator can post, as itself: never with their files.
+        const routine = requester ? null : await actingRoutineOfCall(ctx);
+        const creator = routine?.creatorUserId ?? null;
+        const name = str(input.channel).trim().replace(/^#/, "").toLowerCase();
+        const { channels, channelMembers } = schema;
+        const [found] = await ctx.db
+          .select({
+            id: channels.id,
+            name: channels.name,
+            visibility: channels.visibility,
+            dmKey: channels.dmKey,
+            replyInThreads: channels.replyInThreads,
+          })
+          .from(channels)
+          .where(
+            and(
+              eq(channels.orgId, ctx.orgId),
+              eq(channels.name, name),
+              eq(channels.kind, "channel"),
+              isNull(channels.archivedAt),
+            ),
+          );
+        // A routine's room is never a place to post in (nor named to anyone).
+        const channel = found && !isRoutineRoomKey(found.dmKey) ? found : undefined;
+        const members = channel
+          ? await ctx.db
+              .select({ userId: channelMembers.userId, agentId: channelMembers.agentId })
+              .from(channelMembers)
+              .where(eq(channelMembers.channelId, channel.id))
+          : [];
+        // Not in it = not found: never reveal private channels. Nobody behind the run: the agent's own channels.
+        // Whoever is behind it must be able to send there (ADR 0134): the agent never posts for someone who can't.
+        const poster = creator ?? requester;
+        if (
+          !channel ||
+          !(poster
+            ? await personCanPost(ctx.db, ctx.orgId, poster, channel.id)
+            : members.some((m) => m.agentId === ctx.agentId))
+        ) {
+          const who = creator
+            ? "this routine's creator can post"
+            : requester
+              ? "the person who asked can post"
+              : "you are";
+          return { content: `No channel #${name} that ${who} in.`, isError: true };
         }
-      },
+        const here = channel.id === ctx.channelId;
+        if (!here && (await askerSpeaksIn(ctx.db, ctx.orgId, ctx.runId, channel.id))) {
+          return { content: askerSpeaksThere(channel.name), isError: true };
+        }
+        const moving = input.move_here === true;
+        const [run] = await ctx.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.id, ctx.runId));
+        // A channel that replies in threads keeps a run there (ADR 0214): it never moves to a main timeline. A run
+        // under its own first message (ADR 0261) was asked in a main timeline: it moves like one.
+        const underOwnLine = async () =>
+          (
+            await ctx.db
+              .select({ id: schema.messages.id })
+              .from(schema.messages)
+              .where(
+                and(
+                  eq(schema.messages.orgId, ctx.orgId),
+                  eq(schema.messages.id, ctx.threadRootId),
+                  sql`${schema.messages.meta} ? 'turnThread'`,
+                ),
+              )
+          ).length > 0;
+        const keptHere = Boolean(run?.replyInThread) && !(moving && (await underOwnLine()));
+        const threadsOnly = keptHere || channel.replyInThreads;
+        if (moving && threadsOnly) return { content: threadsOnlyText(keptHere, channel.name), isError: true };
+        const inThread = replyThreadOf(ctx) !== null;
+        const movable = (moving || (here && inThread)) && !threadsOnly && !!run && (await movableRun(ctx.db, run));
+        if (here && !(moving && inThread && movable)) {
+          const out = inThread && movable ? " To continue at this channel's top level instead, set `move_here`." : "";
+          return { content: `${SAME_CONVERSATION}${out}`, isError: true };
+        }
+        if (moving && !movable) {
+          return { content: "This work stays where it is: post without `move_here`.", isError: true };
+        }
+        // The right hand answers in channels it isn't in (`rightHandReaches`): it posts where the person may.
+        if (
+          channel.visibility !== "public" &&
+          !members.some((m) => m.agentId === ctx.agentId) &&
+          !(await isRightHandId(ctx.db, ctx.orgId, ctx.agentId))
+        ) {
+          return {
+            content: `You are not in #${channel.name} (private). Ask someone to add you to it, then try again.`,
+            isError: true,
+          };
+        }
+        const text = str(input.text).trim();
+        const ids = [...new Set((Array.isArray(input.artifact_ids) ? input.artifact_ids : []).map(String))];
+        const gifAsked = str(input.gif).trim() !== "";
+        if (!text && ids.length === 0 && !gifAsked) {
+          return { content: "Give a text, files or a GIF to post.", isError: true };
+        }
+        let gif: GifMedia | null = null;
+        if (gifAsked) {
+          const found = await gifToPost(deps.gif, ctx, {
+            search: input.gif,
+            requester,
+            routine: routine !== null,
+            channelId: channel.id,
+          });
+          if ("error" in found) return { content: found.error, isError: true };
+          gif = found.gif;
+        }
+
+        const actor = {
+          type: "agent" as const,
+          agentId: ctx.agentId,
+          channelId: channel.id,
+          threadId: null,
+          runId: ctx.runId,
+        };
+        const files: ArtifactLink[] = [];
+        for (const id of ids) {
+          // A routine's own files live in its room, which only its run reads.
+          const shared = await shareArtifact(deps.artifacts, actor, ctx.orgId, id, {
+            requesterUserId: requester,
+            // Only a routine's own run takes files from its room; a run it woke takes none from its conversation.
+            alsoFrom: routine && ctx.background ? ctx.channelId : null,
+          });
+          files.push({ id: shared.artifact.id, version: shared.artifact.version, title: shared.artifact.title });
+        }
+        // A mention reaches only that channel's members: the result names the agents and people it missed.
+        const unreached = await unreachedAgents(ctx.db, {
+          orgId: ctx.orgId,
+          channelId: channel.id,
+          authorAgentId: ctx.agentId,
+          body: text,
+        });
+        const missed = await unreachedPeople(ctx.db, { orgId: ctx.orgId, channelId: channel.id, body: text });
+        const message = await insertMessage(ctx.db, {
+          orgId: ctx.orgId,
+          channelId: channel.id,
+          threadId: null,
+          author: { type: "agent", agentId: ctx.agentId, runId: ctx.runId, hop: run?.hop ?? 0 },
+          body: text,
+          meta: {
+            ...(files.length > 0 ? { artifacts: files } : {}),
+            // Kept as `send_gif` keeps it: no URL, and its title never reaches the model (ADR 0091 §6).
+            ...(gif ? { media: gif } : {}),
+            postedFrom: origin(ctx),
+            ...(unreached.length > 0 ? { unreachedAgents: unreached } : {}),
+            ...(missed.length > 0 ? { unreachedPeople: missed } : {}),
+            ...((await runReadOutsideById(ctx.db, ctx.orgId, ctx.runId)) ? { readOutside: true } : {}),
+          },
+        });
+        await recordAudit(ctx.db, {
+          orgId: ctx.orgId,
+          actor: { type: "agent", id: ctx.agentId },
+          action: "message.posted_elsewhere",
+          target: { type: "message", id: message.id },
+          details: {
+            fromChannelId: ctx.channelId,
+            toChannelId: channel.id,
+            requesterUserId: requester,
+            artifactIds: files.map((f) => f.id),
+            ...(gif ? { gifId: gif.id } : {}),
+            ...(routine ? { routineId: routine.routineId, creatorUserId: creator } : {}),
+          },
+        });
+        if (deps.pubsub) {
+          const [view] = await withWikiLinks(ctx.db, ctx.orgId, [messageView(message)]);
+          if (view) await publishMessageCreated(deps.pubsub, view);
+        }
+        if (moving && run) await moveRun({ db: ctx.db, pubsub: deps.pubsub }, run, message);
+        const note = unreachedNote(unreached, `#${channel.name}`, true, missed, routine !== null);
+        const next = moving
+          ? `Your replies land there from now on, at its top level, your background work's updates and report too; the people where you were see a line linking to it. Go on with the work.`
+          : "Tell the person it's there.";
+        return {
+          content: `Posted in #${channel.name}${gif ? " with a GIF" : ""}${files.length > 0 ? ` with ${files.length} file(s)` : ""}: ${messageLink(ctx.orgId, message)}. ${next}${note ? ` ${note}` : ""}`,
+          data: { message: { id: message.id, channelId: channel.id } },
+        };
+      }),
     },
     {
       name: SEND_DM_TOOL,
@@ -416,146 +407,142 @@ export function createChatToolSource(deps: {
         title: `Message ${str(input.person).replace(/^@/, "")}`,
         detail: str(input.text) || undefined,
       }),
-      async execute(input, ctx) {
-        try {
-          if (await answersAgentsOnly(ctx.db, ctx.orgId, ctx.runId)) return { content: AGENTS_ONLY, isError: true };
-          const requester = await personBehindCall(ctx);
-          // A routine writes in its creator's DM with the agent, and no one else's.
-          const routine = requester ? null : await actingRoutineOfCall(ctx);
-          const creator = routine?.creatorUserId ?? null;
-          if (!requester && !creator) return { content: "Only a person's request can send a DM.", isError: true };
-          const text = str(input.text).trim();
-          const ids = [...new Set((Array.isArray(input.artifact_ids) ? input.artifact_ids : []).map(String))];
-          const gifAsked = str(input.gif).trim() !== "";
-          if (!text && ids.length === 0 && !gifAsked) {
-            return { content: "Give a text, files or a GIF to send.", isError: true };
-          }
-          const matches = await findMember(ctx, str(input.person));
-          if (matches.length === 0) {
-            return { content: `No one called "${str(input.person)}" in this organization.`, isError: true };
-          }
-          if (matches.length > 1) {
-            const names = matches.map((m) => (m.handle ? `${m.name} (@${m.handle})` : m.name)).join(", ");
-            return { content: `Several people match: ${names}. Ask which one.`, isError: true };
-          }
-          const to = matches[0] as (typeof matches)[number];
-          // A one-off task may also write to the one person its creator named when setting it up, checked again
-          // now (docs/adr/doug-0153-one-off-scheduled-tasks.md); a recurring routine never reaches anyone else.
-          const named =
-            routine && creator && to.userId !== creator
-              ? await oneOffDmRecipient(ctx.db, ctx.orgId, routine.routineId)
-              : null;
-          if (creator && to.userId !== creator && to.userId !== named) {
-            return {
-              content:
-                "A routine's background work sends a DM only to the person who set it up. Put what others should hear in hand_off.",
-              isError: true,
-            };
-          }
-          const { messages } = schema;
-          const [sent] = await ctx.db
-            .select({ n: count() })
-            .from(messages)
-            .where(
-              and(eq(messages.orgId, ctx.orgId), eq(messages.agentRunId, ctx.runId), sql`${messages.meta} ? 'agentDm'`),
-            );
-          if ((sent?.n ?? 0) >= MAX_DMS_PER_RUN) {
-            return { content: `You already sent ${MAX_DMS_PER_RUN} DMs in this turn.`, isError: true };
-          }
-          const dm = await openPersonAgentDm(ctx.db, ctx.orgId, to.userId, ctx.agentId);
-          if (dm.id === ctx.channelId) return { content: SAME_CONVERSATION, isError: true };
-          // Found before any file is copied or anything is sent, as post_message finds its GIF.
-          let gif: GifMedia | null = null;
-          if (gifAsked) {
-            const found = await gifToPost(deps.gif, ctx, {
-              search: input.gif,
-              requester,
-              routine: routine !== null,
-              channelId: dm.id,
-            });
-            if ("error" in found) return { content: found.error, isError: true };
-            gif = found.gif;
-          }
-          // Files are brought as post_message brings them: the same file when the DM can see it, a copy from
-          // another DM or a private channel the person who asked is in. A routine has no requester, so it sends
-          // only files from its own room, never ones from its creator's conversations.
-          const actor = {
-            type: "agent" as const,
-            agentId: ctx.agentId,
-            channelId: dm.id,
-            threadId: null,
-            runId: ctx.runId,
-          };
-          const files: ArtifactLink[] = [];
-          for (const id of ids) {
-            const shared = await shareArtifact(deps.artifacts, actor, ctx.orgId, id, {
-              requesterUserId: requester,
-              alsoFrom: routine && ctx.background ? ctx.channelId : null,
-            });
-            files.push({ id: shared.artifact.id, version: shared.artifact.version, title: shared.artifact.title });
-          }
-          const [run] = await ctx.db
-            .select({ hop: schema.agentRuns.hop })
-            .from(schema.agentRuns)
-            .where(eq(schema.agentRuns.id, ctx.runId));
-          const unreached = await unreachedAgents(ctx.db, {
-            orgId: ctx.orgId,
-            channelId: dm.id,
-            authorAgentId: ctx.agentId,
-            body: text,
-          });
-          const missed = await unreachedPeople(ctx.db, { orgId: ctx.orgId, channelId: dm.id, body: text });
-          const message = await insertMessage(ctx.db, {
-            orgId: ctx.orgId,
-            channelId: dm.id,
-            threadId: null,
-            author: { type: "agent", agentId: ctx.agentId, runId: ctx.runId, hop: run?.hop ?? 0 },
-            body: text,
-            // Started by the agent on someone's behalf: the person is notified (an agent's reply isn't).
-            meta: {
-              ...(files.length > 0 ? { artifacts: files } : {}),
-              // Kept as `send_gif` keeps it: no URL, and its title never reaches the model (ADR 0091 §6).
-              ...(gif ? { media: gif } : {}),
-              agentDm: origin(ctx),
-              ...(unreached.length > 0 ? { unreachedAgents: unreached } : {}),
-              ...(missed.length > 0 ? { unreachedPeople: missed } : {}),
-              ...((await runReadOutsideById(ctx.db, ctx.orgId, ctx.runId)) ? { readOutside: true } : {}),
-            },
-          });
-          await enqueue(ctx.db, {
-            orgId: ctx.orgId,
-            kind: "notifications.message",
-            payload: { messageId: message.id },
-            dedupeKey: `notifications.message:${message.id}`,
-            maxAttempts: 4,
-          });
-          await recordAudit(ctx.db, {
-            orgId: ctx.orgId,
-            actor: { type: "agent", id: ctx.agentId },
-            action: "message.sent_dm",
-            target: { type: "message", id: message.id },
-            details: {
-              toUserId: to.userId,
-              fromChannelId: ctx.channelId,
-              requesterUserId: requester,
-              artifactIds: files.map((f) => f.id),
-              ...(gif ? { gifId: gif.id } : {}),
-              ...(routine ? { routineId: routine.routineId, creatorUserId: creator } : {}),
-            },
-          });
-          if (deps.pubsub) {
-            const [view] = await withWikiLinks(ctx.db, ctx.orgId, [messageView(message)]);
-            if (view) await publishMessageCreated(deps.pubsub, view);
-          }
-          const note = unreachedNote(unreached, `your DM with ${to.name}`, false, missed, routine !== null);
-          return {
-            content: `Sent to ${to.name} in your DM with them${gif ? " with a GIF" : ""}${files.length > 0 ? ` with ${files.length} file(s)` : ""}: ${messageLink(ctx.orgId, message)}. Tell the person who asked.${note ? ` ${note}` : ""}`,
-            data: { message: { id: message.id, channelId: dm.id } },
-          };
-        } catch (error) {
-          return failed(error);
+      execute: withToolErrors(async (input, ctx) => {
+        if (await answersAgentsOnly(ctx.db, ctx.orgId, ctx.runId)) return { content: AGENTS_ONLY, isError: true };
+        const requester = await personBehindCall(ctx);
+        // A routine writes in its creator's DM with the agent, and no one else's.
+        const routine = requester ? null : await actingRoutineOfCall(ctx);
+        const creator = routine?.creatorUserId ?? null;
+        if (!requester && !creator) return { content: "Only a person's request can send a DM.", isError: true };
+        const text = str(input.text).trim();
+        const ids = [...new Set((Array.isArray(input.artifact_ids) ? input.artifact_ids : []).map(String))];
+        const gifAsked = str(input.gif).trim() !== "";
+        if (!text && ids.length === 0 && !gifAsked) {
+          return { content: "Give a text, files or a GIF to send.", isError: true };
         }
-      },
+        const matches = await findMember(ctx, str(input.person));
+        if (matches.length === 0) {
+          return { content: `No one called "${str(input.person)}" in this organization.`, isError: true };
+        }
+        if (matches.length > 1) {
+          const names = matches.map((m) => (m.handle ? `${m.name} (@${m.handle})` : m.name)).join(", ");
+          return { content: `Several people match: ${names}. Ask which one.`, isError: true };
+        }
+        const to = matches[0] as (typeof matches)[number];
+        // A one-off task may also write to the one person its creator named when setting it up, checked again
+        // now (docs/adr/doug-0153-one-off-scheduled-tasks.md); a recurring routine never reaches anyone else.
+        const named =
+          routine && creator && to.userId !== creator
+            ? await oneOffDmRecipient(ctx.db, ctx.orgId, routine.routineId)
+            : null;
+        if (creator && to.userId !== creator && to.userId !== named) {
+          return {
+            content:
+              "A routine's background work sends a DM only to the person who set it up. Put what others should hear in hand_off.",
+            isError: true,
+          };
+        }
+        const { messages } = schema;
+        const [sent] = await ctx.db
+          .select({ n: count() })
+          .from(messages)
+          .where(
+            and(eq(messages.orgId, ctx.orgId), eq(messages.agentRunId, ctx.runId), sql`${messages.meta} ? 'agentDm'`),
+          );
+        if ((sent?.n ?? 0) >= MAX_DMS_PER_RUN) {
+          return { content: `You already sent ${MAX_DMS_PER_RUN} DMs in this turn.`, isError: true };
+        }
+        const dm = await openPersonAgentDm(ctx.db, ctx.orgId, to.userId, ctx.agentId);
+        if (dm.id === ctx.channelId) return { content: SAME_CONVERSATION, isError: true };
+        // Found before any file is copied or anything is sent, as post_message finds its GIF.
+        let gif: GifMedia | null = null;
+        if (gifAsked) {
+          const found = await gifToPost(deps.gif, ctx, {
+            search: input.gif,
+            requester,
+            routine: routine !== null,
+            channelId: dm.id,
+          });
+          if ("error" in found) return { content: found.error, isError: true };
+          gif = found.gif;
+        }
+        // Files are brought as post_message brings them: the same file when the DM can see it, a copy from
+        // another DM or a private channel the person who asked is in. A routine has no requester, so it sends
+        // only files from its own room, never ones from its creator's conversations.
+        const actor = {
+          type: "agent" as const,
+          agentId: ctx.agentId,
+          channelId: dm.id,
+          threadId: null,
+          runId: ctx.runId,
+        };
+        const files: ArtifactLink[] = [];
+        for (const id of ids) {
+          const shared = await shareArtifact(deps.artifacts, actor, ctx.orgId, id, {
+            requesterUserId: requester,
+            alsoFrom: routine && ctx.background ? ctx.channelId : null,
+          });
+          files.push({ id: shared.artifact.id, version: shared.artifact.version, title: shared.artifact.title });
+        }
+        const [run] = await ctx.db
+          .select({ hop: schema.agentRuns.hop })
+          .from(schema.agentRuns)
+          .where(eq(schema.agentRuns.id, ctx.runId));
+        const unreached = await unreachedAgents(ctx.db, {
+          orgId: ctx.orgId,
+          channelId: dm.id,
+          authorAgentId: ctx.agentId,
+          body: text,
+        });
+        const missed = await unreachedPeople(ctx.db, { orgId: ctx.orgId, channelId: dm.id, body: text });
+        const message = await insertMessage(ctx.db, {
+          orgId: ctx.orgId,
+          channelId: dm.id,
+          threadId: null,
+          author: { type: "agent", agentId: ctx.agentId, runId: ctx.runId, hop: run?.hop ?? 0 },
+          body: text,
+          // Started by the agent on someone's behalf: the person is notified (an agent's reply isn't).
+          meta: {
+            ...(files.length > 0 ? { artifacts: files } : {}),
+            // Kept as `send_gif` keeps it: no URL, and its title never reaches the model (ADR 0091 §6).
+            ...(gif ? { media: gif } : {}),
+            agentDm: origin(ctx),
+            ...(unreached.length > 0 ? { unreachedAgents: unreached } : {}),
+            ...(missed.length > 0 ? { unreachedPeople: missed } : {}),
+            ...((await runReadOutsideById(ctx.db, ctx.orgId, ctx.runId)) ? { readOutside: true } : {}),
+          },
+        });
+        await enqueue(ctx.db, {
+          orgId: ctx.orgId,
+          kind: "notifications.message",
+          payload: { messageId: message.id },
+          dedupeKey: `notifications.message:${message.id}`,
+          maxAttempts: 4,
+        });
+        await recordAudit(ctx.db, {
+          orgId: ctx.orgId,
+          actor: { type: "agent", id: ctx.agentId },
+          action: "message.sent_dm",
+          target: { type: "message", id: message.id },
+          details: {
+            toUserId: to.userId,
+            fromChannelId: ctx.channelId,
+            requesterUserId: requester,
+            artifactIds: files.map((f) => f.id),
+            ...(gif ? { gifId: gif.id } : {}),
+            ...(routine ? { routineId: routine.routineId, creatorUserId: creator } : {}),
+          },
+        });
+        if (deps.pubsub) {
+          const [view] = await withWikiLinks(ctx.db, ctx.orgId, [messageView(message)]);
+          if (view) await publishMessageCreated(deps.pubsub, view);
+        }
+        const note = unreachedNote(unreached, `your DM with ${to.name}`, false, missed, routine !== null);
+        return {
+          content: `Sent to ${to.name} in your DM with them${gif ? " with a GIF" : ""}${files.length > 0 ? ` with ${files.length} file(s)` : ""}: ${messageLink(ctx.orgId, message)}. Tell the person who asked.${note ? ` ${note}` : ""}`,
+          data: { message: { id: message.id, channelId: dm.id } },
+        };
+      }),
     },
   ];
   // The same tools with `gif` where the agent may send one (for a person or a routine); the call checks again.
@@ -682,55 +669,51 @@ export function createReactToolSource(deps: { pubsub?: PubSub }): ToolSource {
       additionalProperties: false,
     },
     describe: (input) => ({ title: `React with ${str(input.emoji)}${str(input.to) ? ` to ${str(input.to)}` : ""}` }),
-    async execute(input, ctx) {
-      try {
-        const reaction = normalizeReaction(str(input.emoji));
-        if (!isValidReaction(reaction)) return { content: "Give exactly one emoji, e.g. 🙌.", isError: true };
-        const to = str(input.to).trim();
-        const quote = plainName(str(input.quote)).replace(/\s+/g, " ");
-        const byId = str(input.message_id);
-        let target: ConversationMessage | undefined;
-        if ((to || quote) && !byId) {
-          const recent = (await conversationMessages(ctx)).filter(
-            (m) => m.authorAgentId !== ctx.agentId && !m.meta.notice,
-          );
-          const quoted = quote ? recent.filter((m) => plainName(m.body).replace(/\s+/g, " ").includes(quote)) : recent;
-          if (quote && !quoted.length)
-            return {
-              content: `No message here has "${str(input.quote).trim()}": nothing was reacted to. Quote a few words exactly as the message has them.`,
-              isError: true,
-            };
-          const theirs = to ? writtenBy(quoted, to) : quoted.slice(0, 1);
-          const authors = new Map(theirs.map((m) => [m.authorAgentId ?? m.authorUserId, m]));
-          if (authors.size > 1)
-            return {
-              content: `${to} names more than one author here: ${[...authors.values()].map(authorOf).join(", ")}. Nothing was reacted to: give the @handle.`,
-              isError: true,
-            };
-          target = theirs[0];
-          if (!target)
-            return {
-              content: `No message from ${to}${quote ? " with those words" : ""} in this conversation: nothing was reacted to. Give their @handle or name as the conversation shows it, or message_id.`,
-              isError: true,
-            };
-        } else {
-          [target] = await conversationMessages(ctx, byId || ctx.triggerMessageId);
-          if (!target) return { content: "No such message in this conversation.", isError: true };
-        }
-        await addAgentReaction(
-          ctx.db,
-          { orgId: ctx.orgId, agentId: ctx.agentId, messageId: target.id, reaction },
-          deps.pubsub,
+    execute: withToolErrors(async (input, ctx) => {
+      const reaction = normalizeReaction(str(input.emoji));
+      if (!isValidReaction(reaction)) return { content: "Give exactly one emoji, e.g. 🙌.", isError: true };
+      const to = str(input.to).trim();
+      const quote = plainName(str(input.quote)).replace(/\s+/g, " ");
+      const byId = str(input.message_id);
+      let target: ConversationMessage | undefined;
+      if ((to || quote) && !byId) {
+        const recent = (await conversationMessages(ctx)).filter(
+          (m) => m.authorAgentId !== ctx.agentId && !m.meta.notice,
         );
-        const which = target.id === ctx.triggerMessageId ? "the message you are answering, " : "";
-        return {
-          content: `Reacted ${str(input.emoji).trim()} to ${which}${quoteOf(target)}. End your turn now with only ${NO_REPLY}.`,
-          data: { reacted: { messageId: target.id, reaction } },
-        };
-      } catch (error) {
-        return failed(error);
+        const quoted = quote ? recent.filter((m) => plainName(m.body).replace(/\s+/g, " ").includes(quote)) : recent;
+        if (quote && !quoted.length)
+          return {
+            content: `No message here has "${str(input.quote).trim()}": nothing was reacted to. Quote a few words exactly as the message has them.`,
+            isError: true,
+          };
+        const theirs = to ? writtenBy(quoted, to) : quoted.slice(0, 1);
+        const authors = new Map(theirs.map((m) => [m.authorAgentId ?? m.authorUserId, m]));
+        if (authors.size > 1)
+          return {
+            content: `${to} names more than one author here: ${[...authors.values()].map(authorOf).join(", ")}. Nothing was reacted to: give the @handle.`,
+            isError: true,
+          };
+        target = theirs[0];
+        if (!target)
+          return {
+            content: `No message from ${to}${quote ? " with those words" : ""} in this conversation: nothing was reacted to. Give their @handle or name as the conversation shows it, or message_id.`,
+            isError: true,
+          };
+      } else {
+        [target] = await conversationMessages(ctx, byId || ctx.triggerMessageId);
+        if (!target) return { content: "No such message in this conversation.", isError: true };
       }
-    },
+      await addAgentReaction(
+        ctx.db,
+        { orgId: ctx.orgId, agentId: ctx.agentId, messageId: target.id, reaction },
+        deps.pubsub,
+      );
+      const which = target.id === ctx.triggerMessageId ? "the message you are answering, " : "";
+      return {
+        content: `Reacted ${str(input.emoji).trim()} to ${which}${quoteOf(target)}. End your turn now with only ${NO_REPLY}.`,
+        data: { reacted: { messageId: target.id, reaction } },
+      };
+    }),
   };
   return { name: "reactions", tools: async () => [tool] };
 }

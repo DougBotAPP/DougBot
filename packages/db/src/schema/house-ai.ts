@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
-import { index, integer, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { index, integer, pgTable, text, uuid } from "drizzle-orm/pg-core";
+import { cascadeUuid, timestampNow, timestamptz } from "./columns";
 import { organizations } from "./tenancy";
 
 /**
@@ -13,9 +14,7 @@ export const houseAiUses = pgTable(
   {
     /** The `usage_records` row of the call: also the wallet's idempotency key. */
     id: uuid().primaryKey(),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
     /** No foreign key: history. */
     agentId: uuid(),
     model: text().notNull(),
@@ -24,8 +23,8 @@ export const houseAiUses = pgTable(
     cachedInputTokens: integer().notNull().default(0),
     outputTokens: integer().notNull().default(0),
     credits: integer().notNull().default(0),
-    chargedAt: timestamp({ withTimezone: true }),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    chargedAt: timestamptz(),
+    createdAt: timestampNow(),
   },
   (t) => [index().on(t.orgId, t.createdAt)],
 );
@@ -48,10 +47,10 @@ export const walletRelayAiCharges = pgTable(
     cachedInputTokens: integer().notNull().default(0),
     outputTokens: integer().notNull().default(0),
     credits: integer(),
-    chargedAt: timestamp({ withTimezone: true }),
+    chargedAt: timestamptz(),
     /** The wallet service refused it for good: parked, never sent again (docs/adr/doug-0135-doug-wallet.md §6). */
-    failedAt: timestamp({ withTimezone: true }),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    failedAt: timestamptz(),
+    createdAt: timestampNow(),
   },
   (t) => [
     index("wallet_relay_ai_charges_owed_index").on(t.createdAt).where(sql`${t.chargedAt} IS NULL`),

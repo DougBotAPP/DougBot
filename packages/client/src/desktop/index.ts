@@ -1,7 +1,6 @@
-import { type QueryClient, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { useApiMutation, useApiQuery } from "../api/api-hooks";
-import type { ApiClient } from "../api/client";
+import { useApiQuery, useRefreshOnSettled } from "../api/api-hooks";
 import { useApi } from "../api/context";
 import { ApiError } from "../api/http";
 import { keys } from "../api/keys";
@@ -150,11 +149,11 @@ export const useAgentHolds = (orgId: string, agentId: string, options: { enabled
 
 /** A person's Stop on one of them: the list is read again however it went. Its caller says a failure. */
 export function useStopHold(orgId: string, agentId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    meta: { silent: true },
-    mutationFn: (holdId: string) => api.desktop.stopHold(orgId, agentId, holdId),
-    onSettled: () => qc.invalidateQueries({ queryKey: keys.agentHolds(orgId, agentId) }),
-  }));
+  return useRefreshOnSettled(
+    keys.agentHolds(orgId, agentId),
+    (api, holdId: string) => api.desktop.stopHold(orgId, agentId, holdId),
+    { silent: true },
+  );
 }
 
 /** How often the picture of an agent's screen is asked again while it works there. */

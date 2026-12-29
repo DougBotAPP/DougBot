@@ -1,8 +1,9 @@
-import type { ReplyRef } from "@dougbot/client";
+import type { LiveRef, ReplyRef } from "@dougbot/client";
 import { quoteText } from "@dougbot/client/lib/media";
 import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Icon, Text } from "@/ui";
+import { aboutWords } from "../live-files/talk/logic";
 import { Face } from "../shared/Face";
 import { useColors, useDirectory } from "../shared/hooks";
 import { BUBBLES_FACE, BUBBLES_GAP, BUBBLES_INSET, MSG_AVATAR, MSG_INSET, MSG_TEXT, rowBodyInset } from "./logic";
@@ -111,19 +112,23 @@ export function QuotePlate({
 }
 
 /** "Respondendo a Ana" above the field; its × drops it. */
-export function QuoteBar({ name, onCancel }: { name: string; onCancel: () => void }) {
+export function QuoteBar({
+  name,
+  about,
+  onCancel,
+}: ({ name: string; about?: never } | { name?: never; about: LiveRef }) & { onCancel: () => void }) {
   const { t } = useTranslation();
   const c = useColors();
   return (
     <View style={[styles.bar, { backgroundColor: c.sunken }]}>
       <Icon name="reply" size={16} color={c.muted} />
       <Text variant="footnote" tone="ink2" numberOfLines={1} style={styles.barName}>
-        {t("channel.replyingTo", { name })}
+        {about?.selection ? aboutWords(t, about.kind, about.selection) : t("channel.replyingTo", { name })}
       </Text>
       <Pressable
         onPress={onCancel}
         accessibilityRole="button"
-        accessibilityLabel={t("channel.cancelReply")}
+        accessibilityLabel={t(about ? "live.conversation.drop" : "channel.cancelReply")}
         hitSlop={10}
         style={({ pressed }) => pressed && styles.pressed}
       >

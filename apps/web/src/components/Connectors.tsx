@@ -18,9 +18,10 @@ import {
   useTakeConnectionOffAgent,
   useXReplies,
 } from "@dougbot/client";
-import { GMAIL_MODIFY_SCOPE, levelIn } from "@dougbot/client/lib/access-levels";
+import { connectorUsers, GMAIL_MODIFY_SCOPE } from "@dougbot/client/lib/access-levels";
 import { composioUsageText, nearComposioLimit } from "@dougbot/client/lib/composio";
 import {
+  agentsUsing,
   type ConnectedItem,
   connectedIds,
   connectedItems,
@@ -61,13 +62,14 @@ import {
   MenuSeparator,
 } from "@dougbot/ui";
 import { useQueryClient } from "@tanstack/react-query";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { BringOver } from "@/components/BringOver";
 import { ConnectedRow } from "@/components/ConnectedRow";
 import { ConnectFlow, type FlowState, HeaderNames } from "@/components/ConnectFlow";
 import { ConnectorCatalogDialog, ConnectorIcon } from "@/components/ConnectorCatalog";
+import { DisconnectDialog } from "@/components/ConnectorSteps";
 import {
   DatabaseConnectFlow,
   DatabaseDisconnectDialog,
@@ -199,7 +201,10 @@ export function ConnectorsSection({
     window.history.replaceState(null, "", window.location.pathname);
   }, [mail, account, mailAccounts.data, mailAccounts.isError, me.user.id, t, toast]);
   const defs = catalog.data?.connectors ?? [];
-  const everything = connectedItems(connections.data ?? [], servers.data ?? [], defs);
+  const everything = useMemo(
+    () => connectedItems(connections.data ?? [], servers.data ?? [], catalog.data?.connectors ?? []),
+    [connections.data, servers.data, catalog.data],
+  );
   const tabs = connectionTabs({
     items: everything,
     mailboxes: mailAccounts.data ?? [],
@@ -242,10 +247,12 @@ export function ConnectorsSection({
         (c) => c.account && migratableMail.address && c.account.toLowerCase() === migratableMail.address.toLowerCase(),
       ) ?? (nativeGoogleMailConns.length === 1 ? nativeGoogleMailConns[0] : undefined))
     : undefined;
-  const using = (item: ConnectedItem) =>
-    ownerScopeOf(item, me.user.id) === "others"
-      ? agentList.filter((a) => item.agentIds.includes(a.id))
-      : agentList.filter((a) => levelIn(access.byAgent.get(a.id), `connector:${item.id}`) !== "none");
+  let users: Map<string, Agent[]> | undefined;
+  const using = (item: ConnectedItem) => {
+    if (ownerScopeOf(item, me.user.id) === "others") return agentsUsing(agentList, item.agentIds);
+    users ??= connectorUsers(agentList, access.byAgent);
+    return users.get(item.id) ?? [];
+  };
 
   // Back from OAuth: the confirmation for the connection that just came in.
   const returned = useRef(false);
@@ -578,7 +585,7 @@ export function ConnectorsSection({
         <DatabaseReconnectDialog connection={reconnectingDb} onClose={() => setReconnectingDb(null)} />
         <DatabaseScopeDialog connection={scopingDb} onClose={() => setScopingDb(null)} />
         <DatabaseDisconnectDialog connection={removingDb} onClose={() => setRemovingDb(null)} />
-        <DisconnectDialog
+        <ConnectorDisconnectDialog
           item={removing}
           using={removing ? using(removing).length : 0}
           onClose={() => setRemoving(null)}
@@ -816,7 +823,7 @@ function RenameDialog({ item, onClose }: { item: ConnectedItem | null; onClose: 
  * "Desconectar Linear?": always confirmed, whatever the kind. Someone else's personal connection reads "Remover", as
  * its row does.
  */
-function DisconnectDialog({
+function ConnectorDisconnectDialog({
   item,
   using,
   onClose,
@@ -827,7 +834,6 @@ function DisconnectDialog({
 }) {
   const { t } = useTranslation();
   const { org, me } = useOrg();
-  const toast = useToast();
   const qc = useQueryClient();
   const theirs = item ? ownerScopeOf(item, me.user.id) === "others" : false;
   const catalogDisconnect = useDisconnect(org.id);
@@ -838,13 +844,16 @@ function DisconnectDialog({
   const installations = useGitHubApp(org.id, item?.def?.id === "github").data?.installations ?? [];
   const githubNote = item ? githubDisconnectNote(t, item, installations) : null;
   return (
-    <Dialog
-      open={item !== null}
-      onOpenChange={(o) => !o && onClose()}
-      title={t(theirs ? "connectors.personal.removeTitle" : "connectors.disconnectTitle", { name })}
-      description={using > 0 ? t("connectors.disconnectText", { count: using }) : t("connectors.disconnectTextNone")}
-      closeLabel={t("common.close")}
-      width={440}
+    <DisconnectDialog
+      id={item?.id}
+      name={name}
+      using={using}
+      theirs={theirs}
+      pending={pending}
+      onClose={onClose}
+      disconnect={item?.custom ? customDisconnect.mutate : catalogDisconnect.mutate}
+      onSuccess={() => void qc.invalidateQueries({ queryKey: keys.access(org.id) })}
+      successMessage={githubNote && !item?.viaGithubApp ? t("githubApp.keptApp") : undefined}
     >
       {item?.viaComposio && (
         <DialogBody>
@@ -858,32 +867,7 @@ function DisconnectDialog({
           <p className="small muted">{githubNote}</p>
         </DialogBody>
       )}
-      <DialogFooter>
-        <Button onClick={onClose}>{t("common.cancel")}</Button>
-        <Button
-          variant="danger"
-          disabled={pending}
-          loading={pending}
-          onClick={() => {
-            if (!item) return;
-            const done = {
-              onSuccess: () => {
-                // Agents lose the connection's grants.
-                void qc.invalidateQueries({ queryKey: keys.access(org.id) });
-                toast.show(
-                  githubNote && !item.viaGithubApp ? t("githubApp.keptApp") : t("connectors.disconnected", { name }),
-                );
-                onClose();
-              },
-            };
-            if (item.custom) customDisconnect.mutate(item.id, done);
-            else catalogDisconnect.mutate(item.id, done);
-          }}
-        >
-          {t(theirs ? "connectors.personal.remove" : "connectors.disconnect")}
-        </Button>
-      </DialogFooter>
-    </Dialog>
+    </DisconnectDialog>
   );
 }
 
@@ -957,7 +941,7 @@ function OthersPersonal({
         <MailIcon choice={choiceOf(account)} />,
         mailboxName(t, account),
         account.ownerUserId,
-        agents.filter((a) => account.agents.some((x) => x.agentId === a.id)),
+        agentsUsing(agents, account.agents),
         () => onRemoveMail(account),
       ),
     ),
@@ -968,7 +952,7 @@ function OthersPersonal({
         <ConnectorIcon def={item.def} image={item.image} label={name} />,
         name,
         item.ownerUserId,
-        agents.filter((a) => item.agentIds.includes(a.id)),
+        agentsUsing(agents, item.agentIds),
         () => onRemove(item),
         () => onTakeOff(item),
       );

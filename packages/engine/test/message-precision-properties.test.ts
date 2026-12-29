@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { and, countQueries, eq, rowsOf, schema, sql } from "@dougbot/db";
 import {
+  buildRunContext,
   createAgent,
   createContextToolSource,
   HistoryReferenceUnavailable,
@@ -302,5 +303,56 @@ test("reviewing from an exact message cursor never sends the same source to the 
     const seen = JSON.stringify(calls[0]?.request.messages ?? []).match(/ReviewRow-\d+/g) ?? [];
     expect([...seen]).toEqual(rows.slice(i + 1).map((r) => r.body));
     if (i === rows.length - 1) expect(calls).toHaveLength(0);
+  }
+});
+
+test("a8d0e33402 481e8bb10c: every root budget prioritizes visible replies, with exact ties and shifted posts", async () => {
+  const { db, orgId, channelId, owner, agent, run } = await request();
+  const root = run.triggerMessageId;
+  const time = new Date();
+  const base = new Date(time.getTime() - 1);
+  // Fixed ids before the trigger's UUIDv7. None are history anchors.
+  const id = (i: number) => `00000000-0000-7000-8000-${String(i).padStart(6, "0")}000001`;
+  const panel = id(20);
+  const post = (i: number, us: number, threadId: string | null = null) => ({
+    orgId,
+    channelId,
+    threadId,
+    id: id(i),
+    authorType: "person" as const,
+    authorUserId: owner.id,
+    body: `[row-${i}]`,
+    createdAt: at(base, us),
+  });
+  await db.update(messages).set({ createdAt: time, body: "[row-0]" }).where(eq(messages.id, root));
+  await db.insert(messages).values([
+    post(3, 5),
+    post(1, 200),
+    post(2, 200),
+    post(4, 800, id(3)),
+    post(7, 9, root),
+    post(6, 9, root),
+    post(5, 930, root),
+    post(8, 1001), // posted before the trigger, displayed later
+    { ...post(9, 1001), id: "ffffffff-ffff-7fff-8fff-ffffffffffff" },
+    { ...post(20, 970), meta: { panelSession: true } },
+    post(21, 990, panel),
+    { ...post(22, 995), deletedAt: time },
+    { ...post(23, 996, root), deletedAt: time },
+  ]);
+  for (const panelSession of [false, true]) {
+    await db.update(messages).set({ meta: { panelSession } }).where(eq(messages.id, root));
+    for (let maxMessages = 1; maxMessages <= 11; maxMessages++) {
+      const ctx = await buildRunContext(db, run, agent, { maxMessages });
+      const replies = [6, 7, 5].slice(-maxMessages);
+      const older = panelSession
+        ? []
+        : [8, 4, 2, 1, 3].slice(0, Math.max(0, maxMessages - replies.length - 1)).reverse();
+      const expected = [...older, 0, ...replies];
+      const actual = [...JSON.stringify(ctx.messages).matchAll(/\[row-(\d+)\]/g)].map((m) => Number(m[1]));
+      expect(actual).toEqual(expected);
+      expect(ctx.stats.historyMessages).toBe(expected.length);
+      expect(ctx.stats.truncated).toBe(maxMessages <= 3);
+    }
   }
 });

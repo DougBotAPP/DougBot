@@ -13,14 +13,9 @@ import {
   setWikiPageAudience,
   type ToolContext,
 } from "../src";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, type Fixture, setupEach } from "./fixtures";
 
-let f: Fixture;
-afterEach(async () => {
-  const current = f;
-  f = undefined as unknown as Fixture;
-  await current?.close();
-});
+const setup = setupEach(afterEach);
 
 const post = (fx: Fixture, channelId: string, body: string) =>
   postPersonMessage({ db: fx.db, pubsub: fx.pubsub }, fx.owner.id, fx.org.id, channelId, { body });
@@ -44,7 +39,7 @@ async function searchTool(fx: Fixture) {
 
 describe("search_context falls back to any word only when all words find nothing", () => {
   test("two passes for one search pay for one embedding without sharing vectors across calls", async () => {
-    f = await setup({ contextTools: true, embeddings: { kinds: ["context_item"] } });
+    const f = await setup({ contextTools: true, embeddings: { kinds: ["context_item"] } });
     const call = await searchTool(f);
     const embeddings = () => f.db.select().from(schema.usageRecords).where(eq(schema.usageRecords.kind, "embedding"));
     const before = (await embeddings()).length;
@@ -55,7 +50,7 @@ describe("search_context falls back to any word only when all words find nothing
   });
 
   test("a long message and memory show the matched passage on the first read, with trust and links preserved", async () => {
-    f = await setup({ contextTools: true });
+    const f = await setup({ contextTools: true });
     const opening = "Ata do comitê de operações e histórico de revisões. ".repeat(65);
     const msg = await post(f, f.general.id, `${opening}NF-8491 sai da doca Guaporé, após as 16h.`);
     await drainOutbox(f.db, f.handlers);
@@ -84,7 +79,7 @@ describe("search_context falls back to any word only when all words find nothing
   });
 
   test("the search index cannot restore an old answer, a credential or a deleted message", async () => {
-    f = await setup({ contextTools: true });
+    const f = await setup({ contextTools: true });
     const msg = await post(f, f.general.id, "Pedido OS-951 confirmado antes do prazo.");
     await drainOutbox(f.db, f.handlers);
     const call = await searchTool(f);
@@ -105,7 +100,7 @@ describe("search_context falls back to any word only when all words find nothing
   });
 
   test("Portuguese multi-word query finds the decision when every word would miss it", async () => {
-    f = await setup({ contextTools: true });
+    const f = await setup({ contextTools: true });
     await post(f, f.general.id, "Decisão: adotar PostgreSQL 18 como banco principal. Responsável: Carla.");
     await post(f, f.general.id, "Mensagem 2 do canal: conversa de rotina inventada sobre o projeto, sem decisão nova.");
     await drainOutbox(f.db, f.handlers);
@@ -126,7 +121,7 @@ describe("search_context falls back to any word only when all words find nothing
   });
 
   test("a single word keeps the existing all-mode answer (no fallback rewrite)", async () => {
-    f = await setup({ contextTools: true });
+    const f = await setup({ contextTools: true });
     await post(f, f.general.id, "Decisão: manter o orçamento em 50 mil reais. Responsável: Carla.");
     await post(f, f.general.id, "Mensagem 2: rotina sem decisão nova.");
     await drainOutbox(f.db, f.handlers);
@@ -144,7 +139,7 @@ describe("search_context falls back to any word only when all words find nothing
   });
 
   test("twelve decisions all show with limit 20, and a smaller or absent limit warns there may be more", async () => {
-    f = await setup({ contextTools: true });
+    const f = await setup({ contextTools: true });
     const topics = [
       "adotar PostgreSQL 18 como banco principal",
       "lançar o piloto em 15 de janeiro",
@@ -196,7 +191,7 @@ describe("search_context falls back to any word only when all words find nothing
   });
 
   test("a hidden wiki hit dropped after the search keeps the limit notice without leaking it", async () => {
-    f = await setup({ contextTools: true });
+    const f = await setup({ contextTools: true });
     const other = await createAgent(
       f.db,
       f.owner.id,
@@ -225,7 +220,7 @@ describe("search_context falls back to any word only when all words find nothing
   });
 
   test("a query with genuinely no matching word still says No results.", async () => {
-    f = await setup({ contextTools: true });
+    const f = await setup({ contextTools: true });
     await post(f, f.general.id, "Decisão: adotar revisão de segurança antes do deploy.");
     await drainOutbox(f.db, f.handlers);
     const call = await searchTool(f);
@@ -233,7 +228,7 @@ describe("search_context falls back to any word only when all words find nothing
   });
 
   test("visibility is the same in any mode: a private channel never leaks to the agent or to a member outside it", async () => {
-    f = await setup({ contextTools: true });
+    const f = await setup({ contextTools: true });
     const secret = await createChannel(f.db, f.owner.id, f.org.id, { name: "secret", visibility: "private" });
     await post(f, f.general.id, "Decisão: adotar PostgreSQL no projeto público. Responsável: Carla.");
     await post(f, secret.id, "Decisão: congelar integrações secretas no projeto. Responsável: Dora.");

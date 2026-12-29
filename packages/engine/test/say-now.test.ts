@@ -44,7 +44,7 @@ import {
 } from "../src";
 import { AGENT_MEDIA_JOB, replySkip } from "../src/agent-media";
 import { type Fixture, setup } from "./fixtures";
-import { pairMachine } from "./machine-fixtures";
+import { macStatus, pairMachine } from "./machine-fixtures";
 
 /**
  * `say_now` (ADR 0207): before work that takes a while, the agent tells the person in one short line what it will do,
@@ -258,6 +258,15 @@ async function places() {
 }
 
 describe("the line", () => {
+  test("a line cut at either limit never leaves half a character", () => {
+    for (const limit of [20, 200, 600]) {
+      for (const tail of ["🚀", "🧑‍🎨", "🌱🌱"]) {
+        const input = `${"x".repeat(limit - 2) + tail} last`;
+        expect(sayNowText(input, limit)).toBe(`${"x".repeat(limit - 2)}…`);
+      }
+    }
+  });
+
   test("one line, no secret, no mention, no longer than SAY_NOW_MAX", () => {
     expect(sayNowText("Vou usar a chave ghp_abcdefghijklmnopqrstuvwxyz0123 e já te mando.")).toBe(
       "Vou usar a chave •••• e já te mando.",
@@ -760,16 +769,7 @@ describe("in a run", () => {
         yield { type: "done", text: `${LINE} ${BUILT}` };
       },
     };
-    const status = (id: string): MachineStatus => ({
-      id,
-      orgId: f.org.id,
-      name: "MacBook",
-      online: true,
-      execAllowed: true,
-      os: "darwin",
-      protocol: 8,
-      executors: { claude: { version: "2.1.300", loggedIn: true }, detectedAt: new Date().toISOString() },
-    });
+    const status = (id: string): MachineStatus => macStatus(id, { orgId: f.org.id });
     const handlers = createJobHandlers({
       ...f.jobDeps,
       brains: { claude_code: () => brain },
@@ -835,6 +835,31 @@ describe("a message mid-work (docs/adr/doug-0256-agent-rhythm.md)", () => {
     const dm = await openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id });
     return { dm, run: await runOver(dm.id) };
   };
+
+  test("silence markers beyond the opening limit cannot escape in a longer mid-work answer", async () => {
+    const { dm, run } = await conversation();
+    await byPerson(dm.id, "What happened?");
+    for (const marker of ["NO_REPLY", "**NO_REPLY**", "\nno-reply\n"]) {
+      for (const size of [199, 200, 201, 400, 599 - marker.length]) {
+        expect((await sayNow(run, `${"x".repeat(size)} ${marker}`)).isError).toBe(true);
+      }
+    }
+    expect(await lines()).toHaveLength(0);
+    expect((await sayNow(run, "It worked.")).content).toStartWith("Posted.");
+    expect((await lines()).map((line) => line.body)).toEqual(["It worked."]);
+  });
+
+  test("a line shortened by the tool gateway cannot post a trailing silence marker", async () => {
+    const { dm, run } = await conversation();
+    for (const n of [589, 590, 595, 601]) {
+      await byPerson(dm.id, "What happened?");
+      await sayNow(run, `${"x".repeat(n)} **NO_REPLY**`);
+    }
+    for (const line of await lines()) {
+      expect(line.body).not.toContain("NO_REPLY");
+      expect(line.body.length).toBeLessThanOrEqual(600);
+    }
+  });
 
   test("each one read opens one more line, and only one", async () => {
     const { dm, run } = await conversation();

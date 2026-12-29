@@ -9,25 +9,29 @@ import {
 import {
   and,
   type Database,
+  type Executor,
   eq,
   gt,
   gte,
   inArray,
   isNotNull,
   isNull,
+  lt,
   lte,
   notInArray,
   or,
   schema,
   sql,
 } from "@dougbot/db";
+import type * as MeetingApi from "@dougbot/ui/meeting-insights";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
 import { runPerson } from "./authority";
+import { preparedFor, TtlCache } from "./cache";
 import {
   type CalendarActor,
   type CalendarDeps,
-  calendarRange,
+  calendarEventRange,
   createCalendarEvent,
   deleteCalendarEvent,
   updateCalendarEvent,
@@ -47,6 +51,7 @@ import { presetForServer } from "./connectors/presets";
 import { zonedParts } from "./cron";
 import { openSecret, sealSecret } from "./crypto";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
+import { groupBy } from "./groups";
 import {
   extractMeetingUrls,
   type MeetingDeps,
@@ -75,10 +80,10 @@ type MeetingAttendeeRow = schema.MeetingAttendeeRow;
  * Everything read from a calendar is outside data: agents read it only through `untrustedBlock`.
  */
 
-export type MeetingCalendarProvider = "internal" | "google_calendar" | "microsoft_teams";
-export type MeetingAutoJoinMode = "manual" | "ask_before" | "auto_external" | "auto_all";
-export type MeetingAutoJoinOverride = "inherit" | "always" | "never";
-export type MeetingAutoJoinDecision = "join" | "ask" | "skip";
+export type MeetingCalendarProvider = MeetingApi.MeetingCalendarProvider;
+export type MeetingAutoJoinMode = MeetingApi.MeetingAutoJoinMode;
+export type MeetingAutoJoinOverride = MeetingApi.MeetingAutoJoinOverride;
+export type MeetingAutoJoinDecision = MeetingApi.UpcomingMeetingItem["autoJoin"]["decision"];
 export type MeetingAutoJoinReason =
   | "no_link"
   | "override_always"
@@ -160,7 +165,8 @@ export interface ExternalCalendarPatch {
 export interface ExternalCalendarClient {
   provider: Exclude<MeetingCalendarProvider, "internal">;
   accountLabel: string | null;
-  list(from: Date, to: Date): Promise<ExternalCalendarEvent[]>;
+  /** Signal a capped result so a missing event is not mistaken for a cancellation. */
+  list(from: Date, to: Date, onTruncated?: () => void): Promise<ExternalCalendarEvent[]>;
   create?(input: ExternalCalendarCreate): Promise<ExternalCalendarEvent>;
   update?(eventId: string, patch: ExternalCalendarPatch): Promise<ExternalCalendarEvent>;
   cancel?(eventId: string): Promise<void>;
@@ -185,53 +191,17 @@ export interface MeetingHubDeps {
   log?: { warn(message: string, extra?: Record<string, unknown>): void };
 }
 
-export interface MeetingCalendarConnectionView {
-  provider: MeetingCalendarProvider;
-  connected: boolean;
-  /** Its events are read into the agenda. */
-  syncable: boolean;
-  /** Meetings may be made on it from the hub. */
-  canSchedule: boolean;
-  accountLabel: string | null;
-  /** A person's own connection (true), the team's (false), or DougBot's calendar (null). */
-  personal: boolean | null;
-}
+export type MeetingCalendarConnectionView = MeetingApi.MeetingCalendarConnectionItem;
+export type MeetingHubRulesView = Required<MeetingApi.MeetingHubRules>;
 
-export interface MeetingHubRulesView {
-  autoJoinMode: MeetingAutoJoinMode;
-  followUpDays: number;
-  skipPrivate: boolean;
-  skipOneOnOne: boolean;
-  leadMinutes: number;
-  defaultChannelId: string | null;
-}
-
-export interface UpcomingMeetingView {
-  id: string;
-  provider: MeetingCalendarProvider;
-  title: string;
-  description: string;
-  startAt: string;
-  endAt: string;
-  platform: MeetingPlatform | null;
-  meetingUrlLabel: string | null;
-  hasMeetingUrl: boolean;
-  attendees: MeetingAttendeeRow[];
-  isPrivate: boolean;
-  autoJoinOverride: MeetingAutoJoinOverride;
+export interface UpcomingMeetingView extends MeetingApi.UpcomingMeetingItem {
   autoJoin: { decision: MeetingAutoJoinDecision; reason: MeetingAutoJoinReason; willAutoJoin: boolean };
   linkedSession: { id: string; status: MeetingSessionState; urlLabel: string } | null;
-  canEdit: boolean;
-  syncedAt: string;
 }
 
-export interface UpcomingMeetingsResult {
+export interface UpcomingMeetingsResult extends MeetingApi.UpcomingMeetingsList {
   meetings: UpcomingMeetingView[];
-  connections: MeetingCalendarConnectionView[];
   rules: MeetingHubRulesView;
-  bridgeAvailable: boolean;
-  syncedAt: string | null;
-  syncErrors: { provider: MeetingCalendarProvider; message: string }[];
 }
 
 // ─── Small helpers ───────────────────────────────────────────────────────────
@@ -248,7 +218,7 @@ const EMAIL = /^[^\s@<>"']+@[^\s@<>"']+\.[^\s@<>"']+$/;
 
 /** Normalized, unique attendee emails (`Name <a@b.c>` accepted); invalid ones are refused. */
 export function normalizeAttendeeEmails(raw: readonly string[]): string[] {
-  const out: string[] = [];
+  const out = new Set<string>();
   for (const item of raw) {
     const match = item.trim().match(/<([^>]+)>$/);
     const email = (match?.[1] ?? item).trim().toLowerCase();
@@ -256,12 +226,12 @@ export function normalizeAttendeeEmails(raw: readonly string[]): string[] {
     if (!EMAIL.test(email) || email.length > 320) {
       throw new ValidationError(`Invalid attendee email: ${email.slice(0, 80)}`, "meeting_hub.attendee_invalid");
     }
-    if (!out.includes(email)) out.push(email);
+    out.add(email);
   }
-  if (out.length > MAX_ATTENDEES) {
+  if (out.size > MAX_ATTENDEES) {
     throw new ValidationError(`At most ${MAX_ATTENDEES} attendees.`, "meeting_hub.too_many_attendees");
   }
-  return out;
+  return [...out];
 }
 
 /**
@@ -311,18 +281,20 @@ export function autoJoinDecisionFor(
   if (event.autoJoinOverride === "always") return result("join", "override_always");
   if (event.autoJoinOverride === "never") return result("skip", "override_never");
   if (rules.skipPrivate && event.isPrivate) return result("skip", "private");
-  const selfEmail = self.email.toLowerCase();
-  const others = (Array.isArray(event.attendees) ? event.attendees : [])
-    .map((a) => a.email.toLowerCase())
-    .filter((e) => e && e !== selfEmail);
-  if (rules.skipOneOnOne && others.length === 1) return result("skip", "one_on_one");
+  const selfEmail = self.email.trim().toLowerCase();
+  const others = new Set(
+    (Array.isArray(event.attendees) ? event.attendees : []).map((a) => a.email.trim().toLowerCase()),
+  );
+  others.delete(selfEmail);
+  others.delete("");
+  if (rules.skipOneOnOne && others.size === 1) return result("skip", "one_on_one");
   switch (rules.autoJoinMode) {
     case "auto_all":
       return result("join", "auto_all");
     case "ask_before":
       return result("ask", "ask_before");
     case "auto_external": {
-      const outside = others.filter((e) => !self.memberEmails.has(e));
+      const outside = [...others].filter((e) => !self.memberEmails.has(e));
       const external =
         outside.length > 0 &&
         (hasExternalGoogleAttendees(outside, selfEmail) || outside.some((e) => domainOf(e) !== domainOf(selfEmail)));
@@ -609,10 +581,12 @@ export function googleEventToExternal(ev: Record<string, unknown>): ExternalCale
   const rawAttendees = Array.isArray(ev.attendees) ? (ev.attendees as Record<string, unknown>[]) : [];
   if (rawAttendees.some((a) => a?.self === true && str(a.responseStatus) === "declined")) return null;
   const attendees: MeetingAttendeeRow[] = [];
+  const seen = new Set<string>();
   for (const a of rawAttendees) {
     if (!a || a.resource === true) continue;
-    const email = str(a.email).toLowerCase();
-    if (!email.includes("@")) continue;
+    const email = str(a.email).trim().toLowerCase();
+    if (!email.includes("@") || seen.has(email)) continue;
+    seen.add(email);
     const name = oneLine(str(a.displayName), 80);
     attendees.push({
       email,
@@ -636,7 +610,33 @@ export function googleEventToExternal(ev: Record<string, unknown>): ExternalCale
   };
 }
 
-/** The person's Google Calendar through the native Google Workspace connection (ADR 0170): its primary calendar. */
+/** Both Google clients read the primary calendar in pages of 100. Only a complete response can report removals. */
+function googleEvents(page: (params: Record<string, string>) => Promise<unknown>): ExternalCalendarClient["list"] {
+  return async (from, to, onTruncated) => {
+    const out: ExternalCalendarEvent[] = [];
+    let token = "";
+    for (let i = 0; i < 4; i++) {
+      const answer = await page({
+        timeMin: from.toISOString(),
+        timeMax: to.toISOString(),
+        orderBy: "startTime",
+        ...(token ? { pageToken: token } : {}),
+      });
+      const { items, next } = calendarPage(answer);
+      for (const item of items) {
+        if (!item || typeof item !== "object") continue;
+        const event = googleEventToExternal(item as Record<string, unknown>);
+        if (event?.id) out.push(event);
+      }
+      if (!next) return out;
+      token = next;
+    }
+    onTruncated?.();
+    return out;
+  };
+}
+
+/** The person's Google Calendar through the native Google Workspace connection (ADR 0170). */
 export function googleCalendarClient(
   connectors: ConnectorDeps,
   connection: ConnectorConnection,
@@ -656,28 +656,9 @@ export function googleCalendarClient(
   return {
     provider: "google_calendar",
     accountLabel: connection.accountLabel,
-    async list(from, to) {
-      const out: ExternalCalendarEvent[] = [];
-      let pageToken = "";
-      for (let page = 0; page < 4; page++) {
-        const params = new URLSearchParams({
-          timeMin: from.toISOString(),
-          timeMax: to.toISOString(),
-          singleEvents: "true",
-          orderBy: "startTime",
-          maxResults: "100",
-        });
-        if (pageToken) params.set("pageToken", pageToken);
-        const data = await call<{ items?: Record<string, unknown>[]; nextPageToken?: string }>(`${events}?${params}`);
-        for (const item of data.items ?? []) {
-          const ev = googleEventToExternal(item);
-          if (ev?.id) out.push(ev);
-        }
-        pageToken = str(data.nextPageToken);
-        if (!pageToken) break;
-      }
-      return out;
-    },
+    list: googleEvents((args) =>
+      call(`${events}?${new URLSearchParams({ ...args, singleEvents: "true", maxResults: "100" })}`),
+    ),
     async create(input) {
       const payload: Record<string, unknown> = {
         summary: input.title,
@@ -735,12 +716,12 @@ function composioEventIn(answer: unknown): Record<string, unknown> | null {
 }
 
 /** The events page in a Composio answer (`items` and `nextPageToken`, at the top or under `data`/`response_data`). */
-function composioPageIn(answer: unknown): { items: unknown[]; next: string } {
+function calendarPage(answer: unknown): { items: unknown[]; next: string } {
   for (const path of [[], ["data"], ["response_data"], ["data", "response_data"]]) {
     const v = get(answer, ...path, "items");
     if (Array.isArray(v)) return { items: v, next: str(get(answer, ...path, "nextPageToken")) };
   }
-  return { items: [], next: "" };
+  throw new NativeError("connector.refused", "Google Calendar returned no events list.");
 }
 
 /** `YYYY-MM-DDTHH:MM:00`: the instant's wall-clock time in `zone`, as Composio's create takes it beside its zone. */
@@ -795,30 +776,9 @@ export function composioCalendarClient(
   return {
     provider: "google_calendar",
     accountLabel: connection.accountLabel,
-    async list(from, to) {
-      const out: ExternalCalendarEvent[] = [];
-      let pageToken = "";
-      for (let page = 0; page < 4; page++) {
-        const answer = await call("events_list", {
-          calendarId: "primary",
-          timeMin: from.toISOString(),
-          timeMax: to.toISOString(),
-          singleEvents: true,
-          orderBy: "startTime",
-          maxResults: 100,
-          ...(pageToken ? { pageToken } : {}),
-        });
-        const { items, next } = composioPageIn(answer);
-        for (const item of items) {
-          if (!item || typeof item !== "object") continue;
-          const ev = googleEventToExternal(item as Record<string, unknown>);
-          if (ev?.id) out.push(ev);
-        }
-        pageToken = next;
-        if (!pageToken) break;
-      }
-      return out;
-    },
+    list: googleEvents((args) =>
+      call("events_list", { calendarId: "primary", ...args, singleEvents: true, maxResults: 100 }),
+    ),
     async create(input) {
       const zone = runtimeTimeZone(input.timeZone) ? input.timeZone : "UTC";
       return toEvent(
@@ -890,7 +850,7 @@ function calendarDeps(deps: MeetingHubDeps): CalendarDeps {
 }
 
 async function readInternal(deps: MeetingHubDeps, userId: string, orgId: string, from: Date, to: Date) {
-  const range = await calendarRange(calendarDeps(deps), userId, orgId, from.toISOString(), to.toISOString());
+  const range = await calendarEventRange(deps.db, userId, orgId, from, to);
   const timed = range.events.filter((e) => !e.allDay);
   const people = await peopleByIds(deps.db, [
     ...new Set(timed.flatMap((e) => e.participants.filter((p) => p.type === "person").map((p) => p.id))),
@@ -915,7 +875,9 @@ async function readInternal(deps: MeetingHubDeps, userId: string, orgId: string,
 
 // ─── Store ───────────────────────────────────────────────────────────────────
 
-async function upsertEvent(
+const eventsTable = schema.meetingScheduledEvents;
+
+async function eventFields(
   deps: MeetingHubDeps,
   orgId: string,
   ownerUserId: string,
@@ -923,76 +885,66 @@ async function upsertEvent(
   ev: ExternalCalendarEvent,
   existing: EventRow | undefined,
   at: Date,
-): Promise<EventRow> {
+) {
   const parsed = findMeetingUrl(ev.linkTexts);
-  let sealed: Pick<EventRow, "urlCiphertext" | "urlWrappedDataKey" | "urlKekId" | "urlHash"> = {
-    urlCiphertext: null,
-    urlWrappedDataKey: null,
-    urlKekId: null,
-    urlHash: null,
-  };
-  if (parsed && existing?.urlHash === parsed.urlHash && existing.urlCiphertext) {
-    sealed = {
-      urlCiphertext: existing.urlCiphertext,
-      urlWrappedDataKey: existing.urlWrappedDataKey,
-      urlKekId: existing.urlKekId,
-      urlHash: existing.urlHash,
-    };
-  } else if (parsed) {
-    const box = await sealSecret(
-      deps.keyWrapper,
-      parsed.canonicalUrl,
-      EVENT_URL_AAD(orgId, ownerUserId, provider, ev.id),
-    );
-    sealed = {
-      urlCiphertext: box.ciphertext,
-      urlWrappedDataKey: box.wrappedDataKey,
-      urlKekId: box.kekId,
-      urlHash: parsed.urlHash,
-    };
-  }
+  const same = parsed && existing?.urlHash === parsed.urlHash && existing.urlCiphertext;
+  const box =
+    parsed && !same
+      ? await sealSecret(deps.keyWrapper, parsed.canonicalUrl, EVENT_URL_AAD(orgId, ownerUserId, provider, ev.id))
+      : null;
   // DougBot's own calendar knows only its members: the outside emails a person invited stay from the hub's own row.
   const attendees = [...ev.attendees];
   if (provider === "internal" && existing) {
-    for (const a of existing.attendees ?? []) {
-      if (!attendees.some((b) => b.email === a.email)) attendees.push(a);
-    }
+    const emails = new Set(attendees.map((a) => a.email));
+    for (const a of existing.attendees)
+      if (!emails.has(a.email)) {
+        attendees.push(a);
+        emails.add(a.email);
+      }
   }
-  const fields = {
+  return {
     title: oneLine(ev.title, MAX_TITLE) || "(sem título)",
     description: redactMeetingText(ev.description).slice(0, MAX_DESCRIPTION),
     startAt: ev.start,
     endAt: ev.end,
     platform: parsed?.platform ?? null,
     meetingUrlLabel: parsed?.urlLabel ?? null,
-    ...sealed,
+    urlCiphertext: same ? existing.urlCiphertext : (box?.ciphertext ?? null),
+    urlWrappedDataKey: same ? existing.urlWrappedDataKey : (box?.wrappedDataKey ?? null),
+    urlKekId: same ? existing.urlKekId : (box?.kekId ?? null),
+    urlHash: parsed?.urlHash ?? null,
     attendees: attendees.slice(0, MAX_ATTENDEES),
     isPrivate: ev.isPrivate,
     syncedAt: at,
     updatedAt: at,
   };
-  if (existing) {
-    const [row] = await deps.db
-      .update(schema.meetingScheduledEvents)
-      .set(fields)
-      .where(eq(schema.meetingScheduledEvents.id, existing.id))
-      .returning();
-    return row!;
-  }
-  const [row] = await deps.db
-    .insert(schema.meetingScheduledEvents)
-    .values({ id: randomUUID(), orgId, ownerUserId, provider, externalEventId: ev.id, createdAt: at, ...fields })
+}
+
+// Only calendar fields change on conflict. Keep local ids, overrides, briefings and session links.
+function saveEvents(db: Executor, rows: (typeof eventsTable.$inferInsert)[]) {
+  const t = eventsTable;
+  return db
+    .insert(t)
+    .values(rows)
     .onConflictDoUpdate({
-      target: [
-        schema.meetingScheduledEvents.orgId,
-        schema.meetingScheduledEvents.ownerUserId,
-        schema.meetingScheduledEvents.provider,
-        schema.meetingScheduledEvents.externalEventId,
-      ],
-      set: fields,
-    })
-    .returning();
-  return row!;
+      target: [t.orgId, t.ownerUserId, t.provider, t.externalEventId],
+      set: {
+        title: sql`excluded.title`,
+        description: sql`excluded.description`,
+        startAt: sql`excluded.start_at`,
+        endAt: sql`excluded.end_at`,
+        platform: sql`excluded.platform`,
+        meetingUrlLabel: sql`excluded.meeting_url_label`,
+        urlCiphertext: sql`excluded.url_ciphertext`,
+        urlWrappedDataKey: sql`excluded.url_wrapped_data_key`,
+        urlKekId: sql`excluded.url_kek_id`,
+        urlHash: sql`excluded.url_hash`,
+        attendees: sql`excluded.attendees`,
+        isPrivate: sql`excluded.is_private`,
+        syncedAt: sql`excluded.synced_at`,
+        updatedAt: sql`excluded.updated_at`,
+      },
+    });
 }
 
 async function storeProvider(
@@ -1004,81 +956,127 @@ async function storeProvider(
   from: Date,
   to: Date,
   at: Date,
+  complete: boolean,
 ): Promise<number> {
+  const t = eventsTable;
+  const scope = and(eq(t.orgId, orgId), eq(t.ownerUserId, ownerUserId), eq(t.provider, provider));
   const existing = await deps.db
     .select()
-    .from(schema.meetingScheduledEvents)
-    .where(
-      and(
-        eq(schema.meetingScheduledEvents.orgId, orgId),
-        eq(schema.meetingScheduledEvents.ownerUserId, ownerUserId),
-        eq(schema.meetingScheduledEvents.provider, provider),
-        gte(schema.meetingScheduledEvents.endAt, from),
-      ),
-    );
+    .from(t)
+    .where(and(scope, gte(t.endAt, from)));
   const byId = new Map(existing.map((r) => [r.externalEventId, r]));
   const seen = new Set<string>();
+  const rows: (typeof t.$inferInsert)[] = [];
   for (const ev of events) {
-    if (!ev.id || seen.has(ev.id) || ev.end <= ev.start) continue;
+    if (!ev.id || seen.has(ev.id) || !(ev.end > ev.start)) continue;
     seen.add(ev.id);
-    await upsertEvent(deps, orgId, ownerUserId, provider, ev, byId.get(ev.id), at);
+    const fields = await eventFields(deps, orgId, ownerUserId, provider, ev, byId.get(ev.id), at);
+    rows.push({ id: randomUUID(), orgId, ownerUserId, provider, externalEventId: ev.id, createdAt: at, ...fields });
   }
-  // Gone from the calendar inside the window read: cancelled or moved away (a call in progress keeps its row).
-  const gone = existing
-    .filter((r) => !seen.has(r.externalEventId) && r.startAt >= from && r.startAt <= to && !r.linkedSessionId)
-    .map((r) => r.id);
-  if (gone.length > 0) {
-    await deps.db.delete(schema.meetingScheduledEvents).where(inArray(schema.meetingScheduledEvents.id, gone));
-  }
+  const gone = !complete
+    ? []
+    : existing
+        .filter((r) => !seen.has(r.externalEventId) && r.startAt >= from && r.startAt < to && !r.linkedSessionId)
+        .map((r) => r.id);
+  if (!rows.length && !gone.length) return 0;
+  // A failed provider leaves its previous snapshot intact. Don't hold a transaction during key wrapping.
+  const batchSize = 500;
+  const persist = async (tx: Executor) => {
+    for (let i = 0; i < rows.length; i += batchSize) await saveEvents(tx, rows.slice(i, i + batchSize));
+    if (gone.length) await tx.delete(t).where(and(scope, isNull(t.linkedSessionId), inArray(t.id, gone)));
+  };
+  if (rows.length <= batchSize && (!rows.length || !gone.length)) await persist(deps.db);
+  else await deps.db.transaction(persist);
   return seen.size;
 }
 
-const lastSyncs = new Map<string, number>();
+const syncDays = (days = MEETING_HUB_SYNC_DAYS) => Math.min(Math.max(Math.floor(days), 1), 60);
+type SyncResult = {
+  synced: { provider: MeetingCalendarProvider; count: number }[];
+  errors: UpcomingMeetingsResult["syncErrors"];
+};
+type Coverage = { days: number; calendars: string };
+const calendarReads = preparedFor(() => ({
+  last: new TtlCache<Coverage & { at: number }>(MEETING_HUB_STALE_MS),
+  active: new Map<string, Coverage & { read: Promise<SyncResult> }>(),
+}));
 
-/**
- * Reads the person's next `days` of meetings from DougBot's calendar and their connected calendars into
- * `meeting_scheduled_events`. A calendar that fails keeps its rows as they were and says why.
- */
+/** Refresh a person's calendars. Overlapping snapshots for one owner are applied in request order. */
+async function syncCalendars(
+  deps: MeetingHubDeps,
+  userId: string,
+  orgId: string,
+  clients: ExternalCalendarClient[],
+  days: number,
+  force: boolean,
+): Promise<SyncResult> {
+  const { last, active } = calendarReads(deps.db);
+  const key = `${orgId}:${userId}`;
+  const calendars = JSON.stringify(clients.map((c) => [c.provider, c.accountLabel]));
+  const covers = (s: Coverage) => s.days >= days && s.calendars === calendars;
+  const running = active.get(key);
+  if (running && covers(running)) return running.read;
+  const previous = last.get(key);
+  if (!force && !running && previous && covers(previous)) {
+    const age = nowOf(deps).getTime() - previous.at;
+    if (age >= 0 && age < MEETING_HUB_STALE_MS) return { synced: [], errors: [] };
+  }
+  const read = (async () => {
+    if (running) await running.read.catch(() => undefined);
+    const at = nowOf(deps);
+    const result = await readCalendars(deps, userId, orgId, clients, days, at);
+    if (!result.errors.length) last.set(key, { at: at.getTime(), days, calendars });
+    else last.delete(key);
+    return result;
+  })();
+  active.set(key, { read, days, calendars });
+  try {
+    return await read;
+  } finally {
+    if (active.get(key)?.read === read) active.delete(key);
+  }
+}
+
+/** A calendar that fails keeps its rows as they were and says why. */
 export async function syncUpcomingMeetings(
   deps: MeetingHubDeps,
   userId: string,
   orgId: string,
   options: { days?: number } = {},
-): Promise<{
-  synced: { provider: MeetingCalendarProvider; count: number }[];
-  errors: UpcomingMeetingsResult["syncErrors"];
-}> {
+) {
   const { clients } = await resolveCalendars(deps, userId, orgId);
-  const at = nowOf(deps);
-  const from = new Date(at.getTime() - IN_PROGRESS_GRACE_MS);
-  const days = Math.min(Math.max(Math.floor(options.days ?? MEETING_HUB_SYNC_DAYS), 1), 60);
-  const to = new Date(at.getTime() + days * 86_400_000);
-  const synced: { provider: MeetingCalendarProvider; count: number }[] = [];
-  const errors: UpcomingMeetingsResult["syncErrors"] = [];
+  return syncCalendars(deps, userId, orgId, clients, syncDays(options.days), true);
+}
 
-  try {
-    const internal = await readInternal(deps, userId, orgId, from, to);
-    synced.push({
-      provider: "internal",
-      count: await storeProvider(deps, orgId, userId, "internal", internal, from, to, at),
-    });
-  } catch (error) {
-    errors.push({ provider: "internal", message: errorMessage(error) });
-  }
-  for (const client of clients) {
+async function readCalendars(
+  deps: MeetingHubDeps,
+  userId: string,
+  orgId: string,
+  clients: ExternalCalendarClient[],
+  days: number,
+  at: Date,
+): Promise<SyncResult> {
+  const from = new Date(at.getTime() - IN_PROGRESS_GRACE_MS);
+  const to = new Date(at.getTime() + days * 86_400_000);
+  const synced: SyncResult["synced"] = [];
+  const errors: SyncResult["errors"] = [];
+  const internal = { provider: "internal" as const, list: () => readInternal(deps, userId, orgId, from, to) };
+  for (const client of [internal, ...clients]) {
+    const { provider } = client;
     try {
-      const events = await client.list(from, to);
+      let complete = true;
+      const events = await client.list(from, to, () => {
+        complete = false;
+      });
       synced.push({
-        provider: client.provider,
-        count: await storeProvider(deps, orgId, userId, client.provider, events, from, to, at),
+        provider,
+        count: await storeProvider(deps, orgId, userId, provider, events, from, to, at, complete),
       });
     } catch (error) {
-      errors.push({ provider: client.provider, message: errorMessage(error) });
-      deps.log?.warn("meeting hub calendar sync failed", {
-        orgId,
-        provider: client.provider,
-        error: errorMessage(error),
-      });
+      const message = errorMessage(error);
+      errors.push({ provider, message });
+      if (provider !== "internal")
+        deps.log?.warn("meeting hub calendar sync failed", { orgId, provider, error: message });
     }
   }
   // Older than a week past its end: nothing in the hub reads it any more.
@@ -1091,12 +1089,8 @@ export async function syncUpcomingMeetings(
         lte(schema.meetingScheduledEvents.endAt, new Date(at.getTime() - 7 * 86_400_000)),
       ),
     );
-  lastSyncs.set(`${orgId}:${userId}`, at.getTime());
   return { synced, errors };
 }
-
-/** Calendar reads under way in this process, one per person: a page asked twice waits on the same one. */
-const syncsUnderWay = new Map<string, Promise<unknown>>();
 
 /**
  * Whether the person has a calendar outside DougBot that is read here, reading it again when its last read is older
@@ -1110,17 +1104,9 @@ export async function freshExternalCalendars(
 ): Promise<{ connected: boolean; syncing: boolean }> {
   const { clients } = await resolveCalendars(deps, userId, orgId);
   if (clients.length === 0) return { connected: false, syncing: false };
-  const key = `${orgId}:${userId}`;
-  const last = lastSyncs.get(key);
-  let read = syncsUnderWay.get(key);
-  if (!read) {
-    if (last !== undefined && nowOf(deps).getTime() - last < MEETING_HUB_STALE_MS)
-      return { connected: true, syncing: false };
-    read = syncUpcomingMeetings(deps, userId, orgId)
-      .catch((error) => deps.log?.warn("agenda calendar sync failed", { orgId, error: errorMessage(error) }))
-      .finally(() => syncsUnderWay.delete(key));
-    syncsUnderWay.set(key, read);
-  }
+  const read = syncCalendars(deps, userId, orgId, clients, MEETING_HUB_SYNC_DAYS, false).catch((error) =>
+    deps.log?.warn("agenda calendar sync failed", { orgId, error: errorMessage(error) }),
+  );
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<true>((resolve) => {
     timer = setTimeout(() => resolve(true), waitMs);
@@ -1150,30 +1136,21 @@ async function openEventUrl(deps: MeetingHubDeps, orgId: string, row: EventRow) 
 // ─── Views ───────────────────────────────────────────────────────────────────
 
 async function linkedSessions(db: Database, orgId: string, rows: EventRow[]) {
-  const ids = rows.map((r) => r.linkedSessionId).filter((v): v is string => Boolean(v));
-  const hashes = rows.map((r) => r.urlHash).filter((v): v is string => Boolean(v));
-  const byId = new Map<string, typeof schema.meetingSessions.$inferSelect>();
-  const byHash = new Map<string, typeof schema.meetingSessions.$inferSelect>();
-  if (ids.length > 0) {
-    for (const s of await db
-      .select()
-      .from(schema.meetingSessions)
-      .where(and(eq(schema.meetingSessions.orgId, orgId), inArray(schema.meetingSessions.id, ids)))) {
+  const ids = [...new Set(rows.flatMap((r) => r.linkedSessionId || []))];
+  const hashes = [...new Set(rows.flatMap((r) => r.urlHash || []))];
+  const t = schema.meetingSessions;
+  type Session = Pick<typeof t.$inferSelect, "id" | "urlHash" | "status" | "urlLabel">;
+  const byId = new Map<string, Session>();
+  const byHash = new Map<string, Session>();
+  if (ids.length || hashes.length) {
+    const active = and(inArray(t.urlHash, hashes), notInArray(t.status, [...MEETING_TERMINAL_STATES]));
+    const found = await db
+      .select({ id: t.id, urlHash: t.urlHash, status: t.status, urlLabel: t.urlLabel })
+      .from(t)
+      .where(and(eq(t.orgId, orgId), or(inArray(t.id, ids), active)));
+    for (const s of found) {
       byId.set(s.id, s);
-    }
-  }
-  if (hashes.length > 0) {
-    for (const s of await db
-      .select()
-      .from(schema.meetingSessions)
-      .where(
-        and(
-          eq(schema.meetingSessions.orgId, orgId),
-          inArray(schema.meetingSessions.urlHash, hashes),
-          notInArray(schema.meetingSessions.status, [...MEETING_TERMINAL_STATES]),
-        ),
-      )) {
-      byHash.set(s.urlHash, s);
+      if (!MEETING_TERMINAL_STATES.has(s.status as MeetingSessionState)) byHash.set(s.urlHash, s);
     }
   }
   return (row: EventRow) => {
@@ -1185,8 +1162,10 @@ async function linkedSessions(db: Database, orgId: string, rows: EventRow[]) {
 }
 
 async function selfOf(db: Database, orgId: string, userId: string) {
-  const [me] = await db.select({ email: schema.users.email }).from(schema.users).where(eq(schema.users.id, userId));
-  const members = await memberEmails(db, orgId);
+  const [[me], members] = await Promise.all([
+    db.select({ email: schema.users.email }).from(schema.users).where(eq(schema.users.id, userId)),
+    memberEmails(db, orgId),
+  ]);
   return { email: (me?.email ?? "").toLowerCase(), memberEmails: new Set(members.keys()) };
 }
 
@@ -1229,14 +1208,10 @@ export async function listUpcomingMeetings(
   orgId: string,
   options: { days?: number; refresh?: boolean; limit?: number } = {},
 ): Promise<UpcomingMeetingsResult> {
-  await requireMember(deps.db, userId, orgId);
+  const { clients, views } = await resolveCalendars(deps, userId, orgId);
   const at = nowOf(deps);
-  let syncErrors: UpcomingMeetingsResult["syncErrors"] = [];
-  const last = lastSyncs.get(`${orgId}:${userId}`);
-  if (options.refresh || last === undefined || at.getTime() - last > MEETING_HUB_STALE_MS || last > at.getTime()) {
-    syncErrors = (await syncUpcomingMeetings(deps, userId, orgId, { days: options.days })).errors;
-  }
-  const days = Math.min(Math.max(Math.floor(options.days ?? MEETING_HUB_SYNC_DAYS), 1), 60);
+  const days = syncDays(options.days);
+  const { errors: syncErrors } = await syncCalendars(deps, userId, orgId, clients, days, !!options.refresh);
   const rows = await deps.db
     .select()
     .from(schema.meetingScheduledEvents)
@@ -1245,25 +1220,23 @@ export async function listUpcomingMeetings(
         eq(schema.meetingScheduledEvents.orgId, orgId),
         eq(schema.meetingScheduledEvents.ownerUserId, userId),
         gte(schema.meetingScheduledEvents.endAt, at),
-        lte(schema.meetingScheduledEvents.startAt, new Date(at.getTime() + days * 86_400_000)),
+        lt(schema.meetingScheduledEvents.startAt, new Date(at.getTime() + days * 86_400_000)),
       ),
     )
     .orderBy(schema.meetingScheduledEvents.startAt)
     .limit(Math.min(Math.max(options.limit ?? 200, 1), 500));
-  const rules = await readRules(deps.db, orgId, userId);
-  const self = await selfOf(deps.db, orgId, userId);
-  const sessionOf = await linkedSessions(deps.db, orgId, rows);
-  const { views } = await resolveCalendars(deps, userId, orgId);
+  const [[rules, self, sessionOf], bridgeAvailable] = await Promise.all([
+    viewData(deps.db, orgId, userId, rows),
+    deps.meetings ? meetingBotAvailable(deps.meetings, orgId) : false,
+  ]);
+  const last = calendarReads(deps.db).last.get(`${orgId}:${userId}`);
   const syncedAt = rows.reduce<Date | null>((m, r) => (!m || r.syncedAt > m ? r.syncedAt : m), null);
   return {
     meetings: rows.map((r) => eventView(r, rules, self, sessionOf(r))),
     connections: views,
     rules,
-    bridgeAvailable: deps.meetings ? await meetingBotAvailable(deps.meetings, orgId) : false,
-    syncedAt:
-      (
-        syncedAt ?? (lastSyncs.has(`${orgId}:${userId}`) ? new Date(lastSyncs.get(`${orgId}:${userId}`)!) : null)
-      )?.toISOString() ?? null,
+    bridgeAvailable,
+    syncedAt: syncedAt?.toISOString() ?? (last ? new Date(last.at).toISOString() : null),
     syncErrors,
   };
 }
@@ -1284,33 +1257,19 @@ async function ownRow(db: Database, userId: string, orgId: string, eventId: stri
   return row;
 }
 
+function viewData(db: Database, orgId: string, userId: string, rows: EventRow[]) {
+  return Promise.all([readRules(db, orgId, userId), selfOf(db, orgId, userId), linkedSessions(db, orgId, rows)]);
+}
 async function viewOf(deps: MeetingHubDeps, userId: string, orgId: string, row: EventRow) {
-  const rules = await readRules(deps.db, orgId, userId);
-  const self = await selfOf(deps.db, orgId, userId);
-  const sessionOf = await linkedSessions(deps.db, orgId, [row]);
+  const [rules, self, sessionOf] = await viewData(deps.db, orgId, userId, [row]);
   return eventView(row, rules, self, sessionOf(row));
 }
 
 // ─── Schedule, reschedule, cancel ────────────────────────────────────────────
 
-export interface ScheduleMeetingInput {
+export interface ScheduleMeetingInput extends Omit<MeetingApi.ScheduleMeetingInput, "timeZone"> {
   orgId: string;
   userId: string;
-  title: string;
-  description?: string;
-  /** ISO 8601 instant. */
-  startAt: string;
-  /** ISO 8601 instant; or `durationMinutes`. */
-  endAt?: string;
-  durationMinutes?: number;
-  attendees?: string[];
-  /** Where the event is made: DougBot's own calendar or the person's Google Calendar. */
-  calendar: "internal" | "google_calendar";
-  /** Google Calendar: make a Google Meet link (default: when no link was pasted). */
-  createMeet?: boolean;
-  /** A Meet or Teams link the person already has. */
-  meetingUrl?: string | null;
-  /** The IANA zone the time was picked in (the person's browser, or the place an agent was told); default UTC. */
   timeZone?: string | null;
   source: "ui" | "tool";
   runId?: string | null;
@@ -1357,12 +1316,12 @@ async function clientFor(
 /** Workspace members among the emails, as calendar participants (the rest are outside guests). */
 async function participantsOf(db: Database, orgId: string, userId: string, emails: string[]): Promise<CalendarActor[]> {
   const members = await memberEmails(db, orgId);
-  const out: CalendarActor[] = [];
+  const ids = new Set<string>();
   for (const email of emails) {
     const id = members.get(email);
-    if (id && id !== userId && !out.some((p) => p.id === id)) out.push({ type: "person", id });
+    if (id && id !== userId) ids.add(id);
   }
-  return out;
+  return Array.from(ids, (id) => ({ type: "person", id }));
 }
 
 /**
@@ -1428,7 +1387,12 @@ export async function scheduleMeeting(deps: MeetingHubDeps, input: ScheduleMeeti
       linkTexts: [created.location ?? "", created.description].filter(Boolean),
     };
   }
-  const row = await upsertEvent(deps, input.orgId, input.userId, provider, ev, undefined, at);
+  const { orgId, userId: ownerUserId } = input;
+  const fields = await eventFields(deps, orgId, ownerUserId, provider, ev, undefined, at);
+  const [row] = await saveEvents(deps.db, [
+    { id: randomUUID(), orgId, ownerUserId, provider, externalEventId: ev.id, createdAt: at, ...fields },
+  ]).returning();
+  if (!row) throw new NotFoundError("Meeting not found");
   await recordAudit(deps.db, {
     orgId: input.orgId,
     ...actingFor(input.userId),
@@ -1446,14 +1410,7 @@ export async function scheduleMeeting(deps: MeetingHubDeps, input: ScheduleMeeti
   return viewOf(deps, input.userId, input.orgId, row);
 }
 
-export interface ScheduledMeetingPatch {
-  title?: string;
-  description?: string;
-  startAt?: string;
-  endAt?: string;
-  durationMinutes?: number;
-  attendees?: string[];
-}
+export type ScheduledMeetingPatch = MeetingApi.ScheduledMeetingPatch;
 
 /** Moves, renames or re-invites one of the person's meetings, on the calendar it lives in. */
 export async function updateScheduledMeeting(
@@ -1513,7 +1470,7 @@ export async function updateScheduledMeeting(
     );
   }
   // An occurrence edited on its own keeps its key (`<series>@<original start>`), as the next read names it.
-  let next = await upsertEvent(
+  const fields = await eventFields(
     deps,
     orgId,
     userId,
@@ -1522,13 +1479,9 @@ export async function updateScheduledMeeting(
     row,
     at,
   );
-  if (attendees && row.provider === "internal") {
-    [next] = (await deps.db
-      .update(schema.meetingScheduledEvents)
-      .set({ attendees: attendees.map((email) => ({ email, name: null })) })
-      .where(eq(schema.meetingScheduledEvents.id, next.id))
-      .returning()) as [EventRow];
-  }
+  if (attendees && row.provider === "internal") fields.attendees = ev.attendees;
+  const [next] = await deps.db.update(eventsTable).set(fields).where(eq(eventsTable.id, row.id)).returning();
+  if (!next) throw new NotFoundError("Meeting not found");
   await recordAudit(deps.db, {
     orgId,
     ...actingFor(userId),
@@ -1606,6 +1559,7 @@ export async function setScheduledEventAutoJoin(
     .set({ autoJoinOverride: override, updatedAt: nowOf(deps) })
     .where(eq(schema.meetingScheduledEvents.id, row.id))
     .returning();
+  if (!next) throw new NotFoundError("Meeting not found");
   await recordAudit(deps.db, {
     orgId,
     ...actingFor(userId),
@@ -1613,7 +1567,7 @@ export async function setScheduledEventAutoJoin(
     target: { type: "meeting_scheduled_event", id: row.id },
     details: { override },
   });
-  return viewOf(deps, userId, orgId, next!);
+  return viewOf(deps, userId, orgId, next);
 }
 
 // ─── Joining ─────────────────────────────────────────────────────────────────
@@ -1647,7 +1601,7 @@ export async function joinScheduledMeeting(
   return result;
 }
 
-const autoJoinTries = new Map<string, number>();
+const autoJoinTries = preparedFor(() => new Map<string, number>());
 
 /** Rows read per page by the calendar tick, and the most it reads in one tick. */
 const AUTO_JOIN_PAGE = 100;
@@ -1656,7 +1610,7 @@ const AUTO_JOIN_SCAN_MAX = 2_000;
 /**
  * The meeting bot's calendar tick: joins every scheduled meeting whose rules say "join" once its lead time is reached
  * (and before its end). Runs only with a bridge; a failed join waits `AUTO_JOIN_RETRY_MS` before the next try.
- * `limit` counts meetings whose rules say "join", never rows read: the rules (each owner's mode, the meeting's
+ * `limit` counts new attempts. The rules (each owner's mode, the meeting's
  * override, lead time) are read per owner, so the tick pages through the window by start time until it has found
  * `limit` of them, and other people's manual meetings never hide one set to join (docs/adr/doug-0127-meetings-hub.md).
  */
@@ -1665,19 +1619,40 @@ export async function autoJoinDueMeetings(deps: MeetingHubDeps, options: { limit
   if (!bridge || (bridge.relay?.alone && !(await bridge.relay.offered()))) return 0;
   const at = nowOf(deps);
   const limit = Math.min(Math.max(options.limit ?? 20, 1), 100);
-  const t = schema.meetingScheduledEvents;
+  const t = eventsTable;
   let joined = 0;
   let due = 0;
   let scanned = 0;
   let after: { startAt: Date; id: string } | null = null;
-  const rulesCache = new Map<string, MeetingHubRulesView>();
-  const selfCache = new Map<string, Awaited<ReturnType<typeof selfOf>>>();
+  const r = schema.meetingCalendarRules;
+  const users = schema.users;
+  const { id, orgId, ownerUserId, startAt, urlHash, platform, autoJoinOverride, isPrivate, attendees } = t;
+  const members = new Map<string, Set<string>>();
+  const empty = new Set<string>();
+  const triedAt = autoJoinTries(deps.db);
+  for (const [eventId, time] of triedAt) if (at.getTime() - time >= AUTO_JOIN_RETRY_MS) triedAt.delete(eventId);
   while (due < limit && scanned < AUTO_JOIN_SCAN_MAX) {
     const rows = await deps.db
-      .select()
+      .select({
+        id,
+        orgId,
+        ownerUserId,
+        startAt,
+        urlHash,
+        platform,
+        autoJoinOverride,
+        isPrivate,
+        attendees,
+        rules: r,
+        email: users.email,
+      })
       .from(t)
+      .leftJoin(r, and(eq(r.orgId, t.orgId), eq(r.userId, t.ownerUserId)))
+      .innerJoin(users, eq(users.id, t.ownerUserId))
       .where(
         and(
+          // Manual and ask-before calendars cannot fill the scan window ahead of an eligible meeting.
+          or(eq(t.autoJoinOverride, "always"), inArray(r.autoJoinMode, ["auto_all", "auto_external"])),
           isNull(t.linkedSessionId),
           isNotNull(t.urlHash),
           lte(t.startAt, new Date(at.getTime() + 31 * 60_000)),
@@ -1691,26 +1666,32 @@ export async function autoJoinDueMeetings(deps: MeetingHubDeps, options: { limit
     scanned += rows.length;
     for (const row of rows) {
       if (due >= limit) break;
-      const key = `${row.orgId}:${row.ownerUserId}`;
-      const rules = rulesCache.get(key) ?? (await readRules(deps.db, row.orgId, row.ownerUserId));
-      rulesCache.set(key, rules);
+      const rules = rulesView(row.rules ?? undefined);
       if (row.startAt.getTime() - rules.leadMinutes * 60_000 > at.getTime()) continue;
-      const self = selfCache.get(key) ?? (await selfOf(deps.db, row.orgId, row.ownerUserId));
-      selfCache.set(key, self);
-      if (!autoJoinDecisionFor(row, rules, self).willAutoJoin) continue;
+      if (
+        rules.autoJoinMode === "auto_external" &&
+        row.attendees.length &&
+        row.autoJoinOverride !== "always" &&
+        !members.has(row.orgId)
+      )
+        members.set(row.orgId, new Set((await memberEmails(deps.db, row.orgId)).keys()));
+      if (
+        !autoJoinDecisionFor(row, rules, { email: row.email, memberEmails: members.get(row.orgId) ?? empty })
+          .willAutoJoin
+      )
+        continue;
+      if (triedAt.has(row.id)) continue;
       due++;
-      const tried = autoJoinTries.get(row.id);
-      if (tried !== undefined && at.getTime() - tried < AUTO_JOIN_RETRY_MS) continue;
-      autoJoinTries.set(row.id, at.getTime());
+      triedAt.set(row.id, at.getTime());
       try {
         await joinScheduledMeeting(deps, row.ownerUserId, row.orgId, row.id, { source: "calendar" });
-        autoJoinTries.delete(row.id);
+        triedAt.delete(row.id);
         joined++;
       } catch (error) {
         deps.log?.warn("meeting auto-join failed", { orgId: row.orgId, eventId: row.id, error: errorMessage(error) });
       }
     }
-    const last = rows.at(-1);
+    const last: Pick<EventRow, "startAt" | "id"> | undefined = rows.at(-1);
     if (rows.length < AUTO_JOIN_PAGE || !last) break;
     after = { startAt: last.startAt, id: last.id };
   }
@@ -1990,15 +1971,17 @@ function searchHistoryTool(deps: MeetingHubDeps): ToolDefinition {
             data: { count: 0 },
           };
         }
-        const sessionIds = [...new Set(hits.map((h) => h.sessionId))];
+        const sessions = groupBy(hits, (h) => h.sessionId);
         const rows = await ctx.db
           .select({ id: schema.meetingSessions.id, summaryJson: schema.meetingSessions.summaryJson })
           .from(schema.meetingSessions)
-          .where(and(eq(schema.meetingSessions.orgId, ctx.orgId), inArray(schema.meetingSessions.id, sessionIds)));
+          .where(
+            and(eq(schema.meetingSessions.orgId, ctx.orgId), inArray(schema.meetingSessions.id, [...sessions.keys()])),
+          );
         const minutes = new Map(rows.map((r) => [r.id, meetingSummaryOf(r.summaryJson)]));
-        const blocks = sessionIds.map((id) => {
-          const lines = hits.filter((h) => h.sessionId === id);
-          const first = lines[0]!;
+        const blocks = Array.from(sessions, ([id, lines]) => {
+          const first = lines[0];
+          if (!first) return "";
           const summary = minutes.get(id);
           return [
             `## Meeting ${id} · "${first.sessionTitle}" · ${first.platform} · ended ${first.endedAt ?? "not yet"}`,
@@ -2016,10 +1999,10 @@ function searchHistoryTool(deps: MeetingHubDeps): ToolDefinition {
         });
         return {
           content: [
-            `${hits.length} matching line${hits.length === 1 ? "" : "s"} in ${sessionIds.length} meeting${sessionIds.length === 1 ? "" : "s"}, best first.`,
+            `${hits.length} matching line${hits.length === 1 ? "" : "s"} in ${sessions.size} meeting${sessions.size === 1 ? "" : "s"}, best first.`,
             untrustedBlock("past meeting transcripts and minutes", blocks.join("\n\n"), 20_000),
           ].join("\n"),
-          data: { count: hits.length, sessions: sessionIds.length },
+          data: { count: hits.length, sessions: sessions.size },
         };
       } catch (error) {
         return { content: errorMessage(error), isError: true };
@@ -2052,21 +2035,8 @@ export function createMeetingHubToolSource(deps: MeetingHubDeps | null): ToolSou
 
 // ─── Transcripts library ─────────────────────────────────────────────────────
 
-export interface MeetingLibraryItem {
-  id: string;
-  title: string;
-  platform: MeetingSessionPlatform;
-  urlLabel: string;
+export interface MeetingLibraryItem extends MeetingApi.MeetingLibraryItem {
   status: MeetingSessionState;
-  failureReason: string | null;
-  channelId: string;
-  transcriptArtifactId: string | null;
-  durationSeconds: number;
-  participants: { id: string | null; name: string }[];
-  segmentCount: number;
-  startedAt: string | null;
-  endedAt: string | null;
-  createdAt: string;
 }
 
 /**

@@ -1,6 +1,7 @@
 import type { PlanUsage, PubSub } from "@dougbot/adapters";
 import { and, type Database, eq, inArray, isNull, or, rowsOf, schema, sql } from "@dougbot/db";
 import { OPENCODE_DEFAULT_MODEL } from "@dougbot/providers/plans";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { ownPoolModel, planState } from "@dougbot/ui/plan-state";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
@@ -44,35 +45,10 @@ export const AI_LIMIT_EVENT = "ai.limit";
 export const AI_LIMIT_NOTICE_EVERY_MS = 60 * 60_000;
 
 /** An account that could be the backup, in one click ("Usar … como backup"). */
-export interface AiLimitBackup {
-  accountId: string;
-  label: string;
-  plan: string | null;
-  kind: string;
-  provider: string | null;
-}
+export type AiLimitBackup = NonNullable<AiLimitAlert["backup"]>;
 
 /** One alert, as the apps show it. */
-export interface AiLimitAlert {
-  /** The episode: dismissing it hides this one only. */
-  id: string;
-  accountId: string;
-  machineId: string;
-  kind: string;
-  provider: string | null;
-  label: string;
-  plan: string | null;
-  /** Its email, to its owner only: the alert names which account (ADR doug-0003, addendum 2026-11-28). */
-  email: string | null;
-  /** When it resets; null: the plan didn't say. */
-  until: string | null;
-  since: string;
-  /** The viewer's own account (only then the backup is theirs to set). */
-  mine: boolean;
-  agents: { id: string; name: string }[];
-  /** With `mine`: another account of theirs on that computer with room, not in their order yet. */
-  backup: AiLimitBackup | null;
-}
+export type AiLimitAlert = Required<AppApi.AiLimit<string>>;
 
 type Episode = typeof aiLimitAlerts.$inferSelect;
 
@@ -217,8 +193,11 @@ async function backupFor(db: Database, orgId: string, account: AccountRow, now: 
       ),
     )
     .orderBy(machineAccounts.createdAt, machineAccounts.id);
-  const room = (u: PlanUsage | null) =>
-    !u || (planState(u, now).state !== "limited" && planState(u, now).used < STAND_IN_AT);
+  function room(u: PlanUsage | null) {
+    if (!u) return true;
+    const plan = planState(u, now);
+    return plan.state !== "limited" && plan.used < STAND_IN_AT;
+  }
   const pick = rows.find((r) => r.id !== account.id && r.useOrder === null && room(r.usage as PlanUsage | null));
   return pick
     ? { accountId: pick.id, label: pick.label, plan: pick.plan, kind: pick.kind, provider: pick.provider }

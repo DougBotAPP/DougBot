@@ -1,17 +1,9 @@
 import { afterEach, expect, test } from "bun:test";
-import { MACHINE_PROTOCOL_VERSION } from "@dougbot/adapters";
-import { eq, schema } from "@dougbot/db";
+import { schema } from "@dougbot/db";
 import type { ModelRequest } from "@dougbot/providers";
-import {
-  type Brain,
-  type ChannelEvent,
-  createJobHandlers,
-  drainOutbox,
-  type MachineStatus,
-  postPersonMessage,
-} from "../src";
+import { type Brain, type ChannelEvent, drainOutbox, postPersonMessage } from "../src";
 import { type Fixture, setup } from "./fixtures";
-import { pairMachine } from "./machine-fixtures";
+import { onComputer } from "./machine-fixtures";
 
 /**
  * The waiting row's step line: what the agent wrote before a call is its next call's words (`agent.tool` `said`, or
@@ -54,41 +46,6 @@ test("a model brain: what it wrote before its call is that call's step words, cu
   expect(await agentBodies()).toEqual(["Faltam o ícone e a classificação de conteúdo."]);
 });
 
-const onComputer = async (brain: Brain) => {
-  f = await setup({ contextTools: true });
-  const deps = { db: f.db, pubsub: f.pubsub, publicUrl: "https://agentes.chat" };
-  const paired = await pairMachine(deps, f.owner.id, f.org.id, {
-    name: "MacBook",
-    hostname: "mac",
-    os: "darwin",
-    arch: "arm64",
-    version: "0.8.0",
-    protocol: MACHINE_PROTOCOL_VERSION,
-    workspace: "/Users/w/agentes",
-    exec: true,
-  });
-  await f.db
-    .update(schema.agents)
-    .set({ machineId: paired.machineId, brain: "claude_code" })
-    .where(eq(schema.agents.id, f.agent.id));
-  return createJobHandlers({
-    ...f.jobDeps,
-    brains: { claude_code: () => brain },
-    machines: {
-      status: async (id): Promise<MachineStatus> => ({
-        id,
-        orgId: f.org.id,
-        name: "MacBook",
-        online: true,
-        execAllowed: true,
-        os: "darwin",
-        protocol: 8,
-        executors: { claude: { version: "2.1.300", loggedIn: true }, detectedAt: new Date().toISOString() },
-      }),
-    },
-  });
-};
-
 test("a computer brain: its own call says its step once it ended, a bridged call as it starts", async () => {
   const brain: Brain = {
     kind: "claude_code",
@@ -110,7 +67,8 @@ test("a computer brain: its own call says its step once it ended, a bridged call
       yield { type: "done", text: "Pronto: falta o ícone." };
     },
   };
-  const handlers = await onComputer(brain);
+  f = await setup({ contextTools: true });
+  const handlers = await onComputer(f, brain);
   const events = f.listen(f.general.id);
   await post("@dev o que falta?");
   await drainOutbox(f.db, handlers);
@@ -150,7 +108,8 @@ test("a computer brain that tells its own call as it starts: the step line says 
       yield { type: "done", text: "Build ok." };
     },
   };
-  const handlers = await onComputer(brain);
+  f = await setup({ contextTools: true });
+  const handlers = await onComputer(f, brain);
   const events = f.listen(f.general.id);
   await post("@dev roda o build?");
   await drainOutbox(f.db, handlers);
@@ -189,39 +148,7 @@ test("a computer brain that works without a word: after the quiet, a line of wha
         ? { chunks: ["Conferindo o relatório de QA do vídeo"] }
         : { chunks: ["ok"] },
   });
-  const deps = { db: f.db, pubsub: f.pubsub, publicUrl: "https://agentes.chat" };
-  const paired = await pairMachine(deps, f.owner.id, f.org.id, {
-    name: "MacBook",
-    hostname: "mac",
-    os: "darwin",
-    arch: "arm64",
-    version: "0.8.0",
-    protocol: MACHINE_PROTOCOL_VERSION,
-    workspace: "/Users/w/agentes",
-    exec: true,
-  });
-  await f.db
-    .update(schema.agents)
-    .set({ machineId: paired.machineId, brain: "claude_code" })
-    .where(eq(schema.agents.id, f.agent.id));
-  const handlers = createJobHandlers({
-    ...f.jobDeps,
-    progressQuietMs: 0,
-    workTickMs: 20,
-    brains: { claude_code: () => brain },
-    machines: {
-      status: async (id): Promise<MachineStatus> => ({
-        id,
-        orgId: f.org.id,
-        name: "MacBook",
-        online: true,
-        execAllowed: true,
-        os: "darwin",
-        protocol: 8,
-        executors: { claude: { version: "2.1.300", loggedIn: true }, detectedAt: new Date().toISOString() },
-      }),
-    },
-  });
+  const handlers = await onComputer(f, brain, { progressQuietMs: 0, workTickMs: 20 });
   const events = f.listen(f.general.id);
   await post("@dev o vídeo está pronto?");
   await drainOutbox(f.db, handlers);

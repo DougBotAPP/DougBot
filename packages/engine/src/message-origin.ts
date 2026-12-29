@@ -3,6 +3,11 @@ import { type SQL, schema, sql } from "@dougbot/db";
 const { messages } = schema;
 type MessageOrigin = schema.MessageOrigin;
 
+/** PostgreSQL ->> reads both forms as the same outside mark. */
+export function markedOutside(meta?: Record<string, unknown> | null) {
+  return meta?.readOutside === true || meta?.readOutside === "true";
+}
+
 /**
  * The one rule for whose words a message carries (ADR 0250): text a person typed in DougBot's own apps (`app`)
  * carrying no outside mark is their own. Everything else (posted with a token or by an AI app via `mcp`, bridged from
@@ -14,7 +19,7 @@ export const ownTyped = (m: {
   authorType: string;
   origin: MessageOrigin | null;
   meta?: Record<string, unknown> | null;
-}): boolean => m.authorType === "person" && m.meta?.readOutside !== true && m.origin === "app";
+}): boolean => m.authorType === "person" && !markedOutside(m.meta) && m.origin === "app";
 
 /** `ownTyped` as SQL, over `messages` or an alias of it (`m`). */
 export const ownTypedSql = (alias?: string): SQL => {

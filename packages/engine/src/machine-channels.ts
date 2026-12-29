@@ -1,12 +1,12 @@
 import { and, type Database, desc, type Executor, eq, inArray, isNotNull, isNull, schema, sql } from "@dougbot/db";
 import type * as AppApi from "@dougbot/ui/app-api";
 import { recordAudit } from "./audit";
-import { cachesEnabled, hasOrgResource } from "./cache";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { type MachineRow, machineOnline } from "./machines";
+import { mayHaveRows } from "./org-rows";
 import { assertActiveMembership, can, getMembership, requireActiveMembership } from "./organizations";
 
-const { accountMachineLinks, agentRuns, agents, channelMembers, machineCalibrations, machines, organizations } = schema;
+const { accountMachineLinks, agentRuns, agents, machineCalibrations, machines, organizations } = schema;
 
 /**
  * Agents on several computers of the same account (docs/adr/doug-0160-cross-machine-agent-channels.md): which
@@ -115,17 +115,7 @@ export async function agentMachines(
 ): Promise<Map<string, TeamMachine>> {
   const ids = [...new Set(agentIds)].filter(Boolean);
   if (ids.length === 0) return new Map();
-  if (cachesEnabled() && !("rollback" in db)) {
-    const hasMachines = await hasOrgResource(orgId, "machines", async () => {
-      const [row] = await db
-        .select({ id: machines.id })
-        .from(machines)
-        .where(and(eq(machines.orgId, orgId), isNull(machines.deletedAt)))
-        .limit(1);
-      return Boolean(row);
-    });
-    if (!hasMachines) return new Map();
-  }
+  if (!(await mayHaveRows(db, orgId, "machines"))) return new Map();
   const homes = await db
     .select({ id: agents.id, machineId: agents.machineId })
     .from(agents)

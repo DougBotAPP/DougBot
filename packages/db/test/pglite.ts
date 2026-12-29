@@ -15,9 +15,11 @@ import {
   EXTRA_COLUMNS,
   migrateInSteps,
   migrationsFolder,
+  rowsOf,
   serializeDates,
 } from "../src/client";
 import { StatementCachePGlite } from "../src/pglite-statements";
+import { FairPGlite } from "../src/pglite-turns";
 import * as schema from "../src/schema";
 import { tracingLogger } from "../src/trace";
 import { type TemplateEntry, TemplateFS, templateEntries } from "./template-fs";
@@ -39,6 +41,28 @@ export async function statementsDuring(run: () => Promise<unknown>): Promise<str
   return statements;
 }
 
+/** The operator feed waits for older transactions, even in a parallel test's separate database.
+ * Freeze the target once so new writers cannot extend the wait. Call only outside transactions. */
+export async function waitForCommitHorizon(db: Database) {
+  if (!process.env.TEST_DATABASE_URL) return;
+  const snapshot = async () => {
+    const [row] = rowsOf<{ low: string; high: string }>(
+      await db.execute(
+        sql`select pg_snapshot_xmin(s)::text as low, pg_snapshot_xmax(s)::text as high from pg_current_snapshot() s`,
+      ),
+    );
+    if (!row) throw new Error("Missing database snapshot");
+    return row;
+  };
+  let { low, high } = await snapshot();
+  const deadline = performance.now() + 4000;
+  while (BigInt(low) < BigInt(high)) {
+    if (performance.now() >= deadline) throw new Error(`Commit horizon ${low} did not reach ${high}`);
+    await Bun.sleep(10);
+    low = (await snapshot()).low;
+  }
+}
+
 /**
  * Fresh database with all migrations applied, for tests.
  *
@@ -48,20 +72,74 @@ export async function statementsDuring(run: () => Promise<unknown>): Promise<str
  *
  * `pglite` is exposed for tests that exercise LISTEN/NOTIFY directly.
  */
-export async function createTestDatabase(): Promise<{ db: Database; close: () => Promise<void>; pglite?: PGlite }> {
+export const createTestDatabase = () => openDatabase(StatementCachePGlite);
+
+/** Match the built-in server's scheduling while keeping the benchmark in memory. */
+export const createBenchmarkDatabase = () => openDatabase(FairPGlite);
+
+async function openDatabase(
+  Client: typeof StatementCachePGlite | typeof FairPGlite,
+): Promise<{ db: Database; close: () => Promise<void>; pglite?: PGlite }> {
   const serverUrl = process.env.TEST_DATABASE_URL;
   if (serverUrl) return createOnServer(serverUrl);
 
   // The built-in database's engine (`openPglite`): PGlite keeping its statements.
-  const client = new StatementCachePGlite({ extensions: { vector }, fs: new TemplateFS(await migratedTemplate()) });
-  const db = drizzlePglite(client, { schema, casing: "snake_case", logger: testLogger });
+  const template = await migratedTemplate();
   const opened = trackOpen();
-  let closing: Promise<void> | undefined;
-  return {
-    db: db as unknown as Database,
-    close: () => (closing ??= client.close().finally(() => closed(opened))),
-    pglite: client,
-  };
+  let client: StatementCachePGlite | undefined;
+  try {
+    // Short-lived test databases have small working sets. Keep server defaults for benchmarks.
+    const startParams =
+      Client === StatementCachePGlite ? [...PGlite.defaultStartParams, "-c", "shared_buffers=32MB"] : undefined;
+    client = new Client({ extensions: { vector }, fs: new TemplateFS(template), startParams });
+    const db = drizzlePglite(client, { schema, casing: "snake_case", logger: testLogger });
+    const pg = client;
+    let closing: Promise<void> | undefined;
+    return {
+      db: db as unknown as Database,
+      close: () => (closing ??= pg.close().finally(() => closed(opened))),
+      pglite: pg,
+    };
+  } catch (error) {
+    closed(opened);
+    await client?.close();
+    throw error;
+  }
+}
+
+export type TestDatabase = Awaited<ReturnType<typeof createTestDatabase>>;
+
+/** Standalone callers own the result. A serial test file can instead register one afterEach hook. */
+export function databaseFixture<Args extends unknown[], T extends { close(): Promise<void> }>(
+  build: (database: TestDatabase, ...args: Args) => Promise<T>,
+) {
+  async function setup(...args: Args) {
+    const database = await createTestDatabase();
+    try {
+      return await build(database, ...args);
+    } catch (error) {
+      await database.close();
+      throw error;
+    }
+  }
+
+  function perTest(afterEach: (cleanup: () => Promise<void>) => void) {
+    const fixtures: Promise<T>[] = [];
+    afterEach(async () => {
+      // Capture the batch before awaiting construction. Failed builds are already closed by setup.
+      const results = await Promise.allSettled(
+        fixtures.splice(0).map(async (opening) => (await opening.catch(() => undefined))?.close()),
+      );
+      const failures = results.flatMap((r) => (r.status === "rejected" ? [r.reason] : []));
+      if (failures.length) throw new AggregateError(failures, "Fixture cleanup failed");
+    });
+    return (...args: Args) => {
+      const fixture = setup(...args);
+      fixtures.push(fixture);
+      return fixture;
+    };
+  }
+  return { setup, perTest };
 }
 
 /**
@@ -119,9 +197,13 @@ async function loadTemplate(): Promise<TemplateEntry[]> {
   if (existsSync(file)) return templateEntries(readFileSync(file));
 
   const client = new PGlite({ extensions: { vector } });
-  await migrateInSteps(drizzlePglite(client, { schema, casing: "snake_case" }), migrationsFolder);
-  const dump = await client.dumpDataDir("none");
-  await client.close();
+  let dump: Blob;
+  try {
+    await migrateInSteps(drizzlePglite(client, { schema, casing: "snake_case" }), migrationsFolder);
+    dump = await client.dumpDataDir("none");
+  } finally {
+    await client.close();
+  }
   // Written beside its final name and moved there: a process starting meanwhile never reads half a file.
   const partial = `${file}.${process.pid}.${crypto.randomUUID()}`;
   const tar = Buffer.from(await dump.arrayBuffer());

@@ -1,5 +1,6 @@
 import { useChannelMembers, useMachines } from "@dougbot/client";
 import { type ChannelComputer, channelComputers } from "@dougbot/client/lib/channel-machines";
+import { machineForAgent } from "@dougbot/client/lib/machines";
 import { useMemo } from "react";
 import { useOrg } from "@/components/org-context";
 
@@ -7,7 +8,7 @@ import { useOrg } from "@/components/org-context";
 export function useAgentMachineId(agentId: string | null | undefined) {
   const { org } = useOrg();
   const machines = useMachines(org.id, Boolean(agentId));
-  return machines.data?.find((m) => m.agents?.some((a) => a.id === agentId))?.id ?? null;
+  return machineForAgent(machines.data, agentId)?.id ?? null;
 }
 
 /**
@@ -17,9 +18,11 @@ export function useAgentMachineId(agentId: string | null | undefined) {
 export function useAgentsMachineId(agentIds: readonly string[]) {
   const { org } = useOrg();
   const machines = useMachines(org.id, agentIds.length > 0);
+  const wanted = new Set(agentIds);
   let best: { id: string; n: number } | null = null;
   for (const m of machines.data ?? []) {
-    const n = (m.agents ?? []).filter((a) => agentIds.includes(a.id)).length;
+    let n = 0;
+    for (const a of m.agents ?? []) if (wanted.has(a.id)) n++;
     if (n > 0 && (!best || n > best.n)) best = { id: m.id, n };
   }
   return best?.id ?? null;

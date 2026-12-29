@@ -1,4 +1,4 @@
-import { outageKey } from "@dougbot/client/lib/outages";
+import { editionAllowsSwitch, outageKey } from "@dougbot/client/lib/outages";
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
@@ -83,7 +83,7 @@ function OutageNotice({ outage: o, onDismiss }: { outage: MachineOutage; onDismi
           <IconButton icon="x" label={t("mobile.outage.dismiss")} onPress={onDismiss} />
         </View>
       </View>
-      {edition === "selfhost" && (
+      {editionAllowsSwitch(edition) && (
         <Button
           variant="primary"
           size="sm"

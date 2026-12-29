@@ -10,10 +10,10 @@ import { act, cleanup, fireEvent, render, within } from "@testing-library/react"
 import { Glob } from "bun";
 import { MessageBody } from "@/chat/MessageBody";
 import { setMermaidRenderer } from "@/components/artifacts/Mermaid";
-import { createI18n } from "@/i18n";
 import { inlineWords, Markdown, renderInline } from "@/lib/markdown";
 import { clearMarkdownCache, markdownCacheStats } from "@/lib/markdown-cache";
 import { ADA_ID, createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
+import { createI18n } from "./i18n";
 import { renderApp, screen, settle } from "./render";
 
 afterEach(() => cleanup());

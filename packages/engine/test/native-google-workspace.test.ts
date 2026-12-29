@@ -29,15 +29,10 @@ import { grantedBundlesOf } from "../src/connectors/connections";
 import { gmailTools } from "../src/connectors/native/google/gmail";
 import { type NativeCall, NativeError } from "../src/connectors/native/types";
 import { rondaMailReaders } from "../src/mail/ronda-access";
-import { type Fixture, setup } from "./fixtures";
+import { type Fixture, setupEach } from "./fixtures";
 import { runContext } from "./mail-fixtures";
 
-let f: Fixture;
-afterEach(async () => {
-  const cur = f;
-  f = undefined as unknown as Fixture;
-  await cur?.close();
-});
+const setup = setupEach(afterEach);
 
 const OAUTH_APPS: OAuthApps = {
   "google-workspace": {
@@ -266,7 +261,7 @@ async function connectGoogleWorkspace(
 
 describe("native Google Workspace OAuth, privacy, and tools", () => {
   test("incremental OAuth bundles, re-consent refresh token preservation, and signInShared revoke guard", async () => {
-    f = await setup();
+    const f = await setup();
     const { http, state } = createGoogleHttpMock();
     const deps = connectorDeps(f, http);
 
@@ -335,7 +330,7 @@ describe("native Google Workspace OAuth, privacy, and tools", () => {
   });
 
   test("Gmail privacy guard: never auto-granted by *, connector:*, or grantToEveryAgent", async () => {
-    f = await setup();
+    const f = await setup();
     const { http } = createGoogleHttpMock();
     const deps = connectorDeps(f, http);
     const { done } = await connectGoogleWorkspace(f, http, ["calendar", "drive", "gmail"]);
@@ -389,7 +384,7 @@ describe("native Google Workspace OAuth, privacy, and tools", () => {
   });
 
   test("a sign-in that consented to part of it: the access tree, the tools offered and the bundles agree", async () => {
-    f = await setup();
+    const f = await setup();
     const { http } = createGoogleHttpMock();
     const deps = connectorDeps(f, http);
     const { done } = await connectGoogleWorkspace(f, http, ["calendar", "drive", "gmail"]);
@@ -428,7 +423,7 @@ describe("native Google Workspace OAuth, privacy, and tools", () => {
   });
 
   test("Gmail tools: untrusted read, policy cap/allowedRecipients, and isOutsideTool checks", async () => {
-    f = await setup();
+    const f = await setup();
     const { http, state } = createGoogleHttpMock();
     const deps = connectorDeps(f, http);
     const { done } = await connectGoogleWorkspace(f, http, ["gmail"]);
@@ -500,7 +495,7 @@ describe("native Google Workspace OAuth, privacy, and tools", () => {
   });
 
   test("a sign-in without gmail.send is refused before anything is asked of Google", async () => {
-    f = await setup();
+    const f = await setup();
     const { http } = createGoogleHttpMock();
     const { done } = await connectGoogleWorkspace(f, http, ["gmail"]);
     const ctx = await runContext(f);
@@ -539,7 +534,7 @@ describe("native Google Workspace OAuth, privacy, and tools", () => {
   });
 
   test("Calendar asksNobody + isOutsideTool for internal vs external attendees and native Agenda card reader", async () => {
-    f = await setup();
+    const f = await setup();
     const { http } = createGoogleHttpMock();
     const deps = connectorDeps(f, http);
     const { done } = await connectGoogleWorkspace(f, http, ["calendar"]);
@@ -585,7 +580,7 @@ describe("native Google Workspace OAuth, privacy, and tools", () => {
   });
 
   test("Drive tools: export Docs/Sheets, download binary to DougBot Drive, resumable upload from artifact, and share askAlways", async () => {
-    f = await setup();
+    const f = await setup();
     const { http, state } = createGoogleHttpMock();
     const deps = connectorDeps(f, http);
     const { done } = await connectGoogleWorkspace(f, http, ["drive"]);

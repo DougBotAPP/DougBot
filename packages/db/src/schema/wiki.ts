@@ -1,7 +1,8 @@
 import { sql } from "drizzle-orm";
-import { boolean, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, index, integer, jsonb, pgTable, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { agents } from "./agents";
 import { users } from "./auth";
+import { cascadeUuid, timestampNow, timestamptz, uuidV7PrimaryKey } from "./columns";
 import { organizations } from "./tenancy";
 
 /**
@@ -13,12 +14,8 @@ import { organizations } from "./tenancy";
 export const wikiPages = pgTable(
   "wiki_pages",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    orgId: cascadeUuid(() => organizations.id),
     /** `guia-de-deploy`: unique among live pages of the org. */
     slug: text().notNull(),
     /** Earlier slugs (renames), so old links still resolve. */
@@ -71,9 +68,9 @@ export const wikiPages = pgTable(
     createdById: text().notNull(),
     updatedByType: text().notNull(),
     updatedById: text().notNull(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    deletedAt: timestamp({ withTimezone: true }),
+    createdAt: timestampNow(),
+    updatedAt: timestampNow(),
+    deletedAt: timestamptz(),
   },
   (t) => [
     uniqueIndex("wiki_pages_org_slug").on(t.orgId, t.slug).where(sql`${t.deletedAt} is null`),
@@ -88,12 +85,8 @@ export const wikiPages = pgTable(
 export const wikiFolderAudiences = pgTable(
   "wiki_folder_audiences",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    orgId: cascadeUuid(() => organizations.id),
     /** `Financeiro/Contratos`, as `wiki_pages.folder` writes it. */
     folder: text().notNull(),
     restricted: boolean().notNull().default(false),
@@ -107,7 +100,7 @@ export const wikiFolderAudiences = pgTable(
     agentEditorsLimited: boolean().notNull().default(false),
     agentEditorIds: uuid().array().notNull().default(sql`'{}'::uuid[]`),
     updatedById: text().notNull(),
-    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestampNow(),
   },
   (t) => [uniqueIndex().on(t.orgId, t.folder)],
 );
@@ -118,9 +111,7 @@ export const wikiPageVersions = pgTable(
   {
     id: uuid().primaryKey().defaultRandom(),
     orgId: uuid().notNull(),
-    pageId: uuid()
-      .notNull()
-      .references(() => wikiPages.id, { onDelete: "cascade" }),
+    pageId: cascadeUuid(() => wikiPages.id),
     version: integer().notNull(),
     title: text().notNull(),
     body: text().notNull(),
@@ -131,7 +122,7 @@ export const wikiPageVersions = pgTable(
     /** The person an agent wrote it for ("by Theo, at Walter's request"). */
     requestedByUserId: text().references(() => users.id, { onDelete: "set null" }),
     note: text().notNull().default(""),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
   },
   (t) => [uniqueIndex().on(t.pageId, t.version), index().on(t.orgId)],
 );
@@ -155,7 +146,7 @@ export const wikiLinks = pgTable(
     channelId: uuid(),
     toSlug: text().notNull(),
     toPageId: uuid().references(() => wikiPages.id, { onDelete: "set null" }),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
   },
   (t) => [
     uniqueIndex().on(t.fromType, t.fromId, t.toSlug),
@@ -174,18 +165,14 @@ export const wikiPageReads = pgTable(
   {
     id: uuid().primaryKey().defaultRandom(),
     orgId: uuid().notNull(),
-    pageId: uuid()
-      .notNull()
-      .references(() => wikiPages.id, { onDelete: "cascade" }),
-    agentId: uuid()
-      .notNull()
-      .references(() => agents.id, { onDelete: "cascade" }),
+    pageId: cascadeUuid(() => wikiPages.id),
+    agentId: cascadeUuid(() => agents.id),
     runId: uuid(),
     /** `context` or `opened`. */
     kind: text().notNull().default("context"),
     /** Where the agent was answering. */
     channelId: uuid(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
   },
   (t) => [index().on(t.orgId, t.createdAt), index().on(t.pageId, t.createdAt)],
 );

@@ -16,18 +16,13 @@ import {
   type ToolContext,
   widenDmHowTos,
 } from "../src";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, mentionRun, setupEach } from "./fixtures";
 
-let f: Fixture;
-afterEach(async () => {
-  const current = f;
-  f = undefined as unknown as Fixture;
-  await current?.close();
-});
+const setup = setupEach(afterEach);
 
 describe("no reflection where there's no summary model (ADR 0167)", () => {
   test("an idle thread is reflected on only while the workspace has a model to do it", async () => {
-    f = await setup();
+    const f = await setup();
     const root = await insertMessage(f.db, {
       orgId: f.org.id,
       channelId: f.general.id,
@@ -59,7 +54,7 @@ describe("no reflection where there's no summary model (ADR 0167)", () => {
   });
 
   test("a sweep reads the state of every idle thread at once, however many there are", async () => {
-    f = await setup();
+    const f = await setup();
     const later = new Date(Date.now() + 3 * 3600_000);
     // An idle thread already reflected on: it comes back on every sweep for a week, with nothing to queue.
     const covered = async () => {
@@ -89,7 +84,7 @@ describe("no reflection where there's no summary model (ADR 0167)", () => {
 
 describe("how-tos from agents' DMs reach the agent's other work (ADR 0167)", () => {
   test("a method that names nobody leaves the DM; one naming a member or an address stays there", async () => {
-    f = await setup({ contextTools: true });
+    const f = await setup({ contextTools: true });
     const ops = await createAgent(
       f.db,
       f.owner.id,
@@ -134,7 +129,7 @@ describe("how-tos from agents' DMs reach the agent's other work (ADR 0167)", () 
   });
 
   test("the boot backfill widens the clean ones once", async () => {
-    f = await setup();
+    const f = await setup();
     const ops = await createAgent(
       f.db,
       f.owner.id,
@@ -175,7 +170,7 @@ describe("measuring memory (ADR 0167)", () => {
   });
 
   test("the scorecard counts runs, what they were sent and opened, refusals, and each arm", async () => {
-    f = await setup();
+    const f = await setup();
     const item = await insertContextItem(f.db, {
       orgId: f.org.id,
       kind: "note",
@@ -189,20 +184,7 @@ describe("measuring memory (ADR 0167)", () => {
       createdById: f.agent.id,
     });
     const run = async (arm: "with" | "without") => {
-      const [row] = await f.db
-        .insert(schema.agentRuns)
-        .values({
-          orgId: f.org.id,
-          agentId: f.agent.id,
-          channelId: f.general.id,
-          threadRootId: crypto.randomUUID(),
-          triggerMessageId: crypto.randomUUID(),
-          trigger: "mention",
-          hop: 1,
-          status: "done",
-        })
-        .returning();
-      if (!row) throw new Error("no run");
+      const row = await mentionRun(f, crypto.randomUUID(), { threadRootId: crypto.randomUUID(), status: "done" });
       await addRunStep(f.db, row, "context", { memoryItems: [item.id], memoryArm: arm });
       return row;
     };
@@ -229,7 +211,7 @@ describe("measuring memory (ADR 0167)", () => {
 
 describe("proven how-tos become skills with one click (ADR 0167)", () => {
   test("the weekly card offers its owner the how-tos reused past the bar that nobody vouched for", async () => {
-    f = await setup();
+    const f = await setup();
     const howTo = await insertContextItem(f.db, {
       orgId: f.org.id,
       kind: "note",

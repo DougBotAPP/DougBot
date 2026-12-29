@@ -33,7 +33,7 @@ import {
 } from "@dougbot/adapters";
 import { testConfig } from "@dougbot/config";
 import { eq, isNotNull, like, rowsOf, schema, sql, tracingLogger } from "@dougbot/db";
-import { createTestDatabase } from "@dougbot/db/testing";
+import { databaseFixture, type TestDatabase } from "@dougbot/db/testing";
 import {
   createEmbeddedApprovalPortal,
   createFakeJudge,
@@ -85,7 +85,10 @@ export const TEST_SCHEDULES: FakeScheduleAnswers = {
  * The whole server wired like `start.ts`, but on PGlite, in-memory adapters
  * and the fake model provider. No `.env`, no network.
  */
-export async function createTestServer(
+export const { setup: createTestServer, perTest: serverEach } = databaseFixture(buildFixture);
+
+async function buildFixture(
+  { db, close }: TestDatabase,
   options: {
     env?: Record<string, string>;
     reply?: Parameters<typeof createFakeProvider>[0];
@@ -204,7 +207,6 @@ export async function createTestServer(
     integrationFetch?: typeof fetch;
   } = {},
 ) {
-  const { db, close } = await createTestDatabase();
   const config = testConfig({
     PUBLIC_URL: ORIGIN,
     AGENT_MAX_OUTPUT_TOKENS: "1000",
@@ -322,6 +324,12 @@ export async function createTestServer(
     pubsub: adapters.pubsub,
     http: options.googleRelayFetch,
   });
+  // An invitation can return before the worker has finished polling the outbox.
+  const background: Promise<unknown>[] = [];
+  const failures: unknown[] = [];
+  const wakeWorkers = () => {
+    background.push(drainOutbox(db, handlers).catch((error) => failures.push(error)));
+  };
   const app = createApp({
     edition: "selfhost",
     version: "test",
@@ -343,7 +351,7 @@ export async function createTestServer(
       publicTunnelStatus: options.publicTunnelStatus,
       ...(options.workers
         ? {
-            wakeWorkers: typeof options.workers === "function" ? options.workers : () => void drainOutbox(db, handlers),
+            wakeWorkers: typeof options.workers === "function" ? options.workers : wakeWorkers,
           }
         : {}),
       extras: {
@@ -420,6 +428,7 @@ export async function createTestServer(
   const server = {
     db,
     close: async () => {
+      await Promise.all(background);
       await engine.machineHub.stop();
       engine.streams.stop();
       live.stop();
@@ -431,6 +440,7 @@ export async function createTestServer(
       setTimeout(() => {
         for (const key of Object.keys(server)) delete (server as Record<string, unknown>)[key];
       }, 0);
+      if (failures.length) throw new AggregateError(failures, "Background worker failed");
     },
     config,
     adapters,

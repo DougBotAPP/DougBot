@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { DESKTOP_TEXT_PROTOCOL } from "@dougbot/adapters";
 import { schema } from "@dougbot/db";
+import { waitForCommitHorizon } from "@dougbot/db/testing";
 import {
   createSessionScreening,
   enableOperatorEvents,
@@ -111,6 +112,7 @@ async function body<T>(res: Response): Promise<T> {
 
 /** Every event from the start, a page of `limit` at a time. */
 async function feed(limit = 1000) {
+  await waitForCommitHorizon(t.db);
   const events: Event[] = [];
   let after: string | null = null;
   for (;;) {

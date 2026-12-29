@@ -5,17 +5,13 @@ import { insertMessage } from "../src/messages";
 import { postDrafts } from "../src/post-drafts";
 import { addRunStep } from "../src/runs";
 import type { Approval } from "../src/tools/gateway";
-import { type Fixture, setup } from "./fixtures";
+import { type Fixture, mentionRun, setupEach } from "./fixtures";
 
 /** Post and message drafts as their cards draw them (docs/adr/doug-0140-post-draft-cards.md). */
 
-let f: Fixture;
-afterEach(async () => {
-  await f?.close();
-  f = undefined as unknown as Fixture;
-});
+const setup = setupEach(afterEach);
 
-async function connection(toolkit: string, account: string) {
+async function connection(f: Fixture, toolkit: string, account: string) {
   const [row] = await f.db
     .insert(schema.connectorConnections)
     .values({
@@ -32,34 +28,22 @@ async function connection(toolkit: string, account: string) {
   return row;
 }
 
-async function run() {
+async function run(f: Fixture) {
   const msg = await insertMessage(f.db, {
     orgId: f.org.id,
     channelId: f.general.id,
     author: { type: "person", userId: f.owner.id },
     body: "@dev faz uns posts do lançamento",
   });
-  const [row] = await f.db
-    .insert(schema.agentRuns)
-    .values({
-      orgId: f.org.id,
-      agentId: f.agent.id,
-      channelId: f.general.id,
-      threadRootId: msg.id,
-      triggerMessageId: msg.id,
-      trigger: "mention",
-      hop: 1,
-    })
-    .returning();
-  if (!row) throw new Error("no run");
+  const row = await mentionRun(f, msg.id);
   return row;
 }
 
 const asked = (over: Partial<Approval>) => ({ id: crypto.randomUUID(), runId: null, params: {}, ...over }) as Approval;
 
 test("a LinkedIn post and a share: the member, the words, the link; any other call of the connection is no draft", async () => {
-  f = await setup();
-  const li = await connection("linkedin", "Ana Ribeiro");
+  const f = await setup();
+  const li = await connection(f, "linkedin", "Ana Ribeiro");
   const post = asked({
     tool: "linkedin_create_linked_in_post",
     connectionId: li.id,
@@ -86,9 +70,9 @@ test("a LinkedIn post and a share: the member, the words, the link; any other ca
 });
 
 test("an Instagram publish shows the words and the picture of the container it names, made earlier in its run", async () => {
-  f = await setup();
-  const ig = await connection("instagram", "acme");
-  const r = await run();
+  const f = await setup();
+  const ig = await connection(f, "instagram", "acme");
+  const r = await run(f);
   await addRunStep(f.db, r, "tool_call", {
     toolUseId: "tu_1",
     name: "instagram_post_ig_user_media",

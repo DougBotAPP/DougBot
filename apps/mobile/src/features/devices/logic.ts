@@ -4,10 +4,17 @@ import type {
   DeviceAudience,
   DeviceStatus,
   DevicesList,
-  MachineTool,
   PhoneDevice,
 } from "@dougbot/client";
-import { offlineCauseText } from "@dougbot/client/lib/devices";
+import {
+  type DeviceWaitState,
+  deviceWaitState,
+  iphoneReasonStep,
+  isUp,
+  offlineCauseText,
+  deviceNoticeOf as readDeviceNotice,
+  deviceWaitOf as readWait,
+} from "@dougbot/client/lib/devices";
 import { clockAt, firstName, namesText } from "@dougbot/client/lib/format";
 import { computerKind, toolWords } from "@dougbot/client/lib/machines";
 import type { TFunction } from "i18next";
@@ -100,9 +107,6 @@ export function statusView(
   }
 }
 
-/** Ready to take work (ready, in use by someone, or running tasks). */
-export const isUp = (s: DeviceStatus) => s.kind === "ready" || s.kind === "in_use" || s.kind === "busy";
-
 export function computerPortrait(d: Pick<ComputerDevice, "os" | "status">): {
   kind: PortraitKind;
   state: ComputerState;
@@ -162,13 +166,6 @@ export function audienceText(
   return names.length ? namesText(t, names, 2) : t("mobile.devices.audience.me");
 }
 
-/** A rule only narrows from `from` to `to` (an admin may narrow someone's personal device, never widen it). */
-export function narrowsAudience(from: DeviceAudience, to: DeviceAudience): boolean {
-  if (to.mode === "owner" || from.mode === "everyone") return true;
-  if (to.mode === "everyone" || from.mode === "owner") return false;
-  return to.userIds.every((id) => from.userIds.includes(id)) && to.roleIds.every((id) => from.roleIds.includes(id));
-}
-
 /** A computer or a phone by id, with the computer it's on. */
 export function findDevice(devices: readonly ComputerDevice[] | undefined, id: string) {
   for (const d of devices ?? []) {
@@ -200,9 +197,16 @@ export function thisPhoneOn(
   platform: "android" | "ios",
   model: string | null | undefined,
 ): PhoneDevice | null {
-  const real = phones.filter((p) => p.platform === platform && p.phoneKind === "device");
-  const same = model ? real.filter((p) => norm(p.model) === norm(model)) : [];
-  return same[0] ?? (real.length === 1 ? (real[0] ?? null) : null);
+  const wanted = model ? norm(model) : null;
+  let only: PhoneDevice | null = null;
+  let count = 0;
+  for (const p of phones) {
+    if (p.platform !== platform || p.phoneKind !== "device") continue;
+    if (wanted !== null && norm(p.model) === wanted) return p;
+    only = p;
+    count++;
+  }
+  return count === 1 ? only : null;
 }
 
 /** Where an Android phone is in its setup, from what its computer reports. */
@@ -214,17 +218,6 @@ export function androidStage(phone: Pick<PhoneDevice, "status"> | null | undefin
   return "allow";
 }
 
-/** What the Mac reports while it sets up the test helper (the last step). */
-const HELPER_STEP = new Set([
-  "ios_behind_xcode",
-  "helper_missing",
-  "helper_expired",
-  "helper_untrusted",
-  "team_limit",
-  "apple_account_missing",
-  "apple_team_missing",
-]);
-
 /** The iPhone guide's steps, in order; `iphoneStep` is the index of the one to do now (5: all done). */
 export const IPHONE_STEPS = ["plug", "trust", "devmode", "automation", "helper"] as const;
 
@@ -233,13 +226,19 @@ export function iphoneStep(phone: Pick<PhoneDevice, "status"> | null | undefined
   if (!phone || phone.status.kind === "offline" || phone.status.kind === "unsupported") return 0;
   if (isUp(phone.status)) return IPHONE_STEPS.length;
   const s = phone.status;
-  const reason = "reason" in s ? s.reason : "";
-  // Over Wi-Fi the first step is being reached at all: on the Mac's network, awake, its tunnel up.
-  if (reason === "wifi_away" || reason === "wifi_asleep" || reason === "tunnel_down") return 0;
-  if (reason === "untrusted" || reason === "locked" || reason === "wifi_untrusted") return 1;
-  if (reason === "ui_automation_off" || reason === "ui_not_authorized") return 3;
-  if (HELPER_STEP.has(reason)) return 4;
-  return 2;
+  switch (iphoneReasonStep("reason" in s ? s.reason : "")) {
+    case "connected":
+      return 0;
+    case "trust":
+      return 1;
+    case "uiAutomation":
+      return 3;
+    case "account":
+    case "helper":
+      return 4;
+    default:
+      return 2;
+  }
 }
 
 /** Reasons the iPhone guide's steps already say: anything else gets its own line under them. */
@@ -255,67 +254,23 @@ export const IPHONE_STEP_REASONS = new Set([
 
 // ── Notifications and waits ─────────────────────────────────────────────────
 
-export const DEVICE_NOTICES = [
-  "device.join_request",
-  "device.in_use",
-  "device.access_request",
-  "device.waiting",
-  "device.tool_request",
-  "device.cli_request",
-  "device.folder_request",
-  "device.internet_shared",
-] as const;
-export type DeviceNoticeKind = (typeof DEVICE_NOTICES)[number];
-
-export const isDeviceNotice = (kind: string): kind is DeviceNoticeKind =>
-  (DEVICE_NOTICES as readonly string[]).includes(kind);
+export { DEVICE_NOTICES, type DeviceNoticeKind, isDeviceNotice, narrowsAudience } from "@dougbot/client/lib/devices";
 
 const str = (v: unknown) => (typeof v === "string" && v ? v : null);
 
-/**
- * A device notification's ids and words: `source.requestId` (a join or access request), `source.phoneId` or
- * `source.machineId`, the device's name in `source.label`, whom the agent works for in `source.userId`, what it is
- * doing in `latest.text`.
- */
-export interface DeviceNotice {
-  kind: DeviceNoticeKind;
-  requestId: string | null;
-  phoneId: string | null;
-  machineId: string | null;
-  device: string;
-  forUserId: string | null;
-  doing: string | null;
-  /** `device.tool_request`: the tool to turn on (`latest.reason`); `device.cli_request`: the coding CLI to install. */
-  tool: MachineTool | null;
-  /** `device.folder_request`: the folder an agent waits for on this computer (`latest.title`). */
-  path: string | null;
-}
+export type DeviceNotice = NonNullable<ReturnType<typeof deviceNoticeOf>>;
 
-export function deviceNoticeOf(
-  n: Pick<AppNotification, "kind" | "source"> & Partial<Pick<AppNotification, "latest">>,
-): DeviceNotice | null {
-  if (!isDeviceNotice(n.kind)) return null;
-  const s = n.source as Record<string, unknown>;
-  return {
-    kind: n.kind,
-    requestId: str(s.requestId),
-    phoneId: str(s.phoneId),
-    machineId: str(s.machineId),
-    device: str(s.label) ?? n.latest?.title ?? "",
-    forUserId: str(s.userId),
-    doing: n.latest?.text ?? null,
-    tool:
-      n.kind === "device.tool_request" || n.kind === "device.cli_request"
-        ? (str(n.latest?.reason) as MachineTool | null)
-        : null,
-    path: n.kind === "device.folder_request" ? str(n.latest?.title) : null,
-  };
+export function deviceNoticeOf(n: Pick<AppNotification, "kind" | "source"> & Partial<Pick<AppNotification, "latest">>) {
+  const notice = readDeviceNotice({ kind: n.kind, source: n.source, latest: n.latest ?? {} });
+  if (!notice) return null;
+  const { kind, requestId, phoneId, machineId, device, userId: forUserId, tool, path } = notice;
+  return { kind, requestId, phoneId, machineId, device, forUserId, doing: n.latest?.text ?? null, tool, path };
 }
 
 /**
  * A device notification's sentence, with `names` standing for the agent (drawn bold by the inbox): "build-box wants
- * to join Acme", "Lia is using your Pixel 8 for Rui", "Lia asks to use your iPhone 16 for Rui", "Lia is waiting for
- * your MacBook for Rui".
+ * to join Acme", "Lia is using Pixel 8 for Rui", "Lia asks to use iPhone 16 for Rui", "Lia is waiting for
+ * MacBook for Rui".
  */
 export function deviceNoticeTitle(t: TFunction, d: DeviceNotice, names: string, person: string, org: string) {
   if (d.kind === "device.join_request") return t("mobile.devices.notice.join_request", { device: d.device, org });
@@ -344,25 +299,31 @@ export const deviceHref = (d: Pick<DeviceNotice, "phoneId" | "machineId">) =>
 export interface DeviceWaitInfo {
   runId: string | null;
   device: string;
+  deviceId: string | null;
   host: string | null;
   reason: string | null;
   lastSeenAt: string | null;
   /** It came back, or the wait ended: the card is a decided pill. */
   over: boolean;
+  state: DeviceWaitState;
 }
 
 export function deviceWaitOf(meta: Record<string, unknown> | null | undefined): DeviceWaitInfo | null {
+  // Older messages used plain strings and sometimes brainUnavailable.
   const raw = meta?.deviceWait ?? meta?.brainUnavailable;
   if (!raw || typeof raw !== "object") return null;
   const w = raw as Record<string, unknown>;
-  if (meta?.deviceWait === undefined && w.kind !== "device") return null;
-  const state = str(w.state);
+  if (meta?.deviceWait == null && w.kind !== "device") return null;
+  const current = readWait(meta);
+  const state = deviceWaitState(str(w.state) ?? "waiting", "left");
   return {
     runId: str(w.runId),
-    device: str(w.deviceName) ?? str(w.device) ?? "",
-    host: str(w.hostName) ?? str(w.host),
-    reason: str(w.reason) ?? str(w.code),
+    deviceId: current?.deviceId ?? null,
+    device: current?.deviceName ?? str(w.deviceName) ?? str(w.device) ?? "",
+    host: current?.hostName ?? str(w.hostName) ?? str(w.host),
+    reason: str(w.detail) ?? str(w.reason) ?? str(w.code),
     lastSeenAt: str(w.lastSeenAt),
-    over: state !== null && state !== "waiting",
+    state,
+    over: state !== "waiting",
   };
 }

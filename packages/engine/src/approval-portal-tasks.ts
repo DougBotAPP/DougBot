@@ -1,5 +1,5 @@
 import type { ApprovalPortal, PortalCard, PortalItem, PortalProvider, PubSub } from "@dougbot/adapters";
-import { and, asc, type Database, eq, isNull, schema, sql } from "@dougbot/db";
+import { and, asc, type Database, eq, isNull, rowsOf, schema, sql } from "@dougbot/db";
 import { type PortalColumn, portalColumnOf } from "./approval-portal";
 import { planCard, schedulePlace } from "./approval-portal-plan";
 import { type CardReviewStatus, cardReviews, tieSentCards } from "./approval-portal-reviews";
@@ -47,7 +47,7 @@ import { fireRoutineEvent } from "./routines";
 import { linkTaskThread } from "./task-conversation";
 import { canonicalJson } from "./tools/json-schema";
 
-const { agents, channels, issues, organizationMembers, organizations, users } = schema;
+const { agents, channels, issues, organizationMembers, users } = schema;
 
 /**
  * A card of the approval portal's board is also a task of the workspace (ADR 9001 §11), so it is assigned to a person
@@ -772,24 +772,19 @@ export async function portalTaskOf(db: Database, orgId: string, cardId: string) 
 }
 
 /** Each card's task as the board shows it: its number and who has it. */
-export async function portalTaskRefs(db: Database, orgId: string) {
-  const rows = await db
-    .select({
-      id: issues.id,
-      number: issues.number,
-      source: issues.source,
-    })
-    .from(issues)
-    .where(and(eq(issues.orgId, orgId), sql`${issues.source}->>'type' = 'portal'`));
-  // The board shows one: the first of whoever has the task (ADR 0188), the card's lead.
-  const who = await assigneesOf(
-    db,
-    rows.map((r) => r.id),
+export async function portalTaskRefs(db: Database, orgId: string, cardId?: string) {
+  const rows = rowsOf<{ id: string; number: number; card: string; type: WorkActor["type"]; assignee: string | null }>(
+    await db.execute(sql`select distinct on (i.id) i.id, i.number, coalesce(i.source->>'cardId','') as card,
+        a.assignee_type as type, a.assignee_id as assignee
+      from issues i left join issue_assignees a on a.issue_id = i.id and a.org_id = i.org_id
+      where i.org_id = ${orgId}::uuid and i.source->>'type' = 'portal'
+        ${cardId === undefined ? sql`` : sql`and i.source->>'cardId' = ${cardId}`}
+      order by i.id, a.position, a.created_at, a.id`),
   );
   return new Map(
-    rows.map((row) => [
-      (row.source as { cardId?: string }).cardId ?? "",
-      { id: row.id, number: row.number, assignee: (who.get(row.id)?.[0] ?? null) as WorkActor | null },
+    rows.map(({ card, id, number, type, assignee }) => [
+      card,
+      { id, number, assignee: assignee === null ? null : { type, id: assignee } },
     ]),
   );
 }

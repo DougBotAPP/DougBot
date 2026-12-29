@@ -3,7 +3,7 @@ import type { PortalColumn } from "./approval-portal";
 import { assigneesOf } from "./issue-assignees";
 import { projectManagementOn } from "./project-management";
 
-const { agents, issues, organizationMembers, organizationSettings, users } = schema;
+const { agents, issues, organizationMembers, users } = schema;
 
 /**
  * The approval portal's board as the workspace's assistant reads it (ADR 9001 §12): the open posts with their day,
@@ -50,22 +50,7 @@ export function localDay(zone: string, at = new Date()) {
   return { day: `${of("year")}-${of("month")}-${of("day")}`, hour: Number(of("hour")) };
 }
 
-/** The time zone the board's days are read in: the person's own, else the workspace's. */
-export async function portalZone(db: Executor, orgId: string, userId: string | null) {
-  const [[mine], [org]] = await Promise.all([
-    userId
-      ? db
-          .select({ zone: organizationMembers.timezone })
-          .from(organizationMembers)
-          .where(and(eq(organizationMembers.orgId, orgId), eq(organizationMembers.userId, userId)))
-      : [],
-    db
-      .select({ zone: organizationSettings.timezone })
-      .from(organizationSettings)
-      .where(eq(organizationSettings.orgId, orgId)),
-  ]);
-  return mine?.zone ?? org?.zone ?? "UTC";
-}
+export { personZone as portalZone } from "./time-zone-names";
 
 /** `day` moved by `by` days. */
 export function shiftDay(day: string, by: number) {

@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { createFakeApprovalPortal, type PortalItem } from "@dougbot/adapters";
+import { ApprovalPortalError, createFakeApprovalPortal, type PortalItem } from "@dougbot/adapters";
 import { and, eq, schema, sql } from "@dougbot/db";
 import { portalAgentWork, portalTaskWaitsBehind, startPortalAgent } from "@dougbot/engine";
 import { portalCardFilesOf } from "../src/start";
@@ -244,20 +244,30 @@ test("a post is completed at the portal; the portal's refusal comes back in its 
   }
   expect(portal.edits).toHaveLength(1);
 
-  portal.fail(400, "status must be one of the portal's");
+  // Background synchronization can read the portal between requests. Fail the intended operation for its duration.
+  portal.editItem = async () => {
+    throw new ApprovalPortalError(400, "status must be one of the portal's");
+  };
   const refused = await api("/portal/clients/acme/items/up-9", { method: "PATCH", json: { status: "approved" } });
   expect(refused.status).toBe(400);
   expect(await refused.json()).toMatchObject({
     error: { code: "portal.refused", message: "status must be one of the portal's" },
   });
 
-  portal.fail(502, "The approval portal didn't answer");
-  const down = await api("/portal");
-  expect(down.status).toBe(502);
-  expect(await code(down)).toBe("portal.unavailable");
   // A bridge that refuses our token is this server's problem, never shown as the member's mistake.
-  portal.fail(401, "sem autorização");
-  expect((await api("/portal")).status).toBe(502);
+  const items = portal.items;
+  for (const status of [401, 500, 502, 503, 504]) {
+    portal.items = async () => {
+      throw new ApprovalPortalError(status, "private bridge detail");
+    };
+    const [down] = await Promise.all([api("/portal"), portal.cards()]);
+    expect(down.status).toBe(502);
+    const body = await down.json();
+    expect(body).toMatchObject({ error: { code: "portal.unavailable" } });
+    expect(JSON.stringify(body)).not.toContain("private bridge detail");
+  }
+  portal.items = items;
+  expect((await api("/portal")).status).toBe(200);
 });
 
 test("an approved post is scheduled; one the client hasn't approved is refused in the portal's words", async () => {

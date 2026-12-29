@@ -1,59 +1,15 @@
 import { afterEach, expect, test } from "bun:test";
-import { MACHINE_PROTOCOL_VERSION } from "@dougbot/adapters";
 import { asc, eq, schema } from "@dougbot/db";
-import {
-  type Brain,
-  createJobHandlers,
-  drainOutbox,
-  type MachineStatus,
-  operatorRunTrace,
-  postPersonMessage,
-} from "../src";
-import { type Fixture, SECRET, setup } from "./fixtures";
-import { pairMachine } from "./machine-fixtures";
+import { type Brain, drainOutbox, operatorRunTrace, postPersonMessage } from "../src";
+import { SECRET, setupEach } from "./fixtures";
+import { onComputer } from "./machine-fixtures";
 
 /**
  * The computer stopping a brain's CLI for its silence, on the run's trail as a `brain_stalled` error step the
  * operator's trace reads; the calls the CLI ran itself are not written there, one row each.
  */
 
-let f: Fixture;
-afterEach(() => f?.close());
-
-const onComputer = async (brain: Brain) => {
-  f = await setup({ contextTools: true });
-  const deps = { db: f.db, pubsub: f.pubsub, publicUrl: "https://agentes.chat" };
-  const paired = await pairMachine(deps, f.owner.id, f.org.id, {
-    name: "MacBook",
-    hostname: "mac",
-    os: "darwin",
-    arch: "arm64",
-    version: "0.8.0",
-    protocol: MACHINE_PROTOCOL_VERSION,
-    workspace: "/Users/w/agentes",
-    exec: true,
-  });
-  await f.db
-    .update(schema.agents)
-    .set({ machineId: paired.machineId, brain: "claude_code" })
-    .where(eq(schema.agents.id, f.agent.id));
-  return createJobHandlers({
-    ...f.jobDeps,
-    brains: { claude_code: () => brain },
-    machines: {
-      status: async (id): Promise<MachineStatus> => ({
-        id,
-        orgId: f.org.id,
-        name: "MacBook",
-        online: true,
-        execAllowed: true,
-        os: "darwin",
-        protocol: 8,
-        executors: { claude: { version: "2.1.300", loggedIn: true }, detectedAt: new Date().toISOString() },
-      }),
-    },
-  });
-};
+const setup = setupEach(afterEach);
 
 test("a stall the computer recovered from is kept on the trail; its own calls are not", async () => {
   const brain: Brain = {
@@ -92,7 +48,8 @@ test("a stall the computer recovered from is kept on the trail; its own calls ar
       yield { type: "done", text: "Notas da versão prontas." };
     },
   };
-  const handlers = await onComputer(brain);
+  const f = await setup({ contextTools: true });
+  const handlers = await onComputer(f, brain);
   await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
     body: "@dev prepara as notas da versão?",
   });

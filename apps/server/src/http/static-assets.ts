@@ -162,12 +162,14 @@ function isSafeRelativePath(decodedPath: string): boolean {
   return true;
 }
 
-async function statFile(filePath: string): Promise<{ mtimeMs: number; size: number; isDirectory: boolean } | null> {
+/** Atomic replacements can preserve size and mtime. The index can also be rewritten in place. */
+export async function statFile(filePath: string) {
   try {
     const st = await stat(filePath);
-    if (st.isFile()) return { mtimeMs: st.mtimeMs, size: st.size, isDirectory: false };
-    if (st.isDirectory()) return { mtimeMs: st.mtimeMs, size: st.size, isDirectory: true };
-    return null;
+    if (!st.isFile() && !st.isDirectory()) return null;
+    const change = /index\.html(?:\.(?:br|gz|zst))?$/.test(filePath) ? st.ctimeMs : "";
+    const stamp = `${st.dev}:${st.ino}:${st.mtimeMs}:${st.size}:${change}`;
+    return { stamp, size: st.size, isDirectory: st.isDirectory() };
   } catch {
     return null;
   }
@@ -176,7 +178,6 @@ async function statFile(filePath: string): Promise<{ mtimeMs: number; size: numb
 interface CacheEntry {
   bytes: Uint8Array;
   stamp: string;
-  etag: string;
 }
 
 /**
@@ -289,11 +290,7 @@ export function createPrecompressedStatic(options: PrecompressedStaticOptions): 
           return sidecarStat && !sidecarStat.isDirectory ? { encoding, sidecarPath, sidecarStat } : null;
         }),
       );
-      let best: {
-        encoding: SupportedEncoding;
-        sidecarPath: string;
-        sidecarStat: { mtimeMs: number; size: number; isDirectory: boolean };
-      } | null = null;
+      let best: (typeof candidates)[number] = null;
       for (const candidate of candidates) {
         if (!candidate) continue;
         if (!best || candidate.sidecarStat.size < best.sidecarStat.size) {
@@ -308,9 +305,9 @@ export function createPrecompressedStatic(options: PrecompressedStaticOptions): 
       }
     }
 
-    const stamp = `${serveStat.mtimeMs}:${serveStat.size}`;
+    const { stamp } = serveStat;
     const encKey = chosenEncoding ?? "raw";
-    const etag = `W/"${Math.round(serveStat.mtimeMs * 1000).toString(36)}-${serveStat.size.toString(36)}${chosenEncoding ? `-${chosenEncoding}` : ""}"`;
+    const etag = `W/"${Bun.hash(stamp).toString(36)}${chosenEncoding ? `-${chosenEncoding}` : ""}"`;
     c.header("content-type", contentTypeFor(basePath));
     c.header("vary", "Accept-Encoding", { append: true });
     c.header("etag", etag);
@@ -335,7 +332,7 @@ export function createPrecompressedStatic(options: PrecompressedStaticOptions): 
     if (!entry) {
       const buf = await readFile(servePath);
       const bytes = new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
-      entry = { bytes, stamp, etag };
+      entry = { bytes, stamp };
       setCached(cacheKey, entry);
     }
 

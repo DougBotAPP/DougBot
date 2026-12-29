@@ -12,16 +12,6 @@
   gap: var(--space-2);
 }
 
-.aip-row {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto auto;
-  grid-template-areas: "who role model change";
-  align-items: center;
-  column-gap: var(--space-3);
-  row-gap: var(--space-1);
-  padding-block: var(--row-py);
-}
-
 .aip-who {
   display: flex;
   align-items: center;

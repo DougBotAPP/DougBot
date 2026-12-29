@@ -1,0 +1,92 @@
+; Proof obligations for the mathematical model of notificationBatch and updateNotificationPages.
+; Every check asks for a counterexample. Unsat proves its implication for arbitrary integers.
+; Ranks increase in presentation order. Assume distinct ids, a total key order, sorted input
+; pages and incoming rows, and a correct sort within each changed page. No assumption on page size.
+(set-logic QF_LIA)
+(declare-const prev Int)
+(declare-const end Int)
+(declare-const emitted Int)
+(declare-const pending Int)
+(declare-const original Bool)
+(declare-const empty Bool)
+(declare-const last Bool)
+; Incoming cursor consumes rows through the page's original last key. Empty pages consume
+; none unless last. Rows retained on this page lie at or before end. A remaining old row
+; lies at or after end. The next unconsumed arrival must be strictly after end.
+(define-fun consumed ((key Int)) Bool (or last (and (not empty) (<= key end))))
+(echo "sorted incoming keys form a prefix at every split")
+(push)
+(assert (<= emitted pending))
+(assert (consumed pending))
+(assert (not (consumed emitted)))
+(check-sat)
+(pop)
+(echo "the last page leaves no unconsumed arrivals")
+(push)
+(assert last)
+(assert (not (consumed pending)))
+(check-sat)
+(pop)
+; Induction over pages. Base has no previous output. For the step, prev is any
+; previously written key and bounds every unprocessed key from below. Consider
+; any emitted key and any still pending key. With no new output or no remaining
+; rows the pairwise condition is vacuous.
+(echo "an arbitrary remaining row stays after the enlarged output prefix")
+(push)
+(assert (not last))
+(assert (<= prev emitted))
+(assert (<= prev pending))
+(assert (ite original (and (not empty) (<= emitted end)) (consumed emitted)))
+(declare-const pendingOld Bool)
+(assert (ite pendingOld (or empty (<= end pending)) (not (consumed pending))))
+(assert (not (and (<= prev emitted) (<= prev pending) (<= emitted pending))))
+(check-sat)
+(pop)
+; Per-id membership follows from removing every touched id and inserting the final
+; value once iff it matches. The batch map has exactly one final value per touched id.
+(declare-const present Bool)
+(declare-const touched Bool)
+(declare-const matches Bool)
+(define-fun bit ((x Bool)) Int (ite x 1 0))
+(define-fun kept () Int (bit (and present (not touched))))
+(define-fun added () Int (bit (and touched matches)))
+(echo "each id occurs at most once and exactly when it belongs")
+(push)
+(assert (not (= (+ kept added) (bit (ite touched matches present)))))
+(check-sat)
+(pop)
+; Count induction per filter. Partition the starting count into already handled
+; old memberships, this id, and remaining old memberships (including unloaded
+; and unaffected rows). The base has old = new = delta = 0. No clamping until
+; the sum is applied. Requires the client's old memberships to be accurate.
+(declare-const old Int)
+(declare-const new Int)
+(declare-const rest Int)
+(declare-const delta Int)
+(declare-const total Int)
+(assert (and (>= old 0) (>= new 0) (>= rest 0)))
+(define-fun clamp ((x Int)) Int (ite (< x 0) 0 x))
+(echo "count induction starts at the initial count")
+(push)
+(assert (>= total 0))
+(assert (not (= (clamp (+ total (- 0 0))) total)))
+(check-sat)
+(pop)
+(echo "one more id preserves exact totals and nonnegativity")
+(push)
+(assert (= delta (- new old)))
+(assert (= total (+ old (bit present) rest)))
+(define-fun nextDelta () Int (+ delta (- (bit matches) (bit present))))
+(assert (not (and (= nextDelta (- (+ new (bit matches)) (+ old (bit present))))
+                  (= (clamp (+ total nextDelta)) (+ new (bit matches) rest)))))
+(check-sat)
+(pop)
+(echo "an inverse restores the count while keeping independent net arrivals")
+(push)
+(assert (= delta (- new old)))
+(assert (= total (+ rest old)))
+(declare-const live Int)
+(assert (>= (+ rest live) 0))
+(assert (not (= (clamp (- (+ (clamp (+ total delta)) live) delta)) (+ total live))))
+(check-sat)
+(pop)

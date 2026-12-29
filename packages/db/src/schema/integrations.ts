@@ -1,7 +1,8 @@
 import { sql } from "drizzle-orm";
-import { boolean, check, foreignKey, index, pgTable, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, foreignKey, index, pgTable, primaryKey, text, uuid } from "drizzle-orm/pg-core";
 import { users } from "./auth";
 import { channels } from "./chat";
+import { cascadeUuid, timestampNow, timestamptz, uuidV7PrimaryKey } from "./columns";
 import { organizations } from "./tenancy";
 
 /**
@@ -12,12 +13,8 @@ import { organizations } from "./tenancy";
 export const integrationApps = pgTable(
   "integration_apps",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    orgId: cascadeUuid(() => organizations.id),
     name: text().notNull(),
     /** One of `ROLE_COLORS`: its avatar is its initial on this color. */
     color: text().notNull().default("graphite"),
@@ -25,7 +22,7 @@ export const integrationApps = pgTable(
     tokenHash: text().unique(),
     /** The token's last four characters, to tell which one is in use. */
     tokenHint: text(),
-    tokenCreatedAt: timestamp({ withTimezone: true }),
+    tokenCreatedAt: timestamptz(),
     /** Where agents' replies in its channels are POSTed (Standard Webhooks signature). Null: it polls. */
     webhookUrl: text(),
     /** The signing secret (`whsec_…`), sealed with the workspace's key. */
@@ -33,13 +30,13 @@ export const integrationApps = pgTable(
     webhookWrappedDataKey: text(),
     webhookKekId: text(),
     /** The last delivery's outcome, for the settings page. */
-    webhookLastAt: timestamp({ withTimezone: true }),
+    webhookLastAt: timestamptz(),
     webhookLastError: text(),
     createdByUserId: text().references(() => users.id, { onDelete: "set null" }),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
+    updatedAt: timestampNow(),
     /** Bumped at most once a minute. */
-    lastUsedAt: timestamp({ withTimezone: true }),
+    lastUsedAt: timestamptz(),
   },
   (t) => [index().on(t.orgId), check("integration_apps_name", sql`char_length(${t.name}) between 1 and 64`)],
 );
@@ -48,12 +45,8 @@ export const integrationApps = pgTable(
 export const integrationAppChannels = pgTable(
   "integration_app_channels",
   {
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
-    appId: uuid()
-      .notNull()
-      .references(() => integrationApps.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
+    appId: cascadeUuid(() => integrationApps.id),
     channelId: uuid().notNull(),
     canPost: boolean().notNull().default(false),
   },

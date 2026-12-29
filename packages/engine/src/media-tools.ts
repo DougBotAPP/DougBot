@@ -19,7 +19,8 @@ import {
 } from "./media";
 import { insertMessage, messageView } from "./messages";
 import { replyThreadOf } from "./runs";
-import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
+import { str, withToolErrors } from "./tools/output";
+import type { ToolContext, ToolDefinition, ToolSource } from "./tools/types";
 
 /**
  * The agent's own GIF and sticker tools (ADR 0091, addendum 2026-10-31): `send_gif` and `send_sticker`, for when
@@ -73,12 +74,6 @@ const MOODS: Record<StickerMood, string> = {
 const MOOD_HELP = Object.entries(MOODS)
   .map(([mood, shows]) => `${mood} (${shows})`)
   .join(", ");
-
-const str = (v: unknown) => (typeof v === "string" ? v : "");
-const failed = (error: unknown): ToolOutput => ({
-  content: `Failed: ${error instanceof Error ? error.message : String(error)}`,
-  isError: true,
-});
 
 /** The search as the provider gets it: one line, at most six words and 50 characters. */
 export function gifSearchOf(v: unknown): string {
@@ -272,37 +267,33 @@ function gifTool(deps: MediaToolDeps, gifs: GifProvider, options: { sticker: boo
       additionalProperties: false,
     },
     describe: (input) => ({ title: "Send a GIF", detail: gifSearchOf(input.search) || undefined }),
-    async execute(input, ctx) {
-      try {
-        const query = gifSearchOf(input.search);
-        if (!query) return { content: NO_SEARCH, isError: true };
-        const run = await runOf(ctx);
-        if (!run) return { content: NO_RUN, isError: true };
-        // Before the search: past the cap, nothing is asked of the provider.
-        const sent = await runMediaCount(ctx.db, sentBy(ctx, run));
-        if (sent >= MEDIA_PER_RUN_MAX) return { content: TOO_MANY, isError: true };
-        const [{ gifRating }, recent] = await Promise.all([
-          mediaSettings(ctx.db, ctx.orgId),
-          recentGifIds(ctx.db, ctx.orgId, { channelId: ctx.channelId, threadId: replyThreadOf(ctx) }),
-        ]);
-        const seed = `${ctx.runId}:${query}`;
-        // Undefined: the provider didn't answer (an outage, a limit, too slow), the same as no GIFs for now.
-        const gif = await findGif(gifs, { query, rating: gifRating, seed, recent }).catch(() => undefined);
-        if (gif === undefined) return { content: `GIF search isn't answering right now.${instead}`, isError: true };
-        if (!gif) {
-          return { content: `No GIF found for "${query}". Try other words in English.${instead}`, isError: true };
-        }
-        const message = await postMedia(deps, ctx, run, gif);
-        if (!message) return { content: TOO_MANY, isError: true };
-        // Never the GIF's title: the provider's words are outside text (ADR 0091 §6).
-        return {
-          content: `GIF sent.\n${SENT_NOTE}`,
-          data: { mediaSent: { messageId: message.id, kind: "gif" } },
-        };
-      } catch (error) {
-        return failed(error);
+    execute: withToolErrors(async (input, ctx) => {
+      const query = gifSearchOf(input.search);
+      if (!query) return { content: NO_SEARCH, isError: true };
+      const run = await runOf(ctx);
+      if (!run) return { content: NO_RUN, isError: true };
+      // Before the search: past the cap, nothing is asked of the provider.
+      const sent = await runMediaCount(ctx.db, sentBy(ctx, run));
+      if (sent >= MEDIA_PER_RUN_MAX) return { content: TOO_MANY, isError: true };
+      const [{ gifRating }, recent] = await Promise.all([
+        mediaSettings(ctx.db, ctx.orgId),
+        recentGifIds(ctx.db, ctx.orgId, { channelId: ctx.channelId, threadId: replyThreadOf(ctx) }),
+      ]);
+      const seed = `${ctx.runId}:${query}`;
+      // Undefined: the provider didn't answer (an outage, a limit, too slow), the same as no GIFs for now.
+      const gif = await findGif(gifs, { query, rating: gifRating, seed, recent }).catch(() => undefined);
+      if (gif === undefined) return { content: `GIF search isn't answering right now.${instead}`, isError: true };
+      if (!gif) {
+        return { content: `No GIF found for "${query}". Try other words in English.${instead}`, isError: true };
       }
-    },
+      const message = await postMedia(deps, ctx, run, gif);
+      if (!message) return { content: TOO_MANY, isError: true };
+      // Never the GIF's title: the provider's words are outside text (ADR 0091 §6).
+      return {
+        content: `GIF sent.\n${SENT_NOTE}`,
+        data: { mediaSent: { messageId: message.id, kind: "gif" } },
+      };
+    }),
   };
 }
 
@@ -321,22 +312,18 @@ function stickerTool(deps: MediaToolDeps): ToolDefinition {
       additionalProperties: false,
     },
     describe: (input) => ({ title: `Send a sticker (${str(input.mood)})` }),
-    async execute(input, ctx) {
-      try {
-        const mood = input.mood;
-        if (!isStickerMood(mood)) return { content: `Pick a mood: ${STICKER_MOODS.join(", ")}.`, isError: true };
-        const run = await runOf(ctx);
-        if (!run) return { content: NO_RUN, isError: true };
-        const message = await postMedia(deps, ctx, run, { kind: "sticker", agentId: ctx.agentId, mood });
-        if (!message) return { content: TOO_MANY, isError: true };
-        return {
-          content: `Sticker sent.\n${SENT_NOTE}`,
-          data: { mediaSent: { messageId: message.id, kind: "sticker" } },
-        };
-      } catch (error) {
-        return failed(error);
-      }
-    },
+    execute: withToolErrors(async (input, ctx) => {
+      const mood = input.mood;
+      if (!isStickerMood(mood)) return { content: `Pick a mood: ${STICKER_MOODS.join(", ")}.`, isError: true };
+      const run = await runOf(ctx);
+      if (!run) return { content: NO_RUN, isError: true };
+      const message = await postMedia(deps, ctx, run, { kind: "sticker", agentId: ctx.agentId, mood });
+      if (!message) return { content: TOO_MANY, isError: true };
+      return {
+        content: `Sticker sent.\n${SENT_NOTE}`,
+        data: { mediaSent: { messageId: message.id, kind: "sticker" } },
+      };
+    }),
   };
 }
 

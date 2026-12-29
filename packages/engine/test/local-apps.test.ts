@@ -22,14 +22,9 @@ import {
   updateLocalApp,
   ValidationError,
 } from "../src";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, type Fixture, setupEach } from "./fixtures";
 
-let f: Fixture;
-afterEach(async () => {
-  const cur = f;
-  f = undefined as unknown as Fixture;
-  await cur?.close();
-});
+const setup = setupEach(afterEach);
 
 const depsOf = (fx: Fixture) => ({
   db: fx.db,
@@ -45,7 +40,7 @@ const SPEC: BlockSpec = {
 
 describe("local apps (workspace mini-apps)", () => {
   test("auto-seeds 4 removable starters per workspace and remembers tombstones", async () => {
-    f = await setup();
+    const f = await setup();
     const initial = await listLocalApps(depsOf(f), f.owner.id, f.org.id);
     expect(initial).toHaveLength(STARTER_APPS.length);
     expect(initial.every((a) => a.sample)).toBe(true);
@@ -65,7 +60,7 @@ describe("local apps (workspace mini-apps)", () => {
   });
 
   test("saves HTML artifacts & HTML live blocks idempotently and rejects non-HTML kinds", async () => {
-    f = await setup();
+    const f = await setup();
     const actor = { type: "agent" as const, agentId: f.agent.id, channelId: f.general.id };
 
     const htmlArt = await createArtifact(f.artifactDeps, actor, f.org.id, {
@@ -114,7 +109,7 @@ describe("local apps (workspace mini-apps)", () => {
   });
 
   test("rename, version pinning, artifact auto-sync >20 versions with pin retention, and source deletion survival", async () => {
-    f = await setup();
+    const f = await setup();
     const actor = { type: "agent" as const, agentId: f.agent.id, channelId: f.general.id };
     const art = await createArtifact(f.artifactDeps, actor, f.org.id, {
       title: "Metrics",
@@ -161,7 +156,7 @@ describe("local apps (workspace mini-apps)", () => {
   });
 
   test("f955166e82: the permission check agrees with the full app across roles, channels and workspaces", async () => {
-    f = await setup();
+    const f = await setup();
     const bob = await addMember(f.db, f.org.id, "member", "Bob");
     const carol = await addMember(f.db, f.org.id, "member", "Carol");
 

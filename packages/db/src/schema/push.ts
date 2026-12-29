@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
-import { boolean, check, index, integer, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, index, integer, jsonb, pgTable, text, uuid } from "drizzle-orm/pg-core";
 import { sessions, users } from "./auth";
+import { cascadeText, cascadeUuid, timestampNow, timestamptz, uuidV7PrimaryKey } from "./columns";
 import { organizations } from "./tenancy";
 
 /**
@@ -17,12 +18,8 @@ import { organizations } from "./tenancy";
 export const pushDevices = pgTable(
   "push_devices",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    userId: text()
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    userId: cascadeText(() => users.id),
     /** An Android phone's FCM token, an iPhone's APNs device token (hex), or a browser's endpoint. */
     token: text().notNull().unique(),
     /** `ios | android | web`, validated in code. */
@@ -40,9 +37,9 @@ export const pushDevices = pgTable(
     apnsSandbox: boolean().notNull().default(false),
     /** The device's language (`pt-BR`, `en`…): picks the push text. */
     locale: text().notNull(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
     /** Last time the device registered it (each launch, each page load). */
-    lastSeenAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    lastSeenAt: timestampNow(),
   },
   (t) => [index().on(t.userId), index().on(t.sessionId)],
 );
@@ -67,7 +64,7 @@ export const instancePush = pgTable(
     relayInstanceId: text(),
     /** Its secret at the push relay, sealed. */
     relaySecret: text(),
-    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestampNow(),
   },
   (t) => [check("instance_push_one_row", sql`${t.id} = 1`)],
 );
@@ -78,18 +75,16 @@ export const instancePush = pgTable(
  * the SHA-256 is kept. Not a tenant's, so no `org_id`. No message is stored: only how many went.
  */
 export const pushRelayInstances = pgTable("push_relay_instances", {
-  id: uuid()
-    .primaryKey()
-    .$defaultFn(() => Bun.randomUUIDv7()),
+  id: uuidV7PrimaryKey(),
   /** SHA-256 (hex) of the installation's secret. */
   secretHash: text().notNull().unique(),
   /** Messages it sent through the relay. */
   sent: integer().notNull().default(0),
-  createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  createdAt: timestampNow(),
   /** Last time it called the relay (moved at most once a minute). */
-  lastSeenAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  lastSeenAt: timestampNow(),
   /** Set by the relay's operator: its requests are refused (`blocked`) from then on. */
-  blockedAt: timestamp({ withTimezone: true }),
+  blockedAt: timestamptz(),
 });
 
 /**
@@ -102,25 +97,19 @@ export const pushRelayInstances = pgTable("push_relay_instances", {
 export const liveActivities = pgTable(
   "live_activities",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
-    userId: text()
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    orgId: cascadeUuid(() => organizations.id),
+    userId: cascadeText(() => users.id),
     /** Before the addendum of 2026-12-04, the one run it followed; null on the rows made since. */
     runId: uuid(),
     agentId: uuid(),
     /** Where it follows the person's work from: their runs started since (null on the older rows: `createdAt`). */
-    since: timestamp({ withTimezone: true }),
+    since: timestamptz(),
     /**
      * Until when the app shows it itself (it is open and updates it): nothing is pushed but its end meanwhile. The app
      * says it again while it stays open, and null once it goes to the background.
      */
-    presentUntil: timestamp({ withTimezone: true }),
+    presentUntil: timestamptz(),
     /** The activity's own push token (hex), unique: an activity is one row. */
     token: text().notNull().unique(),
     /** The app's bundle id (its APNs topic is `<appId>.push-type.liveactivity`). Null: the sender's first app. */
@@ -130,10 +119,10 @@ export const liveActivities = pgTable(
     locale: text().notNull(),
     /** The content state last sent (null: none sent yet beyond the app's own start). */
     state: jsonb().$type<Record<string, unknown>>(),
-    sentAt: timestamp({ withTimezone: true }),
+    sentAt: timestamptz(),
     /** Ended (the run ended, the activity went away, or it ran too long): never sent again. */
-    endedAt: timestamp({ withTimezone: true }),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    endedAt: timestamptz(),
+    createdAt: timestampNow(),
   },
   (t) => [index().on(t.runId), index("live_activities_open_idx").on(t.createdAt).where(sql`${t.endedAt} is null`)],
 );

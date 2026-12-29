@@ -17,16 +17,17 @@ const countries: Record<AppLocale, string> = {
   ru: "RU",
 };
 
+const languages = new Map<string, AppLocale>();
+for (const language of Object.keys(countries) as AppLocale[])
+  for (const code of countries[language].split(" ")) languages.set(code, language);
+
 export function countryLocale(country: string, device: AppLocale): AppLocale {
   const code = country.trim().toUpperCase();
   if (!/^[A-Z]{2}$/.test(code)) return device;
   if (code === "CA" && device === "fr") return "fr";
   if (code === "BE") return device === "fr" || device === "de" ? device : "nl";
   if (code === "CH") return device === "fr" || device === "it" ? device : "de";
-  for (const language of Object.keys(countries) as AppLocale[]) {
-    if (countries[language].split(" ").includes(code)) return language;
-  }
-  return device;
+  return languages.get(code) ?? device;
 }
 
 type Probe = (url: string, options: RequestInit) => Promise<Response>;

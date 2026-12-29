@@ -1,32 +1,35 @@
-import { and, type Database, desc, eq, gt, inArray, isNull, lt, rowsOf, type SQL, schema, sql } from "@dougbot/db";
-import { serverText } from "@dougbot/i18n";
+import { isDeepStrictEqual } from "node:util";
+import { holdEvents } from "@dougbot/adapters";
+import { and, type Database, eq, gt, isNull, or, prepareSql, rowsOf, type SQL, schema, sql } from "@dougbot/db";
 import { formatList } from "@dougbot/i18n/format";
-import type { AppLocale } from "@dougbot/i18n/locale";
+import { type AppLocale, appLocale } from "@dougbot/i18n/locale";
+import { serverText } from "@dougbot/i18n/server";
 import type { Agent } from "./agents";
 import { backgroundAiState } from "./ai-status";
-import { postApprovalsDigest } from "./approvals-digest";
+import { digestCardIds } from "./approvals-digest";
 import { managesAgentSql } from "./audience";
+import { groupBy } from "./groups";
 import type { JobDeps } from "./jobs";
+import { stillDecides } from "./notification-access";
 import {
-  inboxVisible,
+  deliverReminders,
   type NotificationDeps,
   type NotificationKind,
   type NotificationSource,
   notify,
-  remindNotifications,
   resolveNotifications,
   rewriteNotification,
 } from "./notifications";
-import { can, getMembership, type Membership } from "./organizations";
 import { maySql, type RolePermission } from "./permissions";
-import { personLocale } from "./requester";
 import { defineLodiLane, liveLodiSwitches } from "./right-hand-lane";
 import { lodiPrefsSql, zoneSql } from "./right-hand-prefs";
-import { lodiFor, lodiSwitches, saidKey, saidOnce } from "./right-hand-proactive";
-import { lastGoodRun, outsideRoutineFailure, routineResumeKey } from "./routine-ledger";
+import { lodiFor, saidKey, saidMany } from "./right-hand-proactive";
+import { rondaModelOf } from "./ronda";
+import { routineBrainOf } from "./routine-brain";
+import { outsideRoutineFailure, ROUTINE_RESUME_PREFIX } from "./routine-ledger";
 import { ROUTINE_FATIGUE_LIMIT } from "./routine-state";
-import { resumeRoutineBySystem } from "./routines";
-import { openOrg } from "./standing";
+import { resumeRoutinesBySystem } from "./routines";
+import { accountInUse, openOrg } from "./standing";
 import { knownZones } from "./time-zone-names";
 import { DEFAULT_AGENT_BUDGET_NANO_USD, monthStartUtc } from "./usage";
 
@@ -102,45 +105,37 @@ const REMINDED_KINDS: NotificationKind[] = ["approval", "agent_question", "secre
  */
 export const OLD_NEWS_MS = 7 * DAY_MS;
 
-const {
-  agentBudgetPeriods,
-  agentRuns,
-  agents,
-  connectorConnections,
-  dbConnections,
-  machineAccounts,
-  machines,
-  mailAccounts,
-  notifications,
-  organizationSettings,
-  outbox,
-  routineRuns,
-  routines,
-} = schema;
+const { agents, notifications } = schema;
 
 /** A budget's month, as `agent_budget_periods.period_start` holds it. */
 const periodOf = (now: Date) => monthStartUtc(now).toISOString().slice(0, 10);
 
 // ── The sweep ─────────────────────────────────────────────────────────────────
 
-/** An ask left unread for hours and not reminded yet, over `notifications n`. */
-const unreadAsk = (at: SQL) => sql`n.waiting and n.done_at is null and n.read_at is null
-  and (n.snoozed_until is null or n.snoozed_until <= ${at})
-  and n.kind in (${sql.join(
+/** An ask left unread for hours and not reminded yet, over `notifications`. */
+const unreadAsk = (
+  at: SQL,
+) => sql`notifications.waiting and notifications.done_at is null and notifications.read_at is null
+  and (notifications.snoozed_until is null or notifications.snoozed_until <= ${at})
+  and notifications.kind in (${sql.join(
     REMINDED_KINDS.map((k) => sql`${k}`),
     sql`, `,
   )})
-  and n.created_at < (${at} - make_interval(secs => ${UNANSWERED_MS / 1000}))
-  and n.created_at > (${at} - make_interval(secs => ${OLD_NEWS_MS / 1000}))
-  and n.latest->>'reminder' is null`;
+  and notifications.created_at < (${at} - make_interval(secs => ${UNANSWERED_MS / 1000}))
+  and notifications.created_at > (${at} - make_interval(secs => ${OLD_NEWS_MS / 1000}))
+  and notifications.latest->>'reminder' is null`;
 
 /** The person's own clock (their zone, else the workspace's, else UTC), over `organization_members m` and settings `s`. */
 const localClock = (at: SQL) =>
   sql`(${at} at time zone ${zoneSql(sql`m.timezone`, zoneSql(sql`s.timezone`, sql`'UTC'`))})`;
 const daytime = (at: SQL) => sql`extract(hour from ${localClock(at)})::int between ${DAY_STARTS} and ${DAY_ENDS - 1}`;
 const localDay = (at: SQL) => sql`to_char(${localClock(at)}, 'YYYY-MM-DD')`;
-/** `saidOnce` key of a person's one reminder on their local day. */
-const remindKey = (userId: string, day: string) => `team_watch.remind:${userId}:${day}`;
+const reminderInbox = sql`notifications join organization_members m
+  on m.org_id = notifications.org_id and m.user_id = notifications.user_id
+  join users on users.id = m.user_id and ${accountInUse}`;
+const remindedToday = (at: SQL) => sql`exists (select 1 from outbox ob
+  where ob.dedupe_key = 'right_hand.said:' || notifications.org_id::text ||
+    ':team_watch.remind:' || notifications.user_id || ':' || ${localDay(at)})`;
 
 /** The share of the month gone, never zero: a budget's pace is what was spent over it. */
 const monthShare = (now: Date) => {
@@ -148,6 +143,79 @@ const monthShare = (now: Date) => {
   const end = Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1);
   return Math.max((now.getTime() - start) / (end - start), 0.001);
 };
+
+const pausedSchedule = (
+  org: SQL,
+  now: Date,
+) => sql`rt.org_id = ${org} and not rt.active and rt.paused_reason = 'failing'
+        and rt.trigger_type = 'schedule' and rt.deleted_at is null
+        and rt.updated_at < ${new Date(+now - ROUTINE_RESUME_AFTER_MS).toISOString()}::timestamptz
+        and rt.updated_at > ${new Date(+now - RESUME_WITHIN_MS).toISOString()}::timestamptz`;
+
+/** The sweep and the job look at the same rows. Only the sweep skips blips outright. An open
+ * notice still lists them, without bringing it back unread until the grace period passes. */
+function problemSources(org: SQL, now: Date) {
+  const budget = sql`coalesce(a.monthly_budget_nano_usd, s.default_agent_budget_nano_usd,
+    ${DEFAULT_AGENT_BUDGET_NANO_USD}::bigint)`;
+  const lastSeen = sql`coalesce(mc.last_seen_at, mc.updated_at)`;
+  const period = periodOf(now);
+  return [
+    {
+      // Usage reports rewrite updated_at even while the plan stays signed out.
+      fields: sql`'sign_in', ma.id, ma.label, ma.created_by, 'personal'`,
+      created: sql`ma.created_at`,
+      since: sql`greatest(ma.created_at, ma.last_used_at, ma.last_success_at)`,
+      grace: true,
+      from: sql`machine_accounts ma where ma.org_id = ${org} and ma.status = 'signed_out'
+        and ma.created_by is not null and (ma.shared or exists (select 1 from agents a where a.org_id = ma.org_id
+          and a.brain_account_id = ma.id and a.archived_at is null))`,
+    },
+    {
+      fields: sql`'connector', c.id, c.label, coalesce(c.owner_user_id, c.created_by_user_id),
+        case when c.owner_user_id is null then 'connectors' else 'personal' end`,
+      created: sql`c.created_at`,
+      since: sql`c.updated_at`,
+      grace: true,
+      from: sql`connector_connections c where c.org_id = ${org} and c.status = 'needs_reconnect'
+        and c.revoked_at is null`,
+    },
+    {
+      fields: sql`'mailbox', ml.id, coalesce(nullif(ml.address, ''), ml.label), ml.created_by_user_id, 'personal'`,
+      created: sql`ml.created_at`,
+      since: sql`ml.updated_at`,
+      grace: true,
+      from: sql`mail_accounts ml where ml.org_id = ${org} and ml.status = 'needs_reconnect'
+        and ml.revoked_at is null and ml.created_by_user_id is not null`,
+    },
+    {
+      fields: sql`'database', d.id, d.label, d.created_by_user_id, 'connectors'`,
+      created: sql`d.created_at`,
+      since: sql`d.updated_at`,
+      from: sql`db_connections d where d.org_id = ${org} and d.status = 'needs_reconnect' and d.revoked_at is null`,
+    },
+    {
+      // Raised and used up again in the same month is another episode.
+      fields: sql`case when b.spent_nano_usd >= ${budget} then 'budget_out' else 'budget_low' end,
+        a.id, a.name, a.owner_user_id, 'manager'`,
+      episode: sql`${period}::text || ':' || ${budget}::text`,
+      created: sql`a.created_at`,
+      since: sql`${monthStartUtc(now).toISOString()}::timestamptz`,
+      from: sql`agent_budget_periods b join agents a on a.id = b.agent_id and a.org_id = b.org_id
+        where b.org_id = ${org} and b.period_start = ${period}::date and a.archived_at is null
+          and ${budget} > 0 and (b.spent_nano_usd >= ${budget}
+            or (b.spent_nano_usd >= ${BUDGET_LOW_RATIO}::numeric * ${budget}
+              and b.spent_nano_usd > ${monthShare(now)}::float8 * ${budget}))`,
+    },
+    {
+      fields: sql`'computer', mc.id, mc.name, mc.paired_by_user_id, 'configure'`,
+      created: sql`mc.created_at`,
+      since: lastSeen,
+      from: sql`machines mc where mc.org_id = ${org} and mc.kind = 'connected' and mc.deleted_at is null
+        and ${lastSeen} < ${new Date(+now - OFFLINE_GRACE_MS).toISOString()}::timestamptz
+        and exists (select 1 from agent_runs r where r.waiting_machine_id = mc.id)`,
+    },
+  ];
+}
 
 /**
  * Queues one check for each open workspace that has the right hand, "Cuidar da equipe" on and something the check
@@ -160,10 +228,6 @@ export async function enqueueTeamWatches(db: Database, now: Date = new Date()): 
   const at = sql`${now.toISOString()}::timestamptz`;
   const ago = (ms: number) => sql`(${at} - make_interval(secs => ${ms / 1000}))`;
   const isNew = (since: SQL) => sql`${since} > ${ago(NEW_FOR_MS)}`;
-  const budget = sql`coalesce(a.monthly_budget_nano_usd, s.default_agent_budget_nano_usd,
-    ${DEFAULT_AGENT_BUDGET_NANO_USD}::bigint)`;
-  const planSince = sql`greatest(ma.created_at, ma.last_used_at, ma.last_success_at)`;
-  const lastSeen = sql`coalesce(mc.last_seen_at, mc.updated_at)`;
   const ownRows = sql`notifications n where n.org_id = organizations.id and n.kind = 'team_watch'
     and n.done_at is null`;
   // What there is to look at, each as rows under the workspace, and which of them are new. The conditions are the
@@ -171,52 +235,14 @@ export async function enqueueTeamWatches(db: Database, now: Date = new Date()): 
   // job each time.
   const reasons: { from: SQL; fresh?: SQL }[] = [
     { from: ownRows, fresh: isNew(sql`n.updated_at`) },
+    ...problemSources(sql`organizations.id`, now).map(({ from, since, grace, episode }) => ({
+      from: grace ? sql`${from} and ${since} < ${ago(TELL_GRACE_MS)}` : from,
+      fresh: episode ? sql`false` : isNew(since),
+    })),
+    { from: sql`routines rt where ${pausedSchedule(sql`organizations.id`, now)}` },
     {
-      from: sql`machine_accounts ma where ma.org_id = organizations.id and ma.status = 'signed_out'
-        and ma.created_by is not null and ${planSince} < ${ago(TELL_GRACE_MS)}
-        and (ma.shared or exists (select 1 from agents a where a.org_id = ma.org_id
-          and a.brain_account_id = ma.id and a.archived_at is null))`,
-      fresh: isNew(planSince),
-    },
-    {
-      from: sql`connector_connections c where c.org_id = organizations.id and c.status = 'needs_reconnect'
-        and c.revoked_at is null and c.updated_at < ${ago(TELL_GRACE_MS)}`,
-      fresh: isNew(sql`c.updated_at`),
-    },
-    {
-      from: sql`mail_accounts ml where ml.org_id = organizations.id and ml.status = 'needs_reconnect'
-        and ml.revoked_at is null and ml.created_by_user_id is not null and ml.updated_at < ${ago(TELL_GRACE_MS)}`,
-      fresh: isNew(sql`ml.updated_at`),
-    },
-    {
-      from: sql`db_connections d where d.org_id = organizations.id and d.status = 'needs_reconnect'
-        and d.revoked_at is null`,
-      fresh: isNew(sql`d.updated_at`),
-    },
-    {
-      from: sql`machines mc where mc.org_id = organizations.id and mc.kind = 'connected' and mc.deleted_at is null
-        and ${lastSeen} < ${ago(OFFLINE_GRACE_MS)}
-        and exists (select 1 from agent_runs r where r.waiting_machine_id = mc.id)`,
-      fresh: isNew(lastSeen),
-    },
-    {
-      from: sql`agent_budget_periods b join agents a on a.id = b.agent_id
-        where b.org_id = organizations.id and b.period_start = ${periodOf(now)}::date and a.archived_at is null
-          and ${budget} > 0 and (b.spent_nano_usd >= ${budget}
-            or (b.spent_nano_usd >= ${BUDGET_LOW_RATIO}::numeric * ${budget}
-              and b.spent_nano_usd > ${monthShare(now)}::float8 * ${budget}))`,
-    },
-    {
-      from: sql`routines rt where rt.org_id = organizations.id and not rt.active and rt.paused_reason = 'failing'
-        and rt.trigger_type = 'schedule' and rt.deleted_at is null
-        and rt.updated_at < ${ago(ROUTINE_RESUME_AFTER_MS)} and rt.updated_at > ${ago(RESUME_WITHIN_MS)}`,
-    },
-    {
-      // Nobody is reminded twice a day: the key is `saidKey(orgId, remindKey(userId, day))`, as `remindUnread` writes it.
-      from: sql`notifications n join organization_members m on m.org_id = n.org_id and m.user_id = n.user_id
-        where n.org_id = organizations.id and ${unreadAsk(at)} and ${daytime(at)}
-          and not exists (select 1 from outbox ob where ob.dedupe_key = 'right_hand.said:' || n.org_id::text
-            || ':team_watch.remind:' || n.user_id || ':' || ${localDay(at)})`,
+      from: sql`${reminderInbox} where notifications.org_id = organizations.id
+        and ${unreadAsk(at)} and ${daytime(at)} and not ${remindedToday(at)}`,
       fresh: sql`true`,
     },
   ];
@@ -227,9 +253,8 @@ export async function enqueueTeamWatches(db: Database, now: Date = new Date()): 
     ),
     sql`, `,
   )})`;
-  const orgs = rowsOf<{ id: string; level: number }>(
-    await db.execute(sql`with ${await knownZones(db)}
-      select t.id, t.level from (
+  const window = Math.floor(now.getTime() / WINDOW_MS);
+  const result = await db.execute(sql`with ${await knownZones(db)}, eligible as materialized (
         select organizations.id, case
           when coalesce(s.team_watch, true) and exists (select 1 from agents a where a.org_id = organizations.id
             and a.builtin = 'right_hand' and a.archived_at is null) then ${level}
@@ -238,24 +263,14 @@ export async function enqueueTeamWatches(db: Database, now: Date = new Date()): 
         from organizations
         left join organization_settings s on s.org_id = organizations.id
         where ${openOrg}
-      ) t where t.level > 0`),
-  );
-  if (orgs.length === 0) return 0;
-  const window = Math.floor(now.getTime() / WINDOW_MS);
-  const queued = await db
-    .insert(outbox)
-    .values(
-      orgs.map((o) => ({
-        orgId: o.id,
-        kind: TEAM_WATCH_JOB,
-        payload: {},
-        dedupeKey: `${TEAM_WATCH_JOB}:${o.id}:${Number(o.level) > 1 ? window : window - (window % WINDOWS_AN_HOUR)}`,
-        maxAttempts: 3,
-      })),
-    )
-    .onConflictDoNothing()
-    .returning({ id: outbox.id });
-  return queued.length;
+      ), queued as (
+        insert into outbox (id,org_id,kind,payload,dedupe_key,max_attempts)
+        select gen_random_uuid(), id, ${TEAM_WATCH_JOB}, '{}'::jsonb,
+          ${TEAM_WATCH_JOB}::text || ':' || id || ':' ||
+            case when level > 1 then ${window}::bigint else ${window - (window % WINDOWS_AN_HOUR)}::bigint end, 3
+        from eligible where level > 0 order by id on conflict (dedupe_key) do nothing returning 1
+      ) select count(*)::int as n from queued`);
+  return rowsOf<{ n: number }>(result)[0]?.n ?? 0;
 }
 
 // ── The job ───────────────────────────────────────────────────────────────────
@@ -267,7 +282,7 @@ export async function enqueueTeamWatches(db: Database, now: Date = new Date()): 
 export async function runTeamWatch(deps: JobDeps, orgId: string, now: Date = new Date()): Promise<void> {
   const { db } = deps;
   const inbox: NotificationDeps = { db, pubsub: deps.pubsub, now: () => now };
-  const lodi = (await lodiSwitches(db, orgId)).teamWatch ? await lodiFor(db, orgId) : null;
+  const lodi = await lodiFor(db, orgId, undefined, "teamWatch");
   if (!lodi) {
     const open = await db
       .select({ id: notifications.id })
@@ -277,8 +292,16 @@ export async function runTeamWatch(deps: JobDeps, orgId: string, now: Date = new
     return;
   }
   await resumeCleared(deps, orgId, lodi, now);
-  await tellProblems(inbox, orgId, lodi, now);
-  await remindUnread(inbox, orgId, now);
+  // Serialize the rolling allowance with the delivery and its receipts. Subscribers read committed rows.
+  const events = holdEvents(deps.pubsub);
+  const zones = await knownZones(db);
+  await db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`team-watch:${orgId.toLowerCase()}`},0))`);
+    const held = { ...inbox, db: tx, pubsub: events.pubsub };
+    await tellProblems(held, orgId, lodi, now);
+    await remindUnread(held, orgId, now, zones);
+  });
+  await events.flush();
 }
 
 // ── Fixes ─────────────────────────────────────────────────────────────────────
@@ -288,309 +311,187 @@ export async function runTeamWatch(deps: JobDeps, orgId: string, now: Date = new
  * (`outsideRoutineFailure`) and whose agent can think now is resumed, once between two good runs. A routine that
  * fails for its own reasons, or pauses again after this, stays paused: its pause notice already told its people.
  */
-async function resumeCleared(deps: JobDeps, orgId: string, lodi: Agent, now: Date): Promise<number> {
+async function resumeCleared(deps: JobDeps, orgId: string, lodi: Agent, now: Date) {
   const { db } = deps;
-  const paused = await db
-    .select({ id: routines.id, agentId: routines.agentId })
-    .from(routines)
+  type Candidate = {
+    id: string;
+    agentId: string;
+    version: string;
+    brain: unknown;
+    target: unknown;
+    receipt: string;
+    failures: { code: string | null; error: string | null }[];
+  };
+  // Compare timestamps in Postgres. Only the durable receipt uses the millisecond clock.
+  const paused = rowsOf<Candidate>(
+    await db.execute(sql`
+    select rt.id,rt.agent_id as "agentId",rt.xmin::text as version,rt.brain,rt.target,
+      episode.receipt, recent.failures
+    from routines rt
+    cross join lateral (
+      select coalesce(max(finished_at),'epoch'::timestamptz) as at from routine_runs
+      where routine_id=rt.id and org_id=rt.org_id and status in ('reported','silent')
+    ) good
+    cross join lateral (select ${ROUTINE_RESUME_PREFIX}::text || rt.id::text || ':' ||
+      floor(extract(epoch from good.at)*1000)::bigint as receipt) episode
+    cross join lateral (
+      select jsonb_agg(jsonb_build_object('code',f.code,'error',a.error)) as failures
+      from (
+        select code,agent_run_id from routine_runs where org_id=rt.org_id and routine_id=rt.id
+          and status='failed' and finished_at > good.at
+        order by finished_at desc,at desc,id desc limit ${ROUTINE_FATIGUE_LIMIT}
+      ) f left join agent_runs a on a.id=f.agent_run_id and a.org_id=rt.org_id
+      having count(*)=${ROUTINE_FATIGUE_LIMIT}
+    ) recent
+    where ${pausedSchedule(sql`${orgId}`, now)}
+      and not exists (select 1 from outbox where dedupe_key=${saidKey(orgId, "")}::text || episode.receipt)`),
+  );
+  const groups = groupBy(paused, (r) =>
+    r.failures.every((f) => outsideRoutineFailure(f.code, f.error)) ? r.agentId : undefined,
+  );
+  if (!groups.size) return;
+  const workers = await db
+    .select()
+    .from(agents)
     .where(
       and(
-        eq(routines.orgId, orgId),
-        eq(routines.active, false),
-        eq(routines.pausedReason, "failing"),
-        eq(routines.triggerType, "schedule"),
-        isNull(routines.deletedAt),
-        lt(routines.updatedAt, new Date(now.getTime() - ROUTINE_RESUME_AFTER_MS)),
-        gt(routines.updatedAt, new Date(now.getTime() - RESUME_WITHIN_MS)),
+        eq(agents.orgId, orgId),
+        isNull(agents.archivedAt),
+        sql`${agents.id} in (select value::uuid from jsonb_array_elements_text(${JSON.stringify([...groups.keys()])}::jsonb))`,
       ),
     );
-  let resumed = 0;
-  for (const r of paused) {
-    const lastGood = await lastGoodRun(db, r.id);
-    const failures = await db
-      .select({ code: routineRuns.code, error: agentRuns.error })
-      .from(routineRuns)
-      .leftJoin(agentRuns, eq(agentRuns.id, routineRuns.agentRunId))
-      .where(
-        and(
-          eq(routineRuns.routineId, r.id),
-          eq(routineRuns.status, "failed"),
-          gt(routineRuns.finishedAt, new Date(lastGood)),
-        ),
-      )
-      .orderBy(desc(routineRuns.finishedAt))
-      .limit(ROUTINE_FATIGUE_LIMIT);
-    if (failures.length < ROUTINE_FATIGUE_LIMIT || !failures.every((f) => outsideRoutineFailure(f.code, f.error)))
-      continue;
-    const [agent] = await db
-      .select()
-      .from(agents)
-      .where(and(eq(agents.id, r.agentId), eq(agents.orgId, orgId), isNull(agents.archivedAt)));
-    if (!agent) continue;
-    const ai = await backgroundAiState({ db, gateway: deps.gateway, machines: deps.machines ?? null }, agent);
-    // Not passed yet: looked at again on the next check, for a day.
-    if (ai.state !== "ready") continue;
-    if (!(await saidOnce(db, orgId, routineResumeKey(r.id, lastGood)))) continue;
-    if (await resumeRoutineBySystem(deps, orgId, r.id, { type: "agent", id: lodi.id })) resumed++;
+  const ready = [];
+  for (const agent of workers) {
+    const checked = new Map<string, boolean>();
+    for (const r of groups.get(agent.id) ?? []) {
+      const { model } = rondaModelOf(r.target);
+      const brain =
+        routineBrainOf(r.brain) ??
+        (model ? routineBrainOf({ brain: "model", model }) : routineBrainOf(agent.routineBrain));
+      const key = JSON.stringify(brain);
+      if (!checked.has(key)) {
+        const ai = await backgroundAiState(
+          { db, gateway: deps.gateway, machines: deps.machines ?? null },
+          agent,
+          brain,
+        );
+        checked.set(key, ai.state === "ready");
+      }
+      if (checked.get(key)) ready.push({ id: r.id, version: r.version, receipt: r.receipt });
+    }
   }
-  return resumed;
+  await resumeRoutinesBySystem(deps, orgId, ready, { type: "agent", id: lodi.id });
 }
 
 // ── Tells ─────────────────────────────────────────────────────────────────────
 
-/** One thing wrong: what it is, which time it is wrong (`episode`), and who may fix it. */
 interface Problem {
   cause: TeamWatchCause;
   id: string;
   name: string;
-  /**
-   * The same thing wrong again later is another episode, told again. Read from what a write that leaves it as wrong
-   * as it was cannot move, wherever its row keeps such a time.
-   */
   episode: string;
-  since: Date;
-  /**
-   * Wrong for long enough to tell, and not for so long that it is old news. One that is not opens no row and brings
-   * none back unread.
-   */
+  since: number;
   ripe: boolean;
-  /** Whose it is to fix, when they still may (`needs`). Else the first person who may `orElse`, else nobody. */
-  to: string | null;
-  needs?: RolePermission;
-  orElse?: RolePermission;
-  /**
-   * The agent `id`'s own problem: with nobody it is theirs to fix, the first person who manages that agent
-   * (`managesAgent`, ADR 0085 addendum of 2026-11-17) instead of `orElse`, so a private agent's news never reaches
-   * who merely holds "Editar qualquer agente".
-   */
-  orElseManager?: true;
-  /** Another kind's notice that says the same of this very thing (`saidElsewhere`). */
-  elsewhere?: SQL;
+  userId: string;
+  locale: string | null;
 }
 
-/** A notice that names the agent: its actor, or one of the runs a `run_failed` row stands for. */
-const namesAgent = (agentId: SQL | string) => sql`(${notifications.actors} @> jsonb_build_array(
-    jsonb_build_object('type', 'agent', 'id', ${agentId}::text))
-  or ${notifications.latest}->'failures' @> jsonb_build_array(jsonb_build_object('agentId', ${agentId}::text)))`;
-
-/**
- * Notices of other kinds that already tell a person the same thing about the same object: with such a row of theirs
- * since the problem began, the right hand keeps none of its own. Each names its object, so one agent's notice never
- * hides another's problem.
- */
-const saidElsewhere = {
-  /** A run, a routine or a widget that could not go on for want of a sign-in, of an agent that thinks with this plan. */
-  signIn: (orgId: string, accountId: string) =>
-    sql`(${notifications.kind} in ('run_failed', 'routine_failed', 'widget_failed')
-      and ${notifications.latest}->>'reason' = 'not_logged_in'
-      and exists (select 1 from agents a where a.org_id = ${orgId} and a.brain_account_id = ${accountId}
-        and ${namesAgent(sql`a.id`)}))`,
-  budget: (agentId: string) =>
-    sql`(${notifications.kind} in ('run_failed', 'routine_failed', 'widget_failed')
-      and ${notifications.latest}->>'reason' = 'budget_exceeded' and ${namesAgent(agentId)})`,
-  computer: (orgId: string, machineId: string) =>
-    sql`((${notifications.kind} in ('routine_stalled', 'device.waiting')
-        and ${notifications.source}->>'machineId' = ${machineId})
-      or (${notifications.kind} = 'run_failed' and ${notifications.latest}->>'reason' = 'machine_offline'
-        and exists (select 1 from agents a where a.org_id = ${orgId} and a.machine_id = ${machineId}
-          and ${namesAgent(sql`a.id`)})))`,
-};
-
-/** Everything wrong in the workspace now, from stored rows only. */
 async function problemsOf(db: Database, orgId: string, now: Date): Promise<Problem[]> {
-  const stale = new Date(now.getTime() - TELL_GRACE_MS);
-  const recent = (since: Date) => since.getTime() > now.getTime() - OLD_NEWS_MS;
-  const out: Problem[] = [];
-  const at = (d: Date) => String(d.getTime());
-
-  // A plan's sign-in ended while an agent thinks with it: only whose plan it is hears it. Since its last turn, not
-  // since its row last moved: every usage report of its computer rewrites the row of a plan that is still signed out.
-  const accounts = await db
-    .select({
-      id: machineAccounts.id,
-      name: machineAccounts.label,
-      by: machineAccounts.createdBy,
-      createdAt: machineAccounts.createdAt,
-      usedAt: machineAccounts.lastUsedAt,
-      workedAt: machineAccounts.lastSuccessAt,
-    })
-    .from(machineAccounts)
-    .where(
-      and(
-        eq(machineAccounts.orgId, orgId),
-        eq(machineAccounts.status, "signed_out"),
-        sql`(${machineAccounts.shared} or exists (select 1 from agents a where a.org_id = ${orgId}
-          and a.brain_account_id = ${machineAccounts.id} and a.archived_at is null))`,
-      ),
-    );
-  for (const a of accounts) {
-    const since = new Date(Math.max(a.createdAt.getTime(), a.usedAt?.getTime() ?? 0, a.workedAt?.getTime() ?? 0));
-    out.push({
-      cause: "sign_in",
-      id: a.id,
-      name: a.name,
-      episode: at(since),
-      since,
-      ripe: since < stale && recent(since),
-      to: a.by,
-      elsewhere: saidElsewhere.signIn(orgId, a.id),
-    });
-  }
-
-  // An app or a mailbox keeps no time of when it broke: its row's last change stands for it. A rename of one that
-  // still needs reconnecting reads as a new episode.
-  const connectors = await db
-    .select({
-      id: connectorConnections.id,
-      name: connectorConnections.label,
-      by: connectorConnections.createdByUserId,
-      owner: connectorConnections.ownerUserId,
-      since: connectorConnections.updatedAt,
-    })
-    .from(connectorConnections)
-    .where(
-      and(
-        eq(connectorConnections.orgId, orgId),
-        eq(connectorConnections.status, "needs_reconnect"),
-        isNull(connectorConnections.revokedAt),
-      ),
-    );
-  for (const { owner, ...c } of connectors)
-    out.push({
-      cause: "connector",
-      ...c,
-      episode: at(c.since),
-      ripe: c.since < stale && recent(c.since),
-      // A person's own connection is theirs alone to reconnect: nobody else hears of it, as a mailbox.
-      ...(owner
-        ? { to: owner }
-        : { to: c.by, needs: "manage_connectors" as const, orElse: "manage_connectors" as const }),
-    });
-
-  // A mailbox is its owner's alone: nobody else hears of it, not even its address.
-  const mailboxes = await db
-    .select({
-      id: mailAccounts.id,
-      address: mailAccounts.address,
-      label: mailAccounts.label,
-      by: mailAccounts.createdByUserId,
-      since: mailAccounts.updatedAt,
-    })
-    .from(mailAccounts)
-    .where(
-      and(eq(mailAccounts.orgId, orgId), eq(mailAccounts.status, "needs_reconnect"), isNull(mailAccounts.revokedAt)),
-    );
-  for (const m of mailboxes)
-    out.push({
-      cause: "mailbox",
-      id: m.id,
-      name: m.address || m.label,
-      episode: at(m.since),
-      since: m.since,
-      ripe: m.since < stale && recent(m.since),
-      to: m.by,
-    });
-
-  // A refused password does not heal by itself, and its row keeps no time of the refusal: told at the next look.
-  const databases = await db
-    .select({
-      id: dbConnections.id,
-      name: dbConnections.label,
-      by: dbConnections.createdByUserId,
-      since: dbConnections.updatedAt,
-    })
-    .from(dbConnections)
-    .where(
-      and(eq(dbConnections.orgId, orgId), eq(dbConnections.status, "needs_reconnect"), isNull(dbConnections.revokedAt)),
-    );
-  for (const d of databases)
-    out.push({
-      cause: "database",
-      ...d,
-      episode: at(d.since),
-      ripe: recent(d.since),
-      to: d.by,
-      needs: "manage_connectors",
-      orElse: "manage_connectors",
-    });
-
-  // A month's budget used up stops the agent. One at 80% is told only when the month's pace would end it early.
-  const period = periodOf(now);
-  const elapsed = monthShare(now);
-  const [settings] = await db
-    .select({ budget: organizationSettings.defaultAgentBudgetNanoUsd })
-    .from(organizationSettings)
-    .where(eq(organizationSettings.orgId, orgId));
-  const spends = await db
-    .select({
-      id: agents.id,
-      name: agents.name,
-      owner: agents.ownerUserId,
-      budget: agents.monthlyBudgetNanoUsd,
-      spent: agentBudgetPeriods.spentNanoUsd,
-    })
-    .from(agentBudgetPeriods)
-    .innerJoin(agents, eq(agents.id, agentBudgetPeriods.agentId))
-    .where(
-      and(eq(agentBudgetPeriods.orgId, orgId), eq(agentBudgetPeriods.periodStart, period), isNull(agents.archivedAt)),
-    );
-  for (const a of spends) {
-    const budget = a.budget ?? settings?.budget ?? DEFAULT_AGENT_BUDGET_NANO_USD;
-    if (budget <= 0 || a.spent < BUDGET_LOW_RATIO * budget) continue;
-    const usedUp = a.spent >= budget;
-    if (!usedUp && a.spent / elapsed <= budget) continue;
-    out.push({
-      cause: usedUp ? "budget_out" : "budget_low",
-      id: a.id,
-      name: a.name,
-      // Raised and used up again in the same month is told again.
-      episode: `${period}:${budget}`,
-      since: monthStartUtc(now),
-      ripe: true,
-      to: a.owner,
-      needs: "manage_agents",
-      orElseManager: true,
-      ...(usedUp ? { elsewhere: saidElsewhere.budget(a.id) } : {}),
-    });
-  }
-
-  // A computer a person brought, gone while runs wait for it. The workspace's own computers are the operator's.
-  const offline = await db
-    .select({
-      id: machines.id,
-      name: machines.name,
-      by: machines.pairedByUserId,
-      seen: machines.lastSeenAt,
-      at: machines.updatedAt,
-    })
-    .from(machines)
-    .where(
-      and(
-        eq(machines.orgId, orgId),
-        eq(machines.kind, "connected"),
-        isNull(machines.deletedAt),
-        sql`coalesce(${machines.lastSeenAt}, ${machines.updatedAt}) < ${new Date(now.getTime() - OFFLINE_GRACE_MS).toISOString()}::timestamptz`,
-        sql`exists (select 1 from agent_runs r where r.waiting_machine_id = ${machines.id})`,
-      ),
-    );
-  for (const m of offline) {
-    const since = m.seen ?? m.at;
-    out.push({
-      cause: "computer",
-      id: m.id,
-      name: m.name,
-      episode: at(since),
-      since,
-      ripe: recent(since),
-      to: m.by,
-      orElse: "configure",
-      elsewhere: saidElsewhere.computer(orgId, m.id),
-    });
-  }
-  return out;
+  const sources = problemSources(sql`${orgId}::uuid`, now).map(
+    ({ fields, created, since, from, grace, episode }, priority) =>
+      sql`select ${fields}, ${created}, ${priority}::int, floor(extract(epoch from ${since})*1000)::bigint,
+      ${grace ?? false}::boolean, ${episode ?? sql`null::text`} from ${from}`,
+  );
+  const members = sql`organization_members m join users on users.id = m.user_id and ${accountInUse}`;
+  const may = (key: RolePermission) => maySql(sql`m.org_id`, sql`m.user_id`, key);
+  const first = (allowed: SQL) => sql`(select m.user_id from ${members}
+    where m.org_id = ${orgId} and ${allowed} order by (m.role = 'owner') desc, m.created_at limit 1)`;
+  // A person's own connections never fall back. An agent's fallback must manage that specific agent.
+  return rowsOf<Problem>(
+    await prepareSql(
+      db,
+      "team_watch_problems",
+      sql`
+    with problems(cause,id,name,owner,access,created,priority,ms,grace,period) as (
+      select p.* from (select ${orgId}::uuid as id) org left join organization_settings s on s.org_id = org.id
+      cross join lateral (${sql.join(sources, sql` union all `)}) p
+    ), addressed as materialized (
+      select p.*, coalesce(m.user_id, case p.access
+        when 'connectors' then ${first(may("manage_connectors"))}
+        when 'configure' then ${first(may("configure"))}
+        when 'manager' then ${first(sql`exists (select 1 from agents a where a.id = p.id and a.org_id = m.org_id
+          and ${managesAgentSql("a", sql`m.user_id`)})`)}
+      end) as recipient
+      from problems p left join (${members}) on m.org_id = ${orgId} and m.user_id = p.owner
+        and (p.access <> 'connectors' or ${may("manage_connectors")})
+        and (p.access <> 'manager' or ${may("manage_agents")})
+    )
+    select cause, a.id, a.name, recipient as "userId", users.locale, ms::float8 as since,
+      coalesce(period, ms::text) as episode, period is not null or
+      (ms > ${+now - OLD_NEWS_MS} and (not grace or ms < ${+now - TELL_GRACE_MS})) as ripe
+    from addressed a join users on users.id = recipient order by priority, ms, created, a.id`,
+    ).execute(),
+  );
 }
 
-const toldKey = (userId: string, p: Problem) => `team_watch.told:${userId}:${p.cause}:${p.id}:${p.episode}`;
+async function existingReceipts(db: Database, orgId: string, keys: string[]) {
+  if (!keys.length) return new Set<string>();
+  const rows = rowsOf<{ key: string }>(
+    await db.execute(sql`
+    select dedupe_key as key from outbox where dedupe_key in (
+      select ${saidKey(orgId, "")}::text || k from jsonb_array_elements_text(${JSON.stringify(keys)}::jsonb) as k)`),
+  );
+  return new Set(rows.map((r) => r.key));
+}
+
+const toldKey = (p: Problem) => `team_watch.told:${p.userId}:${p.cause}:${p.id}:${p.episode}`;
+
+/** Latest matching notice per recipient and object, including resolved notices. Map failed agents to their
+ * own plan or computer before grouping. A notice one microsecond after the episode still counts. */
+async function saidElsewhere(db: Database, orgId: string, problems: Problem[]) {
+  let earliest = Infinity;
+  const users = new Set<string>();
+  for (const p of problems) {
+    if (p.cause !== "sign_in" && p.cause !== "computer" && p.cause !== "budget_out") continue;
+    earliest = Math.min(earliest, p.since);
+    users.add(p.userId);
+  }
+  if (!users.size) return new Map<string, number>();
+  const rows = rowsOf<{ key: string; at: number }>(
+    await prepareSql(
+      db,
+      "team_watch_other",
+      sql`
+    with notices as (
+      select user_id, created_at, kind, source, actors, latest, latest->>'reason' as reason
+      from notifications where org_id = ${orgId} and created_at > ${new Date(earliest).toISOString()}::timestamptz
+        and user_id in (select jsonb_array_elements_text(${JSON.stringify([...users])}::jsonb))
+        and (kind in ('device.waiting','routine_stalled')
+          or (kind in ('run_failed','routine_failed','widget_failed') and latest->>'reason' in ('budget_exceeded','not_logged_in'))
+          or (kind = 'run_failed' and latest->>'reason' = 'machine_offline'))
+    ), targets as (
+      select user_id, created_at, 'computer' as cause, source->>'machineId' as target
+        from notices where kind in ('device.waiting','routine_stalled')
+      union all
+      select n.user_id, n.created_at,
+        case reason when 'budget_exceeded' then 'budget_out' when 'not_logged_in' then 'sign_in' else 'computer' end,
+        case reason when 'budget_exceeded' then a.id when 'not_logged_in' then a.brain_account_id else a.machine_id end::text
+      from notices n cross join lateral (
+        select actor->>'id' as id
+        from jsonb_array_elements(case when jsonb_typeof(n.actors) = 'array' then n.actors end) actor
+        where actor->>'type' = 'agent'
+        union all
+        select failure->>'agentId' from jsonb_array_elements(
+          case when jsonb_typeof(n.latest->'failures') = 'array' then n.latest->'failures' end) failure
+      ) actor join agents a on a.org_id = ${orgId} and a.id::text = actor.id
+      where n.kind in ('run_failed','routine_failed','widget_failed')
+    )
+    select user_id || ':' || cause || ':' || target as key, ceil(extract(epoch from max(created_at))*1000)::float8 as at
+    from targets where target is not null group by user_id,cause,target`,
+    ).execute(),
+  );
+  return new Map(rows.map((r) => [r.key, r.at]));
+}
 
 /** The names a row's sentence says, as a list in the person's language: the first ones, then how many more. */
 export const teamWatchNames = (names: readonly string[], locale: AppLocale) =>
@@ -612,149 +513,120 @@ export const teamWatchNames = (names: readonly string[], locale: AppLocale) =>
 async function tellProblems(deps: NotificationDeps, orgId: string, lodi: Agent, now: Date): Promise<void> {
   const { db } = deps;
   const problems = await problemsOf(db, orgId, now);
-  const members = new Map<string, Membership | null>();
-  const memberOf = async (userId: string) => {
-    if (!members.has(userId)) members.set(userId, await getMembership(db, userId, orgId));
-    return members.get(userId) ?? null;
-  };
-  const firsts = new Map<RolePermission, string | null>();
-  const firstWhoMay = async (permission: RolePermission) => {
-    if (!firsts.has(permission)) {
-      const [row] = rowsOf<{ user_id: string }>(
-        await db.execute(sql`select m.user_id from organization_members m where m.org_id = ${orgId}
-          and ${maySql(sql`m.org_id`, sql`m.user_id`, permission)}
-          order by (m.role = 'owner') desc, m.created_at asc limit 1`),
-      );
-      firsts.set(permission, row?.user_id ?? null);
-    }
-    return firsts.get(permission) ?? null;
-  };
-  const firstManagers = new Map<string, string | null>();
-  const firstManagerOf = async (agentId: string) => {
-    if (!firstManagers.has(agentId)) {
-      const [row] = rowsOf<{ user_id: string }>(
-        await db.execute(sql`select m.user_id from organization_members m
-          join agents a on a.org_id = m.org_id and a.id = ${agentId}
-          where m.org_id = ${orgId} and ${managesAgentSql("a", sql`m.user_id`)}
-          order by (m.role = 'owner') desc, m.created_at asc limit 1`),
-      );
-      firstManagers.set(agentId, row?.user_id ?? null);
-    }
-    return firstManagers.get(agentId) ?? null;
-  };
-  const markTold = async (userId: string, list: Problem[]) => {
-    for (const p of list) await saidOnce(db, orgId, toldKey(userId, p));
-  };
+  const other = await saidElsewhere(db, orgId, problems);
+  const told = await existingReceipts(db, orgId, problems.map(toldKey));
+  const mark: string[] = [];
+  const groups = groupBy(problems, (p) => {
+    const key = `${p.userId}:${p.cause}`;
+    if ((other.get(`${key}:${p.id}`) ?? -Infinity) <= p.since) return key;
+    if (!told.has(saidKey(orgId, toldKey(p)))) mark.push(toldKey(p));
+    return undefined;
+  });
+  const cutoff = new Date(+now - DAY_MS);
+  const rows = await db
+    .select({
+      id: notifications.id,
+      userId: notifications.userId,
+      source: notifications.source,
+      latest: notifications.latest,
+      count: notifications.count,
+      doneAt: notifications.doneAt,
+      recent: gt(notifications.createdAt, cutoff),
+    })
+    .from(notifications)
+    .where(
+      and(
+        eq(notifications.orgId, orgId),
+        eq(notifications.kind, "team_watch"),
+        or(isNull(notifications.doneAt), gt(notifications.createdAt, cutoff)),
+      ),
+    );
+  const today = new Map<string, number>();
+  const open = new Map<string, (typeof rows)[number]>();
+  const fixed: string[] = [];
+  for (const row of rows) {
+    if (row.recent) today.set(row.userId, (today.get(row.userId) ?? 0) + 1);
+    if (row.doneAt) continue;
+    const key = `${row.userId}:${row.latest.reason}`;
+    if (groups.has(key)) open.set(key, row);
+    else fixed.push(row.id);
+  }
+  if (fixed.length) await resolveNotifications(deps, orgId, { ids: fixed });
 
-  // Who each problem is told to, by person and cause. One that another notice of theirs already says is that
-  // notice's: told for good, and in no row of the right hand's.
-  const groups = new Map<string, { userId: string; cause: TeamWatchCause; problems: Problem[] }>();
-  for (const p of problems) {
-    const own = p.to ? await memberOf(p.to) : null;
-    const userId =
-      own && (!p.needs || can(own, p.needs))
-        ? p.to
-        : p.orElseManager
-          ? await firstManagerOf(p.id)
-          : p.orElse
-            ? await firstWhoMay(p.orElse)
-            : null;
-    if (!userId) continue;
-    if (p.elsewhere) {
-      const [other] = await db
+  for (const [key, list] of groups) {
+    const head = list[0];
+    if (!head) continue;
+    const { userId, cause } = head;
+    const fresh = list.filter((p) => p.ripe && !told.has(saidKey(orgId, toldKey(p))));
+    const row = open.get(key);
+    const count = today.get(userId) ?? 0;
+    const first = fresh[0];
+    if (!row && (!first || count >= TEAM_WATCH_DAILY_ROWS)) continue;
+    const names = list.map((p) => p.name);
+    const only = list.length === 1 ? head : undefined;
+    const source: NotificationSource = {
+      ...(only && cause.startsWith("budget_") ? { agentId: only.id } : {}),
+      ...(only && cause === "computer" ? { machineId: only.id } : {}),
+      ...(only && cause === "sign_in" ? { accountId: only.id } : {}),
+    };
+    const locale = appLocale([head.locale], true) ?? "en";
+    const latest = {
+      reason: cause,
+      names: names.slice(0, MAX_NAMES),
+      text: serverText(locale, `notifications.teamWatch.${cause}`, {
+        names: teamWatchNames(names, locale),
+        count: String(names.length),
+      }),
+    };
+    if (row) {
+      // It lists everything of that cause at once, and comes back unread only for what is wrong for long enough.
+      if (
+        fresh.length > 0 ||
+        row.count !== names.length ||
+        row.latest.text !== latest.text ||
+        !isDeepStrictEqual(row.source, source) ||
+        !isDeepStrictEqual(row.latest.names, latest.names)
+      )
+        await rewriteNotification(deps, row.id, { count: names.length, source, latest, unread: fresh.length > 0 });
+      for (const p of fresh) mark.push(toldKey(p));
+      continue;
+    }
+    if (!first) continue;
+    const groupKey = `team_watch:${cause}:${first.id}:${first.episode}`;
+    const [made] = await notify(deps, {
+      orgId,
+      userIds: [userId],
+      kind: "team_watch",
+      groupKey,
+      // A budget about to end stops nothing yet: a plain row, which reaches no device.
+      waiting: cause !== "budget_low",
+      actor: { type: "agent", id: lodi.id },
+      source,
+      latest,
+    });
+    if (!made) {
+      // A crash after delivery can leave a dismissed row without a receipt. Its key proves
+      // only the first episode was delivered. Leave later episodes for the next check.
+      const [prior] = await db
         .select({ id: notifications.id })
         .from(notifications)
         .where(
           and(
             eq(notifications.orgId, orgId),
             eq(notifications.userId, userId),
-            p.elsewhere,
-            gt(notifications.createdAt, p.since),
+            eq(notifications.groupKey, groupKey),
+            eq(notifications.kind, "team_watch"),
           ),
         )
         .limit(1);
-      if (other) {
-        await markTold(userId, [p]);
-        continue;
-      }
-    }
-    const key = `${userId}:${p.cause}`;
-    const group = groups.get(key) ?? { userId, cause: p.cause, problems: [] };
-    group.problems.push(p);
-    groups.set(key, group);
-  }
-
-  const causeOf = (row: { latest: Record<string, unknown> }) => String(row.latest.reason ?? "");
-  const open = await db
-    .select()
-    .from(notifications)
-    .where(and(eq(notifications.orgId, orgId), eq(notifications.kind, "team_watch"), isNull(notifications.doneAt)));
-  // What is no longer wrong, or is another notice's now, leaves by itself.
-  const fixed = open.filter((r) => !groups.has(`${r.userId}:${causeOf(r)}`));
-  if (fixed.length) await resolveNotifications(deps, orgId, { ids: fixed.map((r) => r.id) });
-
-  for (const g of groups.values()) {
-    g.problems.sort((a, b) => a.since.getTime() - b.since.getTime());
-    const keys = g.problems.map((p) => saidKey(orgId, toldKey(g.userId, p)));
-    const told = new Set(
-      (await db.select({ key: outbox.dedupeKey }).from(outbox).where(inArray(outbox.dedupeKey, keys))).map(
-        (r) => r.key,
-      ),
-    );
-    const fresh = g.problems.filter((p, i) => p.ripe && !told.has(keys[i] as string));
-    const names = g.problems.map((p) => p.name);
-    const only = g.problems.length === 1 ? g.problems[0] : undefined;
-    const source: NotificationSource = {
-      ...(only && g.cause.startsWith("budget_") ? { agentId: only.id } : {}),
-      ...(only && g.cause === "computer" ? { machineId: only.id } : {}),
-      ...(only && g.cause === "sign_in" ? { accountId: only.id } : {}),
-    };
-    const locale = await personLocale(db, g.userId);
-    const latest = {
-      reason: g.cause,
-      names: names.slice(0, MAX_NAMES),
-      text: serverText(locale, `notifications.teamWatch.${g.cause}`, {
-        names: teamWatchNames(names, locale),
-        count: String(names.length),
-      }),
-    };
-    const row = open.find((r) => r.userId === g.userId && causeOf(r) === g.cause);
-    if (row) {
-      // It lists everything of that cause at once, and comes back unread only for what is wrong for long enough.
-      if (fresh.length > 0 || row.count !== names.length || row.latest.text !== latest.text)
-        await rewriteNotification(deps, row.id, { count: names.length, source, latest, unread: fresh.length > 0 });
-      await markTold(g.userId, fresh);
+      if (prior) mark.push(toldKey(first));
       continue;
     }
-    if (fresh.length === 0) continue;
-    const [today] = await db
-      .select({ n: sql<number>`count(*)::int` })
-      .from(notifications)
-      .where(
-        and(
-          eq(notifications.orgId, orgId),
-          eq(notifications.userId, g.userId),
-          eq(notifications.kind, "team_watch"),
-          gt(notifications.createdAt, new Date(now.getTime() - DAY_MS)),
-        ),
-      );
-    // Over the day's rows: it waits, untold, for a later look.
-    if ((today?.n ?? 0) >= TEAM_WATCH_DAILY_ROWS) continue;
-    const first = fresh[0] as Problem;
-    const [made] = await notify(deps, {
-      orgId,
-      userIds: [g.userId],
-      kind: "team_watch",
-      groupKey: `team_watch:${g.cause}:${first.id}:${first.episode}`,
-      // A budget about to end stops nothing yet: a plain row, which reaches no device.
-      waiting: g.cause !== "budget_low",
-      actor: { type: "agent", id: lodi.id },
-      source,
-      latest,
-    });
-    if (made && names.length > 1) await rewriteNotification(deps, made.id, { count: names.length, source, latest });
-    await markTold(g.userId, fresh);
+    today.set(userId, count + 1);
+    if (names.length > 1) await rewriteNotification(deps, made.id, { count: names.length, source, latest });
+    for (const p of fresh) mark.push(toldKey(p));
   }
+  await saidMany(db, orgId, mark);
 }
 
 // ── Reminders ─────────────────────────────────────────────────────────────────
@@ -767,78 +639,71 @@ async function tellProblems(deps: NotificationDeps, orgId: string, lodi: Agent, 
  * it never summed up for (their approvals are older than it, or they turned it on since) gets one, and a person it
  * cannot write to, or whose approvals it does not count, is reminded like anyone else.
  */
-async function remindUnread(deps: NotificationDeps, orgId: string, now: Date): Promise<number> {
+async function remindUnread(deps: NotificationDeps, orgId: string, now: Date, zones: SQL) {
   const { db } = deps;
   const at = sql`${now.toISOString()}::timestamptz`;
-  const people = rowsOf<{ user_id: string; day: string; digest_off: boolean }>(
-    await db.execute(sql`with ${await knownZones(db)}
-      select distinct n.user_id, ${localDay(at)} as day,
-        ${lodiPrefsSql.digestOff} as digest_off
-      from notifications n
-      join organization_members m on m.org_id = n.org_id and m.user_id = n.user_id
-      left join organization_settings s on s.org_id = n.org_id
-      where n.org_id = ${orgId} and ${unreadAsk(at)} and ${daytime(at)}`),
+  type Ask = {
+    id: string;
+    userId: string;
+    kind: string;
+    day: string;
+    approval: string | null;
+    digestOff: boolean;
+    spent: boolean;
+  };
+  // Lock before counting. A concurrent read, dismissal or snooze rechecks unreadAsk after the wait.
+  const asks = rowsOf<Ask>(
+    await prepareSql(
+      db,
+      "team_watch_asks",
+      sql`with ${zones}
+    select notifications.id, notifications.user_id as "userId", notifications.kind,
+      notifications.source->>'approvalId' as approval, ${localDay(at)} as day,
+      ${lodiPrefsSql.digestOff} as "digestOff", ${remindedToday(at)} as spent
+    from ${reminderInbox} left join organization_settings s on s.org_id = notifications.org_id
+    where notifications.org_id = ${orgId} and ${unreadAsk(at)} and ${daytime(at)}
+    order by notifications.created_at, notifications.id for update of notifications`,
+    ).execute(),
   );
-  let reminded = 0;
-  for (const p of people) {
-    const mine = and(inboxVisible(orgId, p.user_id, now), eq(notifications.waiting, true));
-    const asked = and(
-      eq(notifications.waiting, true),
-      isNull(notifications.readAt),
-      inArray(notifications.kind, REMINDED_KINDS),
-      lt(notifications.createdAt, new Date(now.getTime() - UNANSWERED_MS)),
-      gt(notifications.createdAt, new Date(now.getTime() - OLD_NEWS_MS)),
-      sql`${notifications.latest}->>'reminder' is null`,
-    );
-    let rows = await db
-      .select({ id: notifications.id, kind: notifications.kind, groupKey: notifications.groupKey })
-      .from(notifications)
-      .where(and(mine, asked))
-      .orderBy(notifications.createdAt);
-    // Marked as reminded with no push: the digest's, all but the one the reminder brings back, and an approval this
-    // person may no longer decide (it is out of their inbox, and unmarked it would be looked at for ever).
-    const theirs = await db
-      .select({ id: notifications.id })
-      .from(notifications)
-      .where(
-        and(
-          eq(notifications.orgId, orgId),
-          eq(notifications.userId, p.user_id),
-          eq(notifications.kind, "approval"),
-          isNull(notifications.doneAt),
-          sql`(${notifications.snoozedUntil} is null or ${notifications.snoozedUntil} <= ${at})`,
-          asked,
-        ),
-      );
-    const quiet = theirs.map((r) => r.id).filter((id) => !rows.some((r) => r.id === id));
-    if (
-      liveLodiSwitches().includes("digest") &&
-      !p.digest_off &&
-      rows.some((r) => r.kind === "approval") &&
-      (await postApprovalsDigest(deps, orgId, { userId: p.user_id }, now))
-    ) {
-      quiet.push(...rows.filter((r) => r.kind === "approval").map((r) => r.id));
-      rows = rows.filter((r) => r.kind !== "approval");
-    }
-    const first = rows[0];
-    const once = first ? await saidOnce(db, orgId, remindKey(p.user_id, p.day)) : false;
-    if (once) quiet.push(...rows.slice(1).map((r) => r.id));
-    if (quiet.length)
-      await db
-        .update(notifications)
-        .set({ latest: sql`${notifications.latest} || '{"reminder": true}'::jsonb` })
-        .where(inArray(notifications.id, quiet));
-    if (!first || !once) continue;
-    reminded += await remindNotifications(
-      deps,
-      orgId,
-      first.groupKey,
-      { reminder: true, still: rows.length },
-      `team_watch:${p.day}`,
-      [p.user_id],
-    );
+  if (!asks.length) return;
+  // Only approvals need the authority check. Keep its joins out of empty and ordinary inboxes.
+  const approvals = asks.filter((r) => r.kind === "approval").map((r) => r.id);
+  const hidden = new Set<string>();
+  if (approvals.length) {
+    const excluded = await db.execute(sql`select id from notifications where org_id=${orgId}
+      and id=any(${`{${approvals.join(",")}}`}::uuid[]) and not (${stillDecides(sql`notifications.user_id`)})`);
+    for (const row of rowsOf<{ id: string }>(excluded)) hidden.add(row.id);
   }
-  return reminded;
+  const mark: { id: string; still?: number }[] = [];
+  const keys = new Map<string, string>();
+  const receipts: string[] = [];
+  const firsts: Ask[] = [];
+  const digest = liveLodiSwitches().includes("digest");
+  for (const [userId, group] of groupBy(asks, (r) => r.userId)) {
+    const card =
+      digest && !group[0]?.digestOff && group.some((r) => r.kind === "approval" && !hidden.has(r.id))
+        ? new Set(await digestCardIds(deps, orgId, userId, now))
+        : null;
+    const pending = group.filter((r) => {
+      if (!hidden.has(r.id) && !(r.kind === "approval" && r.approval && card?.has(r.approval))) return true;
+      mark.push({ id: r.id });
+      return false;
+    });
+    const first = pending[0];
+    if (!first || first.spent) continue;
+    firsts.push(first);
+    receipts.push(`team_watch.remind:${userId}:${first.day}`);
+    keys.set(first.id, `team_watch:${first.day}`);
+    for (const r of pending) mark.push({ id: r.id, still: r === first ? pending.length : undefined });
+  }
+  if (!mark.length) return;
+  await db.execute(sql`update notifications n set
+    latest=n.latest || jsonb_strip_nulls(jsonb_build_object('reminder',true,'still',v.still)),
+    updated_at=case when v.still is null then n.updated_at else ${at} end
+    from jsonb_to_recordset(${JSON.stringify(mark)}::jsonb) v(id uuid,still int)
+    where n.org_id=${orgId} and n.id=v.id`);
+  await saidMany(db, orgId, receipts);
+  await deliverReminders(deps, firsts, now, keys);
 }
 
 export const teamWatchLane = defineLodiLane({

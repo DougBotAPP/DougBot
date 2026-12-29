@@ -1,5 +1,6 @@
-import type { MarketplaceOperationGuide } from "@dougbot/tokens/marketplace";
+import type { MarketplaceOperationGuide, PublicMarketplaceCard } from "@dougbot/tokens/marketplace";
 import type { AgentAppearance } from "../appearance";
+import type { OperationSeed } from "./operation-types";
 import { OPERATIONS_PACK } from "./operations-seeds";
 import type { MarketplaceBundledSkill, MarketplaceCategory, MarketplaceKnowledgeItem } from "./types";
 
@@ -1668,15 +1669,19 @@ export interface BuiltinOperationEntry {
 
 export const builtinOperationId = (slug: string) => `builtin-operation-${slug}`;
 
-export function catalogForLocale(locale?: string | null): {
-  locale: CatalogLocale;
-  skills: BuiltinSkillEntry[];
-  bots: BuiltinBotEntry[];
-  operations: BuiltinOperationEntry[];
-} {
-  const lang = normalizeCatalogLocale(locale);
-  // An operation's bots and skills are curated entries like any (doug-0114, addendum 2026-12-07).
-  const skills: BuiltinSkillEntry[] = [...SKILL_SEEDS, ...OPERATIONS_PACK.skills].map((s) => ({
+// Index only static seeds. Localize and copy the requested fields for each caller.
+const skills = [...SKILL_SEEDS, ...OPERATIONS_PACK.skills];
+const bots = [...BOT_SEEDS, ...OPERATIONS_PACK.bots];
+const operations = OPERATIONS_PACK.operations;
+const bySlug = new Map(skills.map((s) => [s.slug, s]));
+const byId = new Map<string, BotSeed | SkillSeed>();
+for (const b of bots) byId.set(builtinBotId(b.slug), b);
+for (const s of skills) byId.set(builtinSkillId(s.slug), s);
+const operationById = new Map(operations.map((o) => [builtinOperationId(o.slug), o]));
+const guided = new Set(operations.flatMap((o) => (o.guide ? o.members.map((m) => m.bot) : [])));
+
+function skillEntry(s: SkillSeed, lang: CatalogLocale): BuiltinSkillEntry {
+  return {
     id: builtinSkillId(s.slug),
     slug: s.slug,
     name: s.name[lang],
@@ -1686,9 +1691,17 @@ export function catalogForLocale(locale?: string | null): {
     category: s.category,
     tags: [...s.tags[lang]],
     authorName: AUTHOR_NAME,
-  }));
-  const bySlug = new Map(skills.map((s) => [s.slug, s]));
-  const bots: BuiltinBotEntry[] = [...BOT_SEEDS, ...OPERATIONS_PACK.bots].map((b) => ({
+  };
+}
+
+function botEntry(b: BotSeed, lang: CatalogLocale): BuiltinBotEntry {
+  const bundled: MarketplaceBundledSkill[] = [];
+  for (const slug of b.skillSlugs) {
+    const skill = bySlug.get(slug);
+    if (skill)
+      bundled.push({ slug, name: skill.name[lang], description: skill.description[lang], body: skill.body[lang] });
+  }
+  return {
     id: builtinBotId(b.slug),
     slug: b.slug,
     name: b.name[lang],
@@ -1707,21 +1720,13 @@ export function catalogForLocale(locale?: string | null): {
       ...(k.pinned ? { pinned: true } : {}),
     })),
     skillSlugs: [...b.skillSlugs],
-    skills: b.skillSlugs.flatMap((slug) => {
-      const skill = bySlug.get(slug);
-      if (!skill) return [];
-      return [
-        {
-          slug: skill.slug,
-          name: skill.name,
-          description: skill.description,
-          body: skill.body,
-        },
-      ];
-    }),
+    skills: bundled,
     authorName: AUTHOR_NAME,
-  }));
-  const operations: BuiltinOperationEntry[] = OPERATIONS_PACK.operations.map((o) => ({
+  };
+}
+
+function operationEntry(o: OperationSeed, lang: CatalogLocale): BuiltinOperationEntry {
+  return {
     id: builtinOperationId(o.slug),
     ...(o.guide
       ? {
@@ -1749,6 +1754,49 @@ export function catalogForLocale(locale?: string | null): {
     connectors: [...o.connectors],
     playbook: o.playbook[lang],
     authorName: AUTHOR_NAME,
-  }));
-  return { locale: lang, skills, bots, operations };
+  };
+}
+
+export function builtinItem(id: string, locale?: string | null) {
+  const item = byId.get(id);
+  if (!item) return;
+  const lang = normalizeCatalogLocale(locale);
+  return "handle" in item ? { ...botEntry(item, lang), reviewFirst: guided.has(item.slug) } : skillEntry(item, lang);
+}
+
+export function builtinOperation(id: string, lang: CatalogLocale) {
+  const operation = operationById.get(id);
+  return operation && operationEntry(operation, lang);
+}
+
+/** Public cards omit bodies, instructions, routines and bundled knowledge. */
+export function builtinCards(locale?: string | null): PublicMarketplaceCard[] {
+  const lang = normalizeCatalogLocale(locale);
+  const items: PublicMarketplaceCard[] = [];
+  for (const [id, entry] of byId) {
+    const bot =
+      "handle" in entry ? { handle: entry.handle, role: entry.role[lang], appearance: { ...entry.appearance } } : null;
+    items.push({
+      id,
+      name: entry.name[lang],
+      summary: entry.summary[lang],
+      category: entry.category,
+      tags: [...entry.tags[lang]],
+      authorName: AUTHOR_NAME,
+      bot,
+      kind: bot ? "bot" : "skill",
+      installCount: 0,
+    });
+  }
+  return items;
+}
+
+export function catalogForLocale(locale?: string | null) {
+  const lang = normalizeCatalogLocale(locale);
+  return {
+    locale: lang,
+    skills: skills.map((s) => skillEntry(s, lang)),
+    bots: bots.map((b) => botEntry(b, lang)),
+    operations: operations.map((o) => operationEntry(o, lang)),
+  };
 }

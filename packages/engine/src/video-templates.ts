@@ -2,7 +2,8 @@ import { and, eq, schema } from "@dougbot/db";
 import { BLOCK_LIMITS, type BlockPart, type BlockSpec, type VideoTemplateAspect } from "@dougbot/ui/blocks/spec";
 import type { ArtifactContent, ArtifactDeps } from "./artifacts";
 import { createConversationArtifact } from "./artifacts";
-import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
+import { failed, str } from "./tools/output";
+import type { ToolContext, ToolDefinition, ToolSource } from "./tools/types";
 import { personCardPlace } from "./works";
 
 /**
@@ -520,8 +521,6 @@ const PROMPT: Record<VideoTemplateLocale, string> = {
   en: "Which kind of edit fits your video? I can choose for you.",
 };
 
-const str = (v: unknown) => (typeof v === "string" ? v : "");
-
 const SHAPE: Record<VideoTemplateLocale, Record<VideoTemplateAspect, string>> = {
   pt: { "9:16": "Vertical", "16:9": "Horizontal" },
   en: { "9:16": "Vertical", "16:9": "Horizontal" },
@@ -580,11 +579,6 @@ export function videoTemplatesSpec(input: {
     ],
   };
 }
-
-const failed = (error: unknown): ToolOutput => ({
-  content: `Failed: ${error instanceof Error ? error.message : String(error)}`,
-  isError: true,
-});
 
 /** The house's video editor: the styles are its first answer to an edit, so it never has to search for the tool. */
 async function editsVideo(ctx: ToolContext) {

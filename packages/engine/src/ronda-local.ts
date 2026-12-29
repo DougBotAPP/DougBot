@@ -1,6 +1,6 @@
 import type { PubSub } from "@dougbot/adapters";
 import { and, type Database, eq, isNull, schema, sql } from "@dougbot/db";
-import { en, proactivityEn, proactivityPtBR, ptBR } from "@dougbot/i18n";
+import { serverText } from "@dougbot/i18n/server";
 import { PROACTIVE_TOPICS } from "@dougbot/ui/proactivity";
 import { reviewOwner } from "./connection-review";
 import { publishMessageCreated } from "./events";
@@ -119,8 +119,7 @@ export async function finishLocalCheck(
     const post = async () => {
       if (!picks.length && !digest.length) return null;
       const pt = (await personLocale(tx, creatorUserId)).startsWith("pt");
-      const labels = pt ? ptBR : en;
-      const words = pt ? proactivityPtBR : proactivityEn;
+      const language = pt ? "pt-BR" : "en";
       const lines: string[] = [];
       const ids: string[] = [];
       const { review: _review, ...signalBrief } = brief;
@@ -129,10 +128,8 @@ export async function finishLocalCheck(
       for (const pick of picks) {
         if (!pick.notice && lines.length) continue;
         const text = pick.notice
-          ? pt
-            ? pick.notice.pt
-            : pick.notice.en
-          : `${labels.ronda.sectors[pick.source]} · ${words.topics[pick.topic]}`;
+          ? pick.notice[pt ? "pt" : "en"]
+          : `${serverText(language, `ronda.sectors.${pick.source}`)} · ${serverText(language, `proactivity.topics.${pick.topic}`)}`;
         const decision = await claimInitiative(tx, {
           orgId,
           agentId,
@@ -147,6 +144,7 @@ export async function finishLocalCheck(
         ids.push(decision.id);
         lines.push(text);
       }
+      const follow = digest.length ? serverText(language, "proactivity.follow") : "";
       if (!lines.length) {
         if (!digest.length) return null;
         const decision = await claimInitiative(tx, {
@@ -154,14 +152,14 @@ export async function finishLocalCheck(
           agentId,
           runId: routineRunId,
           brief: signalBrief,
-          text: words.follow,
+          text: follow,
           now,
           event: { ...event, proactive: { picks: [], digest } },
         });
         if (decision.kind !== "post") return null;
       }
       if (digest.length) {
-        lines.push(`${words.follow} · ${digest.length}`);
+        lines.push(`${follow} · ${digest.length}`);
         // Only local templates are suitable for a lock-screen preview.
         for (const entry of digest) if (entry.localNotice) lines.push(entry.text);
       }

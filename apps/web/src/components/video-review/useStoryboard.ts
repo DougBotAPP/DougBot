@@ -6,7 +6,7 @@ import {
   type VideoReviewNote,
   type VideoReviewVersion,
 } from "@dougbot/client";
-import { filmSlots, inScene, sceneIndex, timedScenes } from "@dougbot/client/lib/film-review";
+import { filmSlots, notesByScene, sceneIndex, timedScenes } from "@dougbot/client/lib/film-review";
 import { useNavigate } from "@tanstack/react-router";
 import { type RefObject, useCallback, useMemo, useState } from "react";
 import { useOrg } from "@/components/org-context";
@@ -40,12 +40,13 @@ export function useStoryboard(
   const parts = slots.length > 1 && (showParts || scenes.length < 2);
   const segmented = !parts && scenes.length > 1;
   const scene = scenes[index];
-  const inView = useMemo(
-    () => (scene && segmented && !whole ? notes.filter((n) => inScene(n, scene, index === scenes.length - 1)) : notes),
-    [index, notes, scene, scenes.length, segmented, whole],
-  );
+  const byScene = useMemo(() => (segmented ? notesByScene(scenes, notes) : []), [segmented, scenes, notes]);
+  const inView = whole ? notes : (byScene[index] ?? notes);
   const [looping, setLoop] = useState<ReviewScene | null>(null);
-  const loop = scenes.find((s) => s.startMs === looping?.startMs && s.endMs === looping.endMs) ?? null;
+  const loop = useMemo(
+    () => looping && (scenes.find((s) => s.startMs === looping.startMs && s.endMs === looping.endMs) ?? null),
+    [scenes, looping],
+  );
   const [continuous, setContinuous] = useState(() => player.current === review.id);
   const [editing, setEditing] = useState<{
     scenes: ReviewScene[];
@@ -156,6 +157,7 @@ export function useStoryboard(
     segmented,
     show,
     inView,
+    byScene,
     whole,
     setWhole,
     loop,

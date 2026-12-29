@@ -1,6 +1,12 @@
 import type { PortalProvider, PubSub } from "@dougbot/adapters";
 import { and, type Database, eq, schema } from "@dougbot/db";
-import type { DougCentralDecideInput, DougCentralSendResult } from "@dougbot/ui/doug-central";
+import {
+  DOUG_CENTRAL_DELEGATE_MAX,
+  DOUG_CENTRAL_INSTRUCTION_MAX,
+  DOUG_CENTRAL_TARGETS_MAX,
+  type DougCentralDecideInput,
+  type DougCentralSendResult,
+} from "@dougbot/ui/doug-central";
 import { approvalActionTitle } from "./approval-action-title";
 import { portalColumnOf } from "./approval-portal";
 import { portalClientNaming } from "./approval-portal-clients";
@@ -26,14 +32,8 @@ import { workRefusal } from "./standing";
 
 /** A Doug Central message is at most this long (a command, not a document). */
 export const DOUG_CENTRAL_BODY_MAX = 8000;
-/** At most this many workspaces in one send. */
-export const DOUG_CENTRAL_TARGETS_MAX = 20;
-/** A delegation's own instruction. */
-export const DOUG_CENTRAL_INSTRUCTION_MAX = 2000;
-/** At most this many decisions handed over in one go. */
-export const DOUG_CENTRAL_DELEGATE_MAX = 50;
-
 export type { DougCentralDecisionChoice, DougCentralSendResult } from "@dougbot/ui/doug-central";
+export { DOUG_CENTRAL_DELEGATE_MAX, DOUG_CENTRAL_INSTRUCTION_MAX, DOUG_CENTRAL_TARGETS_MAX };
 
 export interface DougCentralActDeps {
   db: Database;

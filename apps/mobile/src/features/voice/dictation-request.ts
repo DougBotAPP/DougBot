@@ -1,15 +1,17 @@
+import { createSignal } from "@dougbot/client/lib/keyed-listeners";
+
 /**
  * A conversation asked to open already recording (docs/adr/doug-0126-talk-from-the-button.md): its microphone takes the
  * request once, as a tap on it would.
  */
 let wanted: { channelId: string; at: number } | null = null;
-const listeners = new Set<() => void>();
+const listeners = createSignal();
 /** A conversation that doesn't open within this is not the one the person pressed for. */
 export const DICTATION_WAIT_MS = 15_000;
 
 export function requestDictation(channelId: string, now = Date.now()): void {
   wanted = { channelId, at: now };
-  for (const fn of listeners) fn();
+  listeners.notify();
 }
 
 /** Whether this conversation was asked to record, forgetting it. */
@@ -24,12 +26,7 @@ export function takeDictation(channelId: string, now = Date.now()): boolean {
   return true;
 }
 
-export function onDictationRequest(fn: () => void): () => void {
-  listeners.add(fn);
-  return () => {
-    listeners.delete(fn);
-  };
-}
+export const onDictationRequest = listeners.subscribe;
 
 /**
  * The take being recorded now, and how to send it (docs/adr/doug-0155-iphone-action-button-dictation.md): a second

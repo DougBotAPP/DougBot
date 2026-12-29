@@ -28,8 +28,11 @@ test("an invalidation reaches every process: published where the write was, appl
     expect(seen).toHaveLength(2);
 
     // Local write-through update keeps the updated entry here while still telling other processes to drop theirs.
-    caches.channelReads.updateAndNotify("org1:dm1", new Map([["u1", "2026-01-01T00:00:00.000Z"]]));
-    expect(caches.channelReads.get("org1:dm1")?.get("u1")).toBe("2026-01-01T00:00:00.000Z");
+    caches.channelReads.updateAndNotify("org1:dm1", {
+      viewers: new Set(["u1"]),
+      byUser: new Map([["u1", "2026-01-01T00:00:00.000Z"]]),
+    });
+    expect(caches.channelReads.get("org1:dm1")?.byUser.get("u1")).toBe("2026-01-01T00:00:00.000Z");
     expect(seen).toHaveLength(3);
     // A subsequent remote invalidation still evicts the local entry.
     await pubsub.publish(CACHE_TOPIC, {

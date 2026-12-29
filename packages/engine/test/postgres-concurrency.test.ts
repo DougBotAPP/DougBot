@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { eq, schema } from "@dougbot/db";
 import { claimJobs, createIssue, enqueue, joinOrganization, recordAudit, setOrgLimits, verifyAuditChain } from "../src";
-import { addUser, type Fixture, setup } from "./fixtures";
+import { addUser, setupEach } from "./fixtures";
 
 /**
  * What holds only if two connections really wait for each other: PGlite is one connection, so there every transaction
@@ -9,12 +9,11 @@ import { addUser, type Fixture, setup } from "./fixtures";
  */
 const server = process.env.TEST_DATABASE_URL;
 
-let f: Fixture;
-afterEach(() => f?.close());
+const setup = setupEach(afterEach);
 
 describe.skipIf(!server)("on a real server, at the same time", () => {
   test("workers claiming together never take the same job, and between them take every one", async () => {
-    f = await setup();
+    const f = await setup();
     await f.db.delete(schema.outbox);
     for (let i = 0; i < 40; i++) await enqueue(f.db, { orgId: f.org.id, kind: "message.posted", payload: { i } });
     const taken: string[] = [];
@@ -35,7 +34,7 @@ describe.skipIf(!server)("on a real server, at the same time", () => {
   });
 
   test("the last seat goes to one person", async () => {
-    f = await setup();
+    const f = await setup();
     const people = [];
     for (let i = 0; i < 4; i++) people.push(await addUser(f.db, `nova${i}`));
     const members = () =>
@@ -62,7 +61,7 @@ describe.skipIf(!server)("on a real server, at the same time", () => {
   });
 
   test("tasks made together get numbers of their own, with no gap", async () => {
-    f = await setup();
+    const f = await setup();
     const actor = { type: "person" as const, userId: f.owner.id };
     const made = await Promise.all(
       Array.from({ length: 12 }, (_, i) => createIssue({ db: f.db }, actor, f.org.id, { title: `Tarefa ${i}` })),
@@ -71,7 +70,7 @@ describe.skipIf(!server)("on a real server, at the same time", () => {
   });
 
   test("an audit row waiting for another's transaction takes the place after it", async () => {
-    f = await setup();
+    const f = await setup();
     const change = (db: Parameters<typeof recordAudit>[0], action: string) =>
       recordAudit(db, {
         orgId: f.org.id,

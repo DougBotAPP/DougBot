@@ -1,10 +1,9 @@
 import { afterEach, expect, test } from "bun:test";
-import { browser, createTestServer, joinByInvitation, signUp, type TestServer } from "./harness";
+import { browser, joinByInvitation, serverEach, signUp } from "./harness";
 
 /** Internal CRM over HTTP (docs/adr/doug-0088-flexible-crm-boards.md). */
 
-let t: TestServer;
-afterEach(() => t?.close());
+const createTestServer = serverEach(afterEach);
 
 async function workspace(b: ReturnType<typeof browser>, name: string) {
   const res = await b("/api/app/organizations", { json: { name } });
@@ -12,7 +11,7 @@ async function workspace(b: ReturnType<typeof browser>, name: string) {
 }
 
 test("CRM companies, contacts, duplicate detection, merge, CSV round-trip, and org isolation", async () => {
-  t = await createTestServer({ env: { ALLOW_SIGNUP: "true" } });
+  const t = await createTestServer({ env: { ALLOW_SIGNUP: "true" } });
   const owner = browser(t);
   await signUp(owner, "owner@example.com");
   const orgId = await workspace(owner, "Acme CRM");

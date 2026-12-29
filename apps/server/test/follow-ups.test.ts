@@ -1,20 +1,15 @@
 import { afterEach, expect, test } from "bun:test";
-import { browser, createTestServer, joinByInvitation, seedOrg, signUp, type TestServer } from "./harness";
+import { browser, joinByInvitation, seedOrg, serverEach, signUp } from "./harness";
 
 /**
  * An agent's follow-up over HTTP (ADR 0037, round 3, amended 2026-11-13): its line, the conversation's list of returns
  * still to come (the bar above the composer), and who may cancel it: the person it is for, the agent's owner, admins.
  */
 
-let t: TestServer;
-afterEach(async () => {
-  const current = t;
-  t = undefined as unknown as TestServer;
-  await current?.close();
-});
+const createTestServer = serverEach(afterEach);
 
 test("the agent sets a follow-up; its line lists with the messages; a person cancels it once", async () => {
-  t = await createTestServer({
+  const t = await createTestServer({
     // Call 1 is the key's test when `seedOrg` saves it.
     reply: (_request, call) =>
       call === 2

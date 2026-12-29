@@ -5,7 +5,6 @@ import { managesAgent, REACH_COLUMNS } from "./audience";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
 import { messageRoot } from "./authority";
-import { routineBriefOfRun } from "./background";
 import {
   eligibleChannelAgents,
   mayWakeConsultation,
@@ -13,17 +12,18 @@ import {
   startOrJoinRun,
   takeConsultation,
 } from "./dispatch";
-import { isAgentOnlyDm } from "./dms";
+import { agentsOnlyIn, cachedChannelKind, isAgentOnlyDm } from "./dms";
 import { ForbiddenError } from "./errors";
 import { publishChannelEvent, publishMessageCreated } from "./events";
 import { getMessage, insertMessage, type Message, messageView } from "./messages";
 import { recordOperatorEvent } from "./operator-events";
 import { can, type Membership } from "./organizations";
 import { enqueue } from "./outbox";
-import { routineBriefOf } from "./routine-brief";
+import { type RoutineBrief, routineBriefOf } from "./routine-brief";
 import { type AgentRun, replyThreadOf } from "./runs";
 import type { ToolOutput } from "./tools/types";
 import { effectiveAgentBudget } from "./usage";
+import { uuidFromText } from "./uuid";
 
 const { agentConsultations, agentRuns, agents, channels, messages, usageRecords } = schema;
 
@@ -197,42 +197,28 @@ export async function holdOf(
     stop,
     ...(after ? { after } : {}),
   };
-  const [channel] = await tx
-    .select({ kind: channels.kind, dmKey: channels.dmKey })
-    .from(channels)
-    .where(and(eq(channels.orgId, message.orgId), eq(channels.id, message.channelId)));
-  const [writer] =
-    channel && isAgentOnlyDm(channel) && message.agentRunId
-      ? await tx
-          .select()
-          .from(agentRuns)
-          .where(and(eq(agentRuns.orgId, message.orgId), eq(agentRuns.id, message.agentRunId)))
-      : [];
-  if (!writer) return hold;
-  const at = await peopleRun(tx, writer);
+  if (!message.agentRunId) return hold;
+  const channel = await cachedChannelKind(tx, message.orgId, message.channelId);
+  if (!channel || !isAgentOnlyDm(channel)) return hold;
+  const at = await peopleRun(tx, message.orgId, message.agentRunId);
+  return at ? { ...hold, ...pausePlace(at, routineBriefOf(at.meta)?.deliverTo) } : hold;
+}
+
+type Writer = Pick<
+  AgentRun,
+  "id" | "agentId" | "channelId" | "threadRootId" | "triggerMessageId" | "replyInThread" | "hop"
+> & { meta?: Message["meta"] | null };
+type ToolRun = Writer & Pick<AgentRun, "orgId" | "stretchId">;
+
+function pausePlace(at: Writer, report: RoutineBrief["deliverTo"] | undefined) {
   return {
-    ...hold,
-    channelId: at.channelId,
-    threadId: replyThreadOf(at),
+    channelId: report?.channelId ?? at.channelId,
+    threadId: report ? report.threadId : replyThreadOf(at),
     authorAgentId: at.agentId,
     runId: at.id,
     hop: at.hop,
   };
 }
-
-type ToolRun = Pick<
-  AgentRun,
-  | "id"
-  | "orgId"
-  | "agentId"
-  | "channelId"
-  | "threadRootId"
-  | "triggerMessageId"
-  | "replyInThread"
-  | "hop"
-  | "stretchId"
-  | "background"
->;
 
 /**
  * A tool that would wake an agent (`ask_agent`, `tell_agent`: the other one; `follow_up`: this one later) when
@@ -243,15 +229,11 @@ export async function refusedAtLimit(db: Database, run: ToolRun, wakes: string):
   const stretchId = runStretchOf(run);
   const stop = await stretchStop(db, run.orgId, stretchId, wakes);
   if (!stop) return null;
-  const at = await peopleRun(db, run);
-  const report = at.background ? (await routineBriefOfRun(db, at))?.deliverTo : undefined;
+  const at = (await peopleRun(db, run.orgId, run.id)) ?? run;
+  const report = routineBriefOf(at.meta)?.deliverTo;
   await pauseStretch(db, run.orgId, {
     stretchId,
-    channelId: report?.channelId ?? at.channelId,
-    threadId: report ? report.threadId : replyThreadOf(at),
-    authorAgentId: at.agentId,
-    runId: at.id,
-    hop: at.hop,
+    ...pausePlace(at, report),
     agentId: at.agentId,
     messageId: null,
     trigger: "mention",
@@ -267,29 +249,26 @@ export async function refusedAtLimit(db: Database, run: ToolRun, wakes: string):
  * The run whose conversation people read: this one, or for a run in the agents' private DM (answering another
  * agent's question or note) the run that asked, up the chain.
  */
-async function peopleRun(db: Executor, run: ToolRun): Promise<ToolRun> {
-  let at = run;
-  for (let i = 0; i < MAX_HANDOFF_LINKS; i++) {
-    const [channel] = await db
-      .select({ kind: channels.kind, dmKey: channels.dmKey })
-      .from(channels)
-      .where(and(eq(channels.orgId, at.orgId), eq(channels.id, at.channelId)));
-    if (!channel || !isAgentOnlyDm(channel)) return at;
-    const trigger = await getMessage(db, at.orgId, at.triggerMessageId);
-    const note = (trigger?.meta.agentNote as { runId?: unknown } | undefined)?.runId;
-    const [asker] = await db
-      .select()
-      .from(agentRuns)
-      .where(
-        typeof note === "string"
-          ? and(eq(agentRuns.orgId, at.orgId), eq(agentRuns.id, note))
-          : sql`${agentRuns.id} = (select ${agentConsultations.askerRunId} from ${agentConsultations}
-              where ${agentConsultations.orgId} = ${at.orgId}::uuid
-                and ${agentConsultations.messageId} = ${at.triggerMessageId}::uuid limit 1)`,
-      );
-    if (!asker) return at;
-    at = asker;
-  }
+async function peopleRun(db: Executor, orgId: string, runId: string) {
+  // Follow the trigger that actually woke this writer. A later request
+  // joining the same run must not redirect an earlier hold.
+  const note = uuidFromText(sql`m.meta #>> '{agentNote,runId}'`);
+  const [at] = rowsOf<Writer>(
+    await db.execute(sql`with recursive path(id,depth) as (
+      select ${runId}::uuid,0
+      union all
+      select coalesce(${note}, c.asker_run_id), p.depth+1 from path p
+      join ${agentRuns} r on r.org_id=${orgId} and r.id=p.id
+      join ${channels} ch on ch.org_id=r.org_id and ch.id=r.channel_id and ${agentsOnlyIn("ch")}
+      left join lateral (select meta from ${messages} where org_id=r.org_id and id=r.trigger_message_id limit 1) m on true
+      left join ${agentConsultations} c on c.org_id=r.org_id and c.message_id=r.trigger_message_id
+      where p.depth < ${MAX_HANDOFF_LINKS}
+    )
+    select r.id, r.agent_id as "agentId", r.channel_id as "channelId", r.hop,
+      r.thread_root_id as "threadRootId", r.trigger_message_id as "triggerMessageId", r.reply_in_thread as "replyInThread",
+      case when r.background then (select m.meta from ${messages} m where m.org_id=r.org_id and m.id=r.trigger_message_id limit 1) end as meta
+    from path p join ${agentRuns} r on r.id=p.id and r.org_id=${orgId} order by p.depth desc limit 1`),
+  );
   return at;
 }
 
@@ -447,9 +426,10 @@ export async function postStretchCard(deps: { db: Database; pubsub?: PubSub }, o
       .select({ id: agents.id, name: agents.name })
       .from(agents)
       .where(and(eq(agents.orgId, orgId), inArray(agents.id, next.agentIds)));
+    const names = new Map(named.map((a) => [a.id, a.name]));
     const text = cardText(
       next,
-      next.agentIds.flatMap((id) => named.find((a) => a.id === id)?.name ?? []),
+      next.agentIds.flatMap((id) => names.get(id) ?? []),
     );
     const meta = { ...text.meta, actionCard: next };
     if (open) {

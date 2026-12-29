@@ -1,5 +1,6 @@
 import type { ErrorReportsConfig } from "@dougbot/client";
 import { noAnswer } from "@dougbot/client/boot";
+import { createSignal } from "@dougbot/client/lib/keyed-listeners";
 import { isNotFound, isRedirect } from "@tanstack/react-router";
 import { reloadingForNewVersion } from "./app-version";
 
@@ -29,23 +30,18 @@ let scope: ErrorScope = {};
 const sent = new WeakMap<object, string>();
 /** Reports the SDK took past its own dedupe, by id: a code support can find. */
 const taken = new Set<string>();
-const listeners = new Set<() => void>();
+const listeners = createSignal();
 
 function markTaken(id: string) {
   taken.add(id);
-  for (const listener of listeners) listener();
+  listeners.notify();
 }
 
 /** Whether the report `id` is on its way: the error screen gives its code only then. */
 export const reportTaken = (id: string | undefined) => id !== undefined && taken.has(id);
 
 /** `listener` hears each report taken (`useSyncExternalStore`). */
-export function onReportTaken(listener: () => void) {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-}
+export const onReportTaken = listeners.subscribe;
 
 /**
  * Reports an error the app caught (ADR 0104), once however often it is reported. Returns the report's id, or

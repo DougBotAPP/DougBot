@@ -1,9 +1,10 @@
 import { isKnownProvider, PROVIDERS } from "@dougbot/providers";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { cutText } from "./format";
 import type { Judge, JudgeAnswer } from "./judge";
 
 /** What a person who met "no AI" wants: a Connect dialog step, or `task` (only the Connect button). */
-export type ConnectIntentKind = "claude" | "chatgpt" | "api_key" | "any" | "task";
+export type ConnectIntentKind = AppApi.ConnectIntent;
 
 export interface ConnectIntent {
   intent: ConnectIntentKind;

@@ -139,6 +139,8 @@ export interface KanbanCard {
 }
 
 export interface KanbanList {
+  /** Includes archived siblings even when cards only contains active ones. */
+  cardCount?: number;
   id: string;
   name: string;
   position: number;
@@ -220,14 +222,15 @@ export interface KanbanLabelInput {
   color: KanbanColor;
 }
 
-export type CreateKanbanBoardListInput =
-  | string
-  | {
-      name: string;
-      stageKind?: KanbanStageKind | null;
-      wipLimit?: number | null;
-      staleAfterHours?: number | null;
-    };
+export interface CreateKanbanListInput {
+  name: string;
+  position?: number;
+  stageKind?: KanbanStageKind | null;
+  wipLimit?: number | null;
+  staleAfterHours?: number | null;
+}
+export type CreateKanbanBoardListInput = string | Omit<CreateKanbanListInput, "position">;
+export type KanbanListPatch = Partial<CreateKanbanListInput>;
 
 export interface CreateKanbanBoardInput {
   name: string;
@@ -282,4 +285,125 @@ export interface SearchKanbanCardsQuery {
   sortDir?: "asc" | "desc";
   limit?: number;
   offset?: number;
+}
+
+type CardAge = { done: boolean; archivedAt?: Date | string | null; stageEnteredAt?: Date | string };
+type Stage = Pick<KanbanList, "stageKind" | "staleAfterHours">;
+
+export function isCardStale(card: CardAge, list: Stage, nowMs = Date.now()): boolean {
+  const hours = list.staleAfterHours;
+  if (!hours || hours <= 0 || !card.stageEnteredAt || card.done || card.archivedAt) return false;
+  if (list.stageKind === "won" || list.stageKind === "lost") return false;
+  const entered = card.stageEnteredAt;
+  return nowMs - (typeof entered === "string" ? Date.parse(entered) : entered.getTime()) > hours * 3600000;
+}
+
+/** All field ids are data, including constructor and __proto__. */
+export const kanbanField = (values: KanbanCardValues | undefined, key: string) =>
+  values && Object.hasOwn(values, key) ? values[key] : undefined;
+
+export function kanbanFieldMatch(values: KanbanCardValues | undefined, filters: [string, string][]) {
+  return filters.every(([key, want]) => {
+    const v = kanbanField(values, key);
+    return Array.isArray(v) ? v.includes(want) : v != null && String(v).toLowerCase() === want.toLowerCase();
+  });
+}
+
+export function compareKanbanValue(a: unknown, b: unknown, dir: number) {
+  if (a == null || b == null) return Number(a == null) - Number(b == null);
+  // Keep old numeric values in a separate group after a field changes type.
+  // Mixing numeric and lexical comparisons gives a cycle: 2 < 10 < "11" < 2.
+  if (typeof a === "number") return typeof b === "number" ? (a - b) * dir : -dir;
+  return typeof b === "number" ? dir : String(a).localeCompare(String(b)) * dir;
+}
+
+export function kanbanPage({ offset = 0, limit = 50 }: Pick<SearchKanbanCardsQuery, "offset" | "limit">) {
+  return {
+    offset: Math.min(Number.MAX_SAFE_INTEGER, Math.max(0, Math.floor(offset))),
+    limit: Math.max(1, Math.min(200, Math.floor(limit))),
+  };
+}
+
+export function kanbanOrder(
+  lists: readonly KanbanList[],
+  { sortBy = "position", sortDir }: Pick<SearchKanbanCardsQuery, "sortBy" | "sortDir">,
+) {
+  const dir = sortDir === "desc" ? -1 : 1;
+  const field = sortBy.startsWith("field:") ? sortBy.slice(6) : null;
+  const positions = new Map(lists.map((l) => [l.id, l.position]));
+  return (a: KanbanCard, b: KanbanCard) => {
+    if (field !== null) return compareKanbanValue(kanbanField(a.values, field), kanbanField(b.values, field), dir);
+    if (sortBy === "due" || sortBy === "title") return compareKanbanValue(a[sortBy], b[sortBy], dir);
+    if (sortBy === "updatedAt" || sortBy === "createdAt" || sortBy === "stageEnteredAt") {
+      const x = a[sortBy],
+        y = b[sortBy];
+      return compareKanbanValue(x ? Date.parse(x) : null, y ? Date.parse(y) : null, dir);
+    }
+    return ((positions.get(a.listId) ?? 0) - (positions.get(b.listId) ?? 0) || a.position - b.position) * dir;
+  };
+}
+
+export function computeBoardAggregations(
+  fields: readonly KanbanFieldDef[],
+  lists: readonly (Stage & Pick<KanbanList, "id" | "wipLimit">)[],
+  cards: readonly (CardAge & Pick<KanbanCard, "values" | "listId">)[],
+  nowMs = Date.now(),
+): KanbanBoardAggregations {
+  const metrics: KanbanFieldAggregation[] = [];
+  for (const { id: fieldId, name: fieldName, type, currency } of fields) {
+    if (type !== "number" && type !== "currency") continue;
+    metrics.push({ fieldId, fieldName, type, ...(currency ? { currency } : {}), sum: 0, count: 0, avg: null });
+  }
+  const byStageKind: KanbanBoardAggregations["byStageKind"] = {
+    open: { count: 0, fields: Object.create(null) },
+    won: { count: 0, fields: Object.create(null) },
+    lost: { count: 0, fields: Object.create(null) },
+  };
+  const byList: Record<string, KanbanListAggregation> = Object.create(null);
+  const stages = new Map(lists.map((l) => [l.id, l]));
+  for (const { id } of lists)
+    byList[id] = {
+      listId: id,
+      count: 0,
+      staleCount: 0,
+      doneCount: 0,
+      wipExceeded: false,
+      fields: Object.fromEntries(metrics.map((f) => [f.fieldId, { sum: 0, count: 0, avg: null }])),
+    };
+  let archivedCount = 0,
+    staleCount = 0;
+  for (const card of cards) {
+    if (card.archivedAt) {
+      archivedCount++;
+      continue;
+    }
+    const stage = stages.get(card.listId),
+      bucket = byList[card.listId];
+    if (!stage || !bucket) continue;
+    bucket.count++;
+    if (card.done) bucket.doneCount++;
+    if (isCardStale(card, stage, nowMs)) {
+      bucket.staleCount++;
+      staleCount++;
+    }
+    bucket.wipExceeded = !!stage.wipLimit && stage.wipLimit > 0 && bucket.count > stage.wipLimit;
+    const group = byStageKind[stage.stageKind ?? (card.done ? "won" : "open")];
+    group.count++;
+    for (const metric of metrics) {
+      const key = metric.fieldId,
+        value = kanbanField(card.values, key);
+      if (typeof value !== "number" || !Number.isFinite(value)) continue;
+      const local = bucket.fields[key];
+      if (local) {
+        local.sum += value;
+        local.count++;
+        local.avg = local.sum / local.count;
+      }
+      metric.sum += value;
+      metric.count++;
+      group.fields[key] = (group.fields[key] ?? 0) + value;
+    }
+  }
+  for (const metric of metrics) if (metric.count) metric.avg = metric.sum / metric.count;
+  return { totalCards: cards.length - archivedCount, archivedCount, staleCount, byList, byStageKind, fields: metrics };
 }

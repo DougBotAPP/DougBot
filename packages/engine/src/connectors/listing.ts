@@ -2,11 +2,11 @@ import type { MailAdapters } from "@dougbot/adapters";
 import { type Database, eq, schema } from "@dougbot/db";
 import { type MailAccountRow, mailProviders, orgMailAccounts, usableAccount } from "../mail/accounts";
 import type { ToolDefinition } from "../tools/types";
-import { CONNECTOR_CATALOG, type ConnectorCategory } from "./catalog";
+import { CONNECTOR_CATALOG, type ConnectorCategory, type ConnectorDefinition } from "./catalog";
 import type { ComposioConnectors } from "./composio";
 import { activeConnections, type OAuthApps } from "./connections";
 import { isCustom } from "./custom";
-import { composioToolkitUrl, MCP_PRESETS, type McpPreset, presetForServer } from "./presets";
+import { composioToolkitUrl, MCP_PRESETS, type McpPreset, mcpPreset, presetForServer } from "./presets";
 import { CONNECTOR_NAMES } from "./sites";
 
 /**
@@ -153,8 +153,7 @@ const brand = (key: string) => {
  * Sentry, Google Workspace), which only with its OAuth app.
  */
 export const offersCatalog = (id: string, oauthApps: Record<string, unknown> = {}) =>
-  (!MCP_PRESETS.some((p) => p.id === id) && id !== "google-workspace") ||
-  Boolean(CONNECTOR_CATALOG[id]?.oauth && oauthApps[id]);
+  (!mcpPreset(id) && id !== "google-workspace") || Boolean(CONNECTOR_CATALOG[id]?.oauth && oauthApps[id]);
 
 /**
  * What this server's "Adicionar conector" can connect: its OAuth apps (`connectorOAuthApps`), its mail paths and
@@ -182,6 +181,22 @@ function presetWay(p: McpPreset, composio: ComposioConnectors | null | undefined
   return { serverUrl: p.serverUrl, available: false, soon: false, via: "composio" as const };
 }
 
+function builtinWay(d: ConnectorDefinition, server: ServerCatalog) {
+  const oauthConfigured = Boolean(d.oauth && server.oauthApps[d.id]);
+  return { oauthConfigured, available: oauthConfigured || d.auth.includes("api_key"), soon: false };
+}
+
+/** The one service a card names, without building every other service's scopes and tools. */
+export function connectorOffer(
+  id: string,
+  server: ServerCatalog,
+): Pick<ConnectorListingEntry, "available" | "soon" | "via" | "label"> | null {
+  const own = Object.hasOwn(CONNECTOR_CATALOG, id) ? CONNECTOR_CATALOG[id] : undefined;
+  if (own && offersCatalog(id, server.oauthApps)) return { label: own.label, ...builtinWay(own, server) };
+  const preset = mcpPreset(id);
+  return preset ? { label: preset.label, ...presetWay(preset, server.composio) } : null;
+}
+
 /**
  * One list for "Adicionar conector": our catalog connectors and the one-click presets, each service once. A service in
  * both (Linear, Sentry) is our connector when this server has its OAuth app, else the preset, which connects by the way
@@ -193,7 +208,7 @@ export function connectorListing(server: ServerCatalog): ConnectorListingEntry[]
   const builtins: ConnectorListingEntry[] = [];
   for (const d of Object.values(CONNECTOR_CATALOG)) {
     if (!offersCatalog(d.id, oauthApps)) continue;
-    const oauthConfigured = Boolean(d.oauth && oauthApps[d.id]);
+    const way = builtinWay(d, server);
     const appEntry = oauthApps[d.id] as { bundles?: readonly string[] } | undefined;
     const availableBundles = d.oauth?.bundles
       ? appEntry?.bundles?.length
@@ -209,11 +224,9 @@ export function connectorListing(server: ServerCatalog): ConnectorListingEntry[]
       kind: "catalog",
       category: d.category,
       auth: d.auth,
-      oauthConfigured,
-      available: oauthConfigured || d.auth.includes("api_key"),
+      ...way,
       ...(availableBundles ? { availableBundles } : {}),
-      soon: false,
-      ...(d.native && !oauthConfigured && !d.auth.includes("api_key") && !server.cloud ? { needsApp: true } : {}),
+      ...(d.native && !way.available && !server.cloud ? { needsApp: true } : {}),
       serverUrl: d.serverUrl,
       ...brand(d.id),
       scopes: Object.entries(d.scopes).map(([id, s]) => ({
@@ -344,7 +357,7 @@ export async function connectorStates(
   db: Database,
   orgId: string,
   catalog: ServerCatalog,
-  tools: { usable: Tools; listed: Tools },
+  tools: { usable: Tools; listed: Tools } | { workspace: ConnectorListingEntry[] },
   person: ConnectionPerson = null,
 ): Promise<ConnectorState[]> {
   const [all, mailboxes, [ownNumber]] = await Promise.all([
@@ -384,7 +397,7 @@ export async function connectorStates(
     services.set(key, found);
     return found;
   };
-  for (const entry of connectorListing(catalog)) {
+  for (const entry of "workspace" in tools ? tools.workspace : connectorListing(catalog)) {
     const s = service(entry.label, entry.description);
     s.names.add(entry.id);
     for (const name of CONNECTOR_NAMES[entry.id] ?? []) s.names.add(name);
@@ -413,11 +426,13 @@ export async function connectorStates(
     else s.held.push(c.id);
   }
   const ids = (list: Tools) => new Set([...list].map((t) => t.connectionId));
-  const [usable, listed] = [ids(tools.usable), ids(tools.listed)];
+  // The workspace catalog counts any visible working account. Agent listings also require tool grants.
+  const usable = "workspace" in tools ? null : ids(tools.usable);
+  const listed = "workspace" in tools ? null : ids(tools.listed);
   return [...services.values()].flatMap((s): ConnectorState[] => {
     let state: ConnectorState["state"];
-    if (s.held.some((id) => usable.has(id))) state = "usable";
-    else if (s.held.some((id) => listed.has(id))) state = "not_given";
+    if (s.held.some((id) => !usable || usable.has(id))) state = "usable";
+    else if (s.held.some((id) => listed?.has(id))) state = "not_given";
     else if (s.reconnect) state = "needs_reconnect";
     // Connected, but no tool of it listed (server down, not reviewed yet): nothing says the agent lacks it.
     else if (s.held.length > 0) return [];

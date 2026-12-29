@@ -23,6 +23,7 @@ import {
   TASK_LIMITS,
 } from "@dougbot/adapters";
 import { type Executor, rowsOf, schema, sql } from "@dougbot/db";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { getAgent } from "./agents";
 import { addApprovalRules, COMMAND_RULE_TOOL, coveringRules, decidesAgentApprovals } from "./approval-rules";
 import { recordAudit } from "./audit";
@@ -88,8 +89,8 @@ const { missionEvents, machineTasks } = schema;
  */
 
 /** `always`: for the rest of the mission (its rules); `agent`: this kind of command for the agent, for good. */
-export type CommandDecision = "allow" | "deny" | "always" | "agent";
-export type CommandState = "pending" | "allowed" | "denied" | "expired";
+export type CommandDecision = AppApi.MissionCommandDecision;
+export type CommandState = AppApi.MissionCommand["state"];
 
 /** Prompts per task in 10 minutes: a loop can't flood the thread. */
 export const COMMAND_PROMPTS_PER_TASK = 30;
@@ -228,26 +229,7 @@ async function backstageAllowed(
   });
 }
 
-export interface MissionCommandView {
-  id: string;
-  missionId: string;
-  taskId: string;
-  tool: string;
-  command: string;
-  state: CommandState;
-  /** "Aprovar sempre": the rules it would add. */
-  rules: string[];
-  decidedBy: string | null;
-  decidedAt: string | null;
-  /** The person chose "Aprovar sempre". */
-  always: boolean;
-  /** "Aprovar sempre para o agente" is offered: the kind it keeps (`gh issue create`); null: not offered. */
-  agentKind: string | null;
-  /** The person chose it. */
-  forAgent: boolean;
-  createdAt: string;
-  expiresAt: string;
-}
+export type MissionCommandView = Required<AppApi.MissionCommand>;
 
 interface PromptRow {
   kind: string;

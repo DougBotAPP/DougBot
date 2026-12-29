@@ -25,12 +25,12 @@ import {
   canDeleteIssue,
   conversationLine,
   deleteIssueText,
+  isCustomBoard,
   isOpen,
   PRIORITIES,
   STATUSES,
 } from "@dougbot/client/lib/issues";
 import { aiStateOf } from "@dougbot/client/lib/no-ai";
-import { shownSteps } from "@dougbot/client/lib/work";
 import { readCardSheet } from "@dougbot/ui/blocks/card-sheet";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
@@ -99,7 +99,6 @@ import {
   dueDateOf,
   issueState,
   minutesSince,
-  stageCustomized,
   taskConversationHref,
   workLines,
 } from "./logic";
@@ -486,10 +485,8 @@ function WorkCard({ issue: i }: { issue: Issue }) {
         : mins < 1
           ? t("mobile.issues.justStarted")
           : t("mobile.issues.workingFor", { count: mins });
-  // What a person reads: never an engine-only step (the silent `pass`).
-  const steps = shownSteps(w.steps);
-  const last = steps.at(-1);
-  const lines = workLines(t, steps, state === "running", i18n.language);
+  const lines = workLines(t, w.steps, state === "running", i18n.language);
+  const last = lines.at(-1)?.step;
   return (
     <View style={[styles.work, surface]}>
       <View style={styles.workHead}>
@@ -902,8 +899,7 @@ function ColumnPicker({
     ...(c.id === current ? { trailing: <Icon name="check" size={18} /> } : {}),
     onPress: () => onPick(c),
   });
-  if (!stages.some((s) => stageCustomized(s.columns)))
-    return <ActionList items={stages.flatMap((s) => s.columns.map(item))} />;
+  if (!isCustomBoard(columns)) return <ActionList items={stages.flatMap((s) => s.columns.map(item))} />;
   return (
     <>
       {stages.map((s) => (

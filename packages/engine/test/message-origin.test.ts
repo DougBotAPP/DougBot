@@ -12,7 +12,7 @@ import {
 } from "../src";
 import { personWords } from "../src/outside";
 import { personBehindCall, triggerPerson, typedPersonBehindCall } from "../src/requester";
-import { type Fixture, setup } from "./fixtures";
+import { type Fixture, mentionContext, setup } from "./fixtures";
 
 /**
  * Whose words a message carries (ADR 0250): only what a person typed in DougBot's own apps (`origin: "app"`,
@@ -82,29 +82,7 @@ async function runOn(how: How, body = CUSTOMER, channelId?: string): Promise<Too
     origin: how.origin,
     meta: { ...how.meta },
   });
-  const [run] = await f.db
-    .insert(schema.agentRuns)
-    .values({
-      orgId: f.org.id,
-      agentId: f.agent.id,
-      channelId: where,
-      threadRootId: trigger.id,
-      triggerMessageId: trigger.id,
-      trigger: "mention",
-      hop: 1,
-      status: "running",
-    })
-    .returning();
-  if (!run) throw new Error("no run");
-  return {
-    db: f.db,
-    orgId: f.org.id,
-    agentId: f.agent.id,
-    runId: run.id,
-    channelId: where,
-    threadRootId: trigger.id,
-    triggerMessageId: trigger.id,
-  };
+  return mentionContext(f, trigger.id, { channelId: where, status: "running" });
 }
 
 let supportId: string | null = null;

@@ -6,17 +6,13 @@
 import glossary from "../glossary.json";
 import { type AppLocale, localeInfo } from "../src/locale";
 import { fillPluralGaps, type LocaleStrings } from "../src/plurals";
+import allowances from "./identical.json";
+import { leaves as flatten } from "./leaves";
 
 const PLURAL = /_(zero|one|two|few|many|other)$/;
 const CONTEXT = /_female$/;
 
-/** Every leaf key ("chat.work.steps_one") and its value. */
-export function flatten(tree: LocaleStrings, prefix = ""): [string, string][] {
-  return Object.entries(tree).flatMap(([k, v]) => {
-    const key = prefix ? `${prefix}.${k}` : k;
-    return typeof v === "string" ? [[key, v] as [string, string]] : flatten(v, key);
-  });
-}
+export { flatten };
 
 /** "a.b_female_one" → { base: "a.b", context: "female", plural: "one" }. */
 export function splitKey(key: string) {
@@ -53,7 +49,7 @@ const KEEP_RES = KEEP.map((term) => [term, keepRe(term)] as const);
 /** No letters left once placeholders, tags and the glossary's keep-as-is names are gone. */
 function nothingToTranslate(s: string) {
   let rest = s.replace(/\{\{[^}]*\}\}/g, " ").replace(/<[^>]*>/g, " ");
-  for (const term of KEEP) rest = rest.split(term).join(" ");
+  for (const term of KEEP) if (rest.includes(term)) rest = rest.split(term).join(" ");
   return !/\p{L}/u.test(rest);
 }
 
@@ -65,91 +61,163 @@ export interface CheckInput {
   ready: boolean;
   /** Keys whose value may read exactly like English (a word both languages share). */
   identical?: readonly string[];
+  surface?: keyof typeof allowances;
+  /** Check unused exemptions only against a complete catalog, never a partial translation update. */
+  auditExemptions?: boolean;
 }
 
 /** The source keys (no plural suffix) the target has no translation of. */
 export function missingKeys(source: LocaleStrings, target: LocaleStrings): string[] {
-  const have = new Set(flatten(target).map(([k]) => splitKey(k).base));
+  const have = new Set<string>();
+  for (const [k] of flatten(target)) {
+    const { base, context } = splitKey(k);
+    if (!context) have.add(base);
+  }
   return [...new Set(flatten(source).map(([k]) => splitKey(k).base))].filter((k) => !have.has(k));
 }
 
-/** Every problem, one line each ("chat.title: no {{name}}"); empty when the language is fine. */
-export function checkLocale({ source, target, code, ready, identical = [] }: CheckInput): string[] {
+function formProblems(group: string, code: AppLocale, categories: string[], forms: (string | undefined)[]) {
   const problems: string[] = [];
-  const src = flatten(source);
-  const filled = flatten(fillPluralGaps(code, target));
-  const written = new Map(flatten(target));
-  const srcByBase = new Map<string, [string, string][]>();
-  for (const entry of src) {
-    const { base } = splitKey(entry[0]);
-    srcByBase.set(base, [...(srcByBase.get(base) ?? []), entry]);
-  }
-  const tgtByBase = new Map<string, [string, string][]>();
-  for (const entry of filled) {
-    const { base, context } = splitKey(entry[0]);
-    const group = context ? `${base}_${context}` : base;
-    tgtByBase.set(group, [...(tgtByBase.get(group) ?? []), entry]);
-  }
-  const rules = new Intl.PluralRules(localeInfo(code).intl);
-  const categories = rules.resolvedOptions().pluralCategories as string[];
-  // ru's `_one` is also 21, 31…: there the number must show. (pt's and fr's are also 0, which the app says apart.)
-  const oneIsOnlyOne = !Array.from({ length: 199 }, (_, n) => n + 2).some((n) => rules.select(n) === "one");
-  const isCjk = code === "ja" || code === "zh-Hans";
-  const sameAsEn = new Set(identical);
-  const enValue = new Map(src);
-
-  if (ready) for (const base of missingKeys(source, target)) problems.push(`${base}: missing`);
-
-  for (const [group, entries] of tgtByBase) {
-    const { base } = splitKey(group);
-    const srcEntries = srcByBase.get(base);
-    if (!srcEntries) {
-      problems.push(`${group}: not in English`);
-      continue;
-    }
-    const srcPlural = srcEntries.some(([k]) => splitKey(k).plural);
-    const forms = entries.map(([k]) => splitKey(k).plural);
-    if (srcPlural) {
-      for (const c of categories) if (!forms.includes(c)) problems.push(`${group}: no _${c} form`);
-      for (const f of forms)
-        if (!f) problems.push(`${group}: plural in English, so needs ${categories.map((c) => `_${c}`).join(" ")}`);
-        else if (f !== "zero" && !categories.includes(f)) problems.push(`${group}_${f}: ${code} has no ${f} form`);
-    } else if (forms.some(Boolean)) problems.push(`${group}: not plural in English`);
-
-    for (const [key, value] of entries) {
-      if (!written.has(key)) continue;
-      const { plural } = splitKey(key);
-      const ctx = splitKey(key).context ? "_female" : "";
-      const pl = plural ? `_${plural}` : "";
-      const en =
-        [`${base}${ctx}${pl}`, `${base}${pl}`, `${base}${ctx}_other`, `${base}_other`, base]
-          .map((k) => enValue.get(k))
-          .find((v) => v !== undefined) ?? "";
-      // Each form its English one's placeholders, the number included: only `_zero`, and `_one` where it means 1
-      // alone, may say it in words ("one file"). Where `_one` also means 21 (ru), it says the number when
-      // English's `_other` does.
-      const countOptional = plural === "zero" || (plural === "one" && oneIsOnlyOne);
-      const enOther = enValue.get(`${base}${ctx}_other`) ?? enValue.get(`${base}_other`) ?? "";
-      const needCount =
-        vars(en).includes("count") || (plural === "one" && !oneIsOnlyOne && vars(enOther).includes("count"));
-      const want = [...vars(en).filter((v) => v !== "count"), ...(needCount ? ["count"] : [])];
-      const drop = (list: string[]) => (countOptional ? list.filter((v) => v !== "count") : list);
-      if (!sameSet(drop(vars(value)), drop(want)))
-        problems.push(`${key}: placeholders ${shown(vars(value))} ≠ English ${shown(want)}`);
-      if (!sameBag(tags(value), tags(en))) problems.push(`${key}: tags differ from English`);
-      if (!sameBag(codeSpans(value), codeSpans(en))) problems.push(`${key}: \`code\` differs from English`);
-      if (!value.trim() && !EMPTY_OK.has(base)) problems.push(`${key}: empty`);
-      if (code !== "en" && value === en && !nothingToTranslate(value) && !sameAsEn.has(base))
-        problems.push(`${key}: same as English`);
-      for (const [term, re] of KEEP_RES)
-        if (re.test(en) && !value.toLowerCase().includes(term.toLowerCase()))
-          problems.push(`${key}: "${term}" must stay as is`);
-      if (/[;；]/.test(value) && !/;/.test(en)) problems.push(`${key}: semicolon`);
-      if (!isCjk && en.includes(" › ") && value.includes("›") && value.split(" › ").join("").includes("›"))
-        problems.push(`${key}: a menu path's › needs no-break spaces`);
-      if (!isCjk && / \S+$/.test(en) && !/ \S+$/.test(value))
-        problems.push(`${key}: the last two words need a no-break space`);
-    }
-  }
+  for (const c of categories) if (!forms.includes(c)) problems.push(`${group}: no _${c} form`);
+  for (const f of forms)
+    if (!f) problems.push(`${group}: plural in English, so needs ${categories.map((c) => `_${c}`).join(" ")}`);
+    else if (f !== "zero" && !categories.includes(f)) problems.push(`${group}_${f}: ${code} has no ${f} form`);
   return problems;
+}
+
+/** Status only needs the translated base keys and plural diagnostics. Index English once for all languages. */
+export function translationCoverage(source: LocaleStrings) {
+  const pluralKeys = new Set<string>();
+  for (const [key] of flatten(source)) {
+    const { base, plural } = splitKey(key);
+    if (plural) pluralKeys.add(base);
+  }
+  return (code: AppLocale, target: LocaleStrings) => {
+    const keys = new Set<string>();
+    const groups = new Map<string, (string | undefined)[]>();
+    for (const [key] of flatten(fillPluralGaps(code, target))) {
+      const { base, context, plural } = splitKey(key);
+      if (!context) keys.add(base);
+      if (!pluralKeys.has(base)) continue;
+      const group = context ? `${base}_${context}` : base;
+      const forms = groups.get(group) ?? [];
+      forms.push(plural);
+      groups.set(group, forms);
+    }
+    const categories = new Intl.PluralRules(localeInfo(code).intl).resolvedOptions().pluralCategories;
+    let plurals = 0;
+    for (const [group, forms] of groups)
+      for (const issue of formProblems(group, code, categories, forms)) if (issue.endsWith(" form")) plurals++;
+    return { keys, plurals };
+  };
+}
+
+function pluralRules(code: AppLocale) {
+  const rules = new Intl.PluralRules(localeInfo(code).intl);
+  // Russian _one includes 21, 31… so it must show the number.
+  const repeats = Array.from({ length: 199 }, (_, i) => i + 2).some((n) => rules.select(n) === "one");
+  return { categories: rules.resolvedOptions().pluralCategories, repeats };
+}
+const rulesByCode = new Map<AppLocale, ReturnType<typeof pluralRules>>();
+
+type Entry = { key: string; value: string; plural?: string };
+type Group = { base: string; entries: Entry[] };
+
+/** Snapshot English once for a batch of languages. A new snapshot sees edits to the source. */
+export function localeChecker(source: LocaleStrings) {
+  const enValue = new Map(flatten(source));
+  const srcByBase = new Map<string, boolean>();
+  for (const key of enValue.keys()) {
+    const { base, plural } = splitKey(key);
+    srcByBase.set(base, !!plural || !!srcByBase.get(base));
+  }
+  const terms = new Map<string, string[]>();
+  return ({ target, code, ready, identical, surface, auditExemptions }: Omit<CheckInput, "source">): string[] => {
+    const problems: string[] = [];
+    const complete = fillPluralGaps(code, target);
+    const written = complete === target ? undefined : new Map(flatten(target));
+    const groups = new Map<string, Group>();
+    for (const [key, value] of flatten(complete)) {
+      const { base, context, plural } = splitKey(key);
+      const group = context ? `${base}_${context}` : base;
+      const entry = { key, value, plural };
+      const previous = groups.get(group);
+      if (previous) previous.entries.push(entry);
+      else groups.set(group, { base, entries: [entry] });
+    }
+    const rules = rulesByCode.get(code) ?? pluralRules(code);
+    rulesByCode.set(code, rules);
+    const isCjk = code === "ja" || code === "zh-Hans";
+    const sameAsEn = identical && new Set(identical);
+    const listed: Record<string, string[]> | undefined = surface && allowances[surface];
+
+    const unused =
+      auditExemptions && listed ? new Set(Object.keys(listed).filter((k) => listed[k]?.includes(code))) : undefined;
+    if (ready)
+      for (const base of srcByBase.keys()) if (groups.get(base)?.base !== base) problems.push(`${base}: missing`);
+
+    for (const [group, { base, entries }] of groups) {
+      const srcPlural = srcByBase.get(base);
+      if (srcPlural === undefined) {
+        problems.push(`${group}: not in English`);
+        continue;
+      }
+      if (srcPlural)
+        problems.push(
+          ...formProblems(
+            group,
+            code,
+            rules.categories,
+            entries.map((e) => e.plural),
+          ),
+        );
+      else if (entries.some((e) => e.plural)) problems.push(`${group}: not plural in English`);
+
+      for (const { key, value, plural } of entries) {
+        if (written && !written.has(key)) continue;
+        const other = () => enValue.get(`${group}_other`) ?? enValue.get(`${base}_other`);
+        const en =
+          enValue.get(key) ?? enValue.get(plural ? `${base}_${plural}` : base) ?? other() ?? enValue.get(base) ?? "";
+        const repeat = plural === "one" && rules.repeats;
+        if (en.includes("{{") || value.includes("{{") || repeat) {
+          const optional = plural === "zero" || (plural === "one" && !repeat);
+          const names = vars(en);
+          const needCount = names.includes("count") || (repeat && vars(other() ?? "").includes("count"));
+          const want = names.filter((v) => v !== "count");
+          if (needCount) want.push("count");
+          const got = vars(value);
+          const drop = (list: string[]) => (optional ? list.filter((v) => v !== "count") : list);
+          if (!sameSet(drop(got), drop(want)))
+            problems.push(`${key}: placeholders ${shown(got)} ≠ English ${shown(want)}`);
+        }
+        if ((en.includes("<") || value.includes("<")) && !sameBag(tags(value), tags(en)))
+          problems.push(`${key}: tags differ from English`);
+        if ((en.includes("`") || value.includes("`")) && !sameBag(codeSpans(value), codeSpans(en)))
+          problems.push(`${key}: \`code\` differs from English`);
+        if (!value.trim() && !EMPTY_OK.has(base)) problems.push(`${key}: empty`);
+        if (code !== "en" && value === en && !sameAsEn?.has(base) && !nothingToTranslate(value)) {
+          if (listed && Object.hasOwn(listed, base) && listed[base]?.includes(code)) unused?.delete(base);
+          else problems.push(`${key}: same as English`);
+        }
+        let keep = terms.get(en);
+        if (!keep) {
+          keep = KEEP_RES.filter(([term, re]) => en.includes(term) && re.test(en)).map(([term]) => term);
+          terms.set(en, keep);
+        }
+        for (const term of keep)
+          if (!value.toLowerCase().includes(term.toLowerCase())) problems.push(`${key}: "${term}" must stay as is`);
+        if (/[;；]/.test(value) && !/;/.test(en)) problems.push(`${key}: semicolon`);
+        if (!isCjk && en.includes(" › ") && value.includes("›") && value.split(" › ").join("").includes("›"))
+          problems.push(`${key}: a menu path's › needs no-break spaces`);
+        if (!isCjk && / \S+$/.test(en) && !/ \S+$/.test(value))
+          problems.push(`${key}: the last two words need a no-break space`);
+      }
+    }
+    if (unused) for (const key of unused) problems.push(`${key}: unused English exemption`);
+    return problems;
+  };
+}
+
+export function checkLocale({ source, ...input }: CheckInput): string[] {
+  return localeChecker(source)(input);
 }

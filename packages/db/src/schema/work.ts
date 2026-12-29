@@ -10,13 +10,13 @@ import {
   pgEnum,
   pgTable,
   text,
-  timestamp,
   unique,
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 import { users } from "./auth";
 import { channels } from "./chat";
+import { cascadeUuid, timestampNow, timestamptz, uuidV7PrimaryKey } from "./columns";
 import { organizations } from "./tenancy";
 
 export const issueStatusEnum = pgEnum("issue_status", ["todo", "in_progress", "in_review", "done", "canceled"]);
@@ -40,17 +40,13 @@ export const issueCounters = pgTable("issue_counters", {
 export const issueColumns = pgTable(
   "issue_columns",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    orgId: cascadeUuid(() => organizations.id),
     stage: issueStatusEnum().notNull(),
     name: text(),
     /** Order inside its stage. */
     position: doublePrecision().notNull(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
   },
   (t) => [index().on(t.orgId, t.stage, t.position)],
 );
@@ -62,17 +58,13 @@ export const issueColumns = pgTable(
 export const issueProjects = pgTable(
   "issue_projects",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    orgId: cascadeUuid(() => organizations.id),
     name: text().notNull(),
     /** One of the roles' colors (`ROLE_COLORS`). */
     color: text().notNull().default("graphite"),
-    archivedAt: timestamp({ withTimezone: true }),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    archivedAt: timestamptz(),
+    createdAt: timestampNow(),
   },
   // Agents name a project by its name, so two can't differ only by case.
   (t) => [uniqueIndex("issue_projects_org_name").on(t.orgId, sql`lower(${t.name})`)],
@@ -86,12 +78,8 @@ export const issueProjects = pgTable(
 export const issues = pgTable(
   "issues",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    orgId: cascadeUuid(() => organizations.id),
     number: integer().notNull(),
     title: text().notNull(),
     description: text().notNull().default(""),
@@ -139,7 +127,7 @@ export const issues = pgTable(
      * When a person cleared it from the stalled tasks ("Limpar"): its stall up to then is said nowhere, and stopping
      * again after it is a new stall. Null again once its status changes.
      */
-    stallClearedAt: timestamp({ withTimezone: true }),
+    stallClearedAt: timestamptz(),
     /**
      * Its conversation (ADR 0145): a channel of kind `task` and the thread root in it, made on first use. No
      * foreign key to the root (`messages` is partitioned).
@@ -166,8 +154,8 @@ export const issues = pgTable(
     repeat: jsonb().$type<{ rule?: Record<string, unknown> | null; from?: string | null }>(),
     createdByType: text().notNull(),
     createdById: text().notNull(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
+    updatedAt: timestampNow(),
   },
   (t) => [
     unique().on(t.orgId, t.number),
@@ -190,12 +178,8 @@ export const issueAssignees = pgTable(
   "issue_assignees",
   {
     id: uuid().primaryKey().defaultRandom(),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
-    issueId: uuid()
-      .notNull()
-      .references(() => issues.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
+    issueId: cascadeUuid(() => issues.id),
     /** `person` or `agent`. */
     assigneeType: text().notNull(),
     assigneeId: text().notNull(),
@@ -211,11 +195,11 @@ export const issueAssignees = pgTable(
      * how long it takes. The deadline is the task's `due_date`; with no plan, its day is that one.
      */
     planDay: date({ mode: "string" }),
-    planAt: timestamp({ withTimezone: true }),
+    planAt: timestamptz(),
     planMinutes: integer(),
     /** The `plan_at` they were already reminded of, so a time is said once and a new one is said again. */
-    planRemindedAt: timestamp({ withTimezone: true }),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    planRemindedAt: timestamptz(),
+    createdAt: timestampNow(),
   },
   (t) => [
     unique().on(t.issueId, t.assigneeType, t.assigneeId),
@@ -228,13 +212,9 @@ export const issueAssignees = pgTable(
 export const issueActivity = pgTable(
   "issue_activity",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
+    id: uuidV7PrimaryKey(),
     orgId: uuid().notNull(),
-    issueId: uuid()
-      .notNull()
-      .references(() => issues.id, { onDelete: "cascade" }),
+    issueId: cascadeUuid(() => issues.id),
     /** `comment` or `event`. */
     kind: text().notNull(),
     authorType: text().notNull(),
@@ -243,7 +223,7 @@ export const issueActivity = pgTable(
     /** Machine form of an event: `status_changed`, `assigned`, `agent_asked`… */
     event: text(),
     data: jsonb().$type<Record<string, unknown>>().notNull().default({}),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
   },
   (t) => [index().on(t.issueId, t.createdAt)],
 );
@@ -256,12 +236,8 @@ export const issueActivity = pgTable(
 export const routines = pgTable(
   "routines",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    orgId: cascadeUuid(() => organizations.id),
     agentId: uuid().notNull(),
     name: text().notNull(),
     prompt: text().notNull(),
@@ -316,14 +292,14 @@ export const routines = pgTable(
      * (docs/adr/doug-0153-one-off-scheduled-tasks.md). Null for any other routine and for one-offs made before it.
      * Created by `EXTRA_COLUMNS`.
      */
-    onceAt: timestamp({ withTimezone: true }),
-    nextRunAt: timestamp({ withTimezone: true }),
-    lastRunAt: timestamp({ withTimezone: true }),
+    onceAt: timestamptz(),
+    nextRunAt: timestamptz(),
+    lastRunAt: timestamptz(),
     createdByUserId: text().references(() => users.id, { onDelete: "set null" }),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
+    updatedAt: timestampNow(),
     /** Deleted: never fires again; its run history stays. */
-    deletedAt: timestamp({ withTimezone: true }),
+    deletedAt: timestamptz(),
   },
   (t) => [index().on(t.orgId), index().on(t.active, t.nextRunAt)],
 );
@@ -332,15 +308,11 @@ export const routines = pgTable(
 export const routineRuns = pgTable(
   "routine_runs",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
+    id: uuidV7PrimaryKey(),
     orgId: uuid().notNull(),
-    routineId: uuid()
-      .notNull()
-      .references(() => routines.id, { onDelete: "cascade" }),
+    routineId: cascadeUuid(() => routines.id),
     /** The scheduled slot (or the moment of a manual or event run). */
-    at: timestamp({ withTimezone: true }).notNull(),
+    at: timestamptz().notNull(),
     /** `schedule`, `manual` or `event`. */
     trigger: text().notNull(),
     agentRunId: uuid(),
@@ -361,8 +333,8 @@ export const routineRuns = pgTable(
     dedupeKey: text(),
     /** Where people saw its result: the agent's message in the routine's conversation. */
     messageId: uuid(),
-    finishedAt: timestamp({ withTimezone: true }),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    finishedAt: timestamptz(),
+    createdAt: timestampNow(),
   },
   (t) => [
     unique().on(t.routineId, t.at),
@@ -396,8 +368,8 @@ export const routineHooks = pgTable("routine_hooks", {
   source: jsonb(),
   /** The HTTP methods the address answers (GET passes its query string as the call's data). */
   methods: text().array().notNull().default(sql`'{POST}'::text[]`),
-  createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-  updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  createdAt: timestampNow(),
+  updatedAt: timestampNow(),
 });
 
 /**
@@ -407,13 +379,9 @@ export const routineHooks = pgTable("routine_hooks", {
 export const routineHookCalls = pgTable(
   "routine_hook_calls",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
+    id: uuidV7PrimaryKey(),
     orgId: uuid().notNull(),
-    routineId: uuid()
-      .notNull()
-      .references(() => routines.id, { onDelete: "cascade" }),
+    routineId: cascadeUuid(() => routines.id),
     /** `accepted`, `duplicate`, `bad_signature`, `too_large` or `rate_limited`. */
     outcome: text().notNull(),
     /** The HTTP status it got. */
@@ -423,7 +391,7 @@ export const routineHookCalls = pgTable(
     idempotencyKey: text(),
     /** Sent from the routine's page ("Testar"). */
     test: boolean().notNull().default(false),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
   },
   (t) => [index().on(t.routineId, t.createdAt), index().on(t.routineId, t.idempotencyKey)],
 );
@@ -438,22 +406,20 @@ export const webhookEndpoints = pgTable(
   "webhook_endpoints",
   {
     id: uuid().primaryKey().defaultRandom(),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
     provider: text().notNull(),
     secretCiphertext: text().notNull(),
     wrappedDataKey: text().notNull(),
     kekId: text().notNull(),
     createdByUserId: text().references(() => users.id, { onDelete: "set null" }),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    revokedAt: timestamp({ withTimezone: true }),
+    createdAt: timestampNow(),
+    revokedAt: timestamptz(),
     /** The last call that carried a valid signature (any event, GitHub's ping too): the webhook works. */
-    lastDeliveryAt: timestamp({ withTimezone: true }),
+    lastDeliveryAt: timestamptz(),
     /** The last call whose signature didn't match: set up with another secret. */
-    lastRefusedAt: timestamp({ withTimezone: true }),
+    lastRefusedAt: timestamptz(),
     /** When a person pasted the provider's own secret (Sentry's Client Secret). */
-    secretSetAt: timestamp({ withTimezone: true }),
+    secretSetAt: timestamptz(),
   },
   (t) => [index().on(t.orgId)],
 );
@@ -466,16 +432,12 @@ export const webhookEndpoints = pgTable(
 export const calendarEvents = pgTable(
   "calendar_events",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    orgId: cascadeUuid(() => organizations.id),
     title: text().notNull(),
     description: text().notNull().default(""),
-    startAt: timestamp({ withTimezone: true }).notNull(),
-    endAt: timestamp({ withTimezone: true }).notNull(),
+    startAt: timestamptz().notNull(),
+    endAt: timestamptz().notNull(),
     allDay: boolean().notNull().default(false),
     location: text(),
     timezone: text().notNull().default("UTC"),
@@ -488,14 +450,14 @@ export const calendarEvents = pgTable(
     exdates: jsonb().$type<string[]>().notNull().default([]),
     /** An edited occurrence ("only this one"): the series it belongs to, and that occurrence's original start. */
     overrideOf: uuid(),
-    originalStart: timestamp({ withTimezone: true }),
+    originalStart: timestamptz(),
     channelId: uuid(),
     issueId: uuid(),
     createdByType: text().notNull(),
     createdById: text().notNull(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    deletedAt: timestamp({ withTimezone: true }),
+    createdAt: timestampNow(),
+    updatedAt: timestampNow(),
+    deletedAt: timestamptz(),
   },
   (t) => [index().on(t.orgId, t.startAt)],
 );
@@ -505,15 +467,13 @@ export const calendarAttendees = pgTable(
   {
     id: uuid().primaryKey().defaultRandom(),
     orgId: uuid().notNull(),
-    eventId: uuid()
-      .notNull()
-      .references(() => calendarEvents.id, { onDelete: "cascade" }),
+    eventId: cascadeUuid(() => calendarEvents.id),
     /** `person` or `agent`. */
     attendeeType: text().notNull(),
     attendeeId: text().notNull(),
     /** `needs_action`, `accepted` or `declined`. */
     status: text().notNull().default("needs_action"),
-    respondedAt: timestamp({ withTimezone: true }),
+    respondedAt: timestamptz(),
   },
   (t) => [unique().on(t.eventId, t.attendeeType, t.attendeeId), index().on(t.orgId, t.attendeeId)],
 );
@@ -522,12 +482,8 @@ export const calendarAttendees = pgTable(
 export const calendarProposals = pgTable(
   "calendar_proposals",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    orgId: cascadeUuid(() => organizations.id),
     agentId: uuid().notNull(),
     runId: uuid(),
     requesterUserId: text().notNull(),
@@ -535,8 +491,8 @@ export const calendarProposals = pgTable(
     messageId: uuid(),
     title: text().notNull(),
     description: text().notNull().default(""),
-    startAt: timestamp({ withTimezone: true }).notNull(),
-    endAt: timestamp({ withTimezone: true }).notNull(),
+    startAt: timestamptz().notNull(),
+    endAt: timestamptz().notNull(),
     participants: jsonb().$type<{ type: string; id: string }[]>().notNull().default([]),
     /** A repeating proposal (`ScheduleRule`). */
     rule: jsonb().$type<Record<string, unknown>>(),
@@ -544,7 +500,7 @@ export const calendarProposals = pgTable(
     /** `pending`, `confirmed` or `dismissed`. */
     status: text().notNull().default("pending"),
     eventId: uuid(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
   },
   (t) => [index().on(t.orgId, t.requesterUserId, t.status)],
 );

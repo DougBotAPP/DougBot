@@ -1,3 +1,4 @@
+import { dateFormat } from "@dougbot/i18n/format";
 import type { TFunction } from "i18next";
 import type { Message, RondaSchedule } from "../api/types";
 import {
@@ -32,9 +33,7 @@ export const canResume = (item: Initiative) => item.status === "paused" || item.
 
 export function initiativeStatus(t: TFunction, locale: string, item: Initiative) {
   if (item.status === "snoozed" && item.until) {
-    const when = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(
-      new Date(item.until),
-    );
+    const when = dateFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(new Date(item.until));
     return t("proactivity.until", { when });
   }
   return t(`proactivity.status.${item.status}`);

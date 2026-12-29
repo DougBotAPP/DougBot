@@ -1,5 +1,6 @@
-import { foreignKey, index, integer, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { foreignKey, index, integer, jsonb, pgTable, text, uuid } from "drizzle-orm/pg-core";
 import { agents } from "./agents";
+import { cascadeUuid, timestampNow, timestamptz } from "./columns";
 import { organizations } from "./tenancy";
 
 /*
@@ -18,9 +19,7 @@ export const aiImpactAssessments = pgTable(
   "ai_impact_assessments",
   {
     id: uuid().primaryKey().defaultRandom(),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
     agentId: uuid().notNull(),
     /** Question id → yes (true) or no (false), only the questionnaire's ids. */
     answers: jsonb().$type<Record<string, boolean>>().notNull(),
@@ -29,7 +28,7 @@ export const aiImpactAssessments = pgTable(
     /** What the agent reached when it was assessed (`reachOf`): a reach past it asks again. */
     reach: jsonb().$type<{ hash: string; classes: string[]; connections: string[] }>().notNull(),
     assessedBy: text().notNull(),
-    assessedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    assessedAt: timestampNow(),
   },
   (t) => [
     foreignKey({ columns: [t.orgId, t.agentId], foreignColumns: [agents.orgId, agents.id] }).onDelete("cascade"),
@@ -44,15 +43,13 @@ export const accessReviews = pgTable(
   "access_reviews",
   {
     id: uuid().primaryKey().defaultRandom(),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
     /** `2026-Q4` for a quarterly one, else the month it opened (`2026-12`). */
     period: text().notNull(),
     status: text().$type<AccessReviewStatus>().notNull().default("open"),
-    openedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    openedAt: timestampNow(),
     openedBy: text(),
-    closedAt: timestamp({ withTimezone: true }),
+    closedAt: timestamptz(),
     closedBy: text(),
   },
   (t) => [index().on(t.orgId, t.openedAt)],
@@ -63,19 +60,15 @@ export const accessReviewItems = pgTable(
   "access_review_items",
   {
     id: uuid().primaryKey().defaultRandom(),
-    reviewId: uuid()
-      .notNull()
-      .references(() => accessReviews.id, { onDelete: "cascade" }),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    reviewId: cascadeUuid(() => accessReviews.id),
+    orgId: cascadeUuid(() => organizations.id),
     agentId: uuid().notNull(),
     /** Null: a built-in scope. No foreign key: the grant may name a connector, a mailbox or a database. */
     connectionId: uuid(),
     scope: text().notNull(),
     decision: text().$type<"keep" | "cut">(),
     decidedBy: text(),
-    decidedAt: timestamp({ withTimezone: true }),
+    decidedAt: timestamptz(),
   },
   (t) => [
     foreignKey({ columns: [t.orgId, t.agentId], foreignColumns: [agents.orgId, agents.id] }).onDelete("cascade"),
@@ -92,9 +85,7 @@ export const aiIncidents = pgTable(
   "ai_incidents",
   {
     id: uuid().primaryKey().defaultRandom(),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
     title: text().notNull(),
     severity: text().$type<AiIncidentSeverity>().notNull(),
     status: text().$type<AiIncidentStatus>().notNull().default("open"),
@@ -105,10 +96,10 @@ export const aiIncidents = pgTable(
     systemKey: text(),
     /** Null: filed by the system. */
     openedBy: text(),
-    openedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    openedAt: timestampNow(),
     closedBy: text(),
-    closedAt: timestamp({ withTimezone: true }),
-    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    closedAt: timestamptz(),
+    updatedAt: timestampNow(),
   },
   (t) => [index().on(t.orgId, t.openedAt)],
 );
@@ -118,12 +109,8 @@ export const aiIncidentAuditLinks = pgTable(
   "ai_incident_audit_links",
   {
     id: uuid().primaryKey().defaultRandom(),
-    incidentId: uuid()
-      .notNull()
-      .references(() => aiIncidents.id, { onDelete: "cascade" }),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    incidentId: cascadeUuid(() => aiIncidents.id),
+    orgId: cascadeUuid(() => organizations.id),
     auditId: uuid(),
     operationId: uuid(),
   },

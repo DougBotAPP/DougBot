@@ -26,8 +26,9 @@ import {
   toolGroupKey,
   toolKind,
 } from "../src";
+import { noteResearchStep, type ResearchBudgetState } from "../src/research-budget";
 import { artifactToolDetail, toolDetail } from "../src/tool-detail";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, type Fixture, mentionRun, setup } from "./fixtures";
 import { liveDocsFor, makeLiveFile, openApp, personActor, until } from "./live-fixtures";
 
 /**
@@ -61,20 +62,7 @@ async function runFor(channelId = f.general.id, userId = f.owner.id) {
     author: { type: "person", userId },
     body: "@dev do it",
   });
-  const [run] = await f.db
-    .insert(schema.agentRuns)
-    .values({
-      orgId: f.org.id,
-      agentId: f.agent.id,
-      channelId,
-      threadRootId: msg.id,
-      triggerMessageId: msg.id,
-      trigger: "mention",
-      hop: 1,
-      status: "running",
-    })
-    .returning();
-  if (!run) throw new Error("no run");
+  const run = await mentionRun(f, msg.id, { channelId, status: "running" });
   return run;
 }
 
@@ -647,3 +635,31 @@ test("a person's file in the shared Drive: every agent reaches it, so it changes
   await ok(run, "edit_spreadsheet", { file: file.id, ops: [{ op: "set", range: "A1", values: [["hi"]] }] });
   expect(await shown(file.id, "A1")).toBe("hi");
 });
+
+test("spreadsheet research distinguishes new cells from repeated headers and overlapping ranges", async () => {
+  const run = await runFor();
+  const file = artifactOf(await ok(run, "create_spreadsheet", { title: "Sales" })).id;
+  const values = Array.from({ length: 6 }, (_, i) => [1000 * (i + 1), i, "Total: 1500"]);
+  await ok(run, "edit_spreadsheet", { file, ops: [{ op: "set", range: "B2", values }] });
+  let state: ResearchBudgetState | undefined;
+  let turn = 0;
+  async function read(range: string) {
+    const name = "read_spreadsheet";
+    const input = { file, range };
+    const { content } = await ok(run, name, input);
+    const step = noteResearchStep(state, ++turn, [{ name, input, content, isError: false }], { maxTurns: 100 });
+    state = step.state;
+    return step;
+  }
+  for (const column of ["B", "C", "D"]) {
+    for (let row = 2; row <= 7; row++) {
+      const step = await read(column + row);
+      expect(step.stepNovelty).toBe(1);
+      expect(step.state.phase).not.toBe("synthesis");
+    }
+    expect((await read(`${column}3:${column}5`)).stepNovelty).toBe(0);
+  }
+  await ok(run, "edit_spreadsheet", { file, ops: [{ op: "set", range: "C3", values: [[42]] }] });
+  expect((await read("C3")).stepNovelty).toBe(1);
+  expect((await read("B2:D7")).stepNovelty).toBe(0);
+}, 30000);

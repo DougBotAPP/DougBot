@@ -47,7 +47,7 @@ import {
   type ToolContext,
   withComposio,
 } from "../src";
-import { type Fixture, setup } from "./fixtures";
+import { type Fixture, mentionContext, setup } from "./fixtures";
 
 // DougBot's connector relay (docs/adr/doug-0072-connectors-via-dougbot.md): a self-hosted server without a Composio key
 // reaches Composio's apps through dougbot.app. Here both sides share one test database (their tables differ): the
@@ -188,28 +188,7 @@ async function ctxOf(): Promise<ToolContext> {
   const msg = await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
     body: "publica no instagram do cliente",
   });
-  const [run] = await f.db
-    .insert(schema.agentRuns)
-    .values({
-      orgId: f.org.id,
-      agentId: f.agent.id,
-      channelId: f.general.id,
-      threadRootId: msg.id,
-      triggerMessageId: msg.id,
-      trigger: "mention",
-      hop: 1,
-    })
-    .returning();
-  if (!run) throw new Error("no run");
-  return {
-    db: f.db,
-    orgId: f.org.id,
-    agentId: f.agent.id,
-    runId: run.id,
-    channelId: f.general.id,
-    threadRootId: msg.id,
-    triggerMessageId: msg.id,
-  };
+  return mentionContext(f, msg.id);
 }
 
 describe("a self-hosted server through the relay", () => {

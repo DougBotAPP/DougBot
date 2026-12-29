@@ -11,7 +11,6 @@ import {
   pgTable,
   primaryKey,
   text,
-  timestamp,
   unique,
   uniqueIndex,
   uuid,
@@ -19,6 +18,7 @@ import {
 import { agents } from "./agents";
 import { users } from "./auth";
 import { channels } from "./chat";
+import { cascadeUuid, timestampNow, timestamptz, uuidV7PrimaryKey } from "./columns";
 import { organizations } from "./tenancy";
 
 /**
@@ -37,7 +37,7 @@ export const blobs = pgTable(
     contentType: text().notNull(),
     size: integer().notNull(),
     content: text().notNull(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
   },
   (t) => [index().on(t.orgId)],
 );
@@ -63,12 +63,8 @@ export const storageStatusEnum = pgEnum("storage_status", ["tested", "failed", "
 export const storageConfigs = pgTable(
   "storage_configs",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    orgId: cascadeUuid(() => organizations.id),
     kind: storageKindEnum().notNull(),
     /** `s3`: `{ endpoint, region, bucket, prefix, pathStyle, accessKeyId }` (no secret). */
     options: jsonb().$type<Record<string, unknown>>().notNull(),
@@ -81,10 +77,10 @@ export const storageConfigs = pgTable(
     fingerprint: text().notNull(),
     status: storageStatusEnum().notNull(),
     lastError: text(),
-    verifiedAt: timestamp({ withTimezone: true }),
+    verifiedAt: timestamptz(),
     createdByUserId: text().references(() => users.id, { onDelete: "set null" }),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
+    updatedAt: timestampNow(),
   },
   (t) => [
     index().on(t.orgId, t.status),
@@ -102,12 +98,8 @@ export const storageMigrationStatusEnum = pgEnum("storage_migration_status", ["r
 export const storageMigrations = pgTable(
   "storage_migrations",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    orgId: cascadeUuid(() => organizations.id),
     /** Target; null = platform storage. */
     toStorageConfigId: uuid(),
     status: storageMigrationStatusEnum().notNull().default("running"),
@@ -117,9 +109,9 @@ export const storageMigrations = pgTable(
     cursor: uuid(),
     error: text(),
     startedByUserId: text().references(() => users.id, { onDelete: "set null" }),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    finishedAt: timestamp({ withTimezone: true }),
+    createdAt: timestampNow(),
+    updatedAt: timestampNow(),
+    finishedAt: timestamptz(),
   },
   (t) => [index().on(t.orgId, t.createdAt)],
 );
@@ -133,12 +125,8 @@ export const storageMigrations = pgTable(
 export const auditLog = pgTable(
   "audit_log",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    orgId: cascadeUuid(() => organizations.id),
     /** `person`, `agent` or `system`. */
     actorType: text().notNull(),
     actorId: text(),
@@ -155,7 +143,7 @@ export const auditLog = pgTable(
     onBehalfOfUserId: text(),
     /** A tool call's: `done`, `failed`, `refused` or `pending` (waiting for a person). Null for the rest. */
     outcome: text().$type<AuditOutcome>(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
     /**
      * The workspace's hash chain (docs/adr/doug-0152-auditable-ai-governance.md): its place from 1, the hash of the row
      * before it and its own (`audit-chain.ts`). Null only on rows written before the chain, until `chainBackfill`.
@@ -193,15 +181,11 @@ export interface AuditCause {
 export const auditCheckpoints = pgTable(
   "audit_checkpoints",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    orgId: cascadeUuid(() => organizations.id),
     seq: bigint({ mode: "number" }).notNull(),
     hash: text().notNull(),
-    signedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    signedAt: timestampNow(),
     /** Base64 Ed25519 signature over `checkpointMessage` (`audit-chain.ts`). */
     signature: text().notNull(),
     /** The public key's fingerprint, so a rotated key still checks the checkpoints it signed. */
@@ -235,12 +219,8 @@ export const artifactKindEnum = pgEnum("artifact_kind", [
 export const artifacts = pgTable(
   "artifacts",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    orgId: cascadeUuid(() => organizations.id),
     kind: artifactKindEnum().notNull(),
     title: text().notNull(),
     channelId: uuid(),
@@ -269,7 +249,7 @@ export const artifacts = pgTable(
     createdById: text().notNull(),
     updatedByType: text().notNull(),
     updatedById: text().notNull(),
-    deletedAt: timestamp({ withTimezone: true }),
+    deletedAt: timestamptz(),
     /**
      * The Drive folder it is filed in (docs/adr/doug-0036-drive-folders.md); null: the top of the Drive. Filing never
      * changes who sees it. Created by `EXTRA_COLUMNS`.
@@ -279,9 +259,9 @@ export const artifacts = pgTable(
      * A draft: past this time with no new version it goes to the trash on its own (`trashExpiredDrafts`); null: kept.
      * Created by `EXTRA_COLUMNS`.
      */
-    expiresAt: timestamp({ withTimezone: true }),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamptz(),
+    createdAt: timestampNow(),
+    updatedAt: timestampNow(),
   },
   (t) => [index().on(t.orgId, t.updatedAt), index().on(t.channelId), uniqueIndex().on(t.conversationChannelId)],
 );
@@ -294,18 +274,14 @@ export const artifacts = pgTable(
 export const driveFolders = pgTable(
   "drive_folders",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    orgId: cascadeUuid(() => organizations.id),
     parentId: uuid().references((): AnyPgColumn => driveFolders.id, { onDelete: "set null" }),
     name: text().notNull(),
     createdByType: text().$type<"agent" | "person">().notNull(),
     createdById: text().notNull(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
+    updatedAt: timestampNow(),
   },
   (t) => [index("drive_folders_org").on(t.orgId, t.parentId)],
 );
@@ -314,13 +290,9 @@ export const driveFolders = pgTable(
 export const artifactVersions = pgTable(
   "artifact_versions",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
+    id: uuidV7PrimaryKey(),
     orgId: uuid().notNull(),
-    artifactId: uuid()
-      .notNull()
-      .references(() => artifacts.id, { onDelete: "cascade" }),
+    artifactId: cascadeUuid(() => artifacts.id),
     version: integer().notNull(),
     /** The storage it was written to (null = platform). Never changes except by a migration. */
     storageConfigId: uuid(),
@@ -337,7 +309,7 @@ export const artifactVersions = pgTable(
     authorType: text().notNull(),
     authorId: text().notNull(),
     runId: uuid(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
   },
   (t) => [unique().on(t.artifactId, t.version), index().on(t.orgId, t.storageConfigId)],
 );
@@ -350,15 +322,11 @@ export const artifactVersions = pgTable(
 export const artifactApprovals = pgTable(
   "artifact_approvals",
   {
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
-    artifactId: uuid()
-      .notNull()
-      .references(() => artifacts.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
+    artifactId: cascadeUuid(() => artifacts.id),
     version: integer().notNull(),
     approvedByUserId: text().references(() => users.id, { onDelete: "set null" }),
-    approvedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    approvedAt: timestampNow(),
   },
   (t) => [
     primaryKey({ columns: [t.artifactId, t.version] }),
@@ -375,12 +343,8 @@ export const artifactApprovals = pgTable(
 export const artifactUploads = pgTable(
   "artifact_uploads",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    orgId: cascadeUuid(() => organizations.id),
     agentId: uuid().notNull(),
     runId: uuid(),
     /** The run's channel and thread: completion acts as the agent there. */
@@ -402,9 +366,9 @@ export const artifactUploads = pgTable(
     artifactId: uuid(),
     version: integer(),
     error: text(),
-    expiresAt: timestamp({ withTimezone: true }).notNull(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    completedAt: timestamp({ withTimezone: true }),
+    expiresAt: timestamptz().notNull(),
+    createdAt: timestampNow(),
+    completedAt: timestamptz(),
   },
   (t) => [
     index().on(t.orgId, t.createdAt),
@@ -422,13 +386,11 @@ export const polls = pgTable(
     artifactId: uuid()
       .primaryKey()
       .references(() => artifacts.id, { onDelete: "cascade" }),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
     runId: uuid().notNull(),
-    closesAt: timestamp({ withTimezone: true }).notNull(),
-    closedAt: timestamp({ withTimezone: true }),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    closesAt: timestamptz().notNull(),
+    closedAt: timestamptz(),
+    createdAt: timestampNow(),
   },
   (t) => [index().on(t.orgId)],
 );
@@ -437,18 +399,12 @@ export const polls = pgTable(
 export const pollVotes = pgTable(
   "poll_votes",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
-    artifactId: uuid()
-      .notNull()
-      .references(() => polls.artifactId, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    orgId: cascadeUuid(() => organizations.id),
+    artifactId: cascadeUuid(() => polls.artifactId),
     userId: text().notNull(),
     option: integer().notNull(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
   },
   (t) => [uniqueIndex("poll_votes_choice").on(t.artifactId, t.userId, t.option), index().on(t.orgId)],
 );
@@ -464,13 +420,11 @@ export const choiceAnswers = pgTable(
     artifactId: uuid()
       .primaryKey()
       .references(() => artifacts.id, { onDelete: "cascade" }),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
     userId: text().notNull(),
     picks: integer().array().notNull(),
     messageId: uuid(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
   },
   (t) => [index().on(t.orgId)],
 );
@@ -483,18 +437,14 @@ export const choiceAnswers = pgTable(
 export const blockStates = pgTable(
   "block_states",
   {
-    artifactId: uuid()
-      .notNull()
-      .references(() => artifacts.id, { onDelete: "cascade" }),
+    artifactId: cascadeUuid(() => artifacts.id),
     version: integer().notNull(),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
     state: jsonb().$type<Record<string, unknown>>().notNull().default({}),
     changes: jsonb().$type<Record<string, { by: string; at: string; drawn?: number }>>().notNull().default({}),
     /** Goes up on every change: an app keeps the newest it heard (a reply and a socket event can cross). */
     rev: integer().notNull().default(0),
-    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestampNow(),
   },
   (t) => [primaryKey({ columns: [t.artifactId, t.version] }), index().on(t.orgId)],
 );

@@ -1,5 +1,6 @@
-import { dayMonthOrder, formatMoneyUsd } from "@dougbot/i18n/format";
+import { dateFormat, dayMonthOrder, formatMoneyUsd, perLocale } from "@dougbot/i18n/format";
 import { type AppLocale, appLocale } from "@dougbot/i18n/locale";
+import { wordPrefix } from "@dougbot/ui/clip";
 import type { TFunction } from "i18next";
 
 /**
@@ -16,59 +17,36 @@ export function formatUsd(locale: string, value: number) {
   return formatMoneyUsd(locale, value);
 }
 
+const numbers = (options: Intl.NumberFormatOptions) => perLocale((locale) => new Intl.NumberFormat(locale, options));
+const percent = numbers({ style: "percent", maximumFractionDigits: 0 });
+const precisePercent = numbers({ style: "percent", maximumFractionDigits: 1 });
+const whole = numbers({ maximumFractionDigits: 0 });
+const tenths = numbers({ maximumFractionDigits: 1 });
+const decimal = numbers({ maximumFractionDigits: 4 });
+const days = perLocale((locale) => new Intl.RelativeTimeFormat(locale, { numeric: "auto" }));
+const ordinals = perLocale((locale) => new Intl.PluralRules(locale, { type: "ordinal" }));
+
 /** Budget use: "37,5%", "12%", "<1%" (members never see money, only this). */
 export function formatPercent(locale: string, value: number) {
-  const fmt = (v: number, digits: number) =>
-    new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: digits }).format(v / 100);
-  if (value > 0 && value < 1) return `<${fmt(1, 0)}`;
-  return fmt(value, value < 10 ? 1 : 0);
+  if (value > 0 && value < 1) return `<${percent(locale).format(0.01)}`;
+  return (value < 10 ? precisePercent : percent)(locale).format(value / 100);
 }
 
 /** "1.240" */
-export const formatInt = (locale: string, value: number) => new Intl.NumberFormat(locale).format(Math.round(value));
+export const formatInt = (locale: string, value: number) => whole(locale).format(Math.round(value));
 
 /** "0,042" / "0.0001": a price of a fraction of a cent, in the locale's decimal sign. */
-export const formatDecimal = (locale: string, value: number) =>
-  new Intl.NumberFormat(locale, { maximumFractionDigits: 4 }).format(value);
+export const formatDecimal = (locale: string, value: number) => decimal(locale).format(value);
 
 /** "3,1 mi" / "12 mil" / "940" */
 export function formatTokensShort(t: TFunction, locale: string, value: number) {
-  const fmt = (v: number) => new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(v);
+  const fmt = (v: number) => tenths(locale).format(v);
   if (value >= 1_000_000) return t("format.tokensMillions", { value: fmt(value / 1_000_000) });
   if (value >= 10_000) return t("format.tokensThousands", { value: fmt(value / 1_000) });
   return formatInt(locale, value);
 }
 
-// A cached Intl formatter fixes its time zone. Two devices' zones can have the same offset today and
-// different offsets on the day of a message. Copy that instant's local calendar fields before formatting.
-// These formats show no zone name. A routine with an explicit zone uses the original instant instead.
-function localClock(date: Date) {
-  const clock = new Date(0);
-  clock.setUTCFullYear(date.getFullYear(), date.getMonth(), date.getDate());
-  clock.setUTCHours(date.getHours(), date.getMinutes(), date.getSeconds(), date.getMilliseconds());
-  return clock;
-}
-
-function makeDateFormat(locale: string, options: Intl.DateTimeFormatOptions) {
-  const fmt = new Intl.DateTimeFormat(locale, { timeZone: "UTC", ...options });
-  return {
-    hour12: fmt.resolvedOptions().hour12 === true,
-    format: (date: Date) => fmt.format(options.timeZone ? date : localClock(date)),
-    formatToParts: (date: Date) => fmt.formatToParts(options.timeZone ? date : localClock(date)),
-  };
-}
-
-const dateFormats = new Map<string, ReturnType<typeof makeDateFormat>>();
-
-function dateFormat(locale: string, options: Intl.DateTimeFormatOptions) {
-  const key = `${locale}|${JSON.stringify(options)}`;
-  let format = dateFormats.get(key);
-  if (!format) {
-    format = makeDateFormat(locale, options);
-    dateFormats.set(key, format);
-  }
-  return format;
-}
+export { dateFormat };
 
 /** Whether the locale writes 12-hour times ("1 PM") rather than 24-hour ("13:00"). */
 export function uses12h(locale: string) {
@@ -84,6 +62,21 @@ export function uses12h(locale: string) {
  * ones. Not plain "numeric" everywhere: some ICU builds then drop the 24-hour zero too ("8:39").
  */
 export const clockHour = (locale: string): "numeric" | "2-digit" => (uses12h(locale) ? "numeric" : "2-digit");
+
+/** Show both dates only for a thread that crosses local midnight. */
+export function timeSpan(locale: string, fromIso: string, toIso: string) {
+  const from = new Date(fromIso),
+    to = new Date(toIso);
+  const same = calendarDay(from) === calendarDay(to);
+  const fmt = dateFormat(locale, {
+    ...(!same && { day: "numeric", month: "short" }),
+    hour: clockHour(locale),
+    minute: "2-digit",
+  });
+  const a = fmt.format(from),
+    b = fmt.format(to);
+  return !same ? `${a} – ${b}` : a === b ? a : `${a}–${b}`;
+}
 
 /** "10:42", "8:39 PM" */
 export const formatTime = (locale: string, iso: string) =>
@@ -133,11 +126,12 @@ export const formatMonth = (locale: string, date: Date) => dateFormat(locale, { 
 export const formatMonthYear = (locale: string, iso: string) =>
   dateFormat(locale, { month: "long", year: "numeric" }).format(new Date(iso));
 
-const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+// Number the local dates on a UTC calendar. Local midnights can skip a whole date (Apia, 2011),
+// and Date.UTC(year, ...) would turn years 0–99 into 1900–1999.
+const calendarDay = (d: Date) => new Date(0).setUTCFullYear(d.getFullYear(), d.getMonth(), d.getDate()) / 86_400_000;
 
 /** Calendar distance in days (0 = today, 1 = yesterday). */
-export const daysBetween = (iso: string, now: Date) =>
-  Math.round((startOfDay(now) - startOfDay(new Date(iso))) / 86_400_000);
+export const daysBetween = (iso: string, now: Date) => calendarDay(now) - calendarDay(new Date(iso));
 
 /** When a conversation last spoke, at its row's end: "14:32" today, "26 nov" before. */
 export const rowTime = (locale: string, iso: string, now = new Date()) =>
@@ -211,14 +205,13 @@ const RELATIVE_DAYS: Record<AppLocale, readonly [string, string, string]> = {
 
 /** "ontem", "today", "明日": the language's word for the day `offset` (-1, 0, 1) away, lowercase where it writes it so. */
 export function relativeDay(locale: string, offset: -1 | 0 | 1): string {
-  if (typeof Intl.RelativeTimeFormat === "function")
-    return new Intl.RelativeTimeFormat(locale, { numeric: "auto" }).format(offset, "day");
+  if (typeof Intl.RelativeTimeFormat === "function") return days(locale).format(offset, "day");
   return RELATIVE_DAYS[appLocale([locale], true) ?? "en"][offset + 1] as string;
 }
 
 /** The ordinal plural form of `n` ("one" for 1st, "few" for 3rd), with English's and French's rules where Intl.PluralRules is missing (Hermes). */
 export function ordinalForm(locale: string, n: number): Intl.LDMLPluralRule {
-  if (typeof Intl.PluralRules === "function") return new Intl.PluralRules(locale, { type: "ordinal" }).select(n);
+  if (typeof Intl.PluralRules === "function") return ordinals(locale).select(n);
   const code = appLocale([locale], true);
   if (code === "fr") return n === 1 ? "one" : "other";
   if (code !== "en" || (n % 100 >= 11 && n % 100 <= 13)) return "other";
@@ -385,8 +378,7 @@ export const endOfDay = (ymd: string) => {
   return d.toISOString();
 };
 
-export const toYmd = (d: Date) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+export { ymd as toYmd } from "@dougbot/ui/calendar-days";
 
 /** Due date: "hoje", "amanhã", "24 out". */
 export function dueLabel(_t: TFunction, locale: string, ymd: string, now = new Date()) {
@@ -413,9 +405,11 @@ export function parseDayInput(value: string, now: Date, locale: string): string 
   const m = value.trim().match(/^(\d{1,2})[/.-](\d{1,2})(?:[/.-](\d{4}))?\.?$/);
   if (!m) return null;
   const [day, month] = dayMonthOrder(locale) === "dm" ? [Number(m[1]), Number(m[2])] : [Number(m[2]), Number(m[1])];
-  const d = new Date(Number(m[3] ?? now.getFullYear()), month - 1, day);
-  if (d.getDate() !== day || d.getMonth() !== month - 1) return null;
-  return toYmd(d);
+  // Calendar input has no zone. The multi-argument Date constructor maps years 00–99 to 1900–1999.
+  const d = new Date(0);
+  d.setUTCFullYear(Number(m[3] ?? now.getFullYear()), month - 1, day);
+  if (d.getUTCDate() !== day || d.getUTCMonth() !== month - 1) return null;
+  return d.toISOString().slice(0, 10);
 }
 
 /**
@@ -441,16 +435,13 @@ export function shortTarget(text: string, max = 40) {
     else if (first.includes(".")) out = first;
     else if (/\.[a-z0-9]{1,6}$/i.test(last)) out = last;
   }
-  if (out.length <= max) return out;
-  const cut = out.slice(0, max);
-  const space = cut.lastIndexOf(" ");
-  return space > max / 2 ? cut.slice(0, space) : cut;
+  return wordPrefix(out, max);
 }
 
 /** "1,2 s", "760 ms", "22 min", "1,5 h": a line's time, finer than the block's (and the work states' one clock). */
 export function formatLineTime(locale: string, ms: number) {
   if (ms < 1000) return `${Math.max(1, Math.round(ms))} ms`;
-  if (ms < 60_000) return `${new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(ms / 1000)} s`;
+  if (ms < 60_000) return `${tenths(locale).format(ms / 1000)} s`;
   if (ms < 3600_000) return `${Math.round(ms / 60_000)} min`;
-  return `${new Intl.NumberFormat(locale, { maximumFractionDigits: ms < 10 * 3600_000 ? 1 : 0 }).format(ms / 3600_000)} h`;
+  return `${(ms < 10 * 3600_000 ? tenths : whole)(locale).format(ms / 3600_000)} h`;
 }

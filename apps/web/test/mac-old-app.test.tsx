@@ -7,9 +7,9 @@ import type { DesktopRelease } from "@dougbot/client";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { I18nextProvider } from "react-i18next";
 import { InstallSteps } from "@/components/install/guide";
-import { createI18n } from "@/i18n";
 import { isNewerVersion, oldMacApp } from "@/lib/desktop";
 import { createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
+import { createI18n } from "./i18n";
 import { renderApp, settle } from "./render";
 
 // The Electron build needs macOS 13 and the Tauri apps ran on 11 (docs/adr/doug-0104-desktop-electron.md, addendum

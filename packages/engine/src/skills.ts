@@ -9,7 +9,7 @@ import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
 import { runAuthorityById } from "./authority";
 import { mapInBatches } from "./batches";
-import { cachesEnabled, hasOrgResource, markOrgResource } from "./cache";
+import { markOrgResource } from "./cache";
 import { activeConnections, type ConnectorDeps } from "./connectors/connections";
 import { holdsPersonRules } from "./context/skill-rules";
 import { SKILL_FILES } from "./doug-team/files.gen";
@@ -30,6 +30,7 @@ import { assertStorageRoom } from "./limits";
 import { marketplaceOriginForSkill, marketplaceOriginForSkills } from "./marketplace/origin";
 import type { MarketplaceOriginView } from "./marketplace/types";
 import { assertPublicHttpsUrl, type ResolveHost } from "./net-guard";
+import { mayHaveRows } from "./org-rows";
 import { can, type Membership, requirePermission } from "./organizations";
 import { skillWords } from "./skill-name";
 import { vaultPersonOfRun } from "./vault/access";
@@ -197,23 +198,11 @@ export type SkillFileStatus = "stored" | "script" | "ignored";
 /** A file by its name: text the model reads, a script, or a binary (an image, a PDF, anything else). */
 export function classifyFile(path: string): { mime: string; kind: "text" | "script" | "binary" } {
   const ext = /\.([a-z0-9]+)$/i.exec(path)?.[1]?.toLowerCase() ?? "";
-  const mime = SHOWABLE[ext];
+  const mime = Object.hasOwn(SHOWABLE, ext) && SHOWABLE[ext];
   if (mime) return { mime, kind: "text" };
-  const script = SKILL_SCRIPTS[ext];
+  const script = Object.hasOwn(SKILL_SCRIPTS, ext) && SKILL_SCRIPTS[ext];
   if (script) return { mime: script, kind: "script" };
   return { mime: Bun.file(path).type.split(";")[0] || "application/octet-stream", kind: "binary" };
-}
-
-/** The binary files a skill keeps: in the order given, while they fit `SKILL_LIMITS.assetBytes`. */
-function keptBinaries(files: { path: string; size: number }[]) {
-  const kept = new Set<string>();
-  let total = 0;
-  for (const f of files) {
-    if (classifyFile(f.path).kind !== "binary" || total + f.size > SKILL_LIMITS.assetBytes) continue;
-    total += f.size;
-    kept.add(f.path);
-  }
-  return kept;
 }
 
 /** A path in a skill's folder as written, with `/` separators and no leading `./` or `/`. */
@@ -234,23 +223,27 @@ export interface SkillFileInput {
   skippedSize?: number;
 }
 
-/** A skill folder's files → the SKILL.md (found at the root, or under one top folder) and the rest. */
-export function splitSkillFolder(files: SkillFileInput[]) {
-  // Dropped before the top folder is found: a folder zipped by the Mac's Finder also holds `__MACOSX/<folder>/._*`.
-  const normalized = files
+/** Ignore Finder metadata before resolving the top folder, budgeting or reading bytes. */
+function visibleFiles<T extends { path: string }>(files: T[]) {
+  const visible = files
     .map((f) => ({ ...f, path: safePath(f.path) }))
     .filter((f) => !f.path.split("/").some((p) => (p.startsWith(".") && p !== ".") || p === "__MACOSX"));
-  const firstSegments = new Set(normalized.map((f) => f.path.split("/")[0]));
-  let root = "";
-  if (!normalized.some((f) => f.path.toLowerCase() === "skill.md") && firstSegments.size === 1) {
-    root = `${[...firstSegments][0]}/`;
-  }
-  const inRoot = normalized
-    .filter((f) => f.path.startsWith(root))
-    .map((f) => ({ ...f, path: f.path.slice(root.length) }));
-  const main = inRoot.find((f) => f.path.toLowerCase() === "skill.md");
+  const prefix = visible[0]?.path.match(/^[^/]+\//)?.[0];
+  if (prefix && visible.every((f) => f.path.startsWith(prefix)))
+    for (const f of visible) f.path = f.path.slice(prefix.length);
+  return visible;
+}
+
+function splitManifest<T extends { path: string }>(visible: T[]) {
+  const [main, ...extra] = visible.filter((f) => f.path.toLowerCase() === "skill.md");
   if (!main) throw new ValidationError("No SKILL.md at the top of the skill folder", "skill.no_skill_md_zip");
-  return { skillMd: new TextDecoder().decode(main.data), files: inRoot.filter((f) => f !== main) };
+  if (extra.length) throw duplicatePath(main.path);
+  return { main, files: visible.filter((f) => f !== main) };
+}
+
+export function splitSkillFolder(files: SkillFileInput[]) {
+  const { main, files: rest } = splitManifest(visibleFiles(files));
+  return { skillMd: new TextDecoder().decode(main.data), files: rest };
 }
 
 export interface SkillDeps {
@@ -541,7 +534,7 @@ const MB = 1024 * 1024;
  * A skill whose files have these paths and sizes within the limits, refused as an upload is. Binaries (images, PDFs,
  * videos) count as files, not toward the size: past `SKILL_LIMITS.assetBytes` they are only listed.
  */
-function assertSkillSize(files: { path: string; size: number }[]) {
+function planEntries<T extends { path: string; size: number; skippedSize?: number }>(files: T[]) {
   const { maxFiles, maxBytes } = SKILL_LIMITS;
   if (files.length > maxFiles) {
     throw new ValidationError(`This skill has ${files.length} files (max ${maxFiles})`, "skill.too_many_files", {
@@ -549,7 +542,19 @@ function assertSkillSize(files: { path: string; size: number }[]) {
       max: maxFiles,
     });
   }
-  const bytes = files.reduce((n, f) => n + (classifyFile(f.path).kind === "binary" ? 0 : f.size), 0);
+  let bytes = 0;
+  let remaining = SKILL_LIMITS.assetBytes;
+  const seen = new Set<string>();
+  const entries = files.map((f) => {
+    if (seen.has(f.path)) throw duplicatePath(f.path);
+    seen.add(f.path);
+    const { mime, kind } = classifyFile(f.path);
+    let status: SkillFileStatus = kind === "script" ? "script" : "stored";
+    if (kind !== "binary") bytes += f.size;
+    else if (f.skippedSize !== undefined || f.size > remaining) status = "ignored";
+    else remaining -= f.size;
+    return { ...f, mime, status };
+  });
   if (bytes > maxBytes) {
     const [size, max] = [Math.ceil((bytes / MB) * 10) / 10, maxBytes / MB];
     throw new ValidationError(`This skill has ${size} MB of text and scripts (max ${max} MB)`, "skill.too_large", {
@@ -557,35 +562,23 @@ function assertSkillSize(files: { path: string; size: number }[]) {
       max,
     });
   }
+  return entries;
 }
 
-/** Where a version's files go and how each is kept, refused before the skill or any file is written. */
+const duplicatePath = (path: string) => new ValidationError(`Two files share the path ${path}`, "skill.duplicate_path");
+
 async function planFiles(deps: SkillDeps, orgId: string, files: SkillFileInput[]) {
-  assertSkillSize(files.map((f) => ({ path: f.path, size: f.skippedSize ?? f.data.byteLength })));
-  // Two entries that normalize to the same path would share one blob key: the second's bytes overwrite
-  // the first on disk while its row insert is dropped on the unique key, so the stored size stops matching disk.
-  const normalized = files.map((f) => ({ ...f, path: safePath(f.path) }));
-  const seen = new Set<string>();
-  for (const { path } of normalized) {
-    if (seen.has(path)) throw new ValidationError(`Two files share the path ${path}`, "skill.duplicate_path");
-    seen.add(path);
-  }
-  const location = await deps.blobs.forOrg(orgId);
-  const kept = keptBinaries(
-    normalized.filter((n) => n.skippedSize === undefined).map((n) => ({ path: n.path, size: n.data.byteLength })),
+  const entries = planEntries(
+    files.map((f) => ({ ...f, path: safePath(f.path), size: f.skippedSize ?? f.data.byteLength })),
   );
-  const planned = normalized.map((n) => {
-    const { mime, kind } = classifyFile(n.path);
-    const status: SkillFileStatus =
-      kind === "text" ? "stored" : kind === "script" ? "script" : kept.has(n.path) ? "stored" : "ignored";
-    return {
-      path: n.path,
-      data: status === "ignored" ? new Uint8Array() : n.data,
-      size: n.skippedSize ?? n.data.byteLength,
-      mime,
-      status,
-    };
-  });
+  const planned = entries.map(({ path, mime, status, size, data }) => ({
+    path,
+    mime,
+    status,
+    size,
+    data: status === "ignored" ? new Uint8Array() : data,
+  }));
+  const location = await deps.blobs.forOrg(orgId);
   // The workspace's own bucket counts against no limit of ours. Storing no file (the skill's text is in the database)
   // takes no room, even past a limit lowered below what the workspace already keeps.
   const stored = planned.filter((p) => p.status !== "ignored").reduce((n, p) => n + p.data.byteLength, 0);
@@ -779,11 +772,9 @@ export async function importSkillZip(
 
 /** The skill a zip of its folder holds (`SKILL.md` at its top or in its one folder), nothing saved. */
 async function zipSkill(zip: Uint8Array) {
-  const entries = listZip(zip).filter((e) => !e.symlink);
   return repositorySkill(
     async (e) => inflateZipEntry(zip, e),
-    "",
-    entries.map((e) => [e.path, e]),
+    listZip(zip).filter((e) => !e.symlink),
   );
 }
 
@@ -794,10 +785,7 @@ async function zipSkill(zip: Uint8Array) {
 export async function skillOfFolderFiles(files: { path: string; data: Uint8Array }[]) {
   return repositorySkill(
     async (f) => f.data,
-    "",
-    files.map(
-      (f) => [f.path, { size: f.data.byteLength, data: f.data }] as [string, { size: number; data: Uint8Array }],
-    ),
+    files.map((f) => ({ ...f, size: f.data.byteLength })),
   );
 }
 
@@ -1408,39 +1396,39 @@ export async function hiddenRepository(deps: GithubReadDeps, orgId: string, targ
  * The skill folders at or below `folder`, each with its SKILL.md, by path. A SKILL.md inside another skill's folder
  * is a file of that skill, not a skill of its own.
  */
-function skillFolders<E>(files: ReadonlyMap<string, E>, folder: string) {
-  const depth = (dir: string) => (dir ? dir.split("/").length : 0);
+function skillFolders<E extends { size: number }>(files: ReadonlyMap<string, E>, folder: string) {
   const prefix = folder ? `${folder}/` : "";
-  const found = [...files]
-    .filter(([path]) => path.startsWith(prefix) && /(^|\/)skill\.md$/i.test(path))
-    .map(([path, entry]) => [parentOf(path), entry] as const)
-    .filter(([dir]) => depth(dir) - depth(folder) <= SKILL_SEARCH.depth)
-    .sort(([a], [b]) => depth(a) - depth(b));
-  const skills = new Map<string, E>();
-  for (const [dir, entry] of found) if (folderOf(skills, dir) === undefined) skills.set(dir, entry);
-  return new Map([...skills].sort(([a], [b]) => (a < b ? -1 : 1)));
+  const found = new Map<string, { path: string; size: number; entry: E }[]>();
+  // Sorting directories puts a parent before its descendants and fixes the choice order.
+  const dirs = [...files.keys()]
+    .filter((path) => path.startsWith(prefix) && /(^|\/)skill\.md$/i.test(path))
+    .map(parentOf)
+    .sort();
+  for (const dir of dirs) {
+    const relative = dir.slice(prefix.length);
+    if (relative && relative.split("/").length > SKILL_SEARCH.depth) continue;
+    if (folderOf(found, dir) === undefined) found.set(dir, []);
+  }
+  return found;
 }
 
-/**
- * A skill folder (`inside`: its files), within the limits by their declared sizes before anything is read: binaries
- * past `SKILL_LIMITS.assetBytes` are listed, never read.
- */
-async function repositorySkill<E extends { size: number }>(
-  read: (entry: E) => Promise<Uint8Array>,
-  dir: string,
-  inside: [string, E][],
+/** Validate the entire manifest before reading bytes, including when previewing a GitHub choice. */
+function folderPlan<T extends { path: string; size: number }>(files: T[]) {
+  return splitManifest(planEntries(visibleFiles(files)));
+}
+
+async function repositorySkill<T extends { path: string; size: number }>(
+  read: (entry: T) => Promise<Uint8Array>,
+  inside: T[],
 ) {
-  const prefix = dir ? `${dir}/` : "";
-  const listed = inside.map(([path, entry]) => ({ path: path.slice(prefix.length), size: entry.size, entry }));
-  assertSkillSize(listed);
-  const kept = keptBinaries(listed);
-  const loaded = await mapInBatches(listed, BLOB_BATCH, async ({ path, size, entry }) =>
-    classifyFile(path).kind === "binary" && !kept.has(path)
-      ? { path, data: new Uint8Array(), skippedSize: size }
-      : { path, data: await read(entry) },
+  const { main, files } = folderPlan(inside);
+  const skill = parseSkillMarkdown(new TextDecoder().decode(await read(main)));
+  const loaded = await mapInBatches(files, BLOB_BATCH, async (entry) =>
+    entry.status === "ignored"
+      ? { path: entry.path, data: new Uint8Array(), skippedSize: entry.size }
+      : { path: entry.path, data: await read(entry) },
   );
-  const { skillMd, files } = splitSkillFolder(loaded);
-  return { ...parseSkillMarkdown(skillMd), files };
+  return { ...skill, files: loaded };
 }
 
 /**
@@ -1497,39 +1485,33 @@ async function readGithubLink(
   const target = parseGithubUrl(url);
   const folder = target.kind === "file" ? parentOf(target.path) : target.path;
   const repository = await linkRepository(deps, orgId, target, folder, through, byFolder);
-  const folders = skillFolders(repository.files, folder);
+  const found = skillFolders(repository.files, folder);
   const repo = `${target.owner}/${target.repo}`;
-  if (folders.size === 0) {
+  if (found.size === 0) {
     const where = folder ? `${repo}/${folder}` : repo;
     throw new ValidationError(`No SKILL.md in ${where} or the folders inside it`, "skill.no_skill_md", { path: where });
   }
-  if (folders.size > SKILL_SEARCH.max) {
+  if (found.size > SKILL_SEARCH.max) {
     throw new ValidationError(
       `That link holds more than ${SKILL_SEARCH.max} skills. Link one of its folders.`,
       "skill.too_many_skills",
       { max: SKILL_SEARCH.max },
     );
   }
-  type Entry = { size: number };
-  const found = new Map([...folders].map(([dir, skillMd]) => [dir, { skillMd, files: [] as [string, Entry][] }]));
-  // Every skill's files in one pass: no skill folder holds another.
-  for (const file of repository.files) {
-    const dir = folderOf(found, parentOf(file[0]));
-    if (dir !== undefined) found.get(dir)?.files.push(file);
+  for (const [path, entry] of repository.files) {
+    const dir = folderOf(found, parentOf(path));
+    if (dir !== undefined)
+      found.get(dir)?.push({ path: dir ? path.slice(dir.length + 1) : path, size: entry.size, entry });
   }
-  /** The skill at `dir`, refused past the skill limits. */
   const skillIn = (dir: string) => {
-    const skill = found.get(dir);
-    if (!skill) throw new ValidationError(`That link holds no skill at ${dir}`);
-    assertSkillSize(skill.files.map(([path, entry]) => ({ path, size: entry.size })));
-    return skill;
+    const files = found.get(dir);
+    if (!files) throw new ValidationError(`That link holds no skill at ${dir}`);
+    return files;
   };
-  /** The skill at `dir` from its SKILL.md alone, refused as installing it would be for its limits or its text. */
   const about = async (dir: string) =>
-    parseSkillMarkdown(new TextDecoder().decode(await repository.read(skillIn(dir).skillMd)));
-  /** The skill at `dir`, ready to save: from the link itself when it points at the skill, else from its folder. */
+    parseSkillMarkdown(new TextDecoder().decode(await repository.read(folderPlan(skillIn(dir)).main.entry)));
   const skillAt = async (dir: string) => {
-    const skill = await repositorySkill(repository.read, dir, skillIn(dir).files);
+    const skill = await repositorySkill((f) => repository.read(f.entry), skillIn(dir));
     return {
       ...skill,
       sourceHash: skillSourceHash(skill),
@@ -1634,8 +1616,9 @@ export async function importSkillFromUrl(
         ),
       ),
     );
+  const bySlug = new Map(same.map((k) => [k.slug, k]));
   for (const c of choices) {
-    const hit = same.find((k) => k.slug === c.name);
+    const hit = bySlug.get(c.name);
     if (hit) c.replaces = hit.deletedAt ? "removed" : "installed";
   }
   return { choices, ...(skipped.length > 0 ? { skipped } : {}), ...(link.via ? { via: link.via } : {}) };
@@ -1651,7 +1634,7 @@ async function turnOnFor(deps: SkillDeps, actorId: string, orgId: string, agentI
   const agent = await getAgent(deps.db, orgId, agentId);
   if (!agent || agent.archivedAt) return;
   try {
-    await setAgentSkills(
+    await writeAgentSkills(
       deps.db,
       actorId,
       orgId,
@@ -1689,12 +1672,14 @@ export async function importPickedSkills(
   const dirs = [...new Set(paths)];
   // Every pick's limits and text are checked before any is saved, by the SKILL.md alone: its files are inflated one
   // skill at a time, since a small archive can declare the most a skill keeps for each of the 100 it may hold.
-  const names: string[] = [];
+  const names = new Set<string>();
+  let twin: string | undefined;
   for (const dir of dirs) {
     if (!link.found.has(dir)) throw new ValidationError(`That link holds no skill at ${dir}`);
-    names.push((await named(dir, () => link.about(dir))).name);
+    const { name } = await named(dir, () => link.about(dir));
+    if (names.has(name)) twin ??= name;
+    names.add(name);
   }
-  const twin = names.find((name, i) => names.indexOf(name) !== i);
   if (twin) throw new ValidationError(`Two of the skills picked are named ${twin}. Pick one of them.`);
   const installed: SkillDetail[] = [];
   for (const dir of dirs) {
@@ -1787,6 +1772,37 @@ export async function listSkills(db: Database, actorId: string, orgId: string, o
   return skillsWithCounts(db, actorId, orgId, options.others === true && can(membership, "manage_agents"));
 }
 
+function activeAssignments(orgId: string) {
+  return and(
+    eq(agentSkills.orgId, orgId),
+    eq(schema.agents.orgId, orgId),
+    eq(agentSkills.enabled, true),
+    isNull(schema.agents.archivedAt),
+  );
+}
+
+/** The library needs names in directory order only for the team's skills and the viewer's own. */
+export async function skillUsage(db: Database, actorId: string, orgId: string) {
+  await requirePermission(db, actorId, orgId, "manage_agents");
+  return db
+    .select({
+      agentId: agentSkills.agentId,
+      skillIds: sql<string[]>`json_agg(${agentSkills.skillId} order by ${agentSkills.skillId})`,
+    })
+    .from(agentSkills)
+    .innerJoin(schema.agents, eq(schema.agents.id, agentSkills.agentId))
+    .innerJoin(skills, eq(skills.id, agentSkills.skillId))
+    .where(
+      and(
+        activeAssignments(orgId),
+        eq(skills.orgId, orgId),
+        isNull(skills.deletedAt),
+        or(isNull(skills.ownerUserId), eq(skills.ownerUserId, actorId)),
+      ),
+    )
+    .groupBy(agentSkills.agentId);
+}
+
 /** `listSkills`' rows once its caller checked who may see everyone else's personal skills (`others`). */
 async function skillsWithCounts(db: Database, actorId: string, orgId: string, others: boolean) {
   const rows = await db
@@ -1810,7 +1826,7 @@ async function skillsWithCounts(db: Database, actorId: string, orgId: string, ot
     .select({ skillId: agentSkills.skillId, n: sql<number>`count(*)::int` })
     .from(agentSkills)
     .innerJoin(schema.agents, eq(schema.agents.id, agentSkills.agentId))
-    .where(and(eq(agentSkills.orgId, orgId), eq(agentSkills.enabled, true), isNull(schema.agents.archivedAt)))
+    .where(activeAssignments(orgId))
     .groupBy(agentSkills.skillId);
   const byId = new Map(counts.map((c) => [c.skillId, Number(c.n)]));
   const visible = rows.filter((r) => !r.ownerUserId || r.ownerUserId === actorId);
@@ -1939,10 +1955,7 @@ export async function writeSkillChange(
   const skillDeps = { db: deps.db, blobs: deps.blobs };
   const planned = await planFiles(skillDeps, s.orgId, change.files);
   const changed = new Set(planned.files.map((f) => f.path));
-  assertSkillSize([
-    ...(await skillFilesOf(deps.db, s)).filter((f) => !changed.has(f.path)),
-    ...planned.files.map((f) => ({ path: f.path, size: f.size })),
-  ]);
+  planEntries([...(await skillFilesOf(deps.db, s)).filter((f) => !changed.has(f.path)), ...planned.files]);
   const row = await writeSkillVersion(deps.db, s, text);
   await deps.db
     .delete(skillFiles)
@@ -2129,10 +2142,11 @@ export async function agentMadeSkills(db: Database, actorId: string, orgId: stri
         )
         .orderBy(schema.agentActions.targetId, sql`${schema.agentActions.createdAt} desc`)
     : [];
+  const byId = new Map(rows.map((row) => [row.id, row]));
   const revertible = new Set(
     changes
       .filter((c) => {
-        const row = rows.find((r) => r.id === c.targetId);
+        const row = c.targetId ? byId.get(c.targetId) : undefined;
         return (
           typeof (c.before as { body?: unknown } | null)?.body === "string" &&
           (c.after as { body?: unknown } | null)?.body === row?.body
@@ -2174,7 +2188,7 @@ export async function agentSkillList(db: Database, actorId: string, orgId: strin
  * Turns skills on or off for an agent: who edits it (`editsAgent`: its owner, who manages it, its "Quem pode editar",
  * ADR 0085 addendum of 2026-11-17).
  */
-export async function setAgentSkills(
+export async function writeAgentSkills(
   db: Database,
   actorId: string,
   orgId: string,
@@ -2187,24 +2201,31 @@ export async function setAgentSkills(
   if (!editsAgent(agent, actorId, membership)) {
     throw new ForbiddenError("Only who can edit the agent changes its skills");
   }
-  const ids = [...new Set(input.map((i) => i.skillId))];
+  // A single upsert may touch each pair once. Check every original request before
+  // writing the last value for each skill, and retain the whole sequence in the audit.
+  const changes = new Map(input.map((i) => [i.skillId, i.enabled]));
+  const ids = [...changes.keys()];
   if (ids.length > 0) {
     const found = await db
       .select({ id: skills.id, ownerUserId: skills.ownerUserId, enabled: agentSkills.enabled })
       .from(skills)
-      .leftJoin(agentSkills, and(eq(agentSkills.skillId, skills.id), eq(agentSkills.agentId, agentId)))
+      .leftJoin(
+        agentSkills,
+        and(eq(agentSkills.orgId, orgId), eq(agentSkills.skillId, skills.id), eq(agentSkills.agentId, agentId)),
+      )
       .where(and(eq(skills.orgId, orgId), inArray(skills.id, ids), isNull(skills.deletedAt)));
     if (found.length !== ids.length) throw new ValidationError("Every skill must belong to this organization");
     // Someone else's personal skill may be turned off here, never on: only its person gives it to an agent.
     const others = new Map(found.filter((f) => f.ownerUserId && f.ownerUserId !== actorId).map((f) => [f.id, f]));
     if (input.some((i) => i.enabled && others.has(i.skillId) && others.get(i.skillId)?.enabled !== true))
       throw new ForbiddenError("Only its person turns a personal skill on for an agent");
-  }
-  for (const i of input) {
     await db
       .insert(agentSkills)
-      .values({ orgId, agentId, skillId: i.skillId, enabled: i.enabled })
-      .onConflictDoUpdate({ target: [agentSkills.agentId, agentSkills.skillId], set: { enabled: i.enabled } });
+      .values(Array.from(changes, ([skillId, enabled]) => ({ orgId, agentId, skillId, enabled })))
+      .onConflictDoUpdate({
+        target: [agentSkills.agentId, agentSkills.skillId],
+        set: { enabled: sql`excluded.enabled` },
+      });
   }
   await recordAudit(db, {
     orgId,
@@ -2213,6 +2234,12 @@ export async function setAgentSkills(
     target: { type: "agent", id: agentId },
     details: { skills: input },
   });
+}
+
+/** The settings screen needs the updated list. Background writes can skip that read. */
+export async function setAgentSkills(...args: Parameters<typeof writeAgentSkills>) {
+  await writeAgentSkills(...args);
+  const [db, actorId, orgId, agentId] = args;
   return agentSkillList(db, actorId, orgId, agentId);
 }
 
@@ -2327,13 +2354,7 @@ const hasText = (skill: { houseSkill: string | null }, own: boolean) =>
 
 /** The agent's enabled skills a run may use (name and description only: the body loads on demand). */
 export async function enabledSkills(db: Database, orgId: string, agentId: string, runId?: string | null) {
-  if (cachesEnabled()) {
-    const hasSkills = await hasOrgResource(orgId, "skills", async () => {
-      const [row] = await db.select({ id: skills.id }).from(skills).where(eq(skills.orgId, orgId)).limit(1);
-      return Boolean(row);
-    });
-    if (!hasSkills) return [];
-  }
+  if (!(await mayHaveRows(db, orgId, "skills"))) return [];
   const rows = await db
     .select({
       id: skills.id,

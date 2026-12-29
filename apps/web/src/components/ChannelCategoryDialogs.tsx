@@ -389,7 +389,7 @@ export function MoveChannelDialog({
         onSuccess: () => {
           onOpenChange(false);
           toast.show(t("channelCategories.moved", { channel: channel.name, name: destName }), "info", {
-            label: t("channelCategories.undo"),
+            label: t("common.undo"),
             run: () => place.mutate({ channelId: channel.id, categoryId: current === NONE ? null : current }),
           });
         },

@@ -9,7 +9,7 @@ import {
   useChannels,
   usePeople,
 } from "@dougbot/client";
-import { WORK_TICK_MS, type WorkLine, workDetail, workLine } from "@dougbot/client/lib/agent-work";
+import { WORK_TICK_MS, type WorkLine, workDetail, workLine, workPlaceNames } from "@dougbot/client/lib/agent-work";
 import { lowerFirst } from "@dougbot/client/lib/format";
 import { aiStateOf } from "@dougbot/client/lib/no-ai";
 import {
@@ -22,7 +22,9 @@ import {
   clearsText,
   isOutOfOffice,
   type LIMIT_ICON,
+  liveLine,
 } from "@dougbot/client/lib/presence";
+import { rowLookup } from "@dougbot/client/lib/row-lookup";
 import type { TFunction } from "i18next";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
@@ -62,21 +64,22 @@ type PresenceInputs = [
 ];
 
 const presences = new Map<string, { inputs: PresenceInputs; presence: PresenceOf }>();
+const byUser = rowLookup<Person>((p) => p.userId, "last");
+const byAgent = rowLookup<AgentStatus>((a) => a.agentId, "last");
 
 function buildPresence([, peopleData, agentsData, aiData, t, language]: PresenceInputs): PresenceOf {
-  const byUser = new Map((peopleData ?? []).map((p) => [p.userId, p]));
-  const byAgent = new Map((agentsData ?? []).map((a) => [a.agentId, a]));
   return {
     person: (userId) => {
-      const p = byUser.get(userId);
-      return p ? { presence: p.presence, status: p.status } : null;
+      const p = byUser(peopleData, userId);
+      return p ? { presence: p.presence, status: liveLine(p.status) } : null;
     },
     agent: (agentId) => {
       if (!agentsData) return null;
-      const status = byAgent.get(agentId);
+      const status = byAgent(agentsData, agentId);
       const { presence, noAi } = agentFaceOf(status, aiStateOf(aiData, agentId));
       // Without an AI it does nothing: no line either.
-      const line = !noAi && status?.status ? agentStatusText(t, status.status, language) : null;
+      const current = liveLine(noAi ? null : status?.status);
+      const line = current ? agentStatusText(t, current, language) : null;
       return { presence, work: status?.work ?? null, line, status, noAi };
     },
   };
@@ -117,19 +120,7 @@ export function useAgentWorkLine(agentId: string | null | undefined, here?: stri
   const channels = useChannels(orgId).data;
   const work = usePresenceOf().agent(agentId ?? "")?.work ?? null;
   const now = useNow(WORK_TICK_MS);
-  return agentId
-    ? workLine(
-        t,
-        i18n.language,
-        work,
-        {
-          agentName: (id) => dir.agentById.get(id)?.name,
-          channelName: (id) => channels?.find((c) => c.id === id)?.name,
-          here: here ?? null,
-        },
-        now,
-      )
-    : null;
+  return agentId ? workLine(t, i18n.language, work, workPlaceNames(dir.agentById, channels, here), now) : null;
 }
 
 /** Your own row in the people: your presence as you see it (hidden stays hidden) and your line. */
@@ -191,16 +182,8 @@ export function useAgentProfileStatus(agentId: string, name: string): AgentProfi
   const key = agentWhyKey(shown.presence, shown.noAi);
   const why = key
     ? t(`presence.agentWhy.${key}`)
-    : workDetail(
-        t,
-        shown.work,
-        {
-          agentName: (id) => dir.agentById.get(id)?.name,
-          channelName: (id) => channels?.find((c) => c.id === id)?.name,
-        },
-        i18n.language,
-      );
-  const own = shown.status?.status;
+    : workDetail(t, shown.work, workPlaceNames(dir.agentById, channels), i18n.language);
+  const own = liveLine(shown.status?.status);
   const until = own?.until ?? null;
   const note = !own
     ? ""

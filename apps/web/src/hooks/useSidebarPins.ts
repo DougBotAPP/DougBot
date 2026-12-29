@@ -1,23 +1,6 @@
-import type { SidebarPins } from "@dougbot/client";
 import { keys, useAgentGroups, useChannels, useDms, useSetSidebarView, useSidebarView } from "@dougbot/client";
-import { hiddenAgentIds } from "@dougbot/client/lib/audience";
-import { frontRow } from "@dougbot/client/lib/dm-tabs";
-import { isRightHand } from "@dougbot/client/lib/right-hand";
-import {
-  dayOnePins,
-  movePin,
-  type PinKind,
-  type PinsChange,
-  pinAt,
-  pinKey,
-  pinnedOrder,
-  pinOfKey,
-  pinsOf,
-  SIDEBAR_PIN_LIMIT,
-  SIDEBAR_VIEW_DEFAULT,
-  togglePin,
-  unpinKey,
-} from "@dougbot/client/lib/sidebar-view";
+import { opensDm } from "@dougbot/client/lib/audience";
+import { type PinKind, SIDEBAR_VIEW_DEFAULT, sidebarPins } from "@dougbot/client/lib/sidebar-view";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
@@ -45,80 +28,29 @@ export function useSidebarPins() {
   const dms = useDms(org.id).data;
   const groups = useAgentGroups(org.id).data;
   const channels = useChannels(org.id).data;
-  const hidden = hiddenAgentIds(org, dir.agents);
-  const listed = dir.agents.filter((a) => !hidden.has(a.id));
-  const lastActive = new Map<string, string>();
-  for (const d of (dms ?? []).map(frontRow))
-    if (d.with.type === "agent" && d.lastMessage) lastActive.set(d.with.id, d.lastMessage.createdAt);
-  const dayOne = dayOnePins(
-    listed.filter((a) => !isRightHand(a)),
-    me.user.id,
-    lastActive,
+  const controls = sidebarPins({
+    view,
+    setView,
+    agents: dir.agents.filter(opensDm),
+    me: me.user.id,
+    dms,
     groups,
-  );
-  // A pin of something no longer in these lists holds no place.
-  const known = {
-    agents: listed.map((a) => a.id),
-    channels: channels?.filter((c) => c.isMember).map((c) => c.id),
+    loading: viewLoading,
     people: dir.members.map((m) => m.userId),
-  };
-  const pins = viewLoading ? { agents: [], channels: [], people: [] } : pinsOf(view, dayOne, known);
-  const order = pinnedOrder(pins, view.pinOrder);
-  const full = (kind: PinKind) => toast.show(t(`sidebarPins.full.${kind}`), "info");
-  const toggle = (kind: PinKind, id: string) => {
-    if (!togglePin(pins, kind, id)) {
-      full(kind);
-      return;
-    }
-    const key = pinKey(kind, id);
-    setView((now) => {
-      const from = pinsOf(now, dayOne, known);
-      // Taken off, it keeps no place in the strip's order: pinned again it stands where a new pin does.
-      return { ...now, pins: togglePin(from, kind, id) ?? from, pinOrder: now.pinOrder?.filter((k) => k !== key) };
-    });
-  };
-  /**
-   * A change to the strip, made from the view as it is when it is saved: nothing is sent when it changes nothing, and
-   * a list that holds the limit says so.
-   */
-  const change = (key: string, make: (pins: SidebarPins, order: readonly string[]) => PinsChange | "full" | null) => {
-    const tried = make(pins, view.pinOrder ?? []);
-    if (tried === "full") {
-      const pin = pinOfKey(key);
-      if (pin) full(pin.kind);
-    }
-    if (!tried || tried === "full") return;
-    setView((now) => {
-      const next = make(pinsOf(now, dayOne, known), now.pinOrder ?? []);
-      return next && next !== "full" ? { ...now, ...next } : now;
-    });
-  };
+    channels: channels?.filter((c) => c.isMember).map((c) => c.id),
+    full: (kind) => toast.show(t(`sidebarPins.full.${kind}`), "info"),
+  });
   return {
     view,
     setView,
-    pins,
-    isPinned: (kind: PinKind, id: string) => pins[kind].includes(id),
-    toggle,
-    /** What is pinned, as conversation keys (`a:`, `p:`, `c:`) in the order the strip of faces shows them. */
-    order,
-    /** A pinned conversation to another place of the strip (`to`: where it stands once there, 0 first). */
-    move: (key: string, to: number) => change(key, (p, o) => movePin(p, o, key, to)),
-    /** A conversation pinned at a place of the strip; its list's limit is said when it has no room. */
-    pinAt: (key: string, to: number) => change(key, (p, o) => pinAt(p, o, key, to)),
-    /** A conversation off the pinned, the others where they are. */
-    unpin: (key: string) => change(key, (p, o) => unpinKey(p, o, key)),
-    /** Whether a conversation not pinned yet has room in its list. */
-    hasRoom: (key: string) => {
-      const pin = pinOfKey(key);
-      return pin !== null && pins[pin.kind].length < SIDEBAR_PIN_LIMIT;
-    },
+    ...controls,
     /** "Fixar no topo" / "Tirar do topo" for a row's menus. */
     entry: (kind: PinKind, id: string): MenuEntry => ({
       kind: "item",
       id: "pin",
-      label: pins[kind].includes(id) ? t("sidebarPins.unpin") : t("sidebarPins.pin"),
+      label: controls.isPinned(kind, id) ? t("sidebarPins.unpin") : t("sidebarPins.pin"),
       icon: "pin",
-      run: () => toggle(kind, id),
+      run: () => controls.toggle(kind, id),
     }),
   };
 }

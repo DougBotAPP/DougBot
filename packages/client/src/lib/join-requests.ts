@@ -1,6 +1,14 @@
 import type { TFunction } from "i18next";
-import type { AuthConfig, InvitationEmailState, InvitationPreview, JoinApproval } from "../api/types";
+import type {
+  AuthConfig,
+  BatchInviteResult,
+  InvitationEmailState,
+  InvitationPreview,
+  InvitationWithStatus,
+  JoinApproval,
+} from "../api/types";
 import { daysBetween, formatShortDate, relativeTime } from "./format";
+import { addressesIn } from "./text";
 
 /**
  * Whether this server sends email (`auth-config`'s `passwordReset`), so invitations and their requests can go by
@@ -111,4 +119,109 @@ export function askView(preview: Pick<InvitationPreview, "closed" | "you">, sent
   if (status === "approved") return { state: "approvedEmail" };
   if (sent || status === "pending") return { state: "sent" };
   return { state: "form" };
+}
+
+/** What a suggestion's refusal says, about the person suggested (the server's codes, ADR 0090 §7). */
+export function suggestRefusal(code: string | null | undefined) {
+  return code && Object.hasOwn(SUGGEST_REFUSALS, code) ? SUGGEST_REFUSALS[code] : undefined;
+}
+
+const SUGGEST_REFUSALS: Record<string, "member" | "invited" | "waiting" | "full" | "invalid" | undefined> = {
+  "join.member": "member",
+  "join.invited": "invited",
+  "join.waiting": "waiting",
+  "join.full": "full",
+  "join.invalid_email": "invalid",
+};
+
+/** "agora", "há 2 h", "ontem", "em 22 out": when something happened, to follow a verb. */
+export function whenWords(t: TFunction, locale: string, iso: string, now = new Date()) {
+  if (daysBetween(iso, now) > 1) return t("members.when.on", { date: formatShortDate(locale, iso) });
+  return relativeTime(t, locale, iso, now);
+}
+
+/** An address on Convidar pessoas: what was typed, and whether it reads as an e-mail. */
+export interface InviteAddress {
+  email: string;
+  valid: boolean;
+}
+
+/** The new addresses in `text`, after the chips already there (the invite dialog's and the onboarding's). */
+export const chipsFrom = (text: string, known: readonly InviteAddress[]): InviteAddress[] => {
+  const seen = new Set(known.map((c) => c.email));
+  return addressesIn(text).filter((a) => !seen.has(a.email));
+};
+
+/** What becomes of an address: goes out, needs fixing, or is left out for being in or invited already. */
+export function addressState(
+  address: Pick<InviteAddress, "email" | "valid">,
+  members: ReadonlySet<string>,
+  invited: ReadonlySet<string>,
+): "ok" | "bad" | "member" | "invited" {
+  if (!address.valid) return "bad";
+  return members.has(address.email) ? "member" : invited.has(address.email) ? "invited" : "ok";
+}
+
+type Invitation = Pick<InvitationWithStatus, "status" | "email" | "expiresAt">;
+export type DatedInvite = Pick<Invitation, "expiresAt"> & { status?: Invitation["status"] };
+export const invitationExpired = (invitation: DatedInvite, now = new Date()) =>
+  invitation.status === "expired" || !(Date.parse(invitation.expiresAt) > now.getTime());
+
+/** A link can expire between rendering a button and tapping it. */
+export function expiredInviteNotice(t: TFunction, locale: string, item: DatedInvite, now = new Date()) {
+  if (!invitationExpired(item, now)) return null;
+  if (!Number.isFinite(Date.parse(item.expiresAt))) return t("common.gone");
+  return t("invite.expiredOn", { date: formatShortDate(locale, item.expiresAt) });
+}
+
+// Query results are immutable. Rebuild at the first expiry or after the clock moves backwards.
+const waiting = new WeakMap<readonly Invitation[], { at: number; until: number; emails: ReadonlySet<string> }>();
+export function pendingEmails(list: readonly Invitation[], now = Date.now()): ReadonlySet<string> {
+  const prior = waiting.get(list);
+  if (prior && prior.at <= now && now < prior.until) return prior.emails;
+  const emails = new Set<string>();
+  let until = Number.POSITIVE_INFINITY;
+  for (const i of list) {
+    if (i.status !== "pending") continue;
+    const end = Date.parse(i.expiresAt);
+    if (end > now) {
+      emails.add(i.email.toLowerCase());
+      until = Math.min(until, end);
+    }
+  }
+  waiting.set(list, { at: now, until, emails });
+  return emails;
+}
+
+/** Count the draft on submit even if the input hasn't blurred. */
+export function inviteRecipients(
+  chips: InviteAddress[],
+  draft: string,
+  members: readonly { email: string }[],
+  invitations: readonly Invitation[],
+  ownEmail?: string,
+) {
+  const known = new Set(members.map((m) => m.email.toLowerCase()));
+  if (ownEmail) known.add(ownEmail.toLowerCase());
+  const pending = pendingEmails(invitations);
+  const stateOf = (chip: InviteAddress) => addressState(chip, known, pending);
+  const all = draft.trim() ? [...chips, ...chipsFrom(draft, chips)] : chips;
+  const ready: InviteAddress[] = [];
+  let bad = false,
+    leftOut = false;
+  for (const chip of all) {
+    const state = stateOf(chip);
+    if (state === "ok") ready.push(chip);
+    else if (state === "bad") bad = true;
+    else leftOut = true;
+  }
+  return { all, ready, bad, leftOut, stateOf };
+}
+
+/** Only addresses to correct stay. A server rejection overrides local syntax checks. */
+export function rejectedAddresses(results: readonly BatchInviteResult[]) {
+  const rejected = new Set(results.filter((r) => r.status === "invalid_email").map((r) => r.email));
+  const remaining = (list: readonly InviteAddress[]) =>
+    list.filter((c) => !c.valid || rejected.has(c.email)).map((c) => (c.valid ? { ...c, valid: false } : c));
+  return { rejected, remaining };
 }

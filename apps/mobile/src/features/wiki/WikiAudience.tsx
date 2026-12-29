@@ -7,18 +7,8 @@ import {
   type WikiFolderAudience,
 } from "@dougbot/client";
 import { isEveryone, sortRoles } from "@dougbot/client/lib/roles";
-import {
-  OPEN_WIKI_ACCESS,
-  type WikiAccess,
-  type WikiAccessDraft,
-  type WikiLevel,
-  wikiAccessDraft,
-  wikiAccessLimited,
-  wikiAccessOf,
-  wikiBaseLevels,
-  wikiRowCap,
-} from "@dougbot/client/lib/wiki";
-import { useMemo, useState } from "react";
+import { useWikiAccess, type WikiGroup } from "@dougbot/client/lib/use-wiki-access";
+import { OPEN_WIKI_ACCESS, type WikiAccess, type WikiLevel, wikiAccessLimited } from "@dougbot/client/lib/wiki";
 import { useTranslation } from "react-i18next";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { Locked, RoleMark, Row, SCREEN_X, Text, useToast } from "@/ui";
@@ -45,25 +35,8 @@ export function WikiAudienceScreen({ slug, folder }: { slug?: string; folder?: s
     return <Form key={folder} folder={folder} initial={own ?? above ?? OPEN_WIKI_ACCESS} above={above} />;
   }
   if (!p) return null;
-  return (
-    <Form
-      key={p.id}
-      slug={p.slug}
-      inFolder={p.folder}
-      initial={{
-        audience: p.audience ?? null,
-        agentIds: p.agentIds ?? null,
-        editors: p.editors ?? null,
-        agentEditorIds: p.agentEditorIds ?? null,
-      }}
-      above={p.folderAudience ?? null}
-    />
-  );
+  return <Form key={p.id} slug={p.slug} inFolder={p.folder} initial={p} above={p.folderAudience ?? null} />;
 }
-
-/** The levels a row walks through: edits or not beside "everyone can view", or each one it may reach. */
-const rowLevels = (base: WikiLevel, cap: WikiLevel): WikiLevel[] =>
-  base === "view" ? ["view", "edit"] : cap === "edit" ? ["none", "view", "edit"] : ["none", "view"];
 
 function Form({
   slug,
@@ -75,7 +48,7 @@ function Form({
   slug?: string;
   folder?: string;
   inFolder?: string;
-  initial: WikiAccess;
+  initial: Partial<WikiAccess>;
   above: WikiFolderAudience | null;
 }) {
   const { t } = useTranslation();
@@ -87,15 +60,14 @@ function Form({
   const roles = useRoles(orgId);
   const action = useWikiAction(orgId);
   const saveFolder = useSetWikiFolderAudience(orgId);
-  const [draft, setDraft] = useState<WikiAccessDraft>(() => wikiAccessDraft(initial));
-  const cap = useMemo(() => wikiAccessDraft(above ?? OPEN_WIKI_ACCESS), [above]);
+  const form = useWikiAccess(initial, above);
   const done = (title: string) => {
     successHaptic();
     toast({ title });
     router.back();
   };
   const save = () => {
-    const access = wikiAccessOf(draft);
+    const access = form.access();
     if (folder !== undefined) {
       saveFolder.mutate(
         { folder, access },
@@ -124,53 +96,37 @@ function Form({
           : "wiki.audienceLevelNone",
     );
   const row = (
-    group: "roles" | "users" | "agentRows",
-    base: WikiLevel,
-    rowCap: WikiLevel,
+    group: WikiGroup,
     key: string,
     icon: "shield" | "person",
     label: string,
     hint?: string,
   ): AccessListRow<WikiLevel> => {
-    const level = draft[group][key] ?? "none";
-    const baseKey = group === "agentRows" ? "agents" : "people";
-    // With everyone editing, a tap adds them, and adding someone means limiting it: "everyone" drops until Salvar.
-    if (base === "edit") {
-      return {
-        key,
-        icon,
-        label,
-        ...(hint ? { hint } : {}),
-        level: "none",
-        levels: ["none", rowCap === "edit" ? "edit" : "view"],
-        action: t("wiki.audienceAddRow"),
-        onChange: (next) => setDraft((d) => ({ ...d, [baseKey]: "none", [group]: { ...d[group], [key]: next } })),
-      };
-    }
+    const { value, levels, onChange, base } = form.row(group, key);
+    const add = base === "edit";
+    const fallback = base === "view" ? "view" : "none";
     return {
       key,
       icon,
       label,
       ...(hint ? { hint } : {}),
-      // With everyone viewing, a row is only "this one edits too".
-      level: base === "view" && level !== "edit" ? "view" : level,
-      levels: rowLevels(base, rowCap),
-      onChange: (next) => setDraft((d) => ({ ...d, [group]: { ...d[group], [key]: next } })),
+      level: value ?? fallback,
+      levels: add ? [fallback, levels.at(-1) ?? fallback] : [fallback, ...levels],
+      ...(add ? { action: t("wiki.audienceAddRow") } : {}),
+      onChange,
     };
   };
-  const base = (key: "people" | "agents", label: string, hint: string, icon: "person"): AccessListRow<WikiLevel> => ({
+  const base = (key: "people" | "agents", label: string, hint: string): AccessListRow<WikiLevel> => ({
     key,
-    icon,
+    icon: "person",
     label,
     hint,
-    level: draft[key],
-    levels: [...wikiBaseLevels(cap[key])].reverse(),
-    onChange: (next) => setDraft((d) => ({ ...d, [key]: next })),
+    ...form.base(key),
   });
   const roleList = sortRoles((roles.data?.roles ?? []).filter((r) => !isEveryone(r))).filter(
-    (r) => wikiRowCap(cap.people, cap.roles[r.id]) !== "none",
+    (r) => form.cap("roles", r.id) !== "none",
   );
-  const agents = dir.agents.filter((a) => wikiRowCap(cap.agents, cap.agentRows[a.id]) !== "none");
+  const agents = dir.agents.filter((a) => form.cap("agentRows", a.id) !== "none");
   return (
     // Who sees and edits, as every access screen: groups on the grouped gray.
     <View style={[styles.fill, { backgroundColor: c.grouped }]}>
@@ -196,31 +152,27 @@ function Form({
           <AccessList
             levelName={levelName}
             rows={[
-              base("people", t("wiki.audienceEveryone"), t("wiki.audienceEveryoneText"), "person"),
-              base("agents", t("wiki.audienceAgentsAll"), t("wiki.audienceAgentsAllText"), "person"),
+              base("people", t("wiki.audienceEveryone"), t("wiki.audienceEveryoneText")),
+              base("agents", t("wiki.audienceAgentsAll"), t("wiki.audienceAgentsAllText")),
             ]}
           />
           <AccessList
             title={t("wiki.audienceRoles")}
             levelName={levelName}
             rows={roleList.map((r) => ({
-              ...row("roles", draft.people, wikiRowCap(cap.people, cap.roles[r.id]), r.id, "shield", r.name),
+              ...row("roles", r.id, "shield", r.name),
               leading: <RoleMark color={r.color} icon={r.icon} size={24} />,
             }))}
           />
           <AccessList
             title={t("wiki.audiencePeople")}
             levelName={levelName}
-            rows={[...dir.memberById.values()].map((m) =>
-              row("users", draft.people, "edit", m.userId, "person", m.name, m.email),
-            )}
+            rows={[...dir.memberById.values()].map((m) => row("users", m.userId, "person", m.name, m.email))}
           />
           <AccessList
             title={t("wiki.audienceAgents")}
             levelName={levelName}
-            rows={agents.map((a) =>
-              row("agentRows", draft.agents, wikiRowCap(cap.agents, cap.agentRows[a.id]), a.id, "person", a.name),
-            )}
+            rows={agents.map((a) => row("agentRows", a.id, "person", a.name))}
           />
           <Text variant="footnote" tone="faint" style={styles.lead}>
             {t("wiki.audienceEditNote")}

@@ -1,13 +1,14 @@
 import * as Y from "yjs";
 import type { PeerUser } from "../awareness";
+import { applyDrawingPatch, arrangeDrawing, richOf, topKey } from "../drawing";
 import { LiveEditError } from "../errors";
-import { isOrderKey, keyBetween, restack, type StackMove } from "../fractional";
+import { isOrderKey, type StackMove } from "../fractional";
 import { newId } from "../ids";
 import { LIVE_LIMITS } from "../limits";
 import { isLiveOrigin } from "../origins";
-import { richFromText, richLength } from "../rich/text";
+import { richLength } from "../rich/text";
 import type { RichDoc } from "../rich/types";
-import { writeRich } from "../rich/yjs";
+import { richFragment } from "../rich/yjs";
 import { arrowPath, type Box, center, type Point, pointsBounds, union } from "./geometry";
 import { placeBoxes } from "./place";
 import {
@@ -120,20 +121,6 @@ function strokeBox(points: readonly number[], base: Point): { box: Box; points: 
 
 /** The longest side an image takes when it lands on the canvas at its natural size. */
 const IMAGE_MAX_SIDE = 640;
-
-function richOf(text: string | RichDoc): RichDoc {
-  return typeof text === "string" ? richFromText(text) : text;
-}
-
-/** The key that puts a shape on top of the others of its layer (frames under everything else). */
-function topKey(doc: Y.Doc, frame: boolean): string {
-  let top: string | null = null;
-  for (const shape of readShapes(doc, GEOMETRY)) {
-    if ((shape.type === "frame") !== frame || !isOrderKey(shape.z)) continue;
-    if (top === null || shape.z > top) top = shape.z;
-  }
-  return keyBetween(top, null);
-}
 
 /**
  * Checked values for a new shape's keys (all but its id, `z` and `text`). Who made it is the one given, else the
@@ -259,12 +246,11 @@ export function addShape(doc: Y.Doc, shape: NewShape, origin: unknown): string {
     map.set("y", box.y);
     map.set("w", box.w);
     map.set("h", box.h);
-    map.set("z", topKey(doc, shape.type === "frame"));
-    if (text) {
-      const fragment = new Y.XmlFragment();
-      writeRich(fragment, text);
-      map.set("text", fragment);
-    }
+    map.set(
+      "z",
+      topKey(shapesMapOf(doc), (type) => isShapeType(type) && (type === "frame") === (shape.type === "frame")),
+    );
+    if (text) map.set("text", richFragment(text));
     shapesMapOf(doc).set(id, map);
   }, origin);
   return id;
@@ -276,7 +262,7 @@ export function addShape(doc: Y.Doc, shape: NewShape, origin: unknown): string {
  */
 export function updateShape(doc: Y.Doc, id: string, patch: ShapePatch, origin: unknown): void {
   const map = shapeMapOf(doc, id);
-  const view = readShapeById(doc, id);
+  const view = readShapeById(doc, id, GEOMETRY);
   if (!map || !view) throw new LiveEditError("not_found", `No shape ${id}`);
   const sets: [string, unknown][] = [];
   const deletes: string[] = [];
@@ -337,20 +323,7 @@ export function updateShape(doc: Y.Doc, id: string, patch: ShapePatch, origin: u
       throw new LiveEditError("too_large", `The text is over ${limits.textChars} characters`);
     }
   }
-  if (!sets.length && !deletes.length && text === undefined) return;
-  doc.transact(() => {
-    for (const [key, value] of sets) map.set(key, value);
-    for (const key of deletes) if (map.has(key)) map.delete(key);
-    if (text !== undefined) {
-      const fragment = map.get("text");
-      if (fragment instanceof Y.XmlFragment) writeRich(fragment, text);
-      else {
-        const fresh = new Y.XmlFragment();
-        writeRich(fresh, text);
-        map.set("text", fresh);
-      }
-    }
-  }, origin);
+  applyDrawingPatch(doc, map, sets, deletes, text, origin);
 }
 
 /**
@@ -420,7 +393,7 @@ export function moveShapes(doc: Y.Doc, ids: readonly string[], dx: number, dy: n
  */
 export function resizeShape(doc: Y.Doc, id: string, box: Box, origin: unknown): void {
   const map = shapeMapOf(doc, id);
-  const shape = readShapeById(doc, id);
+  const shape = readShapeById(doc, id, GEOMETRY);
   if (!map || !shape) throw new LiveEditError("not_found", `No shape ${id}`);
   const x = cleanProp("x", box.x) as number | undefined;
   const y = cleanProp("y", box.y) as number | undefined;
@@ -455,23 +428,7 @@ export function resizeShape(doc: Y.Doc, id: string, box: Box, origin: unknown): 
 
 /** Brings shapes to the front or the back, or one step forward or backward (frames among frames). */
 export function arrange(doc: Y.Doc, ids: readonly string[], how: StackMove, origin: unknown): void {
-  const shapes = readShapes(doc, GEOMETRY);
-  const chosen = new Set(ids);
-  const keys = new Map<string, string>();
-  for (const frames of [true, false]) {
-    const layer = shapes.filter((s) => (s.type === "frame") === frames).map((s) => ({ id: s.id, z: s.z }));
-    for (const [id, z] of restack(
-      layer,
-      [...chosen].filter((id) => layer.some((s) => s.id === id)),
-      how,
-    )) {
-      keys.set(id, z);
-    }
-  }
-  if (!keys.size) return;
-  doc.transact(() => {
-    for (const [id, z] of keys) shapeMapOf(doc, id)?.set("z", z);
-  }, origin);
+  arrangeDrawing(doc, shapesMapOf(doc), ids, how, isShapeType, origin);
 }
 
 /** Refuses a parent that isn't a frame, or that is one of the shapes or inside them (a frame can't hold itself). */
@@ -509,7 +466,7 @@ export function fillPending(
   origin: unknown,
 ): boolean {
   const map = shapeMapOf(doc, id);
-  const shape = readShapeById(doc, id);
+  const shape = readShapeById(doc, id, GEOMETRY);
   if (!map || !shape || shape.type !== "pending") return false;
   const asset = cleanProp("asset", image.asset);
   const nw = cleanProp("nw", image.nw) as number | undefined;

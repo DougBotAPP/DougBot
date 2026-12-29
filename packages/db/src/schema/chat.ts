@@ -10,12 +10,12 @@ import {
   pgTable,
   primaryKey,
   text,
-  timestamp,
   unique,
   uuid,
 } from "drizzle-orm/pg-core";
 import { agents } from "./agents";
 import { users } from "./auth";
+import { cascadeText, cascadeUuid, timestampNow, timestamptz, uuidV7PrimaryKey } from "./columns";
 import { organizationMembers, organizations, orgRoles } from "./tenancy";
 
 export const channelVisibilityEnum = pgEnum("channel_visibility", ["public", "private"]);
@@ -38,15 +38,13 @@ export const channelCategories = pgTable(
   "channel_categories",
   {
     id: uuid().primaryKey().defaultRandom(),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
     /** As people typed it ("Marketing"); unique per organization, ignoring case (checked by the engine). */
     name: text().notNull(),
     /** Order in the sidebar, from 0. */
     position: integer().notNull().default(0),
     createdByUserId: text().references(() => users.id, { onDelete: "set null" }),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
   },
   (t) => [unique().on(t.orgId, t.id), unique().on(t.orgId, t.name)],
 );
@@ -56,9 +54,7 @@ export const channels = pgTable(
   "channels",
   {
     id: uuid().primaryKey().defaultRandom(),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
     /** Lower-case, unique per organization, e.g. `engineering`. */
     name: text().notNull(),
     /** What everyone sees instead of `name`, free text (capitals, accents, spaces); null: the name. `#name` still mentions it. */
@@ -76,13 +72,13 @@ export const channels = pgTable(
     /** DMs: the sorted participants (`a:<agentId>|u:<userId>`), unique per org, so a DM is opened, not duplicated. */
     dmKey: text(),
     createdByUserId: text().references(() => users.id, { onDelete: "set null" }),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    archivedAt: timestamp({ withTimezone: true }),
+    createdAt: timestampNow(),
+    archivedAt: timestamptz(),
     /**
      * Deleted by an owner or admin (archived too, so nothing lists it): its contents are purged by the `channel.delete`
      * job and the row stays as a tombstone, named `deleted-<id>`, for its runs, usage and audit. Never undone.
      */
-    deletedAt: timestamp({ withTimezone: true }),
+    deletedAt: timestamptz(),
     /** Its sidebar category (channels only); null: on top, with no category. */
     categoryId: uuid().references(() => channelCategories.id, { onDelete: "set null" }),
     /** Order inside its category (or among the channels with none), from 0. */
@@ -118,10 +114,8 @@ export const channelReads = pgTable(
   {
     orgId: uuid().notNull(),
     channelId: uuid().notNull(),
-    userId: text()
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
-    lastReadAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    userId: cascadeText(() => users.id),
+    lastReadAt: timestampNow(),
     /** Muted by this person: never looks unread to them; mentions of them still count. */
     muted: boolean().notNull().default(false),
   },
@@ -142,10 +136,8 @@ export const threadReads = pgTable(
     orgId: uuid().notNull(),
     channelId: uuid().notNull(),
     rootMessageId: uuid().notNull(),
-    userId: text()
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
-    lastReadAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    userId: cascadeText(() => users.id),
+    lastReadAt: timestampNow(),
   },
   (t) => [
     primaryKey({ columns: [t.rootMessageId, t.userId] }),
@@ -167,7 +159,7 @@ export const channelMembers = pgTable(
      * mention in this channel. Off = the agent answers only when @mentioned here.
      */
     autoReply: boolean().notNull().default(true),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
   },
   (t) => [
     // Composite FK: a membership can never point at another organization's channel.
@@ -194,7 +186,7 @@ export const channelPermissionOverrides = pgTable(
     userId: text(),
     allow: text().array().notNull().default(sql`'{}'::text[]`),
     deny: text().array().notNull().default(sql`'{}'::text[]`),
-    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestampNow(),
   },
   (t) => [
     foreignKey({ columns: [t.orgId, t.channelId], foreignColumns: [channels.orgId, channels.id] }).onDelete("cascade"),
@@ -252,7 +244,7 @@ export const messages = pgTable(
     id: uuid()
       .notNull()
       .$defaultFn(() => Bun.randomUUIDv7()),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
     orgId: uuid().notNull(),
     channelId: uuid().notNull(),
     /** Root message of the thread this message replies in; null for a top-level message. */
@@ -282,8 +274,8 @@ export const messages = pgTable(
     meta: jsonb().$type<Record<string, unknown>>().notNull().default({}),
     /** How it reached the server (`MessageOrigin`); set by the server, never by a client. */
     origin: text().$type<MessageOrigin>().notNull().default("unknown"),
-    editedAt: timestamp({ withTimezone: true }),
-    deletedAt: timestamp({ withTimezone: true }),
+    editedAt: timestamptz(),
+    deletedAt: timestamptz(),
   },
   (t) => [
     primaryKey({ columns: [t.id, t.createdAt] }),
@@ -323,9 +315,7 @@ export const threadStateEnum = pgEnum("thread_state", ["open", "closed", "archiv
 export const threads = pgTable(
   "threads",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
+    id: uuidV7PrimaryKey(),
     orgId: uuid().notNull(),
     channelId: uuid().notNull(),
     rootMessageId: uuid().notNull(),
@@ -337,30 +327,30 @@ export const threads = pgTable(
      * A cheap model judged the thread's matter done: the time of the last message
      * it read. Suggests "resolved?" while no newer message came (never closes).
      */
-    resolvedSuggestedAt: timestamp({ withTimezone: true }),
+    resolvedSuggestedAt: timestamptz(),
     state: threadStateEnum().notNull().default("open"),
     /**
      * When someone first answered in it with "Responder" (the web's thread panel): replies from then
      * on live in the panel, and the channel shows one line where the thread left it. Null (an agent
      * answering the message that called it): the channel shows the replies in its own timeline.
      */
-    openedByReplyAt: timestamp({ withTimezone: true }),
+    openedByReplyAt: timestamptz(),
     createdBy: text().references(() => users.id, { onDelete: "set null" }),
     closedBy: text().references(() => users.id, { onDelete: "set null" }),
-    closedAt: timestamp({ withTimezone: true }),
+    closedAt: timestamptz(),
     archivedBy: text().references(() => users.id, { onDelete: "set null" }),
-    archivedAt: timestamp({ withTimezone: true }),
+    archivedAt: timestamptz(),
     contextChannelId: uuid().references(() => channels.id, { onDelete: "set null" }),
     contextFirstMessageId: uuid(),
     contextLastMessageId: uuid(),
     /** Times of the first and last message of the range (the range query scans `(channel_id, created_at)`). */
-    contextFirstAt: timestamp({ withTimezone: true }),
-    contextLastAt: timestamp({ withTimezone: true }),
+    contextFirstAt: timestamptz(),
+    contextLastAt: timestamptz(),
     contextExcludedMessageIds: uuid().array().notNull().default(sql`'{}'::uuid[]`),
     contextMoved: boolean().notNull().default(false),
     contextMovedMessageIds: uuid().array().notNull().default(sql`'{}'::uuid[]`),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
+    updatedAt: timestampNow(),
   },
   (t) => [
     foreignKey({ columns: [t.orgId, t.channelId], foreignColumns: [channels.orgId, channels.id] }).onDelete("cascade"),
@@ -382,11 +372,9 @@ export const threadFollows = pgTable(
     orgId: uuid().notNull(),
     channelId: uuid().notNull(),
     rootMessageId: uuid().notNull(),
-    userId: text()
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
+    userId: cascadeText(() => users.id),
     following: boolean().notNull(),
-    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestampNow(),
   },
   (t) => [
     primaryKey({ columns: [t.rootMessageId, t.userId] }),
@@ -405,9 +393,9 @@ export const messagePins = pgTable(
     orgId: uuid().notNull(),
     channelId: uuid().notNull(),
     messageId: uuid().notNull(),
-    messageCreatedAt: timestamp({ withTimezone: true }).notNull(),
+    messageCreatedAt: timestamptz().notNull(),
     pinnedByUserId: text().references(() => users.id, { onDelete: "set null" }),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
   },
   (t) => [
     primaryKey({ columns: [t.channelId, t.messageId] }),
@@ -426,15 +414,11 @@ export const messagePins = pgTable(
 export const messageClientIds = pgTable(
   "message_client_ids",
   {
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
-    userId: text()
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
+    userId: cascadeText(() => users.id),
     clientId: text().notNull(),
     messageId: uuid().notNull(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
   },
   (t) => [primaryKey({ columns: [t.orgId, t.userId, t.clientId] }), index().on(t.createdAt)],
 );

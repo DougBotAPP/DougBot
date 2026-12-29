@@ -1,4 +1,5 @@
-import { index, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { index, pgTable, text, uuid } from "drizzle-orm/pg-core";
+import { cascadeUuid, timestampNow, timestamptz } from "./columns";
 import { organizations } from "./tenancy";
 
 /**
@@ -11,23 +12,21 @@ export const aiLimitAlerts = pgTable(
   "ai_limit_alerts",
   {
     id: uuid().primaryKey().defaultRandom(),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
     /** The `machine_accounts` row (no foreign key: its key is `(org_id, id)`; a removed account ends it on read). */
     accountId: uuid().notNull(),
     machineId: uuid().notNull(),
     kind: text().notNull(),
     /** Agents whose runs waited on it with nothing to stand in, besides the ones it is set on. */
     agentIds: uuid().array().notNull().default([]),
-    startedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    startedAt: timestampNow(),
     /** The last refusal or reading at the limit. */
-    seenAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    seenAt: timestampNow(),
     /** When it resets; null: the plan didn't say. */
-    until: timestamp({ withTimezone: true }),
+    until: timestamptz(),
     /** When its people heard it (inbox and push), at most once per episode. */
-    notifiedAt: timestamp({ withTimezone: true }),
-    endedAt: timestamp({ withTimezone: true }),
+    notifiedAt: timestamptz(),
+    endedAt: timestamptz(),
   },
   (t) => [index().on(t.orgId, t.accountId)],
 );

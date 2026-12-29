@@ -2,16 +2,12 @@
 import { afterEach, expect, test } from "bun:test";
 import { eq, schema } from "@dougbot/db";
 import { createJevJudge, createJevKey, createLlmJudge, setRonda, withJudgeFallback } from "../src";
-import { type Fixture, setup } from "./fixtures";
+import { type Fixture, setupEach } from "./fixtures";
 import { fire, minutesFromNow } from "./routine-fixtures";
 
-let f: Fixture;
-afterEach(async () => {
-  await f?.close();
-  f = undefined as unknown as Fixture;
-});
-const deps = () => ({ db: f.db, pubsub: f.pubsub });
-const said = (body: string) =>
+const setup = setupEach(afterEach);
+const deps = (f: Fixture) => ({ db: f.db, pubsub: f.pubsub });
+const said = (f: Fixture, body: string) =>
   f.db.insert(schema.messages).values({
     orgId: f.org.id,
     channelId: f.general.id,
@@ -20,12 +16,12 @@ const said = (body: string) =>
     body,
     createdAt: new Date(Date.now() - 60_000),
   });
-const runs = () => f.db.select().from(schema.agentRuns);
+const runs = (f: Fixture) => f.db.select().from(schema.agentRuns);
 const noSmallModel = () =>
   createLlmJudge({ gateway: { complete: async () => ({ text: "{}" }) } as never, resolveModel: async () => null });
 
 test("a relay never reached and no Jev key is no judge: the ronda runs", async () => {
-  f = await setup();
+  const f = await setup();
   let jevCalls = 0;
   const wallet = {
     mode: "relay",
@@ -54,20 +50,20 @@ test("a relay never reached and no Jev key is no judge: the ronda runs", async (
     (orgId) => (orgId === undefined ? key.usable() : key.forOrg(orgId).usable()),
     (orgId) => (orgId === undefined ? key.usable() : key.forOrg(orgId).there()),
   );
-  const { routineId } = await setRonda(deps(), f.owner.id, f.org.id, f.agent.id, "daily", "UTC", undefined, {
+  const { routineId } = await setRonda(deps(f), f.owner.id, f.org.id, f.agent.id, "daily", "UTC", undefined, {
     scheduledAi: true,
   });
-  await said("o checkout do site caiu de novo, alguém olha?");
+  await said(f, "o checkout do site caiu de novo, alguém olha?");
   const codes: (string | null)[] = [];
   for (const m of [-3, -2, -1]) codes.push((await fire(f, routineId ?? "", minutesFromNow(m), "schedule")).code);
   expect(jevCalls).toBe(0); // Jev was never asked: nothing can answer
   expect(key.forOrg(f.org.id).there()).toBe(false);
   expect(codes.includes("ronda_judge_down")).toBe(false);
-  expect((await runs()).length).toBeGreaterThan(0);
+  expect((await runs(f)).length).toBeGreaterThan(0);
 });
 
 test("after the day's hold ends, the rest of the same outage runs too, never another quiet day", async () => {
-  f = await setup();
+  const f = await setup();
   const jevFetch = (async () =>
     new Response(JSON.stringify({ error: { message: "Not Found" } }), { status: 404 })) as unknown as typeof fetch;
   const key = createJevKey({
@@ -84,10 +80,10 @@ test("after the day's hold ends, the rest of the same outage runs too, never ano
     (orgId) => (orgId === undefined ? key.usable() : key.forOrg(orgId).usable()),
     (orgId) => (orgId === undefined ? key.usable() : key.forOrg(orgId).there()),
   );
-  const { routineId } = await setRonda(deps(), f.owner.id, f.org.id, f.agent.id, "daily", "UTC", undefined, {
+  const { routineId } = await setRonda(deps(f), f.owner.id, f.org.id, f.agent.id, "daily", "UTC", undefined, {
     scheduledAi: true,
   });
-  await said("o checkout do site caiu de novo, alguém olha?");
+  await said(f, "o checkout do site caiu de novo, alguém olha?");
   const first = await fire(f, routineId ?? "", minutesFromNow(-3), "schedule");
   expect(first.code).toBe("ronda_judge_down");
   await f.db
@@ -96,7 +92,7 @@ test("after the day's hold ends, the rest of the same outage runs too, never ano
     .where(eq(schema.routineRuns.id, first.id));
   const ran = await fire(f, routineId ?? "", minutesFromNow(-2), "schedule");
   expect(ran.code).not.toBe("ronda_judge_down");
-  expect(await runs()).toHaveLength(1);
+  expect(await runs(f)).toHaveLength(1);
   // Close that run so the next slot isn't skipped as "previous still running".
   const [row] = await f.db.select().from(schema.routineRuns).where(eq(schema.routineRuns.id, ran.id));
   // Its window ended before the new message (as a real slot an hour earlier would).
@@ -109,7 +105,7 @@ test("after the day's hold ends, the rest of the same outage runs too, never ano
     })
     .where(eq(schema.routineRuns.id, ran.id));
   await f.db.update(schema.agentRuns).set({ status: "done" as never });
-  await said("e agora o pagamento falhou também");
+  await said(f, "e agora o pagamento falhou também");
   const next = await fire(f, routineId ?? "", minutesFromNow(-1), "schedule");
   // The same outage, 25 h on: the hold stays over, the judge is still taken as absent.
   expect(next.code).not.toBe("ronda_judge_down");

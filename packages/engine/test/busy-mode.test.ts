@@ -12,20 +12,15 @@ import {
   ValidationError,
   workspaceBusyMessageMode,
 } from "../src";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, setupEach } from "./fixtures";
 
 /** Busy-message mode configuration (docs/adr/doug-0091-steer-like-lab.md). */
 
-let f: Fixture;
-afterEach(async () => {
-  const current = f;
-  f = undefined as unknown as Fixture;
-  await current?.close();
-});
+const setup = setupEach(afterEach);
 
 describe("busyMessageMode", () => {
   test("defaults to steer at workspace and agent level", async () => {
-    f = await setup();
+    const f = await setup();
     expect(await workspaceBusyMessageMode(f.db, f.org.id)).toBe(DEFAULT_BUSY_MESSAGE_MODE);
     expect(await workspaceBusyMessageMode(f.db, f.org.id)).toBe("steer");
     expect(await effectiveBusyMessageMode(f.db, f.org.id, f.agent.id)).toBe("steer");
@@ -35,7 +30,7 @@ describe("busyMessageMode", () => {
   });
 
   test("workspace switch changes effective mode and writes an audit row", async () => {
-    f = await setup();
+    const f = await setup();
     const res = await setWorkspaceBusyMessageMode(f.db, f.owner.id, f.org.id, "queue");
     expect(res).toEqual({ mode: "queue" });
     expect(await workspaceBusyMessageMode(f.db, f.org.id)).toBe("queue");
@@ -51,7 +46,7 @@ describe("busyMessageMode", () => {
   });
 
   test("per-agent override wins in both directions and null inherits workspace again", async () => {
-    f = await setup();
+    const f = await setup();
     // Override "queue" over workspace "steer"
     let updated = await updateAgent(f.db, f.owner.id, f.org.id, f.agent.id, { busyMessageMode: "queue" });
     expect(agentView(updated).busyMessageMode).toBe("queue");
@@ -74,7 +69,7 @@ describe("busyMessageMode", () => {
   });
 
   test("enforces permissions and validates allowed values", async () => {
-    f = await setup();
+    const f = await setup();
     const member = await addMember(f.db, f.org.id, "member", "Member");
 
     await expect(setWorkspaceBusyMessageMode(f.db, member.id, f.org.id, "queue")).rejects.toThrow(ForbiddenError);

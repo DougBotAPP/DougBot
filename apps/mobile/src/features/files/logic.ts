@@ -1,5 +1,5 @@
 import type { ArtifactDetail, ArtifactKind } from "@dougbot/client";
-import { fileIcon, previewKind, previewType } from "@dougbot/client/lib/files";
+import { extensionOf, fileIcon, previewKind, previewType } from "@dougbot/client/lib/files";
 import { filePath } from "@dougbot/client/lib/message-links";
 import { opensLive } from "../live-files/routes";
 
@@ -90,11 +90,7 @@ const KIND_TYPE: Record<Exclude<ArtifactKind, "file">, FileTypeKey> = {
   canvas: "canvas",
 };
 
-/** "relatorio.final.PDF" → "pdf" ("" without one). */
-export function extensionOf(name: string): string {
-  const m = /\.([a-z0-9]{1,8})$/i.exec(name.trim());
-  return m?.[1]?.toLowerCase() ?? "";
-}
+export { extensionOf };
 
 /** The tile's label: "MD", "PDF", "JPEG" (4 letters at most); "" → the caller shows an icon. */
 export const extLabel = (ext: string) => ext.slice(0, 4).toUpperCase();

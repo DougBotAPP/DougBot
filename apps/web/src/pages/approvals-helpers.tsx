@@ -1,4 +1,4 @@
-import type { Agent, Approval, ConnectorDef } from "@dougbot/client";
+import type { Agent, Approval, ConnectorDef, CustomServer } from "@dougbot/client";
 import { useCatalog, useCustomServers, useDecideApproval, useDecideApprovals } from "@dougbot/client";
 import { APPROVAL_REASON_MAX, approveAllScope } from "@dougbot/client/lib/approval-card";
 import { useApprovalDraftsState } from "@dougbot/client/lib/approval-draft";
@@ -6,9 +6,10 @@ import { fromMailbox } from "@dougbot/client/lib/approval-email";
 import { approvalAction, approvalRisk } from "@dougbot/client/lib/approval-kind";
 import { CODE_APPROVAL_TOOLS } from "@dougbot/client/lib/approval-lead";
 import { approvalCode, approvalReadsOnly, approvalValues } from "@dougbot/client/lib/approval-words";
-import { fromServer, itemName } from "@dougbot/client/lib/connected";
+import { catalogConnector, catalogPreset, itemName } from "@dougbot/client/lib/connected";
 import { formatChangeRequestReason } from "@dougbot/client/lib/decisions";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
+import { rowLookup } from "@dougbot/client/lib/row-lookup";
 import { connectorName } from "@dougbot/client/lib/scopes";
 import { simpleScreens } from "@dougbot/client/lib/simple-mode";
 import {
@@ -70,22 +71,36 @@ export function useApprovalVias(list: readonly Pick<Approval, "connector">[]): (
     org.id,
     list.some((a) => a.connector?.startsWith("custom:")),
   );
-  return (approval) => {
-    // An email goes through a mailbox, not a catalog connector ("email" has no entry): the box and its provider.
-    if (approval.email && fromMailbox(approval))
-      return { kind: "mail", name: approval.email.mailbox, account: approval.email.provider, def: null };
-    if (!approval.connector) return { kind: "own", name: t("approvals.panel.builtIn"), account: null, def: null };
-    // A server connected by address (`custom:{connectionId}`): its own name, and its preset's icon when it has one.
-    const customId = approval.connector.startsWith("custom:") ? approval.connector.slice("custom:".length) : null;
-    const server = customId ? servers.data?.find((s) => s.id === customId) : undefined;
-    const custom = server ? fromServer(server, catalog.data?.connectors ?? []) : null;
-    const def = custom ? custom.def : (catalog.data?.connectors.find((c) => c.id === approval.connector) ?? null);
-    const name = custom
-      ? itemName(t, custom)
-      : customId
-        ? t("approvals.panel.orgConnector")
-        : connectorName(t, def ?? { id: approval.connector, label: approval.connector });
-    return { kind: "connector", name, account: approval.connectorAccount ?? null, def, image: custom?.image };
+  return (approval) => approvalVia(t, approval, catalog.data?.connectors, servers.data);
+}
+
+const serverById = rowLookup<CustomServer>((s) => s.id, "first", { onReuse: true });
+
+export function approvalVia(
+  t: TFunction,
+  approval: Approval,
+  catalog?: readonly ConnectorDef[],
+  servers?: readonly CustomServer[],
+): ApprovalVia {
+  // An email goes through a mailbox, not a catalog connector ("email" has no entry): the box and its provider.
+  if (approval.email && fromMailbox(approval))
+    return { kind: "mail", name: approval.email.mailbox, account: approval.email.provider, def: null };
+  if (!approval.connector) return { kind: "own", name: t("approvals.panel.builtIn"), account: null, def: null };
+  // A server connected by address (`custom:{connectionId}`): its own name, and its preset's icon when it has one.
+  const customId = approval.connector.startsWith("custom:") ? approval.connector.slice("custom:".length) : null;
+  const server = customId ? serverById(servers, customId) : undefined;
+  const def = (server ? catalogPreset(catalog, server) : catalogConnector(catalog, approval.connector)) ?? null;
+  const name = server
+    ? itemName(t, { label: server.label, def })
+    : customId
+      ? t("approvals.panel.orgConnector")
+      : connectorName(t, def ?? { id: approval.connector, label: approval.connector });
+  return {
+    kind: "connector",
+    name,
+    account: approval.connectorAccount ?? null,
+    def,
+    image: server ? (server.iconUrl ?? null) : undefined,
   };
 }
 

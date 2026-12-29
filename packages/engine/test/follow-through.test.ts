@@ -3,6 +3,7 @@ import { orgTopic } from "@dougbot/adapters";
 import { and, eq, schema, sql } from "@dougbot/db";
 import { type ModelRequest, ProviderError, systemText, textOf } from "@dougbot/providers";
 import type { FakeReply } from "@dougbot/providers/testing";
+import { exhaust } from "@dougbot/ui/testing/property";
 import {
   agentStatuses,
   askAgentToImplement,
@@ -43,7 +44,7 @@ import {
 } from "../src";
 import { advance, continuationVerdict, decideTurnEnd, type TurnEnd, toolsNamed } from "../src/continuation";
 import { personCanPost } from "../src/routine-state";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, type Fixture, mentionRun, setup } from "./fixtures";
 
 /**
  * Agents follow through (ADR 0037, round 3; ADR 0089): every conversation run's end gets one judge call, in any
@@ -347,20 +348,7 @@ test("follow_up bounds: a day ahead at most, two per run, three per conversation
 
   // Another run of the agent in the same conversation (the channel's timeline): one more fits, then it is full.
   const later = await ask(f, "e o de staging?");
-  const [other] = await f.db
-    .insert(schema.agentRuns)
-    .values({
-      orgId: f.org.id,
-      agentId: f.agent.id,
-      channelId: f.general.id,
-      threadRootId: later.id,
-      triggerMessageId: later.id,
-      trigger: "mention",
-      hop: 1,
-      status: "running",
-    })
-    .returning();
-  if (!other) throw new Error("no run");
+  const other = await mentionRun(f, later.id, { status: "running" });
   expect((await call(other.id, { minutes: 5 })).result.isError).toBeUndefined();
   expect((await call(other.id, { minutes: 6 })).result.content).toContain("3 follow-ups already wait");
 
@@ -521,7 +509,7 @@ test("in a task's conversation, read by people who are never its members, a foll
   expect(runs.length).toBe(2);
 });
 
-test("a task's reader may post in its conversation; a non-reader, an archived one or a post denied may not", async () => {
+test("4a6b36671d: task posting requires a reader, an open conversation and permission to post", async () => {
   f = await setup();
   const bia = await addMember(f.db, f.org.id, "member", "bia");
   const ana = { type: "person" as const, userId: f.owner.id };
@@ -533,17 +521,30 @@ test("a task's reader may post in its conversation; a non-reader, an archived on
   const openAt = await openTaskConversation(f.db, ana, f.org.id, open.id);
   const shutAt = await openTaskConversation(f.db, ana, f.org.id, shut.id);
 
-  expect(await personCanPost(f.db, f.org.id, bia.id, openAt.channelId)).toBe(true);
-  expect(await personCanPost(f.db, f.org.id, bia.id, shutAt.channelId)).toBe(false);
-  expect(await personCanPost(f.db, f.org.id, f.owner.id, shutAt.channelId)).toBe(true);
-
-  await f.db
-    .insert(schema.channelPermissionOverrides)
-    .values({ orgId: f.org.id, channelId: openAt.channelId, userId: bia.id, deny: ["post"] });
-  expect(await personCanPost(f.db, f.org.id, bia.id, openAt.channelId)).toBe(false);
-
-  await f.db.update(schema.channels).set({ archivedAt: new Date() }).where(eq(schema.channels.id, shutAt.channelId));
-  expect(await personCanPost(f.db, f.org.id, f.owner.id, shutAt.channelId)).toBe(false);
+  const cases = [];
+  for (const [channelId, canRead] of [
+    [openAt.channelId, true],
+    [shutAt.channelId, false],
+  ] as const) {
+    for (const denied of [false, true]) {
+      if (denied)
+        await f.db
+          .insert(schema.channelPermissionOverrides)
+          .values({ orgId: f.org.id, channelId, userId: bia.id, deny: ["post"] });
+      for (const archived of [false, true]) {
+        await f.db
+          .update(schema.channels)
+          .set({ archivedAt: archived ? new Date() : null })
+          .where(eq(schema.channels.id, channelId));
+        const post = (user: string) => personCanPost(f.db, f.org.id, user, channelId);
+        cases.push({ archived, denied, canRead, owner: await post(f.owner.id), member: await post(bia.id) });
+      }
+    }
+  }
+  exhaust(cases, ({ archived, denied, canRead, owner, member }) => {
+    expect(member).toBe(canRead && !archived && !denied);
+    expect(owner).toBe(!archived);
+  });
 });
 
 test("in a channel's timeline the follow-ups are each person's: cancel_follow_up and the limit count only theirs", async () => {
@@ -655,20 +656,7 @@ test("a promise is kept by work handed off from this conversation still out, by 
       author: { type: "person", userId: fx.owner.id },
       body: "pedido",
     });
-    const [run] = await fx.db
-      .insert(schema.agentRuns)
-      .values({
-        orgId: fx.org.id,
-        agentId: fx.agent.id,
-        channelId: fx.general.id,
-        threadRootId: thread ?? m.id,
-        triggerMessageId: m.id,
-        trigger: "mention",
-        hop: 1,
-        status: "done",
-      })
-      .returning();
-    if (!run) throw new Error("no run");
+    const run = await mentionRun(fx, m.id, { threadRootId: thread ?? m.id, status: "done" });
     return run;
   };
   const handedOff = (run: { id: string }, over: Partial<typeof schema.agentConsultations.$inferInsert> = {}) =>

@@ -7,29 +7,29 @@ import {
   inArray,
   isNull,
   ne,
-  notInArray,
   or,
   rowsOf,
+  type SQL,
   schema,
   sql,
-  unionAll,
+  textArray,
 } from "@dougbot/db";
 import { BRAND_NAME } from "@dougbot/i18n/brand";
 import type { ModelMessage, SystemBlock } from "@dougbot/providers";
+import { clipWords } from "@dougbot/ui/clip";
 import type { Agent } from "./agents";
-import { readerOf, readerOfMessage } from "./agents-dm-reads";
+import { readerOf, readerOfMessage, readerOfRun, sameReader } from "./agents-dm-reads";
 import type { AiStatusDeps } from "./ai-status";
 import { portalNamesBlock } from "./approval-portal-names";
 import { canTalkTo, NO_PERSON, speakerFor } from "./audience";
-import { runAuthority, UUID } from "./authority";
+import { knownRunAuthority, runAuthority, UUID } from "./authority";
 import { type BlockSpecReader, blockStateNotes } from "./block-state";
 import { isComputerBrain, isSandboxedBrain } from "./brains/types";
-import { caches, cachesEnabled, hasOrgResource } from "./cache";
+import { cached, caches, cachesEnabled } from "./cache";
 import { summarizeScopes } from "./capabilities";
 import { getChannelCached, getChannelMembersCached } from "./channel-cache";
 import { channelLeadPrompt, resolveChannelLead } from "./channel-lead";
 import { channelBrowserRuleLine, ISOLATED_MEMORY_RULE } from "./channel-policies";
-import { peopleAllIn } from "./channels";
 import { creativeStudioPlaybook } from "./chess-studio";
 import { type StandingText, THIS_TURN_INTRO } from "./cli-session/said";
 import {
@@ -70,6 +70,7 @@ import { reportView } from "./history/reports";
 import { tableLookup } from "./history/table-lookup";
 import { instinctBlock, instinctModeOf } from "./instinct";
 import { type AppAuthor, appAuthorOf } from "./integrations/author";
+import { isAssigned } from "./issue-assignees";
 import { issueWorkBrief, issueWorkOf } from "./issue-work";
 import { openTasksBrief } from "./issues";
 import { fileCommentLine } from "./live/comments";
@@ -88,15 +89,17 @@ import { type TaskEnd, taskEndText } from "./machine-task-text";
 import { loadMachineForRun } from "./machines";
 import { type MessageMedia, mediaOf } from "./media";
 import { activeMeetingContextLine } from "./meetings";
-import { type DescribedMessage, describeMessages } from "./message-links";
-import { ownTyped, relayedPersonMessage } from "./message-origin";
-import { postedBySql } from "./message-place";
-import { type Message, unreachedNote } from "./messages";
+import { describeMessages, quotableChannels } from "./message-links";
+import { markedOutside, ownTyped, relayedPersonMessage } from "./message-origin";
+import { postedBySql, prioritizeRootHistory } from "./message-place";
+import { type Message, referencedOf, unreachedNote } from "./messages";
 import { missionBrief } from "./mission-brief";
 import { handoffGuidance, isHeadsUp, noticeForOthers, noticeText, watchedFor } from "./notices";
 import { openRoutineAlerts } from "./notification-producers";
 import { onceRecipientOf } from "./once-tasks";
 import { openRequestsBlock, openRequestsOf } from "./open-requests";
+import { hasRows, mayHaveRows } from "./org-rows";
+import { getOrganization as getOrgCached } from "./organizations";
 import { fromBrowserLine, pageRefLine } from "./page-ref";
 import { alongsideHere } from "./parallel-work";
 import { parkedOnBlock } from "./parked-asks";
@@ -158,9 +161,18 @@ import { stretchCardOf } from "./stretch";
 import { isT3CoderAgent, T3_CODER_PLAYBOOK } from "./t3-code";
 import { channelReadersOfKindSql, memberConversationReaderSql } from "./task-access";
 import { taskConversationOf, taskOfThread } from "./task-conversation";
-import { loadTeam, rosterScopeNames, TEAM_IN_PROMPT, teammatesFor, teammatesNowPrompt, teamPrompt } from "./team";
+import {
+  loadTeam,
+  rosterScopeNames,
+  scopesByAgent,
+  TEAM_IN_PROMPT,
+  teammatesFor,
+  teammatesNowPrompt,
+  teamPrompt,
+} from "./team";
 import { incidentReader, RIGHT_HAND_INCIDENT_PROMPT } from "./team-incident-reader";
-import { rangeStillVisible, threadRunInfo } from "./threads";
+import { rangeStillVisible, referencedRangeSql, threadRunInfo } from "./threads";
+import { personZone } from "./time-zone-names";
 import { type ApprovalsLevel, cliApprovalsLevel, effectiveApprovalsLevel } from "./tools/run-policy";
 import { lostAskedAfter, lostInvitationsBlock } from "./unmade-claims";
 import { neutralizeUntrusted, untrustedBlock } from "./untrusted";
@@ -174,13 +186,8 @@ import { WORKINGS_WITHHELD, withoutWorkings, workingsOpenInRun } from "./working
 import { workBrief } from "./works";
 import { workspaceMode } from "./workspace-mode";
 
-const { messages, users, agents, channelMembers, organizations, routines, routineRuns, agentRuns, approvals } = schema;
+const { messages, users, agents, channelMembers, routines, routineRuns, agentRuns, approvals } = schema;
 
-/**
- * The old "nothing to report" word of routine runs. Routines no longer use it (they run in the
- * background and speak only through `hand_off`); a model may still answer it, and the reply policy
- * never posts it.
- */
 /**
  * Rich answers (docs/adr/doug-0054-rich-answers.md): what a search found shows as cards, a map and pictures in the reply,
  * by the lines the apps draw (`::card[…]`, `::map[…]`, `::images[…]`), as a reply in a chat app does.
@@ -366,26 +373,13 @@ export function chatFormatBlock(): string {
     .join("\n");
 }
 
-/**
- * True when a reply is the old "nothing to report" word (tolerates spacing, a trailing period and
- * markdown marks). Models often explain first and close with the word on its own line ("Nothing new
- * since… \n\nNO_REPLY"): the last line decides, since the word means stay quiet wherever it lands.
- */
-export const isNoReply = (text: string) =>
-  withoutMarksAround((text.trim().split("\n").at(-1) ?? "").trim()).replace(/\.$/, "") === ROUTINE_NO_REPLY;
+// Anchored at both ends so long runs of Markdown marks are scanned only once.
+const quietLine = new RegExp(`^[\`*]*${ROUTINE_NO_REPLY}[.]?[\`*]*$`);
 
-const isMark = (ch: string) => ch === "`" || ch === "*";
-
-/**
- * `line` without the backticks and asterisks at its ends, read by index: `/[`*]+$/` reads a run of them again from
- * each of its marks when the run doesn't end the line, quadratic in its length (a model writes this text).
- */
-function withoutMarksAround(line: string): string {
-  let start = 0;
-  let end = line.length;
-  while (start < end && isMark(line.charAt(start))) start++;
-  while (end > start && isMark(line.charAt(end - 1))) end--;
-  return line.slice(start, end);
+/** Only a final line of its own can silence the reply. Avoid splitting the preceding text into lines. */
+export function isNoReply(text: string) {
+  const end = text.trimEnd();
+  return quietLine.test(end.slice(end.lastIndexOf("\n") + 1).trimStart());
 }
 
 /** "reagi", "reacted", "リアクション": a word for having reacted, in the app's languages. */
@@ -409,7 +403,9 @@ export const restatesReaction = (text: string) => {
 };
 
 type ActionRow = {
-  data: unknown;
+  tool: string | null;
+  failed: boolean;
+  preview: string | null;
   created_at: string | Date;
   handle: string | null;
   elsewhere: boolean;
@@ -418,8 +414,7 @@ type ActionRow = {
   run_id: string;
 };
 
-/** Reads that would crowd "your recent work" (the actions themselves are what matters). */
-/** At most this many lines of "Recent actions" and of "Your recent work", after repeats are folded. */
+/** Lines retained after folding the two windows. */
 const RECENT_ACTIONS_MAX = 12;
 const WORK_ELSEWHERE_MAX = 10;
 
@@ -429,17 +424,18 @@ const WORK_ELSEWHERE_MAX = 10;
  * `entries` are oldest first; the newest `max` lines are kept.
  */
 export function collapseRepeats(entries: { key: string; line: string }[], max: number): string[] {
-  const latest = new Map<string, { line: string; count: number; at: number }>();
-  entries.forEach((e, i) => {
-    const seen = latest.get(e.key);
-    latest.set(e.key, { line: e.line, count: (seen?.count ?? 0) + 1, at: i });
-  });
-  return [...latest.values()]
-    .sort((a, b) => a.at - b.at)
-    .slice(-max)
-    .map((e) => (e.count > 1 ? `${e.line} (${e.count} times)` : e.line));
+  if (max <= 0) return [];
+  // A key moves to the back on each occurrence, so iteration is already in last-seen order.
+  const latest = new Map<string, { line: string; count: number }>();
+  for (const { key, line } of entries) {
+    const seen = latest.get(key);
+    if (seen) latest.delete(key);
+    latest.set(key, { line, count: (seen?.count ?? 0) + 1 });
+  }
+  return [...latest.values()].slice(-max).map(({ line, count }) => (count > 1 ? `${line} (${count} times)` : line));
 }
 
+/** Reads that would crowd "your recent work" (the actions themselves are what matters). */
 const QUIET_TOOLS = [
   "ask_user",
   "react",
@@ -467,6 +463,47 @@ const QUIET_TOOLS = [
   "read_file",
   "list_files",
 ];
+
+/**
+ * A run outside the newest K eligible heads already has K newer steps ahead of it. Probe one
+ * indexed step per run, then expand only the winning runs, starting at their first eligible step.
+ * Both passes share the statement snapshot, filters and tie-breakers.
+ */
+function actionWindow(orgId: string, scope: SQL, elsewhere: boolean) {
+  // The generic plan needs the actual window size to cost an ordered index scan.
+  const limit = elsewhere ? sql`30` : sql`40`;
+  const eligible = sql`s.run_id = r.id and s.org_id = r.org_id and s.kind = 'tool_result'
+    ${
+      elsewhere
+        ? sql`and coalesce(s.data->>'name','') <> all(${textArray(QUIET_TOOLS)})
+      and coalesce(s.data->>'isError' in ('false','0'), true)`
+        : sql``
+    }`;
+  return sql`(select s.data, s.created_at, s.seq, r.handle, ${elsewhere}::boolean as elsewhere, r.kind, r.name, r.id as run_id
+    from (
+      select r.id, r.org_id, ${elsewhere ? sql`null::text` : sql`a.handle`} as handle, c.kind, c.name,
+        head.created_at, head.seq
+      from agent_runs r
+      ${elsewhere ? sql`` : sql`join agents a on a.id = r.agent_id`}
+      join channels c on c.id = r.channel_id
+      join lateral (select s.created_at, s.seq from agent_run_steps s where ${eligible}
+        order by s.created_at desc, s.seq desc limit 1) head on true
+      where r.org_id = ${orgId}::uuid and ${scope}
+      order by head.created_at desc, r.id desc, head.seq desc limit ${limit}
+    ) r
+    join lateral (select s.data, s.created_at, s.seq from agent_run_steps s where ${eligible}
+      and (s.created_at, s.seq) <= (r.created_at, r.seq)
+      order by s.created_at desc, s.seq desc limit ${limit}) s on true
+    order by s.created_at desc, r.id desc, s.seq desc limit ${limit})`;
+}
+
+function actionPreviews(rows: SQL) {
+  return sql`select created_at, handle, elsewhere, kind, name, run_id, data->>'name' as tool,
+    coalesce(data->'isError' = 'true'::jsonb, false) as failed,
+    case when data #> '{data,outside}' = 'true'::jsonb then null
+      else split_part(coalesce(data->>'content',''),chr(10),1) end as preview
+    from (${rows}) recent order by created_at, run_id, seq`;
+}
 
 /** "13 min ago", "2 h ago", "3 days ago". */
 export function ago(at: Date, now = Date.now()) {
@@ -681,7 +718,9 @@ export function turnNotes(
     ...notes.filter((b) => b.found),
     ...split.flatMap((b) => (b.apiSplit?.notes ? [{ text: b.apiSplit.notes }] : [])),
   ];
-  const current = unmarkCurrent(messages[at]);
+  const trigger = messages[at];
+  const texts = trigger?.role === "user" ? messageTexts(trigger) : [];
+  const current = trigger && unmarkCurrent(trigger, texts);
   const last = current && fixed.some((b) => b.requestLast);
   const baseSections = [
     "# This turn",
@@ -690,15 +729,21 @@ export function turnNotes(
     ...ordered.map((b) => level(b.text)),
     ...(current && last ? [current.line] : []),
   ];
-  const requestText = current?.raw ?? extractLastUserRequest(messages[at]);
-  // Notes follow the trigger. Later turns must not rewrite that prefix. New requests
-  // appended to the trigger itself are part of it and still refresh the reminder.
-  const history = messages.slice(0, at + 1);
-  const contextChars = baseSections.reduce((n, s) => n + s.length, 0) + messagesTextChars(history);
-  const repeated =
-    requestText && !(last && requestText.length <= CURRENT_LINE_MAX)
-      ? repeatedRequestBlock(requestText, contextChars, history.length)
-      : null;
+  // Later calls must not change this prefix. Four messages already suffice, regardless of length.
+  const count = at + 1;
+  const request = current?.raw ?? extractLastUserRequest(texts);
+  if (request && !(last && request.length <= CURRENT_LINE_MAX)) {
+    let chars = 0;
+    if (count < REPEATED_REQUEST_MIN_MESSAGES) {
+      chars = baseSections.reduce((n, s) => n + s.length, 0);
+      for (let i = 0; i <= at && chars <= REPEATED_REQUEST_MIN_CONTEXT_CHARS; i++)
+        for (const text of i === at ? texts : messageTexts(messages[i])) chars += text.length;
+    }
+    const repeated = repeatedRequestBlock(request, chars, count);
+    if (repeated) baseSections.push(repeated);
+  }
+  const updated = current ? messages.slice() : undefined;
+  if (current && updated) updated[at] = current.message;
   return {
     system: system.map((b) =>
       isComputerTurnBlock(b)
@@ -709,9 +754,9 @@ export function turnNotes(
     ),
     notes: {
       at,
-      text: [...baseSections, ...(repeated ? [repeated] : [])].join("\n\n"),
+      text: baseSections.join("\n\n"),
     },
-    ...(current ? { messages: messages.map((m, i) => (i === at ? current.message : m)) } : {}),
+    ...(updated && { messages: updated }),
   };
 }
 
@@ -764,32 +809,15 @@ export function answerPrecision(messages: readonly ModelMessage[]): string {
   return notes.join(" ");
 }
 
-function messagesTextChars(messages: readonly ModelMessage[]): number {
-  let total = 0;
-  for (const m of messages) {
-    for (const t of messageTexts(m)) total += t.length;
-  }
-  return total;
-}
-
 /**
  * The request in the trigger's message: its turn's last author part, and whole every block appended to it since
  * (`appendUserText`: what came while the run waited). They all wait for this answer, so none is left out.
  */
-function extractLastUserRequest(m: ModelMessage | undefined): string | null {
-  if (m?.role !== "user") return null;
-  const [turn = "", ...appended] = messageTexts(m);
-  const own =
-    turn
-      .trim()
-      .split(/\n\n(?=\[)/)
-      .at(-1) ?? "";
-  return (
-    [own, ...appended]
-      .map((t) => t.trim())
-      .filter(Boolean)
-      .join("\n\n") || null
-  );
+function extractLastUserRequest([first = "", ...appended]: string[]) {
+  const turn = first.trim();
+  const part = turn.lastIndexOf("\n\n[");
+  const own = part < 0 ? turn : turn.slice(part + 2);
+  return [own, ...appended.map((text) => text.trim())].filter(Boolean).join("\n\n");
 }
 
 /**
@@ -797,19 +825,20 @@ function extractLastUserRequest(m: ModelMessage | undefined): string | null {
  * that turn unmarked (it is no longer the last), so the cached text must be unmarked already (token-trim B8). Null
  * when the turn has no mark (it holds only the trigger).
  */
-function unmarkCurrent(m: ModelMessage | undefined): { message: ModelMessage; line: string; raw: string } | null {
-  if (m?.role !== "user") return null;
-  const texts = messageTexts(m);
-  const index = texts.findIndex((t) => t.includes(CURRENT_MARK));
+function unmarkCurrent(m: ModelMessage, texts: string[]) {
+  // toTurns marks the start of a part. A literal mention inside a sentence is ordinary text.
+  const index = texts.findIndex((text) => text.startsWith(CURRENT_MARK) || text.includes(`\n\n${CURRENT_MARK}`));
   const marked = texts[index];
   if (marked === undefined) return null;
-  const at = marked.indexOf(CURRENT_MARK);
+  const at = marked.startsWith(CURRENT_MARK) ? 0 : marked.indexOf(`\n\n${CURRENT_MARK}`) + 2;
   const unmarked = marked.slice(0, at) + marked.slice(at + CURRENT_MARK.length);
   // Its own part only: up to the next author's part, if one follows.
-  const own = unmarked.slice(at).split(/\n\n(?=\[)/)[0] ?? "";
+  const next = unmarked.indexOf("\n\n[", at);
+  const own = unmarked.slice(at, next < 0 ? undefined : next);
   // Messages appended since the turn was built (`appendUserText`) are asked with it, never context.
   const appended = texts.slice(index + 1);
-  const added = appended.some((t) => t.startsWith("["));
+  const added = appended.filter((t) => t.startsWith("["));
+  let position = 0;
   const shown = (part: string) =>
     part.length > CURRENT_LINE_MAX ? `${cutText(part, CURRENT_LINE_MAX).trimEnd()} …` : part;
   return {
@@ -818,10 +847,10 @@ function unmarkCurrent(m: ModelMessage | undefined): { message: ModelMessage; li
       content:
         typeof m.content === "string"
           ? unmarked
-          : m.content.map((b) => (b.type === "text" && b.text === marked ? { ...b, text: unmarked } : b)),
+          : m.content.map((b) => (b.type === "text" && position++ === index ? { ...b, text: unmarked } : b)),
     },
-    line: added
-      ? `## The current messages\nOf the messages above, these are the ones to answer, every one of them; those before them are context:\n${CURRENT_MARK}${[own, ...appended.filter((t) => t.startsWith("["))].map(shown).join("\n\n")}`
+    line: added.length
+      ? `## The current messages\nOf the messages above, these are the ones to answer, every one of them; those before them are context:\n${CURRENT_MARK}${[own, ...added].map(shown).join("\n\n")}`
       : `## The current message\nOf the last messages above, this is the one to answer; the others are context:\n${CURRENT_MARK}${shown(own)}`,
     raw: [own, ...appended].join("\n\n"),
   };
@@ -905,11 +934,7 @@ export function matchedSkillsNote(skills: readonly PromptSkillEntry[], blurb: (d
 
 /** A skill's description cut at a word near `SKILL_BLURB_MAX`, on one line. */
 export function skillBlurb(description: string): string {
-  const flat = description.replace(/\s+/g, " ").trim();
-  if (flat.length <= SKILL_BLURB_MAX) return flat;
-  const cut = cutText(flat, SKILL_BLURB_MAX - 1);
-  const space = cut.lastIndexOf(" ");
-  return `${(space > SKILL_BLURB_MAX / 2 ? cut.slice(0, space) : cut).replace(/[\s,;:.\-–—]+$/, "")}…`;
+  return clipWords(description.replace(/\s+/g, " ").trim(), SKILL_BLURB_MAX);
 }
 
 /**
@@ -1128,7 +1153,7 @@ export async function buildRunContext(
   // The agent's other runs in this conversation, read once (`othersHere`): what they wait on a decision for, and the
   // ones at work in sessions of their own (docs/adr/doug-0038-parallel-work.md), whose work it neither redoes nor
   // answers.
-  const otherRuns = run.background ? null : othersHere(db, run).catch(() => null);
+  const otherRuns = run.background ? null : othersHere(db, run, "tasks").catch(() => null);
   const heldElsewhere = otherRuns ? otherRuns.then((o) => o?.held ?? null) : null;
   const alongside =
     otherRuns && !isAgentOnlyDm(channel)
@@ -1166,97 +1191,51 @@ export async function buildRunContext(
     mainTimelineSql(true),
     session ? inSessionSql(session, run.id) : undefined,
   );
-  const rootTime = rootIsTrigger
-    ? sql`${trigger.createdAt.toISOString()}::timestamptz`
-    : sql`(select ${messages.createdAt} from ${messages} where ${messages.id} = ${run.threadRootId} and ${messages.orgId} = ${run.orgId})`;
-  const [rootRows, thread, before] =
-    !background && !range && rootIsTrigger
-      ? await (() => {
-          const beforeCap = Math.max(1, options.maxMessages - 1);
-          // Two index-backed backward scans combined in one statement: avoids a full-channel scan+heapsort when
-          // `ORDER BY (thread_id IS NOT DISTINCT FROM ...) DESC` cannot use the `(channel_id, created_at)` index.
-          const threadBranch = db
-            .select()
-            .from(messages)
-            .where(and(scope, upToTrigger, eq(messages.threadId, run.threadRootId), ne(messages.id, run.threadRootId)))
-            .orderBy(desc(messages.createdAt), desc(messages.id))
-            .limit(options.maxMessages);
-          const beforeBranch = db
-            .select()
-            .from(messages)
-            .where(and(scope, upToTrigger, surroundingChat, ne(messages.id, run.threadRootId)))
-            .orderBy(desc(messages.createdAt), desc(messages.id))
-            .limit(beforeCap);
-          return unionAll(threadBranch, beforeBranch).then((rows) => {
-            const t: Message[] = [];
-            const b: Message[] = [];
-            const byNewest = (x: Message, y: Message) =>
-              y.createdAt.getTime() - x.createdAt.getTime() || (y.id < x.id ? -1 : y.id > x.id ? 1 : 0);
-            for (const row of rows) {
-              if (row.threadId === run.threadRootId) t.push(row);
-              else b.push(row);
-            }
-            if (t.length > 1) t.sort(byNewest);
-            if (b.length > 1) b.sort(byNewest);
-            if (b.length > beforeCap) b.length = beforeCap;
-            return [[trigger] as Message[], t, b] as const;
-          });
-        })()
+  const newest = (where: SQL | undefined, limit: number) =>
+    db.select().from(messages).where(where).orderBy(desc(messages.createdAt), desc(messages.id)).limit(limit);
+  const threadWhere = and(scope, eq(messages.threadId, run.threadRootId), upToTrigger);
+  const beforeCap = Math.max(1, options.maxMessages - 1);
+  const beforeRoot = and(
+    scope,
+    surroundingChat,
+    ne(messages.id, run.threadRootId),
+    rootIsTrigger
+      ? upToTrigger
+      : postedBySql(messages, {
+          createdAt: sql`(select ${messages.createdAt} from ${messages} where ${messages.id} = ${run.threadRootId} and ${messages.orgId} = ${run.orgId})`,
+          id: run.threadRootId,
+        }),
+  );
+  // A root request needs one snapshot. Both disjoint streams can stop at their own index limit before
+  // prioritizing the thread. Keep timestamp ties in database order, down to the microsecond.
+  const rootHistory = async () => {
+    const rows = await newest(and(threadWhere, ne(messages.id, run.threadRootId)), options.maxMessages)
+      .unionAll(newest(beforeRoot, beforeCap))
+      .orderBy(sql`created_at desc, id desc`);
+    return [[trigger], ...prioritizeRootHistory(rows, run.threadRootId, options.maxMessages)] as const;
+  };
+  const [rootRows, thread, before] = background
+    ? ([[trigger], [] as Message[], [] as Message[]] as const)
+    : rootIsTrigger && !range
+      ? await rootHistory()
       : await Promise.all([
-          rootIsTrigger || background
-            ? Promise.resolve([trigger])
+          rootIsTrigger
+            ? [trigger]
             : db
                 .select()
                 .from(messages)
                 .where(and(scope, eq(messages.id, run.threadRootId))),
-          background
-            ? Promise.resolve([] as Message[])
-            : db
-                .select()
-                .from(messages)
-                .where(and(scope, eq(messages.threadId, run.threadRootId), upToTrigger))
-                .orderBy(desc(messages.createdAt), desc(messages.id))
-                .limit(options.maxMessages),
-          background
-            ? Promise.resolve([] as Message[])
-            : range
-              ? // The range instead of "the channel before the root": its messages still in the
-                // channel (moved ones are replies now, read with the thread), minus the excluded.
-                db
-                  .select()
-                  .from(messages)
-                  .where(
-                    and(
-                      eq(messages.orgId, run.orgId),
-                      eq(messages.channelId, range.channelId),
-                      mainTimelineSql(),
-                      isNull(messages.deletedAt),
-                      // The bounds from the row itself (exact to the microsecond, unlike a JS Date).
-                      sql`${messages.createdAt} >= (select t.context_first_at from ${schema.threads} t
-                where t.org_id = ${run.orgId}::uuid and t.root_message_id = ${run.threadRootId}::uuid)`,
-                      sql`${messages.createdAt} <= (select t.context_last_at from ${schema.threads} t
-                where t.org_id = ${run.orgId}::uuid and t.root_message_id = ${run.threadRootId}::uuid)`,
-                      ne(messages.id, run.threadRootId),
-                      range.excluded.length > 0 ? notInArray(messages.id, range.excluded) : undefined,
-                    ),
-                  )
-                  .orderBy(desc(messages.createdAt), desc(messages.id))
-                  .limit(Math.max(1, options.maxMessages - 1))
-              : // The channel as people see it: top-level messages and the replies shown under them
-                // (agents answer in a thread per message), minus this thread (read above).
-                db
-                  .select()
-                  .from(messages)
-                  .where(
-                    and(
-                      scope,
-                      surroundingChat,
-                      postedBySql(messages, { createdAt: rootTime, id: run.threadRootId }),
-                      ne(messages.id, run.threadRootId),
-                    ),
-                  )
-                  .orderBy(desc(messages.createdAt), desc(messages.id))
-                  .limit(Math.max(1, options.maxMessages - 1)),
+          newest(threadWhere, options.maxMessages),
+          range
+            ? newest(
+                and(
+                  eq(messages.orgId, run.orgId),
+                  isNull(messages.deletedAt),
+                  referencedRangeSql(range, run.threadRootId),
+                ),
+                beforeCap,
+              )
+            : newest(beforeRoot, beforeCap),
         ]);
   const root = rootRows[0];
   // Other agents waiting (their plan, budget or computer) on what it answers, its thread's root included: it may let
@@ -1272,10 +1251,10 @@ export async function buildRunContext(
   before.splice(Math.max(0, options.maxMessages - thread.length - 1));
   // Older messages were left out: start at an anchor, so the history's start (and its cached prefix) stays the same
   // for several runs instead of moving by one message every time (token-trim B8).
-  if (!range && fetched >= Math.max(1, options.maxMessages - 1)) {
+  if (!range && fetched >= beforeCap) {
     before.splice(before.length - historyStart([...before].reverse().map((m) => m.id)));
   }
-  const rangeCut = range !== null && (before.length < fetched || fetched >= Math.max(1, options.maxMessages - 1));
+  const rangeCut = range !== null && (before.length < fetched || fetched >= beforeCap);
   const fullHistory: Message[] = background
     ? [trigger]
     : [...before.reverse(), ...(root ? [rangeRoot(root, range !== null)] : []), ...thread.reverse()];
@@ -1307,7 +1286,7 @@ export async function buildRunContext(
   const workedFor = requester ?? samePerson?.personId ?? noticePerson;
   // A quote reply ("why did the clone hang?"): what the run behind the quoted message did counts as here.
   const quoted = (trigger.meta?.replyTo as { messageId?: unknown } | undefined)?.messageId;
-  const quotedId = typeof quoted === "string" ? quoted : null;
+  const quotedId = typeof quoted === "string" && UUID.test(quoted) ? quoted : null;
   // A channel's conversations: its main timeline (runs asked there answer there) and each thread.
   const sameConversation = flat ? inChannelRun(sql`r`) : sql`r.thread_root_id = ${run.threadRootId}::uuid`;
   const [
@@ -1329,7 +1308,7 @@ export async function buildRunContext(
     leadId,
   ] = await Promise.all([
     workingsOpenInRun(db, run, agent),
-    authorNames(db, history),
+    authorNames(db, run.orgId, history),
     getChannelMembersCached(db, run.orgId, run.channelId),
     zoneOf(db, run.orgId, trigger.authorUserId ?? noticePerson),
     // Who "# Your team" lists (below) depends on it: read with the rest, not one more round trip before the model call.
@@ -1339,26 +1318,20 @@ export async function buildRunContext(
       language: !background && !options.translation,
       style: !agentsDm,
     }),
-    originNotes(db, run.orgId, agent.id, run.channelId, history, trigger.authorUserId),
+    originNotes(db, run.orgId, agent.id, run.channelId, history, trigger.authorUserId, channel.kind),
     (async () => {
-      if (cachesEnabled()) {
-        const hasToolSteps = await hasOrgResource(run.orgId, "toolResultSteps", async () => {
-          const [row] = await db
-            .select({ id: schema.agentRunSteps.id })
-            .from(schema.agentRunSteps)
-            .where(and(eq(schema.agentRunSteps.orgId, run.orgId), eq(schema.agentRunSteps.kind, "tool_result")))
-            .limit(1);
-          return Boolean(row);
-        });
-        if (!hasToolSteps) return { rows: [] };
-      }
-      return db.execute(sql`with here_readers as materialized ${channelReadersOfKindSql(sql`${run.orgId}::uuid`, sql`${run.channelId}::uuid`, channel.kind)}
-      (select s.data, s.created_at, a.handle, false as elsewhere, c.kind, c.name, r.id as run_id
-        from agent_run_steps s
-        join agent_runs r on r.id = s.run_id
-        join agents a on a.id = r.agent_id
-        join channels c on c.id = r.channel_id
-        where r.org_id = ${run.orgId}::uuid and r.channel_id = ${run.channelId}::uuid
+      if (!(await mayHaveRows(db, run.orgId, "toolResultSteps"))) return { rows: [] };
+      // In an agents' DM even a visible notice can be for someone other than its run's reader.
+      // Check the runs behind the retained messages before counting steps against the window.
+      const ids = samePerson?.runIds;
+      if (ids)
+        await Promise.all(
+          [...ids].map(async (id) => {
+            if (!sameReader(samePerson.reader, await readerOfRun(db, run.orgId, id).catch(() => undefined)))
+              ids.delete(id);
+          }),
+        );
+      const here = sql`r.channel_id = ${run.channelId}::uuid
           ${
             // A new session starts fresh: what was done here before it is in its summary and memory, not here.
             session ? sql`and ${runInSessionSql(session, sql`r`)}` : sql``
@@ -1373,33 +1346,27 @@ export async function buildRunContext(
                     where q.id = ${quotedId}::uuid and q.org_id = ${run.orgId}::uuid))`
                   : sql`and ${sameConversation}`
           }
-          and r.id <> ${run.id}::uuid and s.kind = 'tool_result'
-        order by s.created_at desc limit 40)
-      union all
-      (select s.data, s.created_at, null as handle, true as elsewhere, c.kind, c.name, r.id as run_id
-        from agent_run_steps s
-        join agent_runs r on r.id = s.run_id
-        join channels c on c.id = r.channel_id
-        where r.org_id = ${run.orgId}::uuid and r.agent_id = ${agent.id}::uuid
+          and r.id <> ${run.id}::uuid
+          ${ids ? sql`and r.id = any(${textArray([...ids])}::uuid[])` : sql``}`;
+      const elsewhere =
+        workedFor && !options.routine && !background && !isPanelSession(root?.meta)
+          ? sql`r.agent_id = ${agent.id}::uuid
           and r.created_at > now() - interval '14 days'
-          and ${workedFor && !options.routine && !background && !isPanelSession(root?.meta) ? sql`true` : sql`false`}
           and not ${panelSessionRootSql(run.orgId, sql`r.thread_root_id`)}
-          and s.kind = 'tool_result'
-          and coalesce(s.data->>'name', '') not in (${sql.join(
-            QUIET_TOOLS.map((n) => sql`${n}`),
-            sql`, `,
-          )})
-          and coalesce((s.data->>'isError')::boolean, false) = false
           and not (r.channel_id = ${run.channelId}::uuid
             ${channel.kind !== "channel" ? sql`` : sql`and ${sameConversation}`})
           and exists (select 1 from channel_members m
-            where m.channel_id = r.channel_id and m.user_id = ${workedFor ?? ""})
+            where m.channel_id = r.channel_id and m.user_id = ${workedFor})
           -- Everyone who reads here reads the reply (administrators outside a channel too): what stayed in a DM or a
           -- private channel shows only if they all read it there too. Where the person is a member, a channel or a DM:
           -- their two rules alone (memberConversationReaderSql), as here this conversation's kind's alone.
           and ((c.kind = 'channel' and c.visibility = 'public') or not exists (
-            select 1 from here_readers h where not ${memberConversationReaderSql("c", sql`h.user_id`)}))
-        order by s.created_at desc limit 30)`);
+            select 1 from here_readers h where not ${memberConversationReaderSql("c", sql`h.user_id`)}))`
+          : null;
+      const local = actionWindow(run.orgId, here, false);
+      if (!elsewhere) return db.execute(actionPreviews(local));
+      return db.execute(sql`with here_readers as materialized ${channelReadersOfKindSql(sql`${run.orgId}::uuid`, sql`${run.channelId}::uuid`, channel.kind)}
+        ${actionPreviews(sql`${local} union all ${actionWindow(run.orgId, elsewhere, true)}`)}`);
     })(),
     workedFor && !options.routine && !background
       ? handedToYou(db, { orgId: run.orgId, agentId: agent.id, runId: run.id, personId: workedFor }).catch(() => [])
@@ -1428,30 +1395,15 @@ export async function buildRunContext(
   ]);
   const told = workingsOpen ? agent : withoutWorkings(agent);
   const actionRows = rowsOf<ActionRow>(actionRowsResult);
-  // A result read from outside never shows here (ADR 0117): only that the tool read it.
-  const firstLine = (d: { content?: unknown; data?: { outside?: unknown } }) =>
-    d.data?.outside === true
-      ? "(read outside text, not shown)"
-      : neutralizeUntrusted(
-          cutText(
-            String(d.content ?? "")
-              .split("\n")[0]
-              ?.replace(/\s+/g, " ") ?? "",
-            140,
-          ),
-        );
-  // Oldest first in each block (a union keeps no order of its own).
-  const time = (r: ActionRow) => new Date(r.created_at).getTime();
-  actionRows.sort((x, y) => time(x) - time(y));
+  // SQL sends just the first line (null for outside text), in exact database time order.
+  const firstLine = ({ preview }: ActionRow) =>
+    preview === null ? "(read outside text, not shown)" : toolFirstLine(preview);
+  const localActions = actionRows.filter((r) => !r.elsewhere);
   const recentActions = collapseRepeats(
-    actionRows
-      // In the agents' DM, only what was done for the same person.
-      .filter((r) => !r.elsewhere && (!samePerson || samePerson.runIds.has(r.run_id)))
-      .map((a) => {
-        const d = a.data as { name?: string; content?: string; isError?: boolean; data?: { outside?: unknown } };
-        const line = `- @${a.handle} ${d.name ?? "?"} → ${firstLine(d)} (${d.isError ? "error" : "ok"})`;
-        return { key: line, line };
-      }),
+    localActions.map((a) => {
+      const line = `- @${a.handle} ${a.tool ?? "?"} → ${firstLine(a)} (${a.failed ? "error" : "ok"})`;
+      return { key: line, line };
+    }),
     RECENT_ACTIONS_MAX,
   );
   const requesterName = requester ? (names.get(requester) ?? "this person") : "this person";
@@ -1471,13 +1423,13 @@ export async function buildRunContext(
     actionRows
       .filter((r) => r.elsewhere)
       .map((a) => {
-        const d = a.data as { name?: string; content?: string; data?: { outside?: unknown } };
         const where =
           a.kind === "dm" ? `DM with ${requester ? requesterName : (behindName ?? requesterName)}` : `#${a.name}`;
+        const summary = firstLine(a);
         // Keyed without the time: the same call repeated shows once, with its latest time.
         return {
-          key: `${where}|${d.name}|${firstLine(d)}`,
-          line: `- ${where}, ${ago(new Date(a.created_at))}: ${d.name ?? "?"} → ${firstLine(d)}`,
+          key: JSON.stringify([where, a.tool, summary]),
+          line: `- ${where}, ${ago(new Date(a.created_at))}: ${a.tool ?? "?"} → ${summary}`,
         };
       }),
     WORK_ELSEWHERE_MAX,
@@ -1519,9 +1471,10 @@ export async function buildRunContext(
           })),
         )
       : "";
+  const scopesOf = scopesByAgent(otherScopes);
   const otherAgents = others
     .map((m) => {
-      const scopes = otherScopes.filter((s) => s.agentId === m.agentId).map((s) => s.scope);
+      const scopes = scopesOf(m.agentId);
       const computer = spread.length >= 2 ? machineOf.get(m.agentId as string) : undefined;
       return `${m.agentName} (@${m.agentHandle}${m.agentRole ? `, ${m.agentRole}` : ""}${computer ? `, on ${machineWords(computer)}` : ""}): ${summarizeScopes(scopes)}`;
     })
@@ -1545,14 +1498,15 @@ export async function buildRunContext(
             ),
           )
       : [];
-  const alsoAnswering = others
-    .filter((m) => m.agentId && routed?.selected.includes(m.agentId))
-    .map((m) => `@${m.agentHandle}`);
-  // Agents the person only referenced (part of what this agent is asked): they got no request.
-  const referencedIds = Array.isArray(trigger.meta?.referencedAgentIds) ? trigger.meta.referencedAgentIds : [];
-  const referenced = others
-    .filter((m) => m.agentId && referencedIds.includes(m.agentId))
-    .map((m) => `@${m.agentHandle}`);
+  const selected = new Set(routed?.selected);
+  const referencedIds = new Set(referencedOf(trigger.meta ?? {}));
+  const alsoAnswering: string[] = [];
+  const referenced: string[] = [];
+  for (const { agentId, agentHandle } of others) {
+    if (!agentId) continue;
+    if (selected.has(agentId)) alsoAnswering.push(`@${agentHandle}`);
+    else if (referencedIds.has(agentId)) referenced.push(`@${agentHandle}`);
+  }
   // The rest of the org's agents: channel members are described in "Where you are".
   const team = options.team
     ? [
@@ -1580,7 +1534,10 @@ export async function buildRunContext(
   // A thread a task holds (ADR doug-0018) is its conversation too, though its root is an ordinary message.
   const taskHere = root ? (taskConversationOf(root.meta) ?? taskOfRoot) : null;
   const workIssueId = issueWork && issueWork.agentId === agent.id ? issueWork.issueId : null;
-  const taskAsked = taskHere ? await assignedTo(db, run.orgId, taskHere.issueId, agent.id) : false;
+  const taskAsked =
+    taskHere && !workIssueId
+      ? await isAssigned(db, taskHere.issueId, { type: "agent", id: agent.id }, run.orgId)
+      : false;
   const issueBrief = workIssueId
     ? await issueWorkBrief(db, run.orgId, workIssueId, { inConversation: false, personal }).catch(() => null)
     : taskHere
@@ -2041,6 +1998,7 @@ export async function buildRunContext(
   if (settled) settled.cache = true;
   const systemChars = system.reduce((n, b) => n + b.text.length, 0);
 
+  const standingPrompt = system.slice(0, 3).map((b) => b.text);
   const readMessages: NonNullable<RunContext["readMessages"]> = [];
   return {
     system,
@@ -2073,14 +2031,14 @@ export async function buildRunContext(
       (typeof trigger.meta?.issueId === "string" ? trigger.meta.issueId : null),
     sessionPrompt: [
       // The rules, the organization's context and the agent's block (name, role, instructions).
-      ...system.slice(0, 3).map((b) => b.text),
+      ...standingPrompt,
       // The roster, not "# Your team": that text follows the requester, so a person and an agent taking turns
       // would start a new session every turn.
       JSON.stringify(teamRows.map((a) => [a.id, a.handle, a.role])),
       JSON.stringify(options.skills ?? []),
     ],
     // Permanent standing rules/context/agent block only (excludes volatile teamMemory, teamRows, options.skills).
-    standingPrompt: system.slice(0, 3).map((b) => b.text),
+    standingPrompt,
     personal,
     ...(drainedConsultationIds.length > 0 ? { drainedConsultationIds } : {}),
     ...(unblock.length > 0 ? { unblock } : {}),
@@ -2119,8 +2077,7 @@ function handOffState(h: HandOff) {
  */
 export function handOffsBlock(rows: HandOff[], zone: string, now = new Date(), personal = false): string | null {
   if (rows.length === 0) return null;
-  const timeZone = safeZone(zone);
-  const at = (d: Date) => clockTime(d, timeZone, now);
+  const { at, timeZone } = localClock(zone, now);
   const lines = rows.map((h) => {
     const since = `@${h.handle}, since ${at(h.createdAt)}`;
     if (h.status === "open")
@@ -2257,7 +2214,7 @@ async function routineContext(
     trigger: current?.trigger ?? "schedule",
     dueAt: (current?.at ?? trigger.createdAt).toISOString(),
   };
-  const zone = safeZone(row?.timezone ?? orgZone);
+  const zone = zoneFormatters(row?.timezone ?? orgZone).timeZone;
   // A widget's refresh (ADR 0135 §5): its widget's own block; it speaks only through update_widget.
   if (brief.widget) {
     const widget = await widgetRunContext(db, run.orgId, brief.widget, current?.event ?? null);
@@ -2462,7 +2419,7 @@ export function routineTimeLine(
   lastAt: Date | null,
   now = new Date(),
 ) {
-  const at = (d: Date) => clockTime(d, zone, now);
+  const { at, timeZone } = localClock(zone, now);
   const parsed = brief.dueAt ? new Date(brief.dueAt) : null;
   const due = parsed && !Number.isNaN(parsed.getTime()) ? parsed : now;
   const late = Math.round((now.getTime() - due.getTime()) / 60_000);
@@ -2474,7 +2431,7 @@ export function routineTimeLine(
         : `Due ${at(due)}`;
   const lateness = brief.trigger === "schedule" && late >= LATE_AFTER_MINUTES ? `, ${duration(late)} late` : "";
   const cover = lastAt ? `cover everything since your last run at ${at(lastAt)}` : "this is its first run";
-  return `# When this run is\n${start}, running at ${at(now)} (${zone})${lateness}; ${cover}.`;
+  return `# When this run is\n${start}, running at ${at(now)} (${timeZone})${lateness}; ${cover}.`;
 }
 
 /** "5 min", "5 h 10 min", "3 days". */
@@ -2489,15 +2446,13 @@ function duration(minutes: number) {
 }
 
 /** A time in a zone: "09:00" on the same local day as `now`, else "Tue, Oct 20, 09:00". */
-function clockTime(d: Date, zone: string, now: Date) {
-  const day = new Intl.DateTimeFormat("en-US", { timeZone: zone, weekday: "short", month: "short", day: "numeric" });
-  const time = new Intl.DateTimeFormat("en-US", {
-    timeZone: zone,
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-  });
-  return day.format(d) === day.format(now) ? time.format(d) : `${day.format(d)}, ${time.format(d)}`;
+function localClock(zone: string, now: Date) {
+  const { timeZone, day, shortDay, time } = zoneFormatters(zone);
+  const today = day.format(now);
+  // Compare the full local date, including its year, before using the short label.
+  const at = (date: Date) =>
+    date === now || day.format(date) === today ? time.format(date) : `${shortDay.format(date)}, ${time.format(date)}`;
+  return { timeZone, at };
 }
 
 /** Where a routine reports, as its agent reads it: "#ops", "a thread in #ops", "the DM with Ana". */
@@ -2580,24 +2535,20 @@ async function userNameOf(db: Database, userId: string) {
  * routines: `readerOf`), and for nobody only when nobody is behind this run either. The trigger always stays. `runIds`: the runs behind what stays.
  */
 async function forSamePerson(db: Database, run: AgentRun, history: Message[], triggerId: string) {
-  const authority = await runAuthority(db, run);
-  const personId = authority.kind === "person" ? authority.personId : null;
-  const reader = readerOf(authority);
-  // Messages one run wrote share its reader: one lookup per run.
-  const lookups = new Map<string, Promise<string | null>>();
-  const personOf = (m: Message) => {
-    const key = m.agentRunId ? `run:${m.agentRunId}` : `message:${m.id}`;
-    let found = lookups.get(key);
-    if (!found) {
-      found = readerOfMessage(db, run.orgId, m.id).catch(() => null);
-      lookups.set(key, found);
-    }
-    return found;
-  };
-  const readers = await Promise.all(history.map((m) => (m.id === triggerId ? reader : personOf(m))));
-  const kept = history.filter((m, i) => m.id === triggerId || readers[i] === reader);
+  const authority = await knownRunAuthority(db, run);
+  const personId = authority?.kind === "person" ? authority.personId : null;
+  const reader = authority ? readerOf(authority) : undefined;
+  // Server notices can name different people even when written by the same run.
+  const allowed = await Promise.all(
+    history.map(
+      async (m) =>
+        m.id === triggerId || sameReader(reader, await readerOfMessage(db, run.orgId, m.id).catch(() => undefined)),
+    ),
+  );
+  const kept = history.filter((_, i) => allowed[i]);
   return {
     personId,
+    reader,
     history: kept,
     runIds: new Set(kept.flatMap((m) => (m.agentRunId ? [m.agentRunId] : []))),
   };
@@ -2605,59 +2556,37 @@ async function forSamePerson(db: Database, run: AgentRun, history: Message[], tr
 
 /** The person's IANA zone in this organization, else the organization's ("UTC" without either). */
 export async function zoneOf(db: Database, orgId: string, userId: string | null) {
-  return (await caches.zones.getOrLoad(`${orgId}:${userId ?? ""}`, () => loadZone(db, orgId, userId))) as string;
+  const load = () => personZone(db, orgId, userId);
+  return userId === "" ? load() : cached(db, caches.zones, `${orgId}:${userId ?? ""}`, load);
 }
 
-async function loadZone(db: Database, orgId: string, userId: string | null) {
-  const { organizationMembers, organizationSettings } = schema;
-  const [row] = await db
-    .select({ mine: organizationMembers.timezone, org: organizationSettings.timezone })
-    .from(organizations)
-    .leftJoin(organizationSettings, eq(organizationSettings.orgId, organizations.id))
-    .leftJoin(
-      organizationMembers,
-      and(eq(organizationMembers.orgId, organizations.id), eq(organizationMembers.userId, userId ?? "")),
-    )
-    .where(eq(organizations.id, orgId));
-  return row?.mine ?? row?.org ?? "UTC";
+function makeZoneFormat(timeZone: string) {
+  const date = { timeZone, weekday: "short", month: "short", day: "numeric" } as const;
+  return {
+    timeZone,
+    day: new Intl.DateTimeFormat("en-US", { ...date, year: "numeric" }),
+    shortDay: new Intl.DateTimeFormat("en-US", date),
+    time: new Intl.DateTimeFormat("en-US", { timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }),
+  };
 }
 
-const zoneFormatCache = new Map<string, { timeZone: string; day: Intl.DateTimeFormat; time: Intl.DateTimeFormat }>();
+const zoneFormatCache = new Map<string, ReturnType<typeof makeZoneFormat>>();
 const MAX_ZONE_FORMATS = 128;
 
 /** Cached `Intl.DateTimeFormat` pair for `zone`, falling back to UTC if invalid. */
 function zoneFormatters(zone: string) {
   const hit = zoneFormatCache.get(zone);
   if (hit) return hit;
-  let timeZone = zone;
-  let day: Intl.DateTimeFormat;
+  let entry: ReturnType<typeof makeZoneFormat>;
   try {
-    day = new Intl.DateTimeFormat("en-US", {
-      timeZone,
-      weekday: "short",
-      year: "numeric",
-      month: "short",
-      day: "numeric",
-    });
+    entry = makeZoneFormat(zone);
   } catch {
-    timeZone = "UTC";
-    day = new Intl.DateTimeFormat("en-US", {
-      timeZone,
-      weekday: "short",
-      year: "numeric",
-      month: "short",
-      day: "numeric",
-    });
+    entry = makeZoneFormat("UTC");
   }
-  const time = new Intl.DateTimeFormat("en-US", { timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
-  const entry = { timeZone, day, time };
   if (zoneFormatCache.size >= MAX_ZONE_FORMATS) zoneFormatCache.clear();
   zoneFormatCache.set(zone, entry);
   return entry;
 }
-
-/** A zone the formatter knows, else "UTC". */
-const safeZone = (zone: string) => zoneFormatters(zone).timeZone;
 
 /** "# Now\nTue, Oct 21, 2026, 07:40 for Ana (America/Sao_Paulo); the previous message here was 14 h ago." */
 export function nowLine(zone: string, who: string | null, previousAt: Date | null, now = new Date()) {
@@ -2669,7 +2598,18 @@ export function nowLine(zone: string, who: string | null, previousAt: Date | nul
 }
 
 /** Where `authorNames` keeps an agent's name alone, for its stickers (ADR 0091). */
-export const stickerNameKey = (agentId: string) => `sticker:${agentId}`;
+export const stickerNameKey = (agentId: string) => `sticker:${agentId.toLowerCase()}`;
+
+/** Whitespace can shrink a prefix. Grow it only until the first 140 units are settled. */
+export function toolFirstLine(text: string) {
+  for (let end = 140; ; end *= 2) {
+    const prefix = text.slice(0, end);
+    const line = prefix.split("\n", 1)[0] ?? "";
+    const flat = line.replace(/\s+/g, " ");
+    if (flat.length >= 140 || end >= text.length || line.length < prefix.length)
+      return neutralizeUntrusted(cutText(flat, 140));
+  }
+}
 
 const ORIGIN_QUOTE = 300;
 
@@ -2680,84 +2620,70 @@ const ORIGIN_QUOTE = 300;
  * everyone here (the reply is read by all of them); otherwise who asked (never from a DM), and the channel only when
  * it is public (ADR 0017: a private conversation's name never reaches someone outside it).
  */
-async function originNotes(
+export async function originNotes(
   db: Database,
   orgId: string,
   agentId: string,
   hereId: string,
-  history: Message[],
+  history: Pick<Message, "id" | "authorAgentId" | "meta">[],
   requester: string | null,
+  hereKind: string,
 ): Promise<Map<string, string>> {
   const from = new Map<string, string>();
   for (const m of history) {
     const o = (m.meta?.agentDm ?? m.meta?.postedFrom) as { fromMessageId?: unknown } | undefined;
     if (m.authorAgentId === agentId && typeof o?.fromMessageId === "string" && UUID.test(o.fromMessageId))
-      from.set(m.id, o.fromMessageId);
+      from.set(m.id, o.fromMessageId.toLowerCase());
   }
-  if (from.size === 0) return new Map();
-  const origins = new Map((await describeMessages(db, orgId, [...from.values()])).map((o) => [o.id, o]));
-  const places = [...new Set([...origins.values()].map((o) => o.channelId))];
-  const inThem =
-    requester && places.length > 0
-      ? await db
-          .select({ id: channelMembers.channelId })
-          .from(channelMembers)
-          .where(
-            and(
-              eq(channelMembers.orgId, orgId),
-              eq(channelMembers.userId, requester),
-              inArray(channelMembers.channelId, places),
-            ),
-          )
-      : [];
-  const isPublic = (o: DescribedMessage) => o.channelKind === "channel" && o.visibility === "public";
-  const member = new Set(inThem.map((r) => r.id));
-  for (const o of origins.values()) {
-    if (member.has(o.channelId) && !isPublic(o) && !(await peopleAllIn(db, orgId, hereId, o.channelId)))
-      member.delete(o.channelId);
-  }
-  const notes = new Map<string, string>();
-  for (const [id, originId] of from) {
-    const o = origins.get(originId);
-    if (!o) continue;
+  if (!from.size) return from;
+  const origins = await describeMessages(db, orgId, [...from.values()]);
+  const member = await quotableChannels(db, orgId, hereId, requester, origins, hereKind);
+  const byOrigin = new Map<string, string>();
+  for (const o of origins) {
     // Who asked in a DM stays in that DM, as what they said there does.
     const who = member.has(o.channelId) || o.channelKind !== "dm" ? o.who.replace(/ \(@[^)]*\)$/, "") : "Someone";
     if (member.has(o.channelId)) {
       const said = o.body.replace(/\s+/g, " ").trim();
       const quote = said.length > ORIGIN_QUOTE ? `${cutText(said, ORIGIN_QUOTE).trimEnd()}…` : said;
-      notes.set(
-        id,
-        `[Why you sent it]: ${who} asked in ${o.where}: "${o.meta?.readOutside === true ? neutralizeUntrusted(quote) : quote}" ${o.link}`,
+      byOrigin.set(
+        o.id,
+        `[Why you sent it]: ${who} asked in ${o.where}: "${markedOutside(o.meta) ? neutralizeUntrusted(quote) : quote}" ${o.link}`,
       );
     } else {
-      const where = isPublic(o) ? o.where : "a conversation not everyone here is in";
-      notes.set(id, `[Why you sent it]: ${who} asked in ${where}.`);
+      const where =
+        o.channelKind === "channel" && o.visibility === "public" ? o.where : "a conversation not everyone here is in";
+      byOrigin.set(o.id, `[Why you sent it]: ${who} asked in ${where}.`);
     }
+  }
+  const notes = new Map<string, string>();
+  for (const [id, originId] of from) {
+    const note = byOrigin.get(originId);
+    if (note) notes.set(id, note);
   }
   return notes;
 }
 
-async function authorNames(db: Database, history: Message[]) {
+async function authorNames(db: Database, orgId: string, history: Message[]) {
   const userIds = new Set<string>();
   const authors = new Map<string, Pick<Agent, "id" | "name" | "handle"> | null>();
-  const missing: string[] = [];
+  const cache = cachesEnabled(db) ? caches.agents : null;
   for (const m of history) {
     if (m.authorUserId) userIds.add(m.authorUserId);
     const media = mediaOf(m.meta);
-    for (const id of [m.authorAgentId, media?.kind === "sticker" ? media.agentId : null]) {
+    const sticker = media?.kind === "sticker" && UUID.test(media.agentId) ? media.agentId.toLowerCase() : null;
+    for (const id of [m.authorAgentId, sticker]) {
       if (!id || authors.has(id)) continue;
-      const cached = caches.agents.get(`${m.orgId}:${id}`) as Agent | null | undefined;
-      authors.set(id, cached ?? null);
-      if (!cached) missing.push(id);
+      authors.set(id, (cache?.get(`${orgId}:${id}`) as Agent | undefined) ?? null);
     }
   }
+  const missing = [...authors].flatMap(([id, agent]) => (agent ? [] : [id]));
   const [names, agentsFound] = await Promise.all([
     promptNames(db, userIds),
     missing.length
       ? db
           .select({ id: agents.id, name: agents.name, handle: agents.handle })
           .from(agents)
-          .where(inArray(agents.id, missing))
+          .where(and(eq(agents.orgId, orgId), inArray(agents.id, missing)))
       : [],
   ]);
   for (const a of agentsFound) authors.set(a.id, a);
@@ -2769,16 +2695,7 @@ async function authorNames(db: Database, history: Message[]) {
   return names;
 }
 
-/** Organization row through the per-process cache. */
-export function getOrgCached(db: Database, orgId: string) {
-  return caches.orgs.getOrLoad(`${orgId}:`, async () => {
-    const [row] = await db.select().from(organizations).where(eq(organizations.id, orgId));
-    return row ?? null;
-  }) as Promise<typeof organizations.$inferSelect | null>;
-}
-
-/** Channel row through the per-process cache. */
-export { getChannelCached };
+export { getChannelCached, getOrgCached };
 
 /** `meta.replyTo` (a quote reply) as a line before the text: who and what it answers. */
 export function quotedLine(meta: Record<string, unknown> | null | undefined): string {
@@ -2892,15 +2809,7 @@ export async function heldSecretsOf(
   now = new Date(),
 ) {
   const { secretRequests } = schema;
-  const any = await hasOrgResource(orgId, "secretRequests", async () => {
-    const [row] = await db
-      .select({ id: secretRequests.id })
-      .from(secretRequests)
-      .where(eq(secretRequests.orgId, orgId))
-      .limit(1);
-    return Boolean(row);
-  });
-  if (!any) return [];
+  if (!(await hasRows(db, orgId, "secretRequests"))) return [];
   return db
     .selectDistinct({
       name: secretRequests.name,
@@ -3104,10 +3013,6 @@ export function sharedFolderText(computer: string, shared: { dir: string; system
     ...(system
       ? [
           `- ${dir}/bin is not on your PATH (it is also in $DOUGBOT_SHARED_BIN): to use a tool from it, read it first, then run it by its full path, like ${dir}/bin/<tool>. Do this on your own, with no need to ask anyone.`,
-        ]
-      : []),
-    ...(system
-      ? [
           // With the folder's default ACL, a file's group access is capped by the mode it is created with: a plain
           // cp keeps the source's (0644 and 0755 leave it read-only to the others), mv keeps its owner's group.
           `- To move something of yours there, copy it with cp -r --no-preserve=mode and then delete your copy; mv or a plain cp keeps it private or read-only to the others. Something already there that they can't write: chgrp -R --reference=${dir} it and chmod -R g+rwX it.`,
@@ -3344,13 +3249,21 @@ export function toTurns(
     personal?: boolean;
   } = {},
 ): ModelMessage[] {
-  const turns: { role: "user" | "assistant"; parts: { id: string; text: string }[] }[] = [];
+  const turns: { role: ModelMessage["role"]; parts: { id: string; text: string }[] }[] = [];
+  function append(role: ModelMessage["role"], id: string, text: string) {
+    const last = turns.at(-1);
+    if (last?.role === role) last.parts.push({ id, text });
+    else if (last || role === "user") turns.push({ role, parts: [{ id, text }] });
+  }
   // Only the agent's latest message with text carries the line about a mention that missed: older ones are settled.
-  const latestOwn = [...history]
-    .reverse()
-    .find(
-      (m) => m.authorAgentId === agentId && !m.meta?.notice && !isQuickAck(m.meta) && !taskNotice(m) && m.body.trim(),
-    )?.id;
+  let latestOwn: string | undefined;
+  for (let i = history.length - 1; i >= 0; i--) {
+    const m = history[i];
+    if (m?.authorAgentId === agentId && !m.meta?.notice && !isQuickAck(m.meta) && !taskNotice(m) && m.body.trim()) {
+      latestOwn = m.id;
+      break;
+    }
+  }
   // Long messages before the last `KEEP_WHOLE` come cut short, with how to reopen them (token-trim B9). The cut ends at
   // an anchor, so it moves every few messages, not every run: the cached history changes once per move.
   const end = options.cutOld ? history.length - KEEP_WHOLE : 0;
@@ -3392,19 +3305,13 @@ export function toTurns(
     // A notice is its agent's own (its author): another agent reads a neutral line or nothing (ADR 0053 §9).
     if (m.meta?.notice && m.authorAgentId !== agentId) {
       const neutral = noticeForOthers(m.meta, (m.authorAgentId && names.get(m.authorAgentId)) || "another agent");
-      if (neutral) {
-        const last = turns.at(-1);
-        if (last && last.role === "user") last.parts.push({ id: m.id, text: neutral });
-        else turns.push({ role: "user", parts: [{ id: m.id, text: neutral }] });
-      }
+      if (neutral) append("user", m.id, neutral);
       continue;
     }
     // A background task's end (ADR 0029): written by the server as the agent, read by it as news.
     const task = taskNotice(m, m.id === currentId, options.personal);
     if (task) {
-      const last = turns.at(-1);
-      if (last && last.role === "user") last.parts.push({ id: m.id, text: task });
-      else turns.push({ role: "user", parts: [{ id: m.id, text: task }] });
+      append("user", m.id, task);
       continue;
     }
     const own = m.authorAgentId === agentId;
@@ -3417,7 +3324,7 @@ export function toTurns(
     const who = app ? appWho(app) : (authorId && names.get(authorId)) || "unknown";
     // Another agent's message carrying what it read outside (ADR 0117): labeled and neutralised, not enveloped,
     // so it stays a teammate's message (a mention still wakes, and the run it wakes is marked in turn).
-    const relayed = !own && m.authorType === "agent" && m.meta?.readOutside === true;
+    const relayed = !own && m.authorType === "agent" && markedOutside(m.meta);
     // A person's message posted with a token, by an AI app, from WhatsApp/Approval Portal, or through a bridge
     // (ADR 0250): neutralised like outside text, and labeled as relayed by `viaLine`.
     const outsideWords = relayed || relayedPersonMessage(m) || app !== null;
@@ -3445,9 +3352,7 @@ export function toTurns(
     // The agent's own sticker or GIF with no text (the silent one after its reply) has no turn of its own: below.
     if (!own || !media || said.trim()) {
       const text = own ? body : `[${label}]: ${body}${viaLine(m, who)}${notes ? `\n${notes}` : ""}`;
-      const last = turns.at(-1);
-      if (last && last.role === role) last.parts.push({ id: m.id, text });
-      else turns.push({ role, parts: [{ id: m.id, text }] });
+      append(role, m.id, text);
     }
     // Its own sticker or GIF, the files it attached, someone undoing (or redoing) what this reply did, or its
     // mention missing an agent that wasn't here: news for the agent, on the people's side.
@@ -3465,14 +3370,9 @@ export function toTurns(
     // A block's state is everyone's (ADR 0113): the agent reads it on the people's side, right after the block.
     const block = options.blocks?.get(m.id);
     const after = [news, block].filter(Boolean).join("\n");
-    if (after) {
-      const last = turns.at(-1);
-      if (last && last.role === "user") last.parts.push({ id: `${m.id}:notes`, text: after });
-      else turns.push({ role: "user", parts: [{ id: `${m.id}:notes`, text: after }] });
-    }
+    if (after) append("user", `${m.id}:notes`, after);
   }
-  while (turns[0]?.role === "assistant") turns.shift();
-  while (turns.at(-1)?.role === "assistant") turns.pop();
+  if (turns.at(-1)?.role === "assistant") turns.pop();
   const final = turns.at(-1);
   // Only the request changes these extracts. Put them beside it so the next run can reuse
   // the history prefix. Keep authors, evidence ids and the trigger's own boundaries distinct.
@@ -3491,23 +3391,7 @@ export function toTurns(
     if (at >= 0) final.parts.splice(at, 0, { id: `${currentId}:passages`, text: passages.join("\n") });
   }
   if (final && currentId && final.parts.length > 1) {
-    for (const part of final.parts) if (part.id === currentId) part.text = `(current message) ${part.text}`;
+    for (const part of final.parts) if (part.id === currentId) part.text = CURRENT_MARK + part.text;
   }
   return turns.map((t) => ({ role: t.role, content: t.parts.map((p) => p.text).join("\n\n") }));
-}
-
-/** Whether the task is this agent's (an assignee works on it in the task's conversation, ADR 0145), alone or not. */
-async function assignedTo(db: Database, orgId: string, issueId: string, agentId: string) {
-  const [row] = await db
-    .select({ id: schema.issueAssignees.id })
-    .from(schema.issueAssignees)
-    .where(
-      and(
-        eq(schema.issueAssignees.issueId, issueId),
-        eq(schema.issueAssignees.orgId, orgId),
-        eq(schema.issueAssignees.assigneeType, "agent"),
-        eq(schema.issueAssignees.assigneeId, agentId),
-      ),
-    );
-  return Boolean(row);
 }

@@ -1,5 +1,8 @@
-import { and, type Database, type Executor, eq, inArray, isNull, schema } from "@dougbot/db";
-import { type AuditEntry, recordAudit } from "./audit";
+import { and, type Database, type Executor, eq, inArray, isNull, schema, sql } from "@dougbot/db";
+import { whereVersions } from "./artifact-version";
+import { type AuditEntry, recordAuditBatch } from "./audit";
+import { isTransaction } from "./audit-chain";
+import { groupBy } from "./groups";
 
 const { artifacts, artifactVersions, videoReviews, videoReviewVersions } = schema;
 
@@ -26,6 +29,11 @@ export function versionFileIds(
 export async function liveArtifactIds(db: Executor, orgId: string, ids: readonly string[]): Promise<Set<string>> {
   const unique = [...new Set(ids)];
   if (unique.length === 0) return new Set();
+  // Boot can cover more files than one statement has bind parameters for.
+  const match =
+    unique.length < 32768
+      ? inArray(artifacts.id, unique)
+      : sql`${artifacts.id} in (select jsonb_array_elements_text(${JSON.stringify(unique)}::jsonb)::uuid)`;
   const rows = await db
     .select({ id: artifacts.id })
     .from(artifacts)
@@ -33,153 +41,28 @@ export async function liveArtifactIds(db: Executor, orgId: string, ids: readonly
       artifactVersions,
       and(eq(artifactVersions.artifactId, artifacts.id), eq(artifactVersions.version, artifacts.currentVersion)),
     )
-    .where(and(eq(artifacts.orgId, orgId), inArray(artifacts.id, unique), isNull(artifacts.deletedAt)));
+    .where(and(eq(artifacts.orgId, orgId), match, isNull(artifacts.deletedAt)));
   return new Set(rows.map((r) => r.id));
 }
 
-/**
- * Archives every open (`in_review`) review in `orgId` whose latest version touched `artifactIds` and now has no live
- * file left. Recorded in the audit log under the actor that removed the files.
- */
-export async function archiveReviewsForRemovedArtifacts(
-  tx: Executor,
-  orgId: string,
-  artifactIds: readonly string[],
-  actor: AuditEntry["actor"],
-): Promise<number> {
-  if (artifactIds.length === 0) return 0;
-  const touched = new Set(artifactIds);
-  const open = await tx
-    .select({
-      id: videoReviews.id,
-      title: videoReviews.title,
-      channelId: videoReviews.channelId,
-      medium: videoReviews.medium,
-      version: videoReviews.version,
-      artifactId: videoReviewVersions.artifactId,
-      pages: videoReviewVersions.pages,
-      sourceArtifactId: videoReviewVersions.sourceArtifactId,
-    })
-    .from(videoReviews)
-    .innerJoin(
-      videoReviewVersions,
-      and(eq(videoReviewVersions.reviewId, videoReviews.id), eq(videoReviewVersions.version, videoReviews.version)),
-    )
-    .where(and(eq(videoReviews.orgId, orgId), eq(videoReviews.status, "in_review")));
-  const candidates = open.filter((r) => versionFileIds(r.medium, r).some((id) => touched.has(id)));
-  if (candidates.length === 0) return 0;
-  const live = await liveArtifactIds(
-    tx,
-    orgId,
-    candidates.flatMap((r) => versionFileIds(r.medium, r)),
-  );
-  const now = new Date();
-  let archived = 0;
-  for (const r of candidates) {
-    const files = versionFileIds(r.medium, r);
-    if (files.some((id) => live.has(id))) continue;
-    const updated = await tx
-      .update(videoReviews)
-      .set({ status: "archived", archivedReason: REVIEW_ARCHIVED_FILES_REMOVED, updatedAt: now })
-      .where(and(eq(videoReviews.id, r.id), eq(videoReviews.status, "in_review")))
-      .returning({ id: videoReviews.id });
-    if (updated.length === 0) continue;
-    archived++;
-    await recordAudit(tx, {
-      orgId,
-      actor,
-      action: "video_review.archived",
-      target: { type: "video_review", id: r.id },
-      channelId: r.channelId,
-      details: { title: r.title, reason: REVIEW_ARCHIVED_FILES_REMOVED, version: r.version },
-    });
-  }
-  return archived;
-}
+type Actor = AuditEntry["actor"];
 
-/**
- * Reopens reviews in `orgId` that were archived because their files were removed, once a file of their latest version
- * comes back from the trash. Recorded in the audit log under the person who restored it.
- */
-export async function reopenReviewsForRestoredArtifacts(
-  tx: Executor,
-  orgId: string,
-  artifactIds: readonly string[],
-  actor: AuditEntry["actor"],
-): Promise<number> {
-  if (artifactIds.length === 0) return 0;
-  const restored = new Set(artifactIds);
-  const rows = await tx
-    .select({
-      id: videoReviews.id,
-      title: videoReviews.title,
-      channelId: videoReviews.channelId,
-      medium: videoReviews.medium,
-      version: videoReviews.version,
-      artifactId: videoReviewVersions.artifactId,
-      pages: videoReviewVersions.pages,
-      sourceArtifactId: videoReviewVersions.sourceArtifactId,
-    })
-    .from(videoReviews)
-    .innerJoin(
-      videoReviewVersions,
-      and(eq(videoReviewVersions.reviewId, videoReviews.id), eq(videoReviewVersions.version, videoReviews.version)),
-    )
-    .where(
-      and(
-        eq(videoReviews.orgId, orgId),
-        eq(videoReviews.status, "archived"),
-        eq(videoReviews.archivedReason, REVIEW_ARCHIVED_FILES_REMOVED),
-      ),
-    );
-  const candidates = rows.filter((r) => versionFileIds(r.medium, r).some((id) => restored.has(id)));
-  if (candidates.length === 0) return 0;
-  const live = await liveArtifactIds(
-    tx,
-    orgId,
-    candidates.flatMap((r) => versionFileIds(r.medium, r)),
-  );
-  const now = new Date();
-  let reopened = 0;
-  for (const r of candidates) {
-    const files = versionFileIds(r.medium, r);
-    if (!files.some((id) => live.has(id))) continue;
-    const updated = await tx
-      .update(videoReviews)
-      .set({ status: "in_review", archivedReason: null, updatedAt: now })
-      .where(
-        and(
-          eq(videoReviews.id, r.id),
-          eq(videoReviews.status, "archived"),
-          eq(videoReviews.archivedReason, REVIEW_ARCHIVED_FILES_REMOVED),
-        ),
-      )
-      .returning({ id: videoReviews.id });
-    if (updated.length === 0) continue;
-    reopened++;
-    await recordAudit(tx, {
-      orgId,
-      actor,
-      action: "video_review.restored",
-      target: { type: "video_review", id: r.id },
-      channelId: r.channelId,
-      details: { title: r.title, reason: "files_restored", version: r.version },
-    });
-  }
-  return reopened;
-}
-
-/**
- * One-off at boot, idempotent: archives any open (`in_review`) review whose latest version already has every file
- * trashed or purged.
- */
-export async function archiveReviewsWithRemovedFiles(db: Database): Promise<number> {
-  const open = await db
+/** Reconcile only the latest version. A manual archive is never undone by restoring a file. */
+async function reconcile(
+  db: Executor,
+  actor: Actor,
+  restoring: boolean,
+  change?: { orgId: string; ids: readonly string[] },
+) {
+  if (change && !change.ids.length) return 0;
+  const touched = change && new Set(change.ids.map((id) => id.toLowerCase()));
+  const eligible = restoring
+    ? and(eq(videoReviews.status, "archived"), eq(videoReviews.archivedReason, REVIEW_ARCHIVED_FILES_REMOVED))
+    : eq(videoReviews.status, "in_review");
+  const rows = await db
     .select({
       id: videoReviews.id,
       orgId: videoReviews.orgId,
-      title: videoReviews.title,
-      channelId: videoReviews.channelId,
       medium: videoReviews.medium,
       version: videoReviews.version,
       artifactId: videoReviewVersions.artifactId,
@@ -189,45 +72,74 @@ export async function archiveReviewsWithRemovedFiles(db: Database): Promise<numb
     .from(videoReviews)
     .innerJoin(
       videoReviewVersions,
-      and(eq(videoReviewVersions.reviewId, videoReviews.id), eq(videoReviewVersions.version, videoReviews.version)),
+      and(
+        eq(videoReviewVersions.orgId, videoReviews.orgId),
+        eq(videoReviewVersions.reviewId, videoReviews.id),
+        eq(videoReviewVersions.version, videoReviews.version),
+      ),
     )
-    .where(eq(videoReviews.status, "in_review"));
-  if (open.length === 0) return 0;
-  const byOrg = new Map<string, typeof open>();
-  for (const r of open) {
-    const list = byOrg.get(r.orgId) ?? [];
-    list.push(r);
-    byOrg.set(r.orgId, list);
-  }
-  let archived = 0;
-  const now = new Date();
-  for (const [orgId, list] of byOrg) {
+    .where(and(eligible, change && eq(videoReviews.orgId, change.orgId)));
+
+  const candidates = rows.flatMap((r) => {
+    const files = versionFileIds(r.medium, r).map((id) => id.toLowerCase());
+    return !touched || files.some((id) => touched.has(id))
+      ? [{ orgId: r.orgId, id: r.id, version: r.version, files }]
+      : [];
+  });
+  let count = 0;
+  for (const [orgId, list] of groupBy(candidates, (r) => r.orgId)) {
     const live = await liveArtifactIds(
       db,
       orgId,
-      list.flatMap((r) => versionFileIds(r.medium, r)),
+      list.flatMap((r) => r.files),
     );
-    const dead = list.filter((r) => !versionFileIds(r.medium, r).some((id) => live.has(id)));
-    if (dead.length === 0) continue;
-    await db.transaction(async (tx) => {
-      for (const r of dead) {
-        const updated = await tx
-          .update(videoReviews)
-          .set({ status: "archived", archivedReason: REVIEW_ARCHIVED_FILES_REMOVED, updatedAt: now })
-          .where(and(eq(videoReviews.id, r.id), eq(videoReviews.status, "in_review")))
-          .returning({ id: videoReviews.id });
-        if (updated.length === 0) continue;
-        archived++;
-        await recordAudit(tx, {
-          orgId,
-          actor: { type: "system", id: null },
-          action: "video_review.archived",
+    const refs = list
+      .filter((r) => r.files.some((id) => live.has(id)) === restoring)
+      .map((r) => ({ artifactId: r.id, version: r.version }));
+    if (!refs.length) continue;
+    const write = async (tx: Executor) => {
+      const moved = await tx
+        .update(videoReviews)
+        .set({
+          status: restoring ? "in_review" : "archived",
+          archivedReason: restoring ? null : REVIEW_ARCHIVED_FILES_REMOVED,
+          updatedAt: new Date(),
+        })
+        // A replacement may have arrived after we read its predecessor's files.
+        .where(and(eligible, whereVersions(videoReviews, orgId, refs)))
+        .returning({
+          id: videoReviews.id,
+          title: videoReviews.title,
+          channelId: videoReviews.channelId,
+          version: videoReviews.version,
+        });
+      await recordAuditBatch(
+        tx,
+        orgId,
+        moved.map((r) => ({
+          actor,
+          action: restoring ? "video_review.restored" : "video_review.archived",
           target: { type: "video_review", id: r.id },
           channelId: r.channelId,
-          details: { title: r.title, reason: REVIEW_ARCHIVED_FILES_REMOVED, version: r.version },
-        });
-      }
-    });
+          details: {
+            title: r.title,
+            reason: restoring ? "files_restored" : REVIEW_ARCHIVED_FILES_REMOVED,
+            version: r.version,
+          },
+        })),
+      );
+      return moved.length;
+    };
+    count += await (isTransaction(db) ? write(db) : db.transaction(write));
   }
-  return archived;
+  return count;
 }
+
+export const archiveReviewsForRemovedArtifacts = (tx: Executor, orgId: string, ids: readonly string[], actor: Actor) =>
+  reconcile(tx, actor, false, { orgId, ids });
+
+export const reopenReviewsForRestoredArtifacts = (tx: Executor, orgId: string, ids: readonly string[], actor: Actor) =>
+  reconcile(tx, actor, true, { orgId, ids });
+
+/** At boot, repair open reviews missing all their files, one transaction per affected workspace. */
+export const archiveReviewsWithRemovedFiles = (db: Database) => reconcile(db, { type: "system", id: null }, false);

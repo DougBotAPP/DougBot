@@ -9,10 +9,10 @@ import { icons } from "@dougbot/ui";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import type { TFunction } from "i18next";
 import { authKind, searchCatalog } from "@/components/ConnectorCatalog";
-import { createI18n } from "@/i18n";
 import { setNavigateAway } from "@/lib/navigate";
 import { openConnected, pick, rowMenu, service } from "./catalog";
 import { ADA_ID, ATLAS_ID, CATALOG, createFakeApi, type FakeState, ORG_ID, seedState } from "./fake-api";
+import { createI18n } from "./i18n";
 import { renderApp, screen, settle } from "./render";
 
 afterEach(() => cleanup());

@@ -81,11 +81,11 @@ export async function joinPartnerWaitlist(
       })
       .returning({ id: partnerWaitlistEntries.id });
     if (!entry) return;
+    // Each accepted edit needs its own job, even when two edits share a millisecond.
     await enqueue(tx, {
       orgId: null,
       kind: PARTNER_WAITLIST_CONTACT_JOB,
       payload: { entryId: entry.id },
-      dedupeKey: `${PARTNER_WAITLIST_CONTACT_JOB}:${entry.id}:${now.getTime()}`,
     });
   });
 }

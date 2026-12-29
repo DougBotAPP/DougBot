@@ -95,12 +95,12 @@ import { SheetHostProvider, useSheet } from "../shared/SheetHost";
 import { DateSheet, LabelsSheet, MembersSheet, useAddCardFiles, useCardPatch } from "./CardEdit";
 import { usePortalFailed, usePortalRights, usePortalWords, useSendCard } from "./hooks";
 import {
-  allPlanCards,
   boxDay,
   cardLabels,
   commentsNewestFirst,
   fileKind,
   findItem,
+  findPlanCard,
   inPortalApproval,
   LABEL_COLOR,
   LABEL_INK,
@@ -143,7 +143,7 @@ function CardPage({ client, cardId }: { client: string; cardId: string }) {
   const plan = usePortalPlan(orgId, client);
   const board = usePortalBoard(orgId, client);
   const pull = usePullRefresh(() => Promise.all([plan.refetch(), board.refetch()]));
-  const card = allPlanCards(plan.data).find((x) => x.id === cardId) ?? null;
+  const card = findPlanCard(plan.data, cardId) ?? null;
   if (!card || !plan.data) {
     return (
       <View style={[styles.fill, { backgroundColor: c.grouped }]}>

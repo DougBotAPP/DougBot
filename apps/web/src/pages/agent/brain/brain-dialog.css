@@ -292,25 +292,11 @@ html:not([data-pointer]) .bd-line:focus-visible {
     transition: none;
   }
 }
-/* A switch's line: the words (and their ⓘ) first, the switch at the end of the first line. */
-.bd-switch,
 .bd-row {
   grid-column: 1 / -1;
   padding: 11px 2px;
   border-top: 1px solid var(--line);
 }
-.bd-switch {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  column-gap: 12px;
-  align-items: start;
-  font-size: 14.5px;
-  line-height: 22px;
-}
-.bd-switch > .ac-switch {
-  margin-top: 1px;
-}
-/* "Só esta conta" reads like the switch lines around it: its words in the same size and weight. */
 .bd-row .plan-pin {
   font-size: 14.5px;
   line-height: 22px;

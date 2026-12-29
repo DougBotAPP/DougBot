@@ -37,10 +37,7 @@ const OFFICIAL_HOSTS = new Set([
 ]);
 
 /** The domain an official host's mail goes out from: its own, so dougbot.app sends as dougbot.app. */
-const mailDomainOf = (hostname: string) => {
-  const parts = hostname.split(".");
-  return parts.length > 2 && parts[0] === "www" ? parts.slice(1).join(".") : hostname.replace(/^app\./, "");
-};
+const mailDomainOf = (hostname: string) => hostname.replace(/^(?:app|www)\./, "");
 
 /**
  * DougBot: the name a person reads as the sender. This package imports no other of the workspace, so it holds the
@@ -94,6 +91,14 @@ export function envValue(env: Record<string, string | undefined>, key: EnvVarNam
   return old === "" ? undefined : old;
 }
 
+const variableNames = Object.keys(envVars) as EnvVarName[];
+const productionServices = [
+  "WALLET_RELAY_URL",
+  "MARKETPLACE_FEED_URL",
+  "MODEL_FEED_URL",
+  "AGENT_MAIL_RELAY_URL",
+] as const;
+
 /**
  * Parses and validates configuration from environment variables.
  * Throws `ConfigError` listing every problem at once, so a self-hoster can fix
@@ -101,7 +106,7 @@ export function envValue(env: Record<string, string | undefined>, key: EnvVarNam
  */
 export function loadConfig(env: Record<string, string | undefined> = process.env): Config {
   // Treat empty strings as unset so `FOO=` in a .env file falls back to the default.
-  const raw = Object.fromEntries(Object.keys(envVars).map((key) => [key, envValue(env, key as EnvVarName)]));
+  const raw = Object.fromEntries(variableNames.map((key) => [key, envValue(env, key)]));
   const result = configSchema.safeParse(raw);
   if (!result.success) {
     throw new ConfigError(
@@ -112,17 +117,11 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
       }),
     );
   }
-  const config: Config = { ...result.data };
-  // Only a real installation goes to DougBot's wallet relay without being told to (docs/adr/doug-0135-doug-wallet.md,
-  // addendum 2026-12-05): a test, a harness or a development server on this machine would register itself on
-  // production. Not told apart by address: an install for this machine only runs at localhost too.
-  if (raw.WALLET_RELAY_URL === undefined && config.NODE_ENV !== "production") config.WALLET_RELAY_URL = "off";
-  // The same for the Marketplace feed (docs/adr/doug-0151-marketplace-feed.md): a test reads no catalog off the internet.
-  if (raw.MARKETPLACE_FEED_URL === undefined && config.NODE_ENV !== "production") config.MARKETPLACE_FEED_URL = "off";
-  // And for the models' list (docs/adr/doug-0225-model-list-feed.md).
-  if (raw.MODEL_FEED_URL === undefined && config.NODE_ENV !== "production") config.MODEL_FEED_URL = "off";
-  // And for agents' mailboxes through DougBot's mail relay (docs/adr/doug-0134-agent-mailbox.md, addendum 2026-12-11).
-  if (raw.AGENT_MAIL_RELAY_URL === undefined && config.NODE_ENV !== "production") config.AGENT_MAIL_RELAY_URL = "off";
+  const config = result.data;
+  // Development and tests must opt in to remote relays and feeds, even when running on localhost.
+  if (config.NODE_ENV !== "production") {
+    for (const name of productionServices) if (raw[name] === undefined) config[name] = "off";
+  }
   if (config.HOST_COMPUTER_TOKEN && config.ALLOW_SIGNUP) {
     throw new ConfigError([
       "HOST_COMPUTER_TOKEN can't be set with ALLOW_SIGNUP=true: this server's computer runs agents on the machine itself, so people join only by invitation",
@@ -239,9 +238,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     if (
       config.PUBLIC_TUNNEL === "on" ||
       site.protocol !== "https:" ||
-      [site.hostname, ...OFFICIAL_HOSTS, "dougbot.app", "agentes.chat"].some(
-        (host) => host === domain || host.endsWith(`.${domain}`),
-      )
+      [site.hostname, ...OFFICIAL_HOSTS].some((host) => host === domain || host.endsWith(`.${domain}`))
     ) {
       throw new ConfigError([
         "The tunnel relay needs its own HTTPS site and a dedicated TUNNEL_DOMAIN separate from the product",
@@ -293,12 +290,11 @@ export function agentMailRelayServing(
 
 /** Returns a copy of the config safe to log: secret values are masked. */
 export function redactConfig(config: Config): Record<string, unknown> {
-  return Object.fromEntries(
-    Object.entries(config).map(([key, value]) => {
-      const def = envVars[key as keyof typeof envVars] as { secret?: boolean };
-      return [key, def.secret ? "********" : value];
-    }),
-  );
+  const copy: Record<string, unknown> = {};
+  for (const name of variableNames) {
+    if (Object.hasOwn(config, name)) copy[name] = envVars[name].secret ? "********" : config[name];
+  }
+  return copy;
 }
 
 /**

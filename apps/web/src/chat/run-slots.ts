@@ -1,6 +1,7 @@
 import { browserSteps, isQuiet, type LiveRun } from "@dougbot/client";
 import { waitsForWords } from "@dougbot/client/lib/activity";
 import { isMediaAfterReply } from "@dougbot/client/lib/media";
+import type { TimelineItem } from "@dougbot/client/lib/timeline";
 import { makingMedia } from "@dougbot/client/lib/work";
 
 /**
@@ -29,6 +30,9 @@ export const SLOT_HOLD_MS = 4000;
 
 export const slotKeyOf = (runId: string) => `run:${runId}`;
 
+const sameOwner = (s: RunSlot, r?: SlotRun) =>
+  s.runId === r?.runId && s.agentId === r.agentId && s.provisional === !!r.provisional;
+
 /**
  * The next blocks, in order. `live` are the runs on screen now (oldest first); `landed(runId)`: its
  * final message is in the timeline (it takes the block's place); `expected(runId)`: its message is on
@@ -46,81 +50,112 @@ export function nextSlots(
     taken?: (key: string) => boolean;
   },
 ): RunSlot[] {
-  const byRun = new Map(live.map((r) => [r.runId, r]));
-  const placed = new Set(prev.filter((s) => byRun.has(s.runId)).map((s) => s.runId));
-  // A new run takes over the block of a "pensando…" of the same agent that just went (the server's run
-  // replaced the guess, or the guess moved to the message's server id).
-  const takeover = new Map<string, SlotRun>();
-  for (const r of live) {
-    if (placed.has(r.runId)) continue;
-    const orphan = prev.find(
-      (s) => s.provisional && s.agentId === r.agentId && !byRun.has(s.runId) && !takeover.has(s.key),
-    );
-    if (!orphan) continue;
-    takeover.set(orphan.key, r);
-    placed.add(r.runId);
+  // A new message often leaves all live rows untouched.
+  if (prev.length === live.length && prev.every((s, i) => s.goneAt === null && sameOwner(s, live[i]))) return prev;
+
+  // Reserve exact matches before pairing the remaining runs and guesses FIFO, independently per agent.
+  const fresh = new Map<string, SlotRun>();
+  for (const r of live) fresh.set(r.runId, r);
+  let orphan = false;
+  const claims = prev.map((s) => {
+    const r = fresh.get(s.runId);
+    if (r) fresh.delete(s.runId);
+    else if (s.provisional) orphan = true;
+    return r;
+  });
+  if (orphan && fresh.size) {
+    const waiting = new Map<string, number[]>();
+    for (let i = prev.length - 1; i >= 0; i--) {
+      const s = prev[i];
+      if (!s?.provisional || claims[i]) continue;
+      const stack = waiting.get(s.agentId);
+      if (stack) stack.push(i);
+      else waiting.set(s.agentId, [i]);
+    }
+    for (const r of fresh.values()) {
+      const i = waiting.get(r.agentId)?.pop();
+      if (i === undefined) continue;
+      claims[i] = r;
+      fresh.delete(r.runId);
+    }
   }
   const out: RunSlot[] = [];
-  for (const s of prev) {
-    const r = byRun.get(s.runId) ?? takeover.get(s.key);
-    // Gone, and its final message is in the timeline: the message takes the block's place (same key).
-    // A run still live keeps its block even if a message of it landed (text before an approval card or a
-    // question, then resumed after the answer).
-    if (!r && opts.landed(s.runId)) continue;
-    if (r) {
-      out.push({ key: s.key, runId: r.runId, agentId: r.agentId, provisional: Boolean(r.provisional), goneAt: null });
-      continue;
+  const place = (r: SlotRun, key: string) =>
+    out.push({ key, runId: r.runId, agentId: r.agentId, provisional: !!r.provisional, goneAt: null });
+  for (const [i, s] of prev.entries()) {
+    const r = claims[i];
+    if (r) place(r, s.key);
+    else if (!s.provisional && !opts.landed(s.runId)) {
+      const goneAt = s.goneAt ?? opts.now;
+      if (opts.now - goneAt < SLOT_HOLD_MS && opts.expected(s.runId)) out.push({ ...s, goneAt });
     }
-    const goneAt = s.goneAt ?? opts.now;
-    if (!s.provisional && opts.expected(s.runId) && opts.now - goneAt < SLOT_HOLD_MS) out.push({ ...s, goneAt });
   }
-  // A guess's id repeats (`pending:<agent>:<thread>`), and the run that took over the last one kept its key: a new
-  // block gets a key nothing else holds, else two of them (or a block and a landed message) would share one.
+  if (!fresh.size) return out;
+  // A repeated guess cannot use the key its predecessor handed to a real reply.
   const used = new Set(out.map((s) => s.key));
-  const free = (key: string) => !used.has(key) && !opts.taken?.(key);
-  for (const r of live) {
-    if (placed.has(r.runId)) continue;
+  for (const r of fresh.values()) {
     const base = slotKeyOf(r.runId);
     let key = base;
-    for (let n = 2; !free(key); n++) key = `${base}:${n}`;
+    for (let n = 2; used.has(key) || opts.taken?.(key); n++) key = `${base}:${n}`;
     used.add(key);
-    out.push({
-      key,
-      runId: r.runId,
-      agentId: r.agentId,
-      provisional: Boolean(r.provisional),
-      goneAt: null,
-    });
+    place(r, key);
   }
   return out;
 }
 
-/**
- * Which timeline row is drawn under its run's block key: a run can post more than one message (text
- * before an approval, the card, the final reply), and only its last one takes the block's place (keys
- * stay unique). A run still live keeps the key for its block, so none of its messages take it. The sticker
- * or GIF an agent adds after its reply (ADR 0091) is never the run's row: the reply keeps it.
- */
-export function blockRowByRun(
-  items: readonly {
-    kind: string;
-    key: string;
-    message?: { agentRunId?: string | null; meta?: Record<string, unknown> };
-  }[],
-  liveRunIds: ReadonlySet<string>,
-): Map<string, string> {
-  const out = new Map<string, string>();
-  for (const item of items) {
-    const runId = item.kind === "message" ? item.message?.agentRunId : null;
-    if (runId && !liveRunIds.has(runId) && !isMediaAfterReply(item.message?.meta)) out.set(runId, item.key);
+/** Later arrivals must never extend the first missing reply's wait. */
+export function slotDeadline(slots: readonly RunSlot[]) {
+  let at = Infinity;
+  for (const s of slots) if (s.goneAt !== null) at = Math.min(at, s.goneAt + SLOT_HOLD_MS);
+  return at;
+}
+
+/** Transfers keep the same key. Only the run that last owned a disappearing block can land a reply. */
+export function slotChanges(before: readonly RunSlot[], after: readonly RunSlot[]) {
+  const keys = new Set(after.map((s) => s.key));
+  const gone = new Set<string>();
+  for (const s of before) if (!keys.delete(s.key)) gone.add(s.runId);
+  return { newBlock: keys.size > 0, gone };
+}
+
+/** Only the last non-sticker reply can inherit a live key. */
+export function timelineIndex(items: TimelineItem[]) {
+  const messages = [];
+  // Local sends can have different row keys and message ids. Fill both backwards so a duplicate
+  // resolves to its first position, like findIndex, without probing each map twice.
+  const keys = new Map<string, number>();
+  const ids = new Map<string, number>();
+  for (let at = items.length - 1; at >= 0; at--) {
+    const item = items[at];
+    if (!item) continue;
+    keys.set(item.key, at);
+    if (item.kind === "message") ids.set(item.message.id, at);
   }
-  return out;
+  const lastByRun = new Map<string, string>();
+  for (const item of items) {
+    if (item.kind !== "message") continue;
+    const m = item.message;
+    messages.push(m);
+    if (m.agentRunId && !isMediaAfterReply(m.meta)) lastByRun.set(m.agentRunId, item.key);
+  }
+  const rowKeys = { length: items.length, indexOf: (key: string) => keys.get(key) ?? -1 };
+  return { items, messages, keys, ids, lastByRun, rowKeys };
+}
+
+export function blockKeyFor(
+  run: string | null,
+  row: string,
+  last: ReadonlyMap<string, string>,
+  live: ReadonlySet<string>,
+  keys: ReadonlyMap<string, string>,
+) {
+  return run && last.get(run) === row && !live.has(run) ? keys.get(run) : undefined;
 }
 
 /** Same blocks (keys and runs) in the same order. */
 export const sameSlots = (a: RunSlot[], b: RunSlot[]) =>
-  a.length === b.length &&
-  a.every((s, i) => s.key === b[i]?.key && s.runId === b[i]?.runId && s.goneAt === b[i]?.goneAt);
+  a === b ||
+  (a.length === b.length && a.every((s, i) => s.key === b[i]?.key && s.goneAt === b[i]?.goneAt && sameOwner(s, b[i])));
 
 /**
  * The blocks in the order they draw: every agent at work has its own, and the ones still at work (`waiting`) stay last,
@@ -130,7 +165,10 @@ export function waitingLast<S extends Pick<RunSlot, "runId">>(
   slots: readonly S[],
   waiting: (runId: string) => boolean,
 ) {
-  return [...slots.filter((s) => !waiting(s.runId)), ...slots.filter((s) => waiting(s.runId))];
+  const ready: S[] = [],
+    pending: S[] = [];
+  for (const slot of slots) (waiting(slot.runId) ? pending : ready).push(slot);
+  return pending.length ? ready.concat(pending) : ready;
 }
 
 /**

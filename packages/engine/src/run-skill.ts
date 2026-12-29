@@ -14,7 +14,7 @@ import {
   type RunSkillExisting,
   renderRunSkillBody,
 } from "./run-skill-draft";
-import { type SkillDeps, type SkillDetail, saveSkill, setAgentSkills, skillsOf } from "./skills";
+import { type SkillDeps, type SkillDetail, saveSkill, skillsOf, writeAgentSkills } from "./skills";
 
 const { agentRuns, agentRunSteps, messages, skills } = schema;
 
@@ -183,7 +183,7 @@ export async function saveRunSkill(
   const agent = await getAgent(deps.db, orgId, draft.agentId);
   if (agent && !agent.archivedAt) {
     try {
-      await setAgentSkills(deps.db, actorId, orgId, agent.id, [{ skillId: saved.id, enabled: true }]);
+      await writeAgentSkills(deps.db, actorId, orgId, agent.id, [{ skillId: saved.id, enabled: true }]);
       await publishAgentsChanged(deps.pubsub, orgId);
     } catch (err) {
       // A non-manager saving a personal skill from a shared team agent still keeps their skill.

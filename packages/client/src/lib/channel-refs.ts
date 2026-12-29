@@ -8,6 +8,7 @@
 import { CHANNEL_REF } from "@dougbot/tokens/channel-refs";
 import type { TFunction } from "i18next";
 import type { ChannelCard } from "../api/types";
+import { rowLookup } from "./row-lookup";
 
 export { CHANNEL_REF, channelQuery, insertChannelRef } from "@dougbot/tokens/channel-refs";
 
@@ -41,45 +42,77 @@ export function channelRefsOf(meta: Record<string, unknown> | null | undefined):
   return Object.values(refs).every((id) => typeof id === "string") ? (refs as Record<string, string>) : NO_REFS;
 }
 
+type NamedChannel = { id: string; name: string };
+const byId = rowLookup<NamedChannel>((c) => c.id, "first", { onReuse: true });
+const byName = rowLookup<NamedChannel>((c) => c.name.toLowerCase(), "first", { onReuse: true });
+
+/** The index only returns rows from this exact immutable channel list. */
+export function channelById<C extends NamedChannel>(channels: readonly C[] | undefined, id: string) {
+  return byId(channels, id) as C | undefined;
+}
+
 /**
  * Which channel `#name` means: the one stored with the message, else the channel named so now (ignoring case).
  * `known`: the channel when the viewer's list has it; only `id` when the message names one the list doesn't
  * (archived, or private and not theirs: the card asks the server, which says nothing of the latter). Null:
  * plain text.
  */
-export function resolveChannelRef<C extends { id: string; name: string }>(
+export function resolveChannelRef<C extends NamedChannel>(
   name: string,
   refs: Record<string, string> | undefined,
   channels: readonly C[],
 ): { id: string; known: C | null } | null {
   const key = name.toLowerCase();
-  const id = refs?.[key];
-  if (id) return { id, known: channels.find((c) => c.id === id) ?? null };
-  const known = channels.find((c) => c.name.toLowerCase() === key);
+  const id = refs && Object.hasOwn(refs, key) ? refs[key] : undefined;
+  if (typeof id === "string" && id) return { id, known: channelById(channels, id) ?? null };
+  const known = byName(channels, key) as C | undefined;
   return known ? { id: known.id, known } : null;
 }
 
 /** How many channels the "#" picker shows. */
 export const CHANNEL_PICK_LIMIT = 8;
 
+type Choice = { name: string; isMember: boolean };
+const channelLists = new WeakMap<readonly Choice[], { rows: readonly Choice[]; names: string }>();
+
 /**
  * Which channels "#<query>" can mean: names containing it, those starting with it first, then the ones I'm in,
  * then by name.
  */
-export function channelOptions<C extends { name: string; isMember: boolean }>(
+export function channelOptions<C extends Choice>(
   query: string,
   channels: readonly C[],
   limit = CHANNEL_PICK_LIMIT,
 ): C[] {
   const q = query.toLowerCase();
-  const rank = (c: C) => (c.name.startsWith(q) ? 0 : 1);
-  return (
-    channels
-      // A name of digits only would never link (`CHANNEL_REF`).
-      .filter((c) => c.name.includes(q) && /[a-z]/.test(c.name))
-      .sort((a, b) => rank(a) - rank(b) || Number(b.isMember) - Number(a.isMember) || a.name.localeCompare(b.name))
-      .slice(0, limit)
+  // Typing "#" establishes stable membership/name order for subsequent prefixes.
+  // A pasted query can start narrow, so only sort its matches on a cold list.
+  const list = channelLists.get(channels);
+  if (list) {
+    const ordered = list.rows as readonly C[];
+    if (!q) return ordered.slice(0, limit);
+    // A hit might cross a separator, so only use the combined names to rule out misses.
+    if (!list.names.includes(q)) return [];
+    const first: C[] = [],
+      rest: C[] = [];
+    for (const c of ordered) {
+      const at = c.name.indexOf(q);
+      if (at === 0) {
+        first.push(c);
+        if (first.length === limit) return first;
+      } else if (at > 0 && (limit < 0 || rest.length < limit)) rest.push(c);
+    }
+    return first.concat(rest).slice(0, limit);
+  }
+  const matches = channels.filter((c) => c.name.includes(q) && /[a-z]/.test(c.name));
+  matches.sort(
+    (a, b) =>
+      Number(b.name.startsWith(q)) - Number(a.name.startsWith(q)) ||
+      Number(b.isMember) - Number(a.isMember) ||
+      a.name.localeCompare(b.name),
   );
+  if (!q) channelLists.set(channels, { rows: matches, names: matches.map((c) => c.name).join("\0") });
+  return matches.slice(0, limit);
 }
 
 /** A channel card's line of facts (web hover card and phone sheet): "2 pessoas · 1 agente · você participa". */

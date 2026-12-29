@@ -1,14 +1,20 @@
 import type { ToolDecision } from "@dougbot/client";
 import { formatInt } from "@dougbot/client/lib/format";
 import {
-  bySubject,
+  acceptAll as acceptPending,
+  choicesOf,
+  choose,
+  chosenLevel,
   countLevels,
+  isWaiting,
   levelSummary,
-  matchTool,
   REVIEW_LEVELS,
   type ReviewTool,
-  SENSITIVE_LEVELS,
+  reviewAgain,
+  reviewGroups,
   subjectLabel,
+  subjectsOf,
+  type ReviewState as ToolReviewState,
 } from "@dougbot/client/lib/tool-review";
 import {
   AskPixels,
@@ -57,7 +63,7 @@ function LevelControl({
   onChange: (level: ToolDecision) => void;
 }) {
   const { t } = useTranslation();
-  const opts = tool.levels ?? (tool.sensitive ? SENSITIVE_LEVELS : REVIEW_LEVELS);
+  const opts = choicesOf(tool);
   return (
     <Segmented
       size="sm"
@@ -212,12 +218,7 @@ export function ToolSubjects({
 }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState<Set<string>>(new Set());
-  const groups = bySubject(t, tools)
-    .map((g) => ({
-      ...g,
-      hits: g.tools.map((tool) => ({ tool, ...matchTool(tool, query) })).filter((m) => m.ok),
-    }))
-    .filter((g) => g.hits.length > 0);
+  const groups = subjectsOf(t, tools, query);
   if (groups.length === 0 && !before) {
     return <div className="tr-empty">{emptyText ?? t("toolReview.noMatch", { q: query.trim() })}</div>;
   }
@@ -303,11 +304,7 @@ function DoneCard({
   );
 }
 
-export interface ToolReviewState {
-  levels: Record<string, ToolDecision>;
-  /** Pending tools the person decided here (they leave the group). */
-  decided: Set<string>;
-}
+export type { ToolReviewState };
 
 /**
  * The review's body: the done card (nothing pending) or the "needs your
@@ -332,28 +329,17 @@ export function ToolReview({
   const { t } = useTranslation();
   const [q, setQ] = useState("");
   const query = useDeferredValue(q);
-  const levelOf = (tool: ReviewTool) => state.levels[tool.name] ?? tool.level;
-  const isPending = (tool: ReviewTool) => tool.pending && !state.decided.has(tool.name);
-  const pending = tools.filter(isPending);
-  const settled = tools.filter((x) => !isPending(x));
-  const reviewable = tools.filter((x) => x.pending).length;
-  const decide = (tool: ReviewTool, level: ToolDecision) => {
-    onChange({
-      levels: { ...state.levels, [tool.name]: level },
-      decided: new Set([...state.decided, tool.name]),
-    });
-    onMoved?.(t("toolReview.moved", { name: tool.label, subject: subjectLabel(t, tool.subject) }));
-  };
+  const levelOf = (tool: ReviewTool) => chosenLevel(state, tool);
+  const { pending, settled, reviewable, hits } = reviewGroups(state, tools, query);
   const setLevel = (tool: ReviewTool, level: ToolDecision) => {
-    if (isPending(tool)) return decide(tool, level);
-    onChange({ ...state, levels: { ...state.levels, [tool.name]: level } });
+    onChange(choose(state, tool, level));
+    if (isWaiting(state, tool))
+      onMoved?.(t("toolReview.moved", { name: tool.label, subject: subjectLabel(t, tool.subject) }));
   };
   const acceptAll = () => {
-    onChange({ levels: state.levels, decided: new Set([...state.decided, ...pending.map((x) => x.name)]) });
+    onChange(acceptPending(state, pending));
     onMoved?.(t("toolReview.accepted", { count: pending.length }));
   };
-  const hits = pending.map((tool) => ({ tool, ...matchTool(tool, query) })).filter((m) => m.ok);
-  const counts = countLevels(tools.map((x) => ({ level: levelOf(x) })));
   const decideGroup =
     hits.length > 0 ? (
       <section
@@ -385,8 +371,8 @@ export function ToolReview({
               level={levelOf(tool)}
               showTech={tech}
               pending
-              onLevel={(l) => decide(tool, l)}
-              onOk={() => decide(tool, levelOf(tool))}
+              onLevel={(l) => setLevel(tool, l)}
+              onOk={() => setLevel(tool, levelOf(tool))}
             />
           ))}
         </div>
@@ -397,9 +383,9 @@ export function ToolReview({
       {pending.length === 0 && tools.length > 0 && (
         <DoneCard
           name={name}
-          counts={counts}
+          counts={countLevels(tools.map((x) => ({ level: levelOf(x) })))}
           reviewable={reviewable}
-          onReview={() => onChange({ ...state, decided: new Set() })}
+          onReview={() => onChange(reviewAgain(state))}
         />
       )}
       <section className="tr-all" aria-labelledby="tr-all-h">
@@ -415,7 +401,7 @@ export function ToolReview({
 
 /** The footer's note: what's left, or that it can change later. */
 export function reviewNote(t: TFunction, tools: ReviewTool[], state: ToolReviewState) {
-  const left = tools.filter((x) => x.pending && !state.decided.has(x.name)).length;
+  const left = tools.filter((x) => isWaiting(state, x)).length;
   return left > 0 ? t("toolReview.missing", { count: left }) : t("toolReview.later");
 }
 

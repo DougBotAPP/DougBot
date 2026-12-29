@@ -563,7 +563,8 @@ html:not([data-pointer]) .wiki-read:focus-visible {
 }
 .wiki-folders {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  /* The sidebar and page tree can leave just one card's worth of room even on desktop. */
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
   gap: 8px;
   padding: 8px;
 }
@@ -587,8 +588,6 @@ html:not([data-pointer]) .wiki-read:focus-visible {
   box-shadow: var(--e1);
   color: var(--ink2);
 }
-/* Two folders across the home's narrower column leave a name ~60px: it ends in "…" inside its card instead of
-   running over the next one. */
 .wiki-folder > :last-child {
   min-width: 0;
 }

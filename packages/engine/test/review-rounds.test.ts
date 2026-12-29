@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { type ApprovalPortal, createFakeWhatsAppGateway, type PortalItem, type PortalJob } from "@dougbot/adapters";
-import { and, eq, schema } from "@dougbot/db";
+import { and, eq, schema, sql } from "@dougbot/db";
 import {
   bringClientNotes,
   createFileArtifact,
@@ -24,15 +24,11 @@ import {
   type VideoReviewDeps,
   type WhatsAppDeps,
 } from "../src";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, type Fixture, setupEach } from "./fixtures";
 
 /** Rounds of changes asked of an editor, their log, the WhatsApp notice and the client's notes (doug-0012 §10–§12). */
 
-let f: Fixture;
-afterEach(async () => {
-  await f?.close();
-  f = undefined as unknown as Fixture;
-});
+const setup = setupEach(afterEach);
 
 const MP4 = new Uint8Array([0, 0, 0, 24, 102, 116, 121, 112, 1, 2, 3, 4]);
 const GROUP = "120363000000000001@g.us";
@@ -60,7 +56,7 @@ function fakePortal() {
 }
 
 /** `meta`: Doug's number is of Meta's Cloud API, on a server with no gateway (an install with no Docker). */
-async function world(options: { meta?: boolean } = {}) {
+async function world(f: Fixture, options: { meta?: boolean } = {}) {
   const gateway = createFakeWhatsAppGateway();
   const whatsapp: WhatsAppDeps = {
     db: f.db,
@@ -128,7 +124,7 @@ async function world(options: { meta?: boolean } = {}) {
   return { d, gateway, editor, task, stage, upload, account, chat: chat as NonNullable<typeof chat> };
 }
 
-const roundJobs = async () =>
+const roundJobs = async (f: Fixture) =>
   f.db
     .select()
     .from(schema.outbox)
@@ -136,8 +132,8 @@ const roundJobs = async () =>
 
 describe("review rounds", () => {
   test("changes asked: a round, the WhatsApp line in the editor's group, seen, then answered by V2", async () => {
-    f = await setup({ rightHand: true });
-    const w = await world();
+    const f = await setup({ rightHand: true });
+    const w = await world(f);
     await setReviewWhatsApp(f.db, f.owner.id, f.org.id, w.editor.id, { accountId: w.account.id, chatId: w.chat.id });
     expect((await reviewWhatsAppTargets(f.db, f.org.id))[0]).toMatchObject({
       userId: w.editor.id,
@@ -156,7 +152,7 @@ describe("review rounds", () => {
     });
     await decideVideoReview(w.d, f.owner.id, f.org.id, review.id, { decision: "changes" });
 
-    const [job] = await roundJobs();
+    const [job] = await roundJobs(f);
     expect(job).toBeDefined();
     await notifyRound(w.d, String(job?.payload.roundId), { finalAttempt: false });
     const sent = w.gateway.last("send");
@@ -187,13 +183,13 @@ describe("review rounds", () => {
   });
 
   test("a number of Meta's Cloud API tells the editor on a server with no gateway", async () => {
-    f = await setup({ rightHand: true });
-    const w = await world({ meta: true });
+    const f = await setup({ rightHand: true });
+    const w = await world(f, { meta: true });
     await setReviewWhatsApp(f.db, f.owner.id, f.org.id, w.editor.id, { accountId: w.account.id, chatId: w.chat.id });
     const v1 = await w.upload("v1.mp4");
     const { review } = await submitEditorVideo(w.d, w.editor.id, f.org.id, w.task.id, { artifactId: v1.id });
     await decideVideoReview(w.d, f.owner.id, f.org.id, review.id, { decision: "changes", message: "mais curto" });
-    const [job] = await roundJobs();
+    const [job] = await roundJobs(f);
     await notifyRound(w.d, String(job?.payload.roundId), { finalAttempt: false });
     expect(w.gateway.last("send")?.to).toBe(GROUP);
     const log = (await getVideoReview(w.d, f.owner.id, f.org.id, review.id)).rounds;
@@ -201,20 +197,20 @@ describe("review rounds", () => {
   });
 
   test("no conversation set: the round is kept, nothing goes out", async () => {
-    f = await setup({ rightHand: true });
-    const w = await world();
+    const f = await setup({ rightHand: true });
+    const w = await world(f);
     const v1 = await w.upload("v1.mp4");
     const { review } = await submitEditorVideo(w.d, w.editor.id, f.org.id, w.task.id, { artifactId: v1.id });
     await decideVideoReview(w.d, f.owner.id, f.org.id, review.id, { decision: "changes", message: "mais curto" });
-    const [job] = await roundJobs();
+    const [job] = await roundJobs(f);
     await notifyRound(w.d, String(job?.payload.roundId), { finalAttempt: false });
     expect(w.gateway.calls.filter((c) => c.op === "send")).toHaveLength(0);
     expect((await getVideoReview(w.d, f.owner.id, f.org.id, review.id)).rounds[0]?.notified).toEqual({ none: true });
   });
 
   test("the client's marks at the portal land on the player at their second and open a round for the editor", async () => {
-    f = await setup({ rightHand: true });
-    const w = await world();
+    const f = await setup({ rightHand: true });
+    const w = await world(f);
     const v1 = await w.upload("v1.mp4");
     const { review } = await submitEditorVideo(w.d, w.editor.id, f.org.id, w.task.id, { artifactId: v1.id });
     await decideVideoReview(w.d, f.owner.id, f.org.id, review.id, { decision: "approve" });
@@ -277,10 +273,18 @@ describe("review rounds", () => {
     // The editor's next version goes straight to the client and answers the round.
     await w.stage("adjusting");
     const v2 = await w.upload("v2.mp4");
-    const back = await submitEditorVideo(w.d, w.editor.id, f.org.id, w.task.id, {
-      artifactId: v2.id,
-      reviewId: review.id,
-    });
+    const resubmit = () =>
+      submitEditorVideo(w.d, w.editor.id, f.org.id, w.task.id, { artifactId: v2.id, reviewId: review.id });
+    // A refused job must leave the request open, so the exact same version can be retried.
+    await f.db.execute(
+      sql`alter table outbox add constraint no_version check (kind <> 'editor_delivery.send' or payload->>'kind' <> 'version')`,
+    );
+    await expect(resubmit()).rejects.toMatchObject({ cause: { code: "23514" } });
+    const unchanged = await getVideoReview(w.d, f.owner.id, f.org.id, review.id);
+    expect(unchanged.rounds.at(-1)?.answeredVersion).toBeNull();
+    expect(unchanged.versions).toHaveLength(1);
+    await f.db.execute(sql`alter table outbox drop constraint no_version`);
+    const back = await resubmit();
     expect(back.toClient).toBe(true);
     expect((await getVideoReview(w.d, f.owner.id, f.org.id, review.id)).rounds.at(-1)?.answeredVersion).toBe(2);
   });

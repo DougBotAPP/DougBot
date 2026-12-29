@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { createFakeMeetingBridge, type SpeechEngine } from "@dougbot/adapters";
-import { and, eq, schema } from "@dougbot/db";
+import { and, countQueries, eq, schema, sql } from "@dougbot/db";
+import { statementsDuring } from "@dougbot/db/testing";
+import { exhaust, product } from "@dougbot/ui/testing/property";
 import {
   aadFor,
   autoJoinDecisionFor,
@@ -21,6 +23,8 @@ import {
   joinScheduledMeeting,
   listMeetingLibrary,
   listUpcomingMeetings,
+  MEETING_AUTO_JOIN_MODES,
+  MEETING_AUTO_JOIN_OVERRIDES,
   MEETING_SCHEDULE_TOOL,
   type MeetingDeps,
   type MeetingHubDeps,
@@ -40,15 +44,10 @@ import {
 import type { McpConnect } from "../src/connectors/mcp";
 import { GOOGLE_CALENDAR_SCOPE } from "../src/connectors/native/google/oauth";
 import { composioToolkitUrl } from "../src/connectors/presets";
-import { addMember, addUser, type Fixture, setup } from "./fixtures";
+import { addMember, addUser, type Fixture, setupEach } from "./fixtures";
 import { runContext } from "./mail-fixtures";
 
-let f: Fixture;
-afterEach(async () => {
-  const cur = f;
-  f = undefined as unknown as Fixture;
-  await cur?.close();
-});
+const setup = setupEach(afterEach);
 
 const HOUR = 3_600_000;
 const inHours = (h: number) => new Date(Date.now() + h * HOUR);
@@ -234,7 +233,7 @@ describe("Meetings hub pure helpers (doug-0127)", () => {
 
 describe("Meetings hub engine (PGlite)", () => {
   test("DougBot's calendar: schedule with a pasted Teams link (sealed), list, rules, reschedule, cancel", async () => {
-    f = await setup();
+    const f = await setup();
     const deps = hubDeps(f);
     const bia = await addMember(f.db, f.org.id, "member", "bia");
 
@@ -341,7 +340,7 @@ describe("Meetings hub engine (PGlite)", () => {
   });
 
   test("connected calendar (fake Google): sync, schedule with a Meet link, reschedule, cancel, removal on re-read", async () => {
-    f = await setup();
+    const f = await setup();
     const google = fakeGoogle([
       {
         id: "ext-1",
@@ -430,7 +429,8 @@ describe("Meetings hub engine (PGlite)", () => {
   });
 
   test("native Google Workspace connection: detected, listed through Google's API, Meet made with conferenceDataVersion=1", async () => {
-    f = await setup();
+    const f = await setup();
+    let response: "normal" | "invalid" | "partial" | "empty" = "normal";
     const requests: { method: string; url: string; body: Record<string, unknown> | null }[] = [];
     const http = (async (input: string | URL, init?: RequestInit) => {
       const url = String(input);
@@ -440,6 +440,9 @@ describe("Meetings hub engine (PGlite)", () => {
         return new Response("unexpected", { status: 404 });
       }
       if (method === "GET") {
+        if (response === "invalid") return Response.json({ error: "unavailable" });
+        if (response === "partial") return Response.json({ items: [], nextPageToken: "more" });
+        if (response === "empty") return Response.json({ items: [] });
         return Response.json({
           items: [
             {
@@ -500,6 +503,15 @@ describe("Meetings hub engine (PGlite)", () => {
       ["Sync com parceiro", "google_calendar", "google_meet"],
     ]);
     expect(requests[0]?.url).toContain("singleEvents=true");
+    // Only a complete, well-formed calendar can report a cancellation.
+    for (const mode of ["partial", "invalid", "empty", "normal"] as const) {
+      response = mode;
+      const before = requests.length;
+      const result = await listUpcomingMeetings(deps, f.owner.id, f.org.id, { refresh: true });
+      expect(requests.length - before).toBe(mode === "partial" ? 4 : 1);
+      expect(result.syncErrors.length).toBe(mode === "invalid" ? 1 : 0);
+      expect(result.meetings.length).toBe(mode === "empty" ? 0 : 1);
+    }
 
     const made = await scheduleMeeting(deps, {
       orgId: f.org.id,
@@ -527,7 +539,7 @@ describe("Meetings hub engine (PGlite)", () => {
   });
 
   test("Google Calendar through Composio: listed, scheduled in the person's zone with invites, moved and cancelled", async () => {
-    f = await setup();
+    const f = await setup();
     const calls: { tool: string; args: Record<string, unknown> }[] = [];
     const google = (id: string, summary: string, start: string, end: string, attendees: string[] = []) => ({
       id,
@@ -649,7 +661,7 @@ describe("Meetings hub engine (PGlite)", () => {
   });
 
   test("isolation: another workspace or another member never reads or changes someone's meetings", async () => {
-    f = await setup();
+    const f = await setup();
     const deps = hubDeps(f);
     const view = await scheduleMeeting(deps, {
       orgId: f.org.id,
@@ -672,7 +684,7 @@ describe("Meetings hub engine (PGlite)", () => {
   });
 
   test("auto-join tick looks past manual meetings that start first", async () => {
-    f = await setup();
+    const f = await setup();
     await ensureRightHand(f.db, f.org.id);
     const meetings: MeetingDeps = {
       db: f.db,
@@ -695,8 +707,11 @@ describe("Meetings hub engine (PGlite)", () => {
         meetingUrl: "https://meet.google.com/abc-defg-hij",
         source: "ui",
       });
-    // Manual meetings that start first used to fill the tick's window and hide the one set to join.
-    for (let i = 0; i < 3; i++) await meeting(`Manual ${i}`, 20_000 + i * 1_000);
+    // A run of manual meetings longer than the entire scan budget must not hide an explicit override.
+    await f.db.execute(sql`insert into meeting_scheduled_events
+      (id,org_id,owner_user_id,provider,external_event_id,start_at,end_at,platform,url_hash)
+      select gen_random_uuid(),${f.org.id},${f.owner.id},'internal',i::text,now(),now()+interval '30 minutes','google_meet','manual'
+      from generate_series(1,2001) as i`);
     const wanted = await meeting("Entra sozinho", 90_000);
     await setScheduledEventAutoJoin(deps, f.owner.id, f.org.id, wanted.id, "always");
     expect(await autoJoinDueMeetings(deps, { limit: 1 })).toBe(1);
@@ -708,7 +723,7 @@ describe("Meetings hub engine (PGlite)", () => {
   });
 
   test("auto-join tick sends the bot into a due meeting once; the library lists the session", async () => {
-    f = await setup();
+    const f = await setup();
     await ensureRightHand(f.db, f.org.id);
     const bridge = createFakeMeetingBridge();
     const meetings: MeetingDeps = {
@@ -762,7 +777,7 @@ describe("Meetings hub engine (PGlite)", () => {
   });
 
   test("agent tools: listed for a person's run, outside data fenced, invitations ask first", async () => {
-    f = await setup();
+    const f = await setup();
     const deps = hubDeps(f);
     const source = createMeetingHubToolSource(deps);
     const ctx = await runContext(f);
@@ -806,4 +821,200 @@ describe("Meetings hub engine (PGlite)", () => {
     const missing = await byName.get("meeting_cancel")!.execute({ event_id: randomUUID() }, ctx);
     expect(missing.isError).toBe(true);
   });
+});
+
+describe("calendar synchronization properties", () => {
+  const at = Date.UTC(2026, 1, 1, 10);
+  const event = (n: number): ExternalCalendarEvent => ({
+    id: `event-${n}`,
+    title: `Event ${n}`,
+    description: "",
+    start: new Date(at + n * HOUR),
+    end: new Date(at + (n + 1) * HOUR),
+    attendees: [],
+    isPrivate: false,
+    linkTexts: [],
+  });
+  async function calendar(events: ExternalCalendarEvent[]) {
+    const f = await setup();
+    const google = fakeGoogle(events);
+    const deps = hubDeps(f, { now: () => new Date(at), calendarClients: async () => [google.client] });
+    const sync = () => syncUpcomingMeetings(deps, f.owner.id, f.org.id, { days: 60 });
+    const list = (days: number, refresh = false) => listUpcomingMeetings(deps, f.owner.id, f.org.id, { days, refresh });
+    return { f, events, client: google.client, sync, list };
+  }
+
+  test("a refresh excludes the upper boundary and preserves that event for wider reads", async () => {
+    const horizons = [1, 2, 7, 14, 30, 59];
+    const { f, sync, list } = await calendar(horizons.map((n) => event(n * 24)));
+    await sync();
+    const table = schema.meetingScheduledEvents;
+    const read = () => f.db.select({ id: table.id }).from(table).orderBy(table.startAt);
+    const all = await read();
+    expect(all).toHaveLength(horizons.length);
+    for (const [i, days] of horizons.entries()) {
+      for (const refresh of [true, false]) expect((await list(days, refresh)).meetings).toHaveLength(i);
+      expect(await read()).toEqual(all);
+    }
+    expect((await list(60)).meetings).toHaveLength(all.length);
+  });
+
+  test("sync reads only the events layer of the internal calendar", async () => {
+    const { sync } = await calendar([]);
+    const sql = (await statementsDuring(sync)).join(" ");
+    expect(sql).toContain("calendar_events");
+    expect(sql).not.toMatch(/from "(routines|issues|reminders|calendar_proposals)"/i);
+  });
+
+  test("a short read cannot satisfy a wider request, concurrent readers share a snapshot", async () => {
+    const { client, list, events } = await calendar([1, 35, 69, 250, 810].map(event));
+    const load = client.list;
+    let calls = 0;
+    client.list = async (from, to) => {
+      calls++;
+      return load(from, to);
+    };
+    let horizon = 0;
+    for (const days of [1, 2, 1, 3, 14, 7, 60, 30]) {
+      const before = calls;
+      const batch = await Promise.all(Array.from({ length: 5 }, () => list(days)));
+      expect(calls - before).toBe(days > horizon ? 1 : 0);
+      horizon = Math.max(days, horizon);
+      const expected = events.filter((e) => e.start.getTime() < at + days * 24 * HOUR).map((e) => e.title);
+      exhaust(batch, (r) => expect(r.meetings.map((m) => m.title)).toEqual(expected));
+    }
+  });
+
+  test("a failed provider is retried and does not certify an empty range", async () => {
+    const { client, list } = await calendar([event(3)]);
+    const load = client.list;
+    client.list = async () => {
+      throw new Error("offline");
+    };
+    expect((await list(1)).syncErrors.length).toBe(1);
+    client.list = load;
+    expect((await list(1)).meetings.map((m) => m.title)).toEqual(["Event 3"]);
+  });
+
+  test("a failed write in a later batch rolls back every earlier event and retains local choices", async () => {
+    const { f, events, sync } = await calendar([event(1), event(2)]);
+    const table = schema.meetingScheduledEvents;
+    const read = () => f.db.select().from(table).orderBy(table.externalEventId);
+    expect((await sync()).errors).toEqual([]);
+    const [one, two] = await read();
+    if (!one || !two) throw new Error("missing rows");
+    await f.db
+      .update(table)
+      .set({ autoJoinOverride: "never", briefingJson: { saved: true } })
+      .where(eq(table.id, one.id));
+    await f.db.update(table).set({ linkedSessionId: randomUUID() }).where(eq(table.id, two.id));
+    const before = await read();
+    await f.db.execute(
+      sql`alter table meeting_scheduled_events add constraint fake_provider_failure check (title <> 'fail')`,
+    );
+    const changed = { ...event(1), title: "first" };
+    events.splice(0, 2, changed, ...Array.from({ length: 499 }, (_, i) => event(i + 3)), {
+      ...event(502),
+      title: "fail",
+    });
+    expect((await sync()).errors.map((e) => e.provider)).toEqual(["google_calendar"]);
+    expect(await read()).toEqual(before);
+    events.splice(1, events.length, event(1), { ...event(2), id: "" }, { ...event(3), end: new Date(at) });
+    const result = await sync();
+    expect(result.synced).toContainEqual({ provider: "google_calendar", count: 1 });
+    expect(await read()).toEqual(before.map((row) => (row.id === one.id ? { ...row, title: "first" } : row)));
+  });
+
+  test("sync writes are bounded by batches and only the first valid event for each id counts", async () => {
+    const { sync, events, f } = await calendar([]);
+    const work = [];
+    for (const n of [1, 20, 100]) {
+      events.length = 0;
+      for (let i = 1; i <= n; i++)
+        events.push({ ...event(i), end: new Date(at) }, event(i), { ...event(i), title: "duplicate" });
+      const { queries, result } = await countQueries(sync);
+      work.push(queries);
+      expect(result.synced).toContainEqual({ provider: "google_calendar", count: n });
+      const stored = await f.db
+        .select()
+        .from(schema.meetingScheduledEvents)
+        .orderBy(schema.meetingScheduledEvents.startAt);
+      expect(stored.map((e) => e.title)).toEqual(Array.from({ length: n }, (_, i) => event(i + 1).title));
+    }
+    expect(new Set(work).size).toBe(1);
+  });
+});
+
+test("the paged tick attempts exactly the due decisions and failed retries do not consume the next tick's limit", async () => {
+  const f = await setup();
+  const orgId = f.org.id;
+  let now = Date.now();
+  const attempted: string[] = [];
+  const meetings: MeetingDeps = {
+    db: f.db,
+    bridge: createFakeMeetingBridge(),
+    keyWrapper: f.keyWrapper,
+    keyWrappers: [f.keyWrapper],
+    pubsub: f.pubsub,
+    speech: fakeSpeech(),
+    artifacts: f.artifactDeps,
+  };
+  const deps = hubDeps(f, {
+    meetings,
+    now: () => new Date(now),
+    log: { warn: (_, data) => attempted.push(String(data?.eventId)) },
+  });
+  const expected: string[] = [];
+  const table = schema.meetingScheduledEvents;
+  const rows: (typeof table.$inferInsert)[] = [];
+  for (const mode of MEETING_AUTO_JOIN_MODES) {
+    const owner = await addMember(f.db, orgId, "member", mode);
+    await f.db
+      .insert(schema.meetingCalendarRules)
+      .values({ id: randomUUID(), orgId, userId: owner.id, autoJoinMode: mode });
+    for (const [override, isPrivate, email] of product(
+      MEETING_AUTO_JOIN_OVERRIDES,
+      [true, false],
+      [owner.email, f.owner.email, "external@outside.test"],
+    )) {
+      const id = randomUUID();
+      // No stored link. The fake bridge is never reached and each attempted join reports its id.
+      const event = {
+        id,
+        orgId,
+        ownerUserId: owner.id,
+        provider: "internal",
+        externalEventId: id,
+        platform: "google_meet",
+        urlHash: "synthetic",
+        startAt: new Date(now + rows.length * 1000),
+        endAt: new Date(now + HOUR),
+        autoJoinOverride: override,
+        isPrivate,
+        attendees: [{ email, name: null }],
+      };
+      rows.push(event);
+      if (
+        autoJoinDecisionFor(
+          event,
+          { ...RULES, autoJoinMode: mode },
+          { email: owner.email, memberEmails: new Set([owner.email, f.owner.email]) },
+        ).willAutoJoin
+      )
+        expected.push(id);
+    }
+  }
+  await f.db.insert(table).values(rows);
+  for (const limit of [1, 3, 100]) {
+    const before = attempted.length;
+    await autoJoinDueMeetings(deps, { limit });
+    expect(attempted).toEqual(expected.slice(0, before + limit));
+  }
+  expect(attempted).toEqual(expected);
+  attempted.length = 0;
+  await autoJoinDueMeetings(deps, { limit: 100 });
+  expect(attempted).toEqual([]);
+  now += 5 * 60000;
+  await autoJoinDueMeetings(deps, { limit: 100 });
+  expect(attempted).toEqual(expected);
 });

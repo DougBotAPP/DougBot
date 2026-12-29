@@ -1,10 +1,11 @@
-import { useMediaOverview } from "@dougbot/client";
+import { aspectRatio, type GenSlide, generationCaption, useMediaOverview } from "@dougbot/client";
 import { Button, Icon, Skeleton } from "@dougbot/ui";
 import {
   bayer,
   DOUG_CELLS,
   ditherPass,
   dougPlace,
+  GEN_EXPECTED_MS,
   GEN_GROUND,
   GEN_SWEEP_LINE,
   GEN_TONES,
@@ -38,38 +39,6 @@ import { useMaybeArtifactViewer } from "./ArtifactViewer";
 import "./gen-card.css";
 
 const LazyArtifactCard = lazy(() => import("./ArtifactCard").then((m) => ({ default: m.ArtifactCard })));
-
-/** How it was made, as the file's generation or the running one says it. */
-export interface GenFacts {
-  model: string;
-  quality?: string | null;
-  aspect?: string | null;
-  seconds?: number | null;
-  credits: number;
-}
-
-/** One picture or video of the card: while it is made, once it is a file, or failed. */
-export interface GenSlide {
-  key: string;
-  kind: "image" | "video";
-  /** `loading`: not read yet, the ground alone (a picture already made never arrives again on a reload). */
-  state: "loading" | "waiting" | "done" | "failed";
-  /** When it started (ms since the epoch), so the wait goes on from where it was. */
-  since: number;
-  /** How long one usually takes. */
-  expectedMs: number;
-  artifactId?: string | null;
-  version?: number;
-  facts?: GenFacts | null;
-}
-
-/** "16:9" as a width over a height; a square when it says nothing we can read. */
-export function aspectRatio(aspect: string | null | undefined): number {
-  const m = /^(\d+(?:\.\d+)?):(\d+(?:\.\d+)?)$/.exec(aspect ?? "");
-  const w = Number(m?.[1]);
-  const h = Number(m?.[2]);
-  return w > 0 && h > 0 ? w / h : 1;
-}
 
 /** Narrower than this, the foot keeps the button's icon alone and drops the quality. */
 const NARROW_PX = 340;
@@ -173,12 +142,12 @@ export function GenCard({ slides, aspect }: { slides: GenSlide[]; aspect?: strin
           current={current}
           narrow={narrow}
           language={i18n.language}
-          progress={waiting ? <Bar since={current.since} expectedMs={current.expectedMs} /> : null}
+          progress={waiting ? <Bar since={current.since} expectedMs={GEN_EXPECTED_MS[current.kind]} /> : null}
         />
       )}
       {!current.facts && waiting && (
         <div className="gen-card__edge">
-          <Bar since={current.since} expectedMs={current.expectedMs} />
+          <Bar since={current.since} expectedMs={GEN_EXPECTED_MS[current.kind]} />
         </div>
       )}
     </figure>
@@ -206,22 +175,8 @@ function Foot({
   const models = useMediaOverview(org.id, Boolean(facts)).data?.models;
   if (!facts) return null;
   const label = models?.find((m) => m.id === facts.model)?.label ?? null;
-  const many = slides.length > 1;
-  const what = many
-    ? t(current.kind === "video" ? "mediaGen.nVideos" : "mediaGen.nImages", { count: slides.length })
-    : t(current.kind === "video" ? "mediaGen.video" : "mediaGen.image");
-  const line = [
-    what,
-    facts.aspect,
-    current.kind === "video" && facts.seconds ? t("mediaGen.secondsValue", { count: facts.seconds }) : null,
-    narrow ? null : facts.quality,
-  ].filter(Boolean);
-  // The whole request's price: every picture of the card.
-  const credits = slides.reduce((sum, s) => sum + (s.facts?.credits ?? 0), 0);
+  const { line, credits, words, ready } = generationCaption(t, slides, current, facts, narrow);
   const formatted = credits.toLocaleString(language);
-  // The number large and the rest of the words small under it, in every language's order.
-  const words = t("mediaGen.credits", { count: credits, formatted: "\u0000" }).split("\u0000").join(" ").trim();
-  const ready = current.state === "done" && current.artifactId;
   const use = () => {
     if (!ready || !current.artifactId) return;
     void navigate({
@@ -238,7 +193,7 @@ function Foot({
           <ModelMark id={facts.model} label={label ?? ""} />
           {label ?? (!models && <Skeleton shape="line" width={96} />)}
         </span>
-        <span className="gen-card__facts">{line.join(" · ")}</span>
+        <span className="gen-card__facts">{line}</span>
       </span>
       <span className="gen-card__cost">
         <strong>{formatted}</strong>

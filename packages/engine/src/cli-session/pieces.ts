@@ -1,5 +1,5 @@
-import { and, type Executor, eq, isNotNull, or, rowsOf, schema, sql } from "@dougbot/db";
-import { cachesEnabled, hasOrgResource } from "../cache";
+import { and, type Executor, eq, or, rowsOf, schema, sql } from "@dougbot/db";
+import { mayHaveRows } from "../org-rows";
 import { routineBriefOf } from "../routine-brief";
 
 /**
@@ -51,22 +51,10 @@ export async function pieceOf(db: Executor, run: RunPiece, conversation: string,
     if (known) return known;
   }
   const { issues, artifacts, messages } = schema;
-  const [hasIssues, hasFileChannels] = cachesEnabled()
-    ? await Promise.all([
-        hasOrgResource(run.orgId, "issues", async () => {
-          const [row] = await db.select({ id: issues.id }).from(issues).where(eq(issues.orgId, run.orgId)).limit(1);
-          return Boolean(row);
-        }),
-        hasOrgResource(run.orgId, "fileChannels", async () => {
-          const [row] = await db
-            .select({ id: artifacts.id })
-            .from(artifacts)
-            .where(and(eq(artifacts.orgId, run.orgId), isNotNull(artifacts.conversationChannelId)))
-            .limit(1);
-          return Boolean(row);
-        }),
-      ])
-    : [true, true];
+  const [hasIssues, hasFileChannels] = await Promise.all([
+    mayHaveRows(db, run.orgId, "issues"),
+    mayHaveRows(db, run.orgId, "fileChannels"),
+  ]);
   if (!trigger && !hasIssues && !hasFileChannels) {
     return { kind: "conversation", id: conversation };
   }

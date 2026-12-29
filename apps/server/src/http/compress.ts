@@ -1,5 +1,5 @@
 import { promisify } from "node:util";
-import { constants, zstdCompress } from "node:zlib";
+import { gzip } from "node:zlib";
 import { createMiddleware } from "hono/factory";
 import { pickEncoding } from "./static-assets";
 
@@ -14,71 +14,75 @@ const GZIP_LEVEL = 3;
 /** Zstandard level 1: ~3x faster than level 3 on JSON with nearly identical ratio. */
 const ZSTD_LEVEL = 1;
 
-const zstdAsync = promisify(zstdCompress);
+const gzipAsync = promisify(gzip);
 const JSON_ENCODINGS = ["zstd", "gzip"] as const;
 
 const NO_TRANSFORM = /(?:^|,)\s*no-transform\s*(?:,|$)/i;
 const VARY_ACCEPT_ENCODING = /(?:^|,)\s*accept-encoding\s*(?:,|$)/i;
 
-/**
- * The app's JSON answers compressed (`zstd` preferred, then `gzip`) for a client that takes them (every modern
- * browser, the phone's networking, Bun's fetch). The lists the apps read on start and on every return (messages with
- * their cards, channels, agents) are text that shrinks to a fifth, and a server with nothing in front of it sent them
- * whole: static files were already compressed at build time, the API never was. Only JSON: streams (server-sent events,
- * downloads, a socket's upgrade) and what is already encoded pass as they are, and so does an answer marked
- * `no-transform` (ADR 0268).
- */
+export function pickJsonEncoding(header: string | null | undefined) {
+  if (!header) return "identity";
+  if (header.includes(";")) return pickEncoding(header, JSON_ENCODINGS) ?? "identity";
+  if (/(?:^|,)\s*(?:zstd|\*)\s*(?:,|$)/i.test(header)) return "zstd";
+  return /(?:^|,)\s*(?:x-)?gzip\s*(?:,|$)/i.test(header) ? "gzip" : "identity";
+}
+
+type Encoding = (typeof JSON_ENCODINGS)[number];
+
+export function compressBytes(bytes: Uint8Array<ArrayBuffer>, encoding: Encoding) {
+  if (bytes.length <= COMPRESS_SYNC_MAX_BYTES)
+    return encoding === "gzip"
+      ? Bun.gzipSync(bytes, { level: GZIP_LEVEL })
+      : Bun.zstdCompressSync(bytes, { level: ZSTD_LEVEL });
+  return encoding === "gzip" ? gzipAsync(bytes, { level: GZIP_LEVEL }) : Bun.zstdCompress(bytes, { level: ZSTD_LEVEL });
+}
+
+export function encodedHeaders(headers: Headers, encoding: Encoding) {
+  headers.set("content-encoding", encoding);
+  const etag = headers.get("etag");
+  if (etag && !etag.startsWith("W/")) headers.set("etag", `W/${etag}`);
+}
+
+export function transformableJson(res: Response) {
+  return (
+    !res.headers.has("content-encoding") &&
+    !res.headers.has("transfer-encoding") &&
+    /^application\/(?:[\w.+-]+\+)?json\b/i.test(res.headers.get("content-type") ?? "") &&
+    !NO_TRANSFORM.test(res.headers.get("cache-control") ?? "") &&
+    res.body !== null
+  );
+}
+
+export function varyOnEncoding(headers: Headers) {
+  const vary = headers.get("vary");
+  if (vary !== "*" && !(vary && VARY_ACCEPT_ENCODING.test(vary)))
+    headers.set("vary", vary ? `${vary}, Accept-Encoding` : "Accept-Encoding");
+}
+
+/** Compress whole JSON answers only (ADR 0268). Stream large gzip responses unless keeping their bytes for reuse. */
 export const compressJson = createMiddleware(async (c, next) => {
   await next();
   const res = c.res;
   if (c.req.method === "HEAD" || res.status === 101 || res.status === 204 || res.status === 206 || res.status === 304)
     return;
-  if (!res.body || res.headers.has("content-encoding") || res.headers.has("transfer-encoding")) return;
-  const type = res.headers.get("content-type") ?? "";
-  if (!/^application\/(?:[\w.+-]+\+)?json\b/i.test(type)) return;
-  const cacheControl = res.headers.get("cache-control");
-  if (cacheControl && NO_TRANSFORM.test(cacheControl)) return;
-  // The answer depends on the request's header from here on, compressed or not: a cache in front keeps both.
-  const vary = res.headers.get("vary");
-  const varies = vary === "*" || (vary !== null && VARY_ACCEPT_ENCODING.test(vary));
-  const withVary = varies ? null : vary ? `${vary}, Accept-Encoding` : "Accept-Encoding";
-  const encoding = pickEncoding(c.req.header("accept-encoding"), JSON_ENCODINGS);
-  if (!encoding) {
-    if (withVary) c.res.headers.set("vary", withVary);
-    return;
-  }
-  const declared = Number(res.headers.get("content-length") ?? Number.NaN);
-  if (Number.isFinite(declared) && declared < COMPRESS_MIN_BYTES) {
-    if (withVary) c.res.headers.set("vary", withVary);
-    return;
-  }
-  // A JSON answer is already whole in memory (`c.json`): read, it tells its size without guessing.
+  if (!transformableJson(res)) return;
+  const headers = res.headers;
+  varyOnEncoding(headers);
+  const declared = headers.get("content-length");
+  if (declared !== null && Number(declared) < COMPRESS_MIN_BYTES) return;
+  const encoding = pickJsonEncoding(c.req.header("accept-encoding"));
+  if (encoding === "identity") return;
   const bytes = new Uint8Array(await res.arrayBuffer());
-  const headers = new Headers(res.headers);
-  if (withVary) headers.set("vary", withVary);
-  if (bytes.byteLength < COMPRESS_MIN_BYTES) {
-    c.res = undefined;
-    c.res = new Response(bytes, { status: res.status, statusText: res.statusText, headers });
-    return;
-  }
-  headers.set("content-encoding", encoding);
-  const etag = headers.get("etag");
-  if (etag && !etag.startsWith("W/")) headers.set("etag", `W/${etag}`);
-  let body: Uint8Array | ReadableStream<Uint8Array>;
-  if (encoding === "zstd") {
-    if (bytes.byteLength <= COMPRESS_SYNC_MAX_BYTES) {
-      body = Bun.zstdCompressSync(bytes, { level: ZSTD_LEVEL });
+  let body: Uint8Array | ReadableStream<Uint8Array> = bytes;
+  if (bytes.length >= COMPRESS_MIN_BYTES) {
+    encodedHeaders(headers, encoding);
+    if (encoding === "gzip" && bytes.length > COMPRESS_SYNC_MAX_BYTES) {
+      body = new Blob([bytes]).stream().pipeThrough(new CompressionStream("gzip"));
+      headers.delete("content-length");
     } else {
-      const compressed = await zstdAsync(bytes, { params: { [constants.ZSTD_c_compressionLevel]: ZSTD_LEVEL } });
-      body = new Uint8Array(compressed.buffer, compressed.byteOffset, compressed.byteLength);
+      body = await compressBytes(bytes, encoding);
+      headers.set("content-length", String(body.byteLength));
     }
-    headers.set("content-length", String(body.byteLength));
-  } else if (bytes.byteLength <= COMPRESS_SYNC_MAX_BYTES) {
-    body = Bun.gzipSync(bytes, { level: GZIP_LEVEL });
-    headers.set("content-length", String(body.byteLength));
-  } else {
-    body = new Blob([bytes]).stream().pipeThrough(new CompressionStream("gzip"));
-    headers.delete("content-length");
   }
   // Unset first: Hono's setter would copy the old answer's headers (its length among them) over these.
   c.res = undefined;

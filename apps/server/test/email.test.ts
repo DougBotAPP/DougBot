@@ -5,20 +5,15 @@ import { join, resolve } from "node:path";
 import { eq, schema } from "@dougbot/db";
 import { emailArtFor } from "@dougbot/engine";
 import { createApp } from "../src/app";
-import { browser, createTestServer, ORIGIN, seedOrg, signUp, type TestServer } from "./harness";
+import { browser, ORIGIN, seedOrg, serverEach, signUp } from "./harness";
 
 /** The web app's static files, where the emails' pictures live. */
 const WEB_PUBLIC = resolve(import.meta.dir, "../../web/public");
 
-let t: TestServer;
-afterEach(async () => {
-  const current = t;
-  t = undefined as unknown as TestServer;
-  await current?.close();
-});
+const createTestServer = serverEach(afterEach);
 
 test("emails go through the outbox: invitation (create, batch, resend) and password reset", async () => {
-  t = await createTestServer();
+  const t = await createTestServer();
   const owner = browser(t);
   await signUp(owner, "owner@example.com");
   const { orgId } = await seedOrg(owner);
@@ -57,7 +52,7 @@ test("emails go through the outbox: invitation (create, batch, resend) and passw
 });
 
 test("password reset: the email links straight to the web's /reset-password with a token, good once", async () => {
-  t = await createTestServer();
+  const t = await createTestServer();
   await signUp(browser(t), "owner@example.com");
   await t.drain();
   const anon = browser(t);
@@ -85,7 +80,7 @@ test("password reset: the email links straight to the web's /reset-password with
 });
 
 test("at most 3 reset and 3 confirmation emails an hour to one address: more go nowhere, with the same answer", async () => {
-  t = await createTestServer({ env: { ALLOW_SIGNUP: "true" } });
+  const t = await createTestServer({ env: { ALLOW_SIGNUP: "true" } });
   const ana = browser(t);
   await signUp(ana, "ana@example.com");
   const reset = () =>
@@ -117,7 +112,7 @@ test("at most 3 reset and 3 confirmation emails an hour to one address: more go 
 });
 
 test("the sign-up's own language: the confirmation email and the account follow it before anything else is picked", async () => {
-  t = await createTestServer({ env: { ALLOW_SIGNUP: "true" } });
+  const t = await createTestServer({ env: { ALLOW_SIGNUP: "true" } });
   const localeOf = async (email: string) =>
     (await t.db.select({ locale: schema.users.locale }).from(schema.users).where(eq(schema.users.email, email)))[0]
       ?.locale;
@@ -195,7 +190,7 @@ test("the sign-up's own language: the confirmation email and the account follow 
 test("a server people outside can't reach attaches the pictures to each email", async () => {
   // localhost: recipients' clients and Gmail's image proxy can't fetch from it.
   const emailArt = await emailArtFor(ORIGIN, WEB_PUBLIC, "auto");
-  t = await createTestServer({ emailArt });
+  const t = await createTestServer({ emailArt });
   await signUp(browser(t), "owner@example.com");
   await t.drain();
   const sent = t.email.sent.at(-1);

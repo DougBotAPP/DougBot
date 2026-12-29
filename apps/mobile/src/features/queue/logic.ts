@@ -1,6 +1,7 @@
 import type { Channel, DirectMessage, Machine, QueueWhere } from "@dougbot/client";
 import type { QueuePlace } from "@dougbot/client/lib/computer-queue";
 import { dmOfChannel } from "@dougbot/client/lib/dm-tabs";
+import { machineForAgent } from "@dougbot/client/lib/machines";
 
 /**
  * A shared computer's line on the phone (ADR 0032, "Calm waits"): which computer a conversation's agents share and
@@ -14,7 +15,7 @@ export function machineOfAgents(
   agentIds: readonly string[],
 ): string | null {
   for (const id of agentIds) {
-    const m = machines?.find((x) => x.agents.some((a) => a.id === id));
+    const m = machineForAgent(machines, id);
     if (m) return m.id;
   }
   return null;

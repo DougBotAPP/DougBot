@@ -3,6 +3,7 @@ import { type KeyboardEvent, type ReactNode, useId, useMemo, useRef, useState } 
 import { cx } from "../cx";
 import { EDGE_ROOM } from "../floating";
 import { Icon, type IconName } from "../icons/Icon";
+import { fold } from "../search";
 import { Button } from "./Button";
 import { CountChip } from "./Chip";
 import { SearchField } from "./Toolbar";
@@ -43,8 +44,6 @@ export interface FilterChipProps {
   action?: { label: string; icon: IconName; onSelect: () => void };
   className?: string;
 }
-
-const fold = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
 /** Search shows up past this many options. */
 export const FILTER_SEARCH_AFTER = 8;

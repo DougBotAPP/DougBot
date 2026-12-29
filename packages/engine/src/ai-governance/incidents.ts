@@ -9,6 +9,7 @@ import { and, type Database, desc, type Executor, eq, inArray, rowsOf, schema, s
 import { recordAudit } from "../audit";
 import { DATA_FOUNDATION_WINDOW_DAYS } from "../data-foundation";
 import { NotFoundError, ValidationError } from "../errors";
+import { addToGroup } from "../groups";
 import { requireGovernanceAdmin, requireGovernanceReader } from "./access";
 
 const { agents, aiIncidentAuditLinks, aiIncidents, teamIncidents } = schema;
@@ -122,8 +123,7 @@ async function linksOf(db: Executor, incidentIds: string[]) {
     .select()
     .from(aiIncidentAuditLinks)
     .where(inArray(aiIncidentAuditLinks.incidentId, incidentIds));
-  for (const l of rows)
-    out.set(l.incidentId, [...(out.get(l.incidentId) ?? []), { auditId: l.auditId, operationId: l.operationId }]);
+  for (const l of rows) addToGroup(out, l.incidentId, { auditId: l.auditId, operationId: l.operationId });
   return out;
 }
 

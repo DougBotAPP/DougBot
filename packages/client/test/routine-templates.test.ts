@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { en, ptBR } from "@dougbot/i18n";
 import { nextOccurrences } from "@dougbot/ui/recurrence";
+import { forAll, int, record } from "@dougbot/ui/testing/property";
 import type { TFunction } from "i18next";
 import type { ConnectorDef } from "../src/api/types";
 import type { ConnectedItem } from "../src/lib/connected";
@@ -122,5 +123,48 @@ describe("the options", () => {
   test("what it posts: its own answer, else only with something new", () => {
     expect(option("week", undefined)?.report).toBe("always");
     expect(option("late", undefined)?.report).toBe("when_new");
+  });
+});
+
+test("e176034cf3: editing around a template blank keeps it pending, replacing it accepts even parenthesized names", () => {
+  for (const { presets } of [en.routines, ptBR.routines]) {
+    for (const { key } of ROUTINE_TEMPLATES.filter((x) => "blank" in x)) {
+      const prompt = presets[key].prompt;
+      const template = { prompt, blank: true };
+      for (const extra of ["", " (urgent)", " • terça", " 📝\n"]) {
+        for (const input of [extra + prompt, prompt + extra]) {
+          expect(blankLeft(input, template)).toBe(true);
+          expect(ownWords(input, template)).toBe(!!extra.trim());
+          expect(blankLeft(input.replace(prompt, prompt.replace(/\([^)]+\)/, "Sales (Q4)")), template)).toBe(false);
+        }
+      }
+    }
+  }
+});
+
+test("e176034cf3: availability, order and reconnect status are independent of unrelated catalog entries", () => {
+  forAll(record({ mask: int(0, 255), noise: int(0, 30) }), ({ mask, noise }) => {
+    const ids = ["sentry", "attio", "hubspot", "github"];
+    const catalog = Array.from({ length: noise }, (_, i) => def(String(i), "other")).concat(
+      ids.flatMap((id, i) => [
+        def(id, "offline", false),
+        def(id, "first", !!(mask & (1 << i))),
+        def(id, "second", !!(mask & (16 << i))),
+      ]),
+    );
+    const connected = ids.map((id, i) => ({ def: def(id, id), needsReconnect: !!(mask & (16 << i)) }) as ConnectedItem);
+    const options = routineTemplateOptions(t, catalog);
+    const expected = ROUTINE_TEMPLATES.flatMap((template) => {
+      if (!("apps" in template)) return [template.key];
+      const apps = template.apps.flatMap((id) => catalog.find((x) => x.available && x.id === id) ?? []);
+      if (!apps.length) return [];
+      const option = options.find((o) => o.value === template.key);
+      expect(option?.apps).toEqual(apps);
+      expect(noAppWorks(apps, connected)).toBe(
+        !apps.some((app) => connected.some((c) => c.def?.id === app.id && !c.needsReconnect)),
+      );
+      return [template.key];
+    });
+    expect(options.map((o) => o.value)).toEqual(expected);
   });
 });

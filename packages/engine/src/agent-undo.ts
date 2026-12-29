@@ -8,7 +8,7 @@ import { actingFor } from "./audit-chain";
 import { caches, howToPresenceKey, strategiesPresenceKey, teamMemoryPresenceKey } from "./cache";
 import { addChannelMember, archiveChannel, removeChannelMember, unarchiveChannel } from "./channels";
 import { ConflictError, ForbiddenError, NotFoundError } from "./errors";
-import { getIssue, type IssueView, setCriterion, updateIssue, type WorkActor } from "./issues";
+import { getIssue, type IssueView, updateIssue, type WorkActor } from "./issues";
 import { announceMessageMemories } from "./message-memories";
 import { assertActiveMembership, can, getMembership } from "./organizations";
 import { hookMethodsOf, routineHookKeys } from "./routine-hooks";
@@ -73,10 +73,9 @@ export function issueDiff(before: Record<string, unknown>, after: Record<string,
   const fields = Object.keys(after).filter((k) => !same(before[k], after[k]));
   type Criterion = { id: string; done: boolean };
   // Criteria: only the ones whose check changed.
+  const prior = new Map(((before.criteria ?? []) as Criterion[]).map((c) => [c.id, c.done]));
   const touched = new Set(
-    ((after.criteria ?? []) as Criterion[])
-      .filter((c) => ((before.criteria ?? []) as Criterion[]).find((b) => b.id === c.id)?.done !== c.done)
-      .map((c) => c.id),
+    ((after.criteria ?? []) as Criterion[]).filter((c) => prior.get(c.id) !== c.done).map((c) => c.id),
   );
   const pick = (s: Record<string, unknown>) =>
     Object.fromEntries(
@@ -90,7 +89,7 @@ async function applyIssueFields(
   deps: AgentUndoDeps,
   userId: string,
   orgId: string,
-  issueId: string,
+  issue: IssueView,
   values: Record<string, unknown>,
 ) {
   const actor = { type: "person" as const, userId };
@@ -106,20 +105,14 @@ async function applyIssueFields(
   if ("githubUrl" in values) patch.githubUrl = (values.githubUrl as string | null) ?? null;
   if (Array.isArray(values.files)) {
     const want = values.files as string[];
-    const have = (await getIssue(deps.db, actor, orgId, { id: issueId })).artifacts.map((f) => f.id);
+    const have = issue.artifacts.map((f) => f.id);
     const add = want.filter((id) => !have.includes(id));
     const remove = have.filter((id) => !want.includes(id));
     if (add.length) patch.addFiles = add;
     if (remove.length) patch.removeFiles = remove;
   }
-  if (Object.keys(patch).length > 0) await updateIssue(deps, actor, orgId, issueId, patch);
-  if (Array.isArray(values.criteria)) {
-    let current = await getIssue(deps.db, actor, orgId, { id: issueId });
-    for (const c of values.criteria as { id: string; done: boolean }[]) {
-      const now = current.criteria.find((x) => x.id === c.id);
-      if (now && now.done !== c.done) current = await setCriterion(deps, actor, orgId, issueId, c.id, c.done);
-    }
-  }
+  if (Array.isArray(values.criteria)) patch.checks = values.criteria;
+  if (Object.keys(patch).length > 0) await updateIssue(deps, actor, orgId, issue.id, patch);
 }
 
 /** Another person or agent touched the issue since `since`: its activity, or a reply in its conversation (ADR 0145). */
@@ -318,19 +311,23 @@ const handlers: Record<string, Handler> = {
   },
 
   async "issue.updated"(deps, a, userId, direction) {
-    const actor = { type: "person" as const, userId };
-    const issue = await getIssue(deps.db, actor, a.orgId, { id: a.targetId });
-    const [from, to] = direction === "undo" ? [obj(a.after), obj(a.before)] : [obj(a.before), obj(a.after)];
-    const now = issueSnapshot(issue);
-    for (const k of Object.keys(from)) {
-      if (k === "criteria") {
-        // Only the criteria this change touched must still be as it left them.
-        const wanted = from.criteria as { id: string; done: boolean }[];
-        const current = now.criteria as { id: string; done: boolean }[];
-        if (wanted.some((w) => current.find((c) => c.id === w.id)?.done !== w.done)) throw changedSince();
-      } else if (!same(now[k], from[k])) throw changedSince();
-    }
-    await applyIssueFields(deps, userId, a.orgId, issue.id, to);
+    // Keep the row locked between checking the receipt and applying its inverse.
+    await deps.db.transaction(async (tx) => {
+      const db = tx as unknown as Database;
+      const actor = { type: "person" as const, userId };
+      const issue = await getIssue(db, actor, a.orgId, { id: a.targetId, lock: true });
+      const [from, to] = direction === "undo" ? [obj(a.after), obj(a.before)] : [obj(a.before), obj(a.after)];
+      const now = issueSnapshot(issue);
+      for (const k of Object.keys(from)) {
+        if (k === "criteria") {
+          // Only the criteria this change touched must still be as it left them.
+          const wanted = from.criteria as { id: string; done: boolean }[];
+          const current = new Map((now.criteria as { id: string; done: boolean }[]).map((c) => [c.id, c.done]));
+          if (wanted.some((w) => current.get(w.id) !== w.done)) throw changedSince();
+        } else if (!same(now[k], from[k])) throw changedSince();
+      }
+      await applyIssueFields({ ...deps, db }, userId, a.orgId, issue, to);
+    });
     return undefined;
   },
 

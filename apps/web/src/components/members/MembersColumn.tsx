@@ -1,6 +1,6 @@
 import type { Agent, Channel, Member } from "@dougbot/client";
 import { agentStateIn, useChannels, useRoles } from "@dougbot/client";
-import { WORK_TICK_MS, workLine, workLineText } from "@dougbot/client/lib/agent-work";
+import { WORK_TICK_MS, workLine, workLineText, workPlaceNames } from "@dougbot/client/lib/agent-work";
 import { ErrorBoundary } from "@dougbot/client/lib/error-boundary";
 import { relativeTime } from "@dougbot/client/lib/format";
 import { memberGroups } from "@dougbot/client/lib/member-groups";
@@ -170,6 +170,7 @@ function MembersList({ channelId, people, agents, onAdd }: Lists) {
   const { t } = useTranslation();
   const { org, me } = useOrg();
   const presences = usePresences();
+  const names = workPlaceNames(useDirectory(org.id).agentById, useChannels(org.id).data, channelId);
   const roles = useRoles(org.id).data?.roles ?? [];
   const busyKey = useStreamsStructural((s) =>
     agents
@@ -235,7 +236,7 @@ function MembersList({ channelId, people, agents, onAdd }: Lists) {
                 </ErrorBoundary>
               ) : (
                 <ErrorBoundary key={r.agent.id} resetKey={r.agent} fallback={unshownRow}>
-                  <AgentRow agent={r.agent} channelId={channelId} busy={busy.has(r.agent.id)} />
+                  <AgentRow names={names} agent={r.agent} channelId={channelId} busy={busy.has(r.agent.id)} />
                 </ErrorBoundary>
               ),
             )}
@@ -313,26 +314,23 @@ function PersonRow({ member: m, you }: { member: Member; you: boolean }) {
  * An agent: its face, what it is doing (its work first: for whom or where, "aqui" for this conversation, what it waits
  * on, how long; then its line, its role, its presence), the orbit and the trail while it works, anywhere.
  */
-function AgentRow({ agent, channelId, busy }: { agent: Agent; channelId: string; busy: boolean }) {
+function AgentRow({
+  agent,
+  channelId,
+  busy,
+  names,
+}: {
+  names: ReturnType<typeof workPlaceNames>;
+  agent: Agent;
+  channelId: string;
+  busy: boolean;
+}) {
   const { t, i18n } = useTranslation();
-  const { org } = useOrg();
-  const dir = useDirectory(org.id);
-  const channels = useChannels(org.id).data;
   const state = useStreamsStructural((s) => agentStateIn(s, agent.id, channelId));
   const shown = useAgentPresence(agent.id);
   const work = shown?.work ?? null;
   const clock = useNow(work !== null, WORK_TICK_MS);
-  const now = workLine(
-    t,
-    i18n.language,
-    work,
-    {
-      agentName: (id) => dir.agentById.get(id)?.name,
-      channelName: (id) => channels?.find((c) => c.id === id)?.name,
-      here: channelId,
-    },
-    clock,
-  );
+  const now = workLine(t, i18n.language, work, names, clock);
   const word = shown ? agentFaceWord(t, shown.presence) : null;
   // One short line here; the whole one in the row's title and on its profile card.
   const line = shown?.line ? agentStatusShort(t, shown.line, i18n.language) : null;

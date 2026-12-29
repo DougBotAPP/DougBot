@@ -19,15 +19,10 @@ import {
   type ToolContext,
   updateSandboxSettings,
 } from "../src";
-import { type Fixture, setup } from "./fixtures";
+import { setupEach } from "./fixtures";
 import { pairMachine } from "./machine-fixtures";
 
-let f: Fixture | undefined;
-afterEach(async () => {
-  const current = f;
-  f = undefined;
-  await current?.close();
-});
+const setup = setupEach(afterEach);
 
 describe("approval action titles in plain words", () => {
   test("recognizes and strips bare code-runner labels without altering concrete titles", () => {
@@ -137,7 +132,7 @@ describe("approval action titles in plain words", () => {
   });
 
   test("gateway persists concrete action title on run_code, legacy rows normalize via listApprovals, and offer_approvals + voice use concrete actions", async () => {
-    f = await setup({ rightHand: true, machines: true });
+    const f = await setup({ rightHand: true, machines: true });
     const paired = await pairMachine({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, { name: "Box" });
     await updateSandboxSettings(f.db, f.owner.id, f.org.id, { requireApproval: true });
     await grantScopes(f.db, f.org.id, f.agent.id, [{ connectionId: null, scope: SANDBOX_SCOPE }]);

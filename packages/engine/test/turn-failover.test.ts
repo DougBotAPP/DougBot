@@ -16,7 +16,6 @@ import {
   executeToolForRun,
   grantScopes,
   listMessages,
-  type MachineStatus,
   openPersonAgentDm,
   postPersonMessage,
   RIGHT_HAND,
@@ -27,7 +26,7 @@ import {
 } from "../src";
 import { forgetHouseBalances, type HouseAi, setHouseAi } from "../src/house-ai";
 import { addMember, type Fixture, setup } from "./fixtures";
-import { pairMachine } from "./machine-fixtures";
+import { pairMachine, linuxStatus as statusOf } from "./machine-fixtures";
 
 let f: Fixture | undefined;
 afterEach(async () => {
@@ -38,21 +37,6 @@ afterEach(async () => {
   const fx = f;
   f = undefined;
   await fx?.close();
-});
-
-const statusOf = (machineId: string): MachineStatus => ({
-  id: machineId,
-  orgId: "org",
-  name: "Box",
-  online: true,
-  execAllowed: true,
-  os: "linux",
-  protocol: MACHINE_PROTOCOL_VERSION,
-  executors: {
-    claude: { version: "2.1.318", loggedIn: true },
-    codex: { version: "0.118.0" },
-    detectedAt: new Date().toISOString(),
-  },
 });
 
 async function setupComputerWorld(

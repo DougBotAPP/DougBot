@@ -1,5 +1,6 @@
 import type { PortalCard, PortalItem } from "@dougbot/adapters";
 import { and, type Database, eq, inArray, schema, sql } from "@dougbot/db";
+import { addToGroup } from "./groups";
 
 const { artifacts, issues, videoReviews, videoReviewVersions } = schema;
 
@@ -89,7 +90,7 @@ export async function cardReviews(
     seen.add(row.id);
     const card = row.card ?? row.taskCard;
     if (!card || !open.has(card)) continue;
-    byCard.set(card, [...(byCard.get(card) ?? []), row]);
+    addToGroup(byCard, card, row);
   }
   const newest = (a: { updatedAt: Date }, b: { updatedAt: Date }) => b.updatedAt.getTime() - a.updatedAt.getTime();
   const files = await reviewFiles(db, orgId, [...byCard.values()].flat());

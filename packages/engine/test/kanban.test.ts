@@ -28,23 +28,18 @@ import {
   updateList,
   ValidationError,
 } from "../src";
-import { addMember, addUser, type Fixture, setup } from "./fixtures";
+import { addMember, addUser, setupEach } from "./fixtures";
 
 /** Boards (docs/adr/doug-0050-boards.md). */
 
-let f: Fixture;
-afterEach(async () => {
-  const current = f;
-  f = undefined as unknown as Fixture;
-  await current?.close();
-});
+const setup = setupEach(afterEach);
 
 const person = (userId: string) => ({ type: "person" as const, userId });
 const names = (board: Awaited<ReturnType<typeof getBoard>>) =>
   board.lists.map((l) => `${l.name}: ${l.cards.map((c) => c.title).join(",")}`);
 
 test("every member makes and edits the same boards; cards move between lists in order", async () => {
-  f = await setup({});
+  const f = await setup({});
   const deps = { db: f.db };
   const ana = person(f.owner.id);
   const bia = person((await addMember(f.db, f.org.id, "member", "bia")).id);
@@ -91,7 +86,7 @@ test("every member makes and edits the same boards; cards move between lists in 
 });
 
 test("comments: anyone writes, only the author takes one back", async () => {
-  f = await setup({});
+  const f = await setup({});
   const deps = { db: f.db };
   const ana = person(f.owner.id);
   const bia = person((await addMember(f.db, f.org.id, "member", "bia")).id);
@@ -108,7 +103,7 @@ test("comments: anyone writes, only the author takes one back", async () => {
 });
 
 test("another workspace neither sees nor changes a board; bad input is refused", async () => {
-  f = await setup({});
+  const f = await setup({});
   const deps = { db: f.db };
   const ana = person(f.owner.id);
   const board = await createBoard(deps, ana, f.org.id, { name: "Plano", lists: ["Uma"] });
@@ -141,7 +136,7 @@ test("another workspace neither sees nor changes a board; bad input is refused",
 });
 
 test("an agent of the workspace reads and fills a board with its tools; nothing it has deletes", async () => {
-  f = await setup({});
+  const f = await setup({});
   const source = createKanbanToolSource({});
   const ctx = { db: f.db, orgId: f.org.id, agentId: f.agent.id, runId: "", channelId: f.general.id } as ToolContext;
   const tools = await source.tools(ctx);
@@ -196,7 +191,7 @@ async function waitFor<T>(fn: () => Promise<T | undefined>, timeoutMs = 1500): P
 }
 
 test("typed custom fields validate all 13 types, prune removed fields, and track stageEnteredAt + activity", async () => {
-  f = await setup({});
+  const f = await setup({});
   const deps = { db: f.db, pubsub: f.pubsub };
   const ana = person(f.owner.id);
   const bia = await addMember(f.db, f.org.id, "member", "bia");
@@ -355,7 +350,7 @@ test("typed custom fields validate all 13 types, prune removed fields, and track
 });
 
 test("board privacy ACL ('owner' and 'people' with user/role) enforces read/write, runPerson agent checks, and audit", async () => {
-  f = await setup({});
+  const f = await setup({});
   const deps = { db: f.db, pubsub: f.pubsub };
   const ana = person(f.owner.id);
   const bia = await addMember(f.db, f.org.id, "member", "bia");
@@ -437,7 +432,7 @@ test("board privacy ACL ('owner' and 'people' with user/role) enforces read/writ
 });
 
 test("CSV export neutralizes formula cells and import round-trips cards", async () => {
-  f = await setup({});
+  const f = await setup({});
   const deps = { db: f.db, pubsub: f.pubsub };
   const ana = person(f.owner.id);
   const board = await createBoard(deps, ana, f.org.id, {
@@ -466,7 +461,7 @@ test("CSV export neutralizes formula cells and import round-trips cards", async 
 });
 
 test("notifications: kanban_assigned notifies/resolves and @mentions respect board privacy", async () => {
-  f = await setup({});
+  const f = await setup({});
   const deps = { db: f.db, pubsub: f.pubsub };
   const ana = person(f.owner.id);
   const bia = await addMember(f.db, f.org.id, "member", "bia");
@@ -523,7 +518,7 @@ test("notifications: kanban_assigned notifies/resolves and @mentions respect boa
 });
 
 test("extended Kanban agent tools work end-to-end and never hard-delete", async () => {
-  f = await setup({});
+  const f = await setup({});
   const deps = { db: f.db, pubsub: f.pubsub };
   const source = createKanbanToolSource(deps);
   const ctx = { db: f.db, orgId: f.org.id, agentId: f.agent.id, runId: "", channelId: f.general.id } as ToolContext;

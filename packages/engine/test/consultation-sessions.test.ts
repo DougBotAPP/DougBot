@@ -2,17 +2,16 @@ import { afterEach, expect, test } from "bun:test";
 import { schema } from "@dougbot/db";
 import { createAgent, createJobHandlers, drainOutbox, insertMessage } from "../src";
 import { cliAgent, scriptedCli, statusOf } from "./cli-session-fixtures";
-import { type Fixture, setup } from "./fixtures";
+import { setupEach } from "./fixtures";
 
-let f: Fixture;
-afterEach(() => f?.close());
+const setup = setupEach(afterEach);
 
 /**
  * An agent on a computer asked by a colleague thinks in the session of the two agents' conversation: the next question,
  * even one from another thread, resumes it instead of paying a new session's start (docs/adr/doug-0068 §8).
  */
 test("a second question from the same colleague resumes the session of the first", async () => {
-  f = await setup({ askAgent: true });
+  const f = await setup({ askAgent: true });
   await cliAgent(f);
   const ada = await createAgent(
     f.db,

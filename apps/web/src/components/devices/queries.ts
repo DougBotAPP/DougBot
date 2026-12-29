@@ -1,83 +1,30 @@
 import type { ComputerDeviceInput, DeviceAudience, PhoneDeviceInput } from "@dougbot/client";
-import { keys, useApi, useWifiPairState } from "@dougbot/client";
+import { keys, useApi, useDeviceChange, useWifiPairState } from "@dougbot/client";
 import { LINK_POLL_MS, linkPhase, linkPolls } from "@dougbot/client/lib/devices";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
-/**
- * The devices list (`GET /devices`) and what changes it. `devices.changed` refetches it (its key sits under
- * `machines`, which every computer event refreshes); `pollMs` also asks on a timer, while a dialog waits for a
- * phone or a computer to show up.
- */
-export const useDevices = (orgId: string, pollMs: number | false = false) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: keys.devices(orgId),
-    queryFn: () => api.devices.list(orgId),
-    // No workspace yet (the onboarding's first steps): nothing to ask for, never `GET /devices` on an empty id.
-    enabled: orgId !== "",
-    retry: false,
-    refetchInterval: pollMs,
-    meta: { quiet: true },
-  });
-};
+export { useDevices } from "@dougbot/client";
 
-function useDevicesMutation<I, O>(orgId: string, run: (input: I) => Promise<O>) {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: run,
-    meta: { silent: true },
-    onSuccess: () => void qc.invalidateQueries({ queryKey: keys.machines(orgId) }),
-  });
-}
-
-export function useUpdateComputer(orgId: string) {
-  const api = useApi();
-  return useDevicesMutation(orgId, ({ id, ...input }: ComputerDeviceInput & { id: string }) =>
-    api.devices.updateComputer(orgId, id, input),
+export const useUpdateComputer = (orgId: string) =>
+  useDeviceChange(orgId, (d, { id, ...input }: ComputerDeviceInput & { id: string }) =>
+    d.updateComputer(orgId, id, input),
   );
-}
-
-export function useUpdatePhone(orgId: string) {
-  const api = useApi();
-  return useDevicesMutation(orgId, ({ id, ...input }: PhoneDeviceInput & { id: string }) =>
-    api.devices.updatePhone(orgId, id, input),
+export const useUpdatePhone = (orgId: string) =>
+  useDeviceChange(orgId, (d, { id, ...input }: PhoneDeviceInput & { id: string }) => d.updatePhone(orgId, id, input));
+export const useRemoveComputer = (orgId: string) =>
+  useDeviceChange(orgId, (d, id: string) => d.removeComputer(orgId, id));
+export const useForgetPhone = (orgId: string) => useDeviceChange(orgId, (d, id: string) => d.forgetPhone(orgId, id));
+export const useStopPhone = (orgId: string) => useDeviceChange(orgId, (d, id: string) => d.stopPhone(orgId, id));
+export const useApproveRequest = (orgId: string) =>
+  useDeviceChange(orgId, (d, { id, ...input }: { id: string; name?: string; audience?: DeviceAudience }) =>
+    d.approveRequest(orgId, id, input),
   );
-}
-
-export function useRemoveComputer(orgId: string) {
-  const api = useApi();
-  return useDevicesMutation(orgId, (id: string) => api.devices.removeComputer(orgId, id));
-}
-
-export function useForgetPhone(orgId: string) {
-  const api = useApi();
-  return useDevicesMutation(orgId, (id: string) => api.devices.forgetPhone(orgId, id));
-}
-
-export function useStopPhone(orgId: string) {
-  const api = useApi();
-  return useDevicesMutation(orgId, (id: string) => api.devices.stopPhone(orgId, id));
-}
-
-export function useApproveRequest(orgId: string) {
-  const api = useApi();
-  return useDevicesMutation(orgId, ({ id, ...input }: { id: string; name?: string; audience?: DeviceAudience }) =>
-    api.devices.approveRequest(orgId, id, input),
+export const useDenyRequest = (orgId: string) => useDeviceChange(orgId, (d, id: string) => d.denyRequest(orgId, id));
+export const useDecideAccess = (orgId: string) =>
+  useDeviceChange(orgId, (d, { id, decision }: { id: string; decision: "once" | "always" | "no" }) =>
+    d.decideAccess(orgId, id, decision),
   );
-}
-
-export function useDenyRequest(orgId: string) {
-  const api = useApi();
-  return useDevicesMutation(orgId, (id: string) => api.devices.denyRequest(orgId, id));
-}
-
-export function useDecideAccess(orgId: string) {
-  const api = useApi();
-  return useDevicesMutation(orgId, ({ id, decision }: { id: string; decision: "once" | "always" | "no" }) =>
-    api.devices.decideAccess(orgId, id, decision),
-  );
-}
 
 export function useDeviceWait(orgId: string) {
   const api = useApi();

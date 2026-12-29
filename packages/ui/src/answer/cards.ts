@@ -84,18 +84,29 @@ export function parseAnswerDirective(line: string): AnswerDirective | null {
 /** A line in an answer line's shape that draws nothing: not one of ours, or one with no result's id. */
 export const isStrayDirective = (line: string) => SHAPED.test(line) && !parseAnswerDirective(line);
 
+// A directive inside a Markdown code example is literal, even before its closing fence arrives.
+function literalLine() {
+  let fence = false;
+  return (line: string) => {
+    if (fence) {
+      fence = !FENCE_CLOSE.test(line);
+      return true;
+    }
+    fence = FENCE_OPEN.test(line);
+    return fence;
+  };
+}
+
 /** The text without the lines `drop` names, fenced code left as written; a blank line each leaves doubled goes too. */
 function dropLines(text: string, drop: (line: string) => boolean): string {
   const out: string[] = [];
-  let fence = false;
+  const literal = literalLine();
   let gap = false;
   for (const line of text.split("\n")) {
     const doubled = gap && !line.trim();
     gap = false;
     if (doubled) continue;
-    if (fence) fence = !FENCE_CLOSE.test(line);
-    else if (FENCE_OPEN.test(line)) fence = true;
-    else if (drop(line)) {
+    if (!literal(line) && drop(line)) {
       gap = out.length === 0 || !out.at(-1)?.trim();
       continue;
     }
@@ -115,8 +126,9 @@ export function withoutStrayDirectives(text: string): string {
 export function answerRefs(text: string): string[] {
   const out = new Set<string>();
   if (!text.includes("::")) return [];
+  const literal = literalLine();
   for (const line of text.split("\n")) {
-    const d = parseAnswerDirective(line);
+    const d = literal(line) ? null : parseAnswerDirective(line);
     if (d) for (const r of d.refs) out.add(r);
   }
   return [...out];
@@ -141,8 +153,9 @@ export function answerCardsAsText(text: string, cards: readonly AnswerCard[] | n
   if (!text.includes("::")) return text;
   const byId = new Map((cards ?? []).map((c) => [c.id, c]));
   const out: string[] = [];
+  const literal = literalLine();
   for (const line of withoutStrayDirectives(text).split("\n")) {
-    const d = parseAnswerDirective(line);
+    const d = literal(line) ? null : parseAnswerDirective(line);
     if (!d) {
       out.push(line);
       continue;

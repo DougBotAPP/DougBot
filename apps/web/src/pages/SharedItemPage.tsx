@@ -9,6 +9,7 @@ import {
 import { signInPath } from "@dougbot/client/lib/guards";
 import { can } from "@dougbot/client/lib/permissions";
 import { Button, Icon, Input, PixelSpinner, Select } from "@dougbot/ui";
+import { foldedText } from "@dougbot/ui/clip";
 import { useNavigate } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { type FormEvent, useState } from "react";
@@ -21,16 +22,6 @@ import "./shared-item.css";
 
 /** Instructions longer than this open folded, "Ler mais" showing the rest. */
 const FOLDED_CHARS = 360;
-
-/** The folded start, cut at a word. */
-const foldedText = (text: string) => {
-  // A paragraph that ends past the fold's middle ends it, so it never stops on a paragraph's first word.
-  const paragraph = text.slice(0, FOLDED_CHARS).lastIndexOf("\n\n");
-  if (paragraph > FOLDED_CHARS * 0.5) return `${text.slice(0, paragraph).replace(/[\s.,;:!?-]+$/, "")}…`;
-  const cut = text.slice(0, FOLDED_CHARS);
-  const space = cut.lastIndexOf(" ");
-  return `${(space > FOLDED_CHARS * 0.6 ? cut.slice(0, space) : cut).replace(/[\s.,;:!?-]+$/, "")}…`;
-};
 
 /** Where "Abrir lá" remembers the person's own server, for the next link (a convenience: nothing breaks without it). */
 const SERVER_KEY = "dougbot.share.server";
@@ -206,7 +197,7 @@ export function ItemCard({
       {text && (
         <section className="share-card__section">
           <h2 className="share-card__label">{item.bot ? w.instructions : w.content}</h2>
-          <div className="share-card__text">{folded ? foldedText(text) : text}</div>
+          <div className="share-card__text">{folded ? foldedText(text, FOLDED_CHARS) : text}</div>
           {foldable && (
             <button type="button" className="share-card__more ac-link" onClick={() => setOpen((v) => !v)}>
               {open ? w.readLess : w.readMore}

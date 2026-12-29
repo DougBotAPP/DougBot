@@ -47,6 +47,7 @@ export class PhoneRoom extends VoiceRoom<MediaStream, Peer, Description, PhoneRo
   /** Remote audio tracks by id: whose voice each one is. */
   private tracks = new Map<string, Who>();
   private legs = new Map<string, PhoneLeg>();
+  private sessions = new Map<string, symbol>();
   protected host: LiveHost | null = null;
 
   constructor(protected readonly o: RoomOptions & { personName: (userId: string) => string | undefined }) {
@@ -183,19 +184,21 @@ export class PhoneRoom extends VoiceRoom<MediaStream, Peer, Description, PhoneRo
     const ids = room.agentIds;
     if (!ids.length) return;
     this.ensureHost(room);
-    this.set({ agentVoices: Object.fromEntries(ids.map((id) => [id, "connecting" as const])) });
+    this.connectingVoices(ids, true);
     await Promise.all(ids.map((agentId) => this.openVoice(agentId, track)));
   }
 
   /** Keeps hosted agent voices in sync when agents are invited or removed during an ongoing call. */
-  protected async syncVoices() {
+  protected async syncVoices(current: () => boolean) {
     const room = this.state.room;
     const track = this.mic?.getAudioTracks()[0];
     if (!room || !track) return;
     const wanted = new Set(room.agentIds);
     const known = new Set([...this.legs.keys(), ...Object.keys(this.state.agentVoices)]);
     for (const agentId of known) {
-      if (!wanted.has(agentId)) await this.closeVoice(agentId);
+      if (wanted.has(agentId)) continue;
+      await this.closeVoice(agentId);
+      if (!current()) return;
     }
     if (!room.agentIds.length) {
       this.host?.stop();
@@ -207,16 +210,12 @@ export class PhoneRoom extends VoiceRoom<MediaStream, Peer, Description, PhoneRo
     const hadHost = Boolean(this.host);
     const host = this.ensureHost(room);
     if (hadHost) for (const id of added) host.addAgent(id);
-    this.set({
-      agentVoices: {
-        ...this.state.agentVoices,
-        ...Object.fromEntries(added.map((id) => [id, "connecting" as const])),
-      },
-    });
+    this.connectingVoices(added);
     await Promise.all(added.map((agentId) => this.openVoice(agentId, track)));
   }
 
   private async closeVoice(agentId: string) {
+    this.sessions.delete(agentId);
     this.host?.removeAgent(agentId);
     const leg = this.legs.get(agentId);
     this.legs.delete(agentId);
@@ -233,6 +232,13 @@ export class PhoneRoom extends VoiceRoom<MediaStream, Peer, Description, PhoneRo
   private async openVoice(agentId: string, track: MediaStreamTrack) {
     const room = this.state.room;
     if (!room) return;
+    const session = Symbol();
+    this.sessions.set(agentId, session);
+    const current = () =>
+      !this.torn &&
+      this.hosting &&
+      this.sessions.get(agentId) === session &&
+      this.state.room?.agentIds.includes(agentId);
     try {
       const leg = await PhoneLeg.open(
         track,
@@ -245,16 +251,26 @@ export class PhoneRoom extends VoiceRoom<MediaStream, Peer, Description, PhoneRo
             language: this.o.language,
           }),
         {
-          event: (e) => this.host?.voiceEvent(agentId, e),
+          event: (e) => {
+            if (current()) this.host?.voiceEvent(agentId, e);
+          },
           voice: (t) => {
+            if (!current()) {
+              t.enabled = false;
+              return;
+            }
             t.enabled = this.host?.holder === agentId;
             this.tracks.set(t.id, `agent:${agentId}`);
           },
-          closed: () => this.setVoice(agentId, "failed"),
-          delegation: (id) => this.host?.delegated(agentId, id),
+          closed: () => {
+            if (current()) this.setVoice(agentId, "failed");
+          },
+          delegation: (id) => {
+            if (current()) this.host?.delegated(agentId, id);
+          },
         },
       );
-      if (this.torn || !this.hosting || !this.state.room?.agentIds.includes(agentId)) {
+      if (!current()) {
         void leg.close((id) => this.o.api.liveVoice.endSession(this.o.orgId, id));
         return;
       }
@@ -262,7 +278,7 @@ export class PhoneRoom extends VoiceRoom<MediaStream, Peer, Description, PhoneRo
       this.setVoice(agentId, "live");
       this.host?.voiceOpened(agentId);
     } catch {
-      this.setVoice(agentId, "failed");
+      if (current()) this.setVoice(agentId, "failed");
     }
   }
 
@@ -276,6 +292,7 @@ export class PhoneRoom extends VoiceRoom<MediaStream, Peer, Description, PhoneRo
     this.host?.stop();
     this.host = null;
     const legs = [...this.legs.values()];
+    this.sessions.clear();
     this.legs.clear();
     this.set({ agentVoices: {} });
     await Promise.all(legs.map((leg) => leg.close((id) => this.o.api.liveVoice.endSession(this.o.orgId, id))));

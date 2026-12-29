@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
-import { check, integer, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+import { check, integer, pgTable, text } from "drizzle-orm/pg-core";
+import { timestampNow } from "./columns";
 
 /**
  * The key that opens this installation's sealed house texts, as DougBot's wallet relay last handed it
@@ -14,7 +15,7 @@ export const instanceHouseKey = pgTable(
     id: integer().primaryKey().default(1),
     /** The key, sealed (the envelope of `sealSecret`, as JSON). */
     secret: text().notNull(),
-    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestampNow(),
   },
   (t) => [check("instance_house_key_one_row", sql`${t.id} = 1`)],
 );

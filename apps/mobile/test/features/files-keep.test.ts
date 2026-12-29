@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { downloadProblem, type KeepDeps, keepOnPhone, problemDetail } from "../../src/features/files/keep";
+import { exhaust } from "../../../../packages/ui/testing/property";
+import { downloadProblem, fileActions, type KeepDeps, keepOnPhone, problemDetail } from "../../src/features/files/keep";
 import { safeFileName } from "../../src/features/files/logic";
 import { featureKeysEn } from "../../src/features/i18n/keys.en";
 import { featureKeysPtBR } from "../../src/features/i18n/keys.pt-BR";
@@ -116,4 +117,55 @@ test("one way to keep a file: no screen saves to the phone by itself", () => {
     .filter((f) => /\.tsx?$/.test(f) && readFileSync(join(features, f), "utf8").includes("saveToDevice("))
     .sort();
   expect(users).toEqual(["files/saving.ts"]);
+});
+
+test("ccdc160a67: native status messages agree with HTTP errors for every client and server error", () => {
+  exhaust(
+    Array.from({ length: 200 }, (_, i) => 400 + i),
+    (status) => {
+      const expected =
+        status === 401 || status === 403
+          ? "signIn"
+          : status === 404 || status === 410
+            ? "gone"
+            : status === 408 || status === 504
+              ? "slow"
+              : "server";
+      for (const e of [{ status }, new Error(`HTTP ${status}`), new Error(`response has status: ${status}`)]) {
+        expect(downloadProblem(e)).toBe(expected);
+      }
+    },
+  );
+});
+
+test("ccdc160a67: a late share sheet completion cannot unlock a later save", async () => {
+  const actions = ["zip", "share", "download", "photos"];
+  for (const first of actions)
+    for (const next of actions) {
+      const log: (string | null)[] = [];
+      const run = fileActions<string>((state) => log.push(state));
+      const old = Promise.withResolvers<void>(),
+        current = Promise.withResolvers<void>();
+      const skipped = async () => {
+        throw new Error("overlapping save");
+      };
+      const one = run(first, async (release) => {
+        release();
+        await old.promise;
+      });
+      const two = run(next, async () => current.promise);
+      await run(next, skipped);
+      old.resolve();
+      await one;
+      await run(first, skipped);
+      expect(log).toEqual([first, null, next]);
+      current.resolve();
+      await two;
+      await expect(
+        run(first, async () => {
+          throw new Error("failed");
+        }),
+      ).rejects.toThrow("failed");
+      expect(log).toEqual([first, null, next, null, first, null]);
+    }
 });

@@ -8,7 +8,22 @@ import {
   useMailAction,
 } from "@dougbot/client";
 import { mailActionsChanged, mailActionsFrom, mailReviewTools } from "@dougbot/client/lib/mail";
-import { type ReviewTool, reviewDecisions, reviewToolsOf } from "@dougbot/client/lib/tool-review";
+import {
+  acceptAll,
+  catalogReviewTools,
+  choicesOf,
+  choose,
+  chosenLevel,
+  emptyReview,
+  isWaiting,
+  type ReviewState,
+  type ReviewTool,
+  reviewAgain,
+  reviewDecisions,
+  reviewGroups,
+  reviewToolsOf,
+  subjectsOf,
+} from "@dougbot/client/lib/tool-review";
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
@@ -29,21 +44,7 @@ import { useColors, useOrgId } from "../shared/hooks";
 import { pickOne } from "../shared/PickerSheet";
 import { errorHaptic, successHaptic } from "../shared/parts";
 import { Problem } from "./Problem";
-import {
-  acceptAll,
-  catalogReviewTools,
-  choicesOf,
-  choose,
-  chosenLevel,
-  confirm,
-  emptyReview,
-  isWaiting,
-  type ReviewState,
-  reviewAgain,
-  reviewTarget,
-  subjectsOf,
-  waitingHits,
-} from "./review";
+import { reviewTarget } from "./review";
 
 /** Each tool level's mark in the picker. */
 const TOOL_LEVEL_ICON: Record<string, IconName> = { read: "eye", write: "pen", approval: "shield", off: "eyeoff" };
@@ -300,10 +301,8 @@ function ToolList({
   const query = useDeferredValue(q);
   const searching = query.trim().length > 0;
   const state = review?.state;
-  const waiting = state ? tools.filter((x) => isWaiting(state, x)) : [];
-  const hits = state ? waitingHits(state, tools, query) : [];
-  const rest = subjectsOf(t, state ? tools.filter((x) => !isWaiting(state, x)) : tools, query).flatMap((g) => g.hits);
-  const reviewable = tools.filter((x) => x.pending).length;
+  const { pending: waiting, settled, reviewable, hits } = reviewGroups(state, tools, query);
+  const rest = subjectsOf(t, settled, query).flatMap((g) => g.hits);
   // A tool's level in the app's picker: each level with its mark and what it means ("Só consulta" over "vê dados,
   // não muda nada"), the one it has checked.
   const pick = (tool: ReviewTool) => {
@@ -324,11 +323,7 @@ function ToolList({
     }).then((key) => {
       const level = choicesOf(tool).find((l) => l === key);
       if (!level) return;
-      review.onChange(
-        level === now && isWaiting(review.state, tool)
-          ? confirm(review.state, tool)
-          : choose(review.state, tool, level),
-      );
+      review.onChange(choose(review.state, tool, level));
     });
   };
   const row = ({ tool, tech }: { tool: ReviewTool; tech: boolean }, suggested = false) => (
@@ -363,14 +358,7 @@ function ToolList({
                 variant="secondary"
                 wide
                 label={t("toolReview.acceptAll")}
-                onPress={() =>
-                  review.onChange(
-                    acceptAll(
-                      review.state,
-                      hits.map((h) => h.tool),
-                    ),
-                  )
-                }
+                onPress={() => review.onChange(acceptAll(review.state, waiting))}
               />
             </View>
           )}

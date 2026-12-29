@@ -8,15 +8,18 @@ import {
   type WebPushSender,
 } from "@dougbot/adapters";
 import { and, asc, type Database, eq, gt, inArray, isNull, lte, notInArray, or, schema } from "@dougbot/db";
+import { decidableBySql } from "./approvals";
 import type { ArtifactDeps } from "./artifacts";
+import { UUID } from "./authority";
 import { caches, cachesEnabled } from "./cache";
 import { earlierSessionOf } from "./conversation-sessions";
 import { errorNumber } from "./errors";
 import { mediaOf } from "./media";
 import { type PreviewMediaKind, previewMediaKind, voiceOf } from "./message-preview";
-import { NOTICE_KINDS, type NoticePrefs, noticeOn, readNoticePrefs } from "./notice-prefs";
+import { NOTICE_KINDS, type NoticePrefs, noticeOn, noticePrefsOf, readNoticePrefs } from "./notice-prefs";
+import { notificationMember, stillDecides } from "./notification-access";
 import type { NotificationActor, NotificationLatest, NotificationSource } from "./notifications";
-import { enqueue } from "./outbox";
+import { enqueue, enqueueMany } from "./outbox";
 import type { PushBlock } from "./push-actions";
 import { type PushTextInput, pushLocale, pushStrings, renderPush } from "./push-messages";
 import { accountClosed } from "./standing";
@@ -150,31 +153,45 @@ export async function enqueuePush(
   prefs?: NoticePrefs,
   dedupeKey = `push.send:${row.id}`,
 ): Promise<boolean> {
-  if (!pushWorthy(row, now, prefs ?? (await readNoticePrefs(db, row.orgId, row.userId)))) return false;
-  const hasDevice = cachesEnabled()
-    ? ((await caches.orgResources.getOrLoad(`user:pushDevices:${row.userId}`, async () => {
-        const [d] = await db
-          .select({ id: pushDevices.id })
-          .from(pushDevices)
-          .where(eq(pushDevices.userId, row.userId))
-          .limit(1);
-        return Boolean(d);
-      })) as boolean)
-    : Boolean(
-        (
-          await db.select({ id: pushDevices.id }).from(pushDevices).where(eq(pushDevices.userId, row.userId)).limit(1)
-        )[0],
-      );
-  if (!hasDevice) return false;
-  await enqueue(db, {
-    orgId: row.orgId,
-    kind: "push.send",
-    payload: { notificationId: row.id },
-    dedupeKey,
-    maxAttempts: 4,
-  });
-  return true;
+  return enqueuePushes(
+    db,
+    [{ row, prefs: prefs ?? (await readNoticePrefs(db, row.orgId, row.userId)), dedupeKey }],
+    now,
+  );
 }
+
+export type PushCandidate = { row: NotificationRow; prefs: NoticePrefs; dedupeKey?: string };
+
+/** One device lookup per audience, even for people who have several devices. */
+export async function enqueuePushes(db: Database, candidates: PushCandidate[], now: Date) {
+  const wanted = candidates.filter(({ row, prefs }) => pushWorthy(row, now, prefs));
+  const first = wanted[0];
+  if (!first) return false;
+  const ids = [...new Set(wanted.map(({ row }) => row.userId))];
+  const devices = () =>
+    db.selectDistinct({ userId: pushDevices.userId }).from(pushDevices).where(inArray(pushDevices.userId, ids));
+  let targets = wanted;
+  if (ids.length === 1 && cachesEnabled()) {
+    const hasDevice = await caches.orgResources.getOrLoad(
+      `user:pushDevices:${first.row.userId}`,
+      async () => (await devices()).length > 0,
+    );
+    if (!hasDevice) return false;
+  } else {
+    const found = new Set((await devices()).map((d) => d.userId));
+    targets = wanted.filter(({ row }) => found.has(row.userId));
+  }
+  await enqueueMany(db, targets.map(pushJob));
+  return targets.length > 0;
+}
+
+const pushJob = ({ row, dedupeKey }: PushCandidate) => ({
+  orgId: row.orgId,
+  kind: "push.send",
+  payload: { notificationId: row.id },
+  dedupeKey: dedupeKey ?? `push.send:${row.id}`,
+  maxAttempts: 4,
+});
 
 // ── Devices ───────────────────────────────────────────────────────────────────
 
@@ -507,8 +524,25 @@ export async function deliverPush(
   if (!deps.push && !deps.webPush) return none;
   const { db } = deps;
   const now = deps.now?.() ?? new Date();
-  const [row] = await db.select().from(notifications).where(eq(notifications.id, notificationId));
-  if (!row || !pushWorthy(row, now, await readNoticePrefs(db, row.orgId, row.userId))) return none;
+  // Jobs can outlive a membership or the assignment of an approval, including during a presence hold.
+  const [current] = await db
+    .select({ row: notifications, prefs: schema.organizationMembers.noticePrefs })
+    .from(notifications)
+    .innerJoin(schema.organizationMembers, notificationMember())
+    .where(eq(notifications.id, notificationId));
+  if (!current || !pushWorthy(current.row, now, noticePrefsOf(current.prefs))) return none;
+  const { row } = current;
+  const source = row.source as NotificationSource;
+  let highRisk = false;
+  if (row.kind === "approval") {
+    if (typeof source.approvalId !== "string" || !UUID.test(source.approvalId)) return none;
+    const [approval] = await db
+      .select({ tool: approvals.tool, scope: approvals.scope })
+      .from(approvals)
+      .where(and(eq(approvals.orgId, row.orgId), eq(approvals.id, source.approvalId), decidableBySql(row.userId)));
+    if (!approval) return none;
+    highRisk = approvalIsHighRisk(approval);
+  }
   const targets = await pushTargets(db, row.userId, now);
   // A browser whose session is over hears nothing more (ADR 0071); signing in there again subscribes it anew.
   if (targets.ended.length > 0) {
@@ -539,17 +573,8 @@ export async function deliverPush(
     return { ...none, held: true };
   }
 
-  const source = row.source as NotificationSource;
   const actor = row.actors[0];
   const name = await actorName(db, row.orgId, actor);
-  let highRisk = false;
-  if (row.kind === "approval" && source.approvalId) {
-    const [approval] = await db
-      .select({ tool: approvals.tool, scope: approvals.scope })
-      .from(approvals)
-      .where(and(eq(approvals.orgId, row.orgId), eq(approvals.id, source.approvalId)));
-    highRisk = approval ? approvalIsHighRisk(approval) : true;
-  }
   const data: Record<string, unknown> = { orgId: row.orgId, kind: row.kind, notificationId: row.id };
   if (deps.server) data.server = deps.server;
   // Whose it is: a phone or browser signed in to this server with several accounts opens it as theirs (ADR 0183).
@@ -629,14 +654,11 @@ export async function deliverPush(
       ...(block && blockActions ? blockActions(block.buttons, pushStrings(pushLocale(d.locale)).openAction) : {}),
     }));
     try {
-      const results = await deps.push.send(messages);
-      sent += results.filter((r) => r.ok).length;
-      gone.push(...results.filter((r) => r.unregistered).map((r) => r.token));
-      // Phones answer one by one (FCM, APNs): one that may take it later (429, 5xx) lets the outbox try again. A
-      // platform this server sends nothing to (`skipped`) is no failure: it would keep the others from a retry.
-      for (const r of results) {
-        if (r.ok || r.unregistered || r.skipped) continue;
-        failures.push({ retryable: r.retryable === true, error: r.error ?? "not sent" });
+      // Skipping an unsupported platform must not veto a retry on another phone.
+      for (const r of await deps.push.send(messages)) {
+        if (r.ok) sent++;
+        if (r.unregistered) gone.push(r.token);
+        else if (!r.ok && !r.skipped) failures.push({ retryable: r.retryable === true, error: r.error ?? "not sent" });
       }
     } catch (error) {
       phoneRequestFailed = true;
@@ -708,8 +730,10 @@ export async function stalePushNotifications(
   const open = await db
     .select({ id: notifications.id })
     .from(notifications)
+    .innerJoin(schema.organizationMembers, notificationMember())
     .where(
       and(
+        stillDecides(userId),
         inArray(notifications.id, wanted),
         eq(notifications.userId, userId),
         isNull(notifications.readAt),

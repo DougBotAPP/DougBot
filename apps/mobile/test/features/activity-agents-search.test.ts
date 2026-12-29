@@ -2,8 +2,6 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { AgentAccess, AppNotification, WorkingRun } from "@dougbot/client";
-import { resources } from "@dougbot/i18n";
-import i18next from "i18next";
 import {
   activitySections,
   dayGroupOf,
@@ -13,24 +11,18 @@ import {
   whoOf,
 } from "../../src/features/activity/logic";
 import { agoOf, busyAgents, busyChannels, canUse, spendOf, workingNow } from "../../src/features/agents/logic";
-import { featureKeysEn } from "../../src/features/i18n/keys.en";
-import { featureKeysPtBR } from "../../src/features/i18n/keys.pt-BR";
 import { filterResults, fold, isEmpty, matches, searchCounts, searchResults } from "../../src/features/search/logic";
-import { withMobileKeys } from "../../src/i18n/merge";
-import { agent, mission, notification } from "./fixtures";
+import { agent, mission, notification, translator } from "./fixtures";
 
 const NOW = new Date(2026, 9, 17, 15, 0);
 const ago = (hours: number) => new Date(NOW.getTime() - hours * 3_600_000).toISOString();
 
 /** Says coded words as the screen does, in pt-BR. */
 async function sayer(): Promise<SayWords> {
-  const i18n = i18next.createInstance();
-  await i18n.init({
-    lng: "pt-BR",
-    resources: withMobileKeys(resources, { "pt-BR": featureKeysPtBR, en: featureKeysEn }),
-    interpolation: { escapeValue: false },
-  });
-  const tt = i18n.t as unknown as (key: string, options?: Record<string, unknown>) => string;
+  const tt = (await translator("pt-BR", false)) as unknown as (
+    key: string,
+    options?: Record<string, unknown>,
+  ) => string;
   return (w, otherwise = "") => tt(w.key, { ...w.values, defaultValue: w.fallback ? tt(w.fallback) : otherwise });
 }
 
@@ -64,7 +56,7 @@ describe("Atividade", () => {
     expect(screen).toContain("icon: ASK_ICON[ask]");
     // One request this person may decide is decided on its row (Aprovar in green); the rest open where they are
     // decided (docs/adr/doug-0057-redesign-vidro-celular.md), and money going out is seen there first ("Ver").
-    expect(screen).toContain("request?.canDecide && onCard <= 1 && !spends(request) ? request : null");
+    expect(screen).toContain("const { request, onCard, spending, decidable, inline } = decisionControls(n, approval);");
     expect(screen).toContain("<ApproveHere approval={decidable} />");
     // How many wait is said once, on the Tudo chip ("Tudo · 4"), never again on a section over the rows.
     expect(screen).toContain('t("mobile.vidro.places.chipAll", { count: waitingCount })');
@@ -75,7 +67,7 @@ describe("Atividade", () => {
     const screen = readFileSync(join(import.meta.dir, "../../src/features/activity/ActivityScreen.tsx"), "utf8");
     const start = screen.indexOf("<DecisionRow", screen.indexOf("function DecisionView("));
     const row = screen.slice(start, screen.indexOf("</DecisionRow>", start));
-    expect(row).toContain('n.kind === "change_request"');
+    expect(row).toContain('inline === "change_request"');
     expect(row.match(/<ChangeRequestCard\b/g)).toHaveLength(1);
   });
 

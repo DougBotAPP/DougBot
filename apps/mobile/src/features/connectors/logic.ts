@@ -6,7 +6,7 @@ import {
   LEGACY_APP_OAUTH_RETURN,
 } from "@dougbot/client";
 import { hiddenWithoutComposio } from "@dougbot/client/lib/composio";
-import { CONNECTOR_MARK, type ConnectedItem, OWN_MARK, SERVER_ICON } from "@dougbot/client/lib/connected";
+import { CONNECTOR_MARK, type ConnectedItem, connectedIds, OWN_MARK, SERVER_ICON } from "@dougbot/client/lib/connected";
 import { heldWhole, joinNames } from "@dougbot/client/lib/format";
 import type { TFunction } from "i18next";
 
@@ -80,18 +80,18 @@ export const shownMailboxes = <T extends { status: string }>(accounts: T[]) =>
  * isn't shown unless connected.
  */
 export function galleryTiles(list: ConnectorDef[], items: ConnectedItem[]) {
-  return list
-    .filter((def) => !hiddenWithoutComposio(def) || connectionOf(def, items))
-    .map((def) => {
-      const connected = Boolean(connectionOf(def, items));
-      return {
-        def,
-        connected,
-        opens: (def.available && !def.soon) || connected,
-        locked: def.soon === true && !connected,
-      };
-    })
-    .sort((a, b) => Number(b.opens) - Number(a.opens));
+  // A short search can finish long before the end of the account list.
+  const ids = list.length >= 8 ? connectedIds(items) : undefined;
+  type Tile = { def: ConnectorDef; connected: boolean; opens: boolean; locked: boolean };
+  const open: Tile[] = [],
+    rest: Tile[] = [];
+  for (const def of list) {
+    const connected = ids ? ids.has(def.id) : !!connectionOf(def, items);
+    if (!connected && hiddenWithoutComposio(def)) continue;
+    const opens = (def.available && !def.soon) || connected;
+    (opens ? open : rest).push({ def, connected, opens, locked: def.soon === true && !connected });
+  }
+  return rest.length ? open.concat(rest) : open;
 }
 
 /**

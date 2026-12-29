@@ -7,14 +7,17 @@ import type {
   BlobStore,
   PortalArchivedItem,
   PortalCard,
+  PortalCardInput,
   PortalItem,
   PortalJob,
+  PortalLabel,
   PortalState,
 } from "@dougbot/adapters";
-import { ApprovalPortalError, PORTAL_FILE_BYTES, takesNewVersion } from "@dougbot/adapters";
-import type { Database, Executor } from "@dougbot/db";
+import { ApprovalPortalError, orderedPortalLists, PORTAL_FILE_BYTES, takesNewVersion } from "@dougbot/adapters";
+import type { Database, Executor, SQL } from "@dougbot/db";
 import { and, asc, desc, eq, inArray, isNull, schema, sql } from "@dougbot/db";
 import { ConflictError } from "./errors";
+import { groupBy } from "./groups";
 import { assertStorageRoom } from "./limits";
 import { enqueue } from "./outbox";
 import { notArchivedSql } from "./portal-archive";
@@ -22,6 +25,7 @@ import { archivePortalCard } from "./portal-attachments";
 import { backupCardFiles } from "./portal-card-backup";
 import { recordPostEvent } from "./portal-client-page";
 import { portalNotifyPostKey } from "./portal-notices";
+import { writePositions } from "./positions";
 
 const {
   portalCards,
@@ -33,6 +37,39 @@ const {
   portalPostFiles,
   portalPostNotes,
 } = schema;
+
+// Only these fields travel in both directions. Drizzle omits undefined values and writes explicit nulls.
+function cardFields(card: Required<PortalCardInput>): Required<PortalCardInput>;
+function cardFields(card: PortalCardInput): PortalCardInput;
+function cardFields(card: PortalCardInput): PortalCardInput {
+  return {
+    title: card.title,
+    type: card.type,
+    state: card.state,
+    caption: card.caption,
+    date: card.date,
+    editor: card.editor,
+    owner: card.owner,
+    note: card.note,
+    files: card.files,
+    produceOn: card.produceOn,
+    list: card.list,
+    order: card.order,
+    description: card.description,
+    labels: card.labels,
+    members: card.members,
+    checklist: card.checklist,
+    item: card.item,
+    task: card.task,
+    done: card.done,
+  };
+}
+
+const labelView = (row: typeof portalLabels.$inferSelect): PortalLabel => ({
+  id: row.id,
+  name: row.name,
+  color: row.color as PortalLabel["color"],
+});
 
 /** A list as the contract says it, its own week with it (null: none set). */
 const listView = (row: typeof portalLists.$inferSelect) => ({
@@ -128,48 +165,32 @@ export interface EmbeddedPortalDeps {
 export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): ApprovalPortal {
   const { db, blobs, publicUrl, orgId } = deps;
 
-  const postsOf = async (orgId: string, client?: string) =>
-    client
-      ? db
-          .select()
-          .from(portalPosts)
-          .where(and(eq(portalPosts.orgId, orgId), eq(portalPosts.client, client), notArchivedSql))
-          .orderBy(desc(portalPosts.updatedAt))
-      : db
-          .select()
-          .from(portalPosts)
-          .where(and(eq(portalPosts.orgId, orgId), notArchivedSql))
-          .orderBy(desc(portalPosts.updatedAt));
-
-  const filesOf = async (orgId: string, postIds: string[]) =>
-    postIds.length
-      ? db
-          .select()
-          .from(portalPostFiles)
-          .where(and(eq(portalPostFiles.orgId, orgId), inArray(portalPostFiles.postId, postIds)))
-          .orderBy(asc(portalPostFiles.version), asc(portalPostFiles.position))
-      : [];
-
-  const notesOf = async (orgId: string, postIds: string[]) =>
-    postIds.length
-      ? db
-          .select()
-          .from(portalPostNotes)
-          // A client's draft is theirs until they send it (doug-0105 §4): the team never reads one.
-          .where(
-            and(
-              eq(portalPostNotes.orgId, orgId),
-              inArray(portalPostNotes.postId, postIds),
-              eq(portalPostNotes.draft, false),
-            ),
-          )
-          .orderBy(asc(portalPostNotes.at))
-      : [];
+  async function itemsOf(posts: (typeof portalPosts.$inferSelect)[]) {
+    if (!posts.length) return [];
+    const ids = posts.map((p) => p.id);
+    const [files, notes] = await Promise.all([
+      db
+        .select({ postId: portalPostFiles.postId, version: portalPostFiles.version, role: portalPostFiles.role })
+        .from(portalPostFiles)
+        .where(and(eq(portalPostFiles.orgId, orgId), inArray(portalPostFiles.postId, ids))),
+      // Drafts stay on the client's page until they send them (doug-0105 §4).
+      db
+        .select()
+        .from(portalPostNotes)
+        .where(
+          and(eq(portalPostNotes.orgId, orgId), inArray(portalPostNotes.postId, ids), eq(portalPostNotes.draft, false)),
+        )
+        .orderBy(asc(portalPostNotes.at)),
+    ]);
+    const byPost = groupBy(files, (f) => f.postId);
+    const replies = groupBy(notes, (n) => n.postId);
+    return posts.map((p) => itemOf(p, byPost.get(p.id) ?? [], replies.get(p.id) ?? []));
+  }
 
   /** One post as the contract reads it, with its files and the client's notes. */
   const itemOf = (
     post: typeof portalPosts.$inferSelect,
-    files: (typeof portalPostFiles.$inferSelect)[],
+    files: Pick<typeof portalPostFiles.$inferSelect, "version" | "role">[],
     notes: (typeof portalPostNotes.$inferSelect)[],
   ): PortalItem => {
     const mine = files.filter((f) => f.version === post.version);
@@ -219,45 +240,56 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
   };
 
   /** The client's lists that hold no work, by kind: its materials (ADR 9001 §20) and its finance (§21). */
-  type Shelves = { materials: Set<string>; finance: Set<string> };
-  const cardOf = (card: typeof portalCards.$inferSelect, shelves: Shelves): PortalCard => ({
+  type CardRow = typeof portalCards.$inferSelect;
+  const cardOf = (card: CardRow, kind?: (typeof portalLists.$inferSelect)["kind"] | null): PortalCard => ({
     id: card.id,
     client: card.client,
-    title: card.title,
-    type: card.type,
-    state: card.state,
-    caption: card.caption,
-    date: card.date,
-    editor: card.editor,
-    owner: card.owner,
-    note: card.note,
-    files: card.files,
-    produceOn: card.produceOn,
-    list: card.list,
-    order: card.order,
-    description: card.description,
-    labels: card.labels,
-    members: card.members,
-    checklist: card.checklist,
+    ...cardFields(card),
     comments: card.comments,
-    item: card.item,
-    task: card.task,
-    done: card.done,
-    material: !!card.list && shelves.materials.has(card.list),
-    finance: !!card.list && shelves.finance.has(card.list),
+    material: kind === "materials",
+    finance: kind === "finance",
     createdAt: seconds(card.createdAt),
     updatedAt: seconds(card.updatedAt),
   });
 
-  const shelvesOf = async (orgId: string): Promise<Shelves> => {
-    const rows = await db
-      .select({ id: portalLists.id, kind: portalLists.kind })
+  const listWhere = (id: string) => and(eq(portalLists.orgId, orgId), eq(portalLists.id, id));
+  const cardView = async (card: CardRow, tx: Executor = db) => {
+    if (!card.list) return cardOf(card);
+    const [list] = await tx.select({ kind: portalLists.kind }).from(portalLists).where(listWhere(card.list));
+    return cardOf(card, list?.kind);
+  };
+
+  const cardWhere = (id: string) => and(eq(portalCards.orgId, orgId), eq(portalCards.id, id));
+  const readCard = async (tx: Executor, id: string) =>
+    (await tx.select().from(portalCards).where(cardWhere(id)).for("update"))[0];
+  const saveCard = async (tx: Executor, id: string, change: PortalCardInput | { comments: SQL }) => {
+    const [saved] = await tx
+      .update(portalCards)
+      .set({ ...change, updatedAt: new Date() })
+      .where(cardWhere(id))
+      .returning();
+    if (!saved) throw new ApprovalPortalError(404, "card not found");
+    return saved;
+  };
+  const changeComments = async (id: string, comments: SQL) => cardView(await saveCard(db, id, { comments }));
+  const listsFor = (client: string) =>
+    db
+      .select()
       .from(portalLists)
-      .where(and(eq(portalLists.orgId, orgId), inArray(portalLists.kind, ["materials", "finance"])));
-    return {
-      materials: new Set(rows.flatMap((l) => (l.kind === "materials" ? [l.id] : []))),
-      finance: new Set(rows.flatMap((l) => (l.kind === "finance" ? [l.id] : []))),
-    };
+      .where(and(eq(portalLists.orgId, orgId), eq(portalLists.client, client)));
+  const editList = async (
+    id: string,
+    change: Partial<Pick<typeof portalLists.$inferInsert, "name" | "kind" | "startsOn" | "endsOn" | "weekBackfilled">>,
+  ) => {
+    const [row] = await db.update(portalLists).set(change).where(listWhere(id)).returning();
+    if (!row) throw new ApprovalPortalError(404, "list not found");
+    return listView(row);
+  };
+  const editLook = async (client: string, change: { logo: string | null } | { color: string | null }) => {
+    await db
+      .update(portalClients)
+      .set({ ...change, updatedAt: new Date() })
+      .where(and(eq(portalClients.orgId, orgId), eq(portalClients.client, client)));
   };
 
   const jobOf = (job: typeof portalJobs.$inferSelect): PortalJob => ({
@@ -535,37 +567,60 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
   return {
     state: async (): Promise<PortalState> => ({ stale: false, readAt: new Date().toISOString(), queued: 0 }),
 
-    items: async () => {
-      const posts = await postsOf(orgId);
-      const [files, notes] = await Promise.all([
-        filesOf(
-          orgId,
-          posts.map((p) => p.id),
-        ),
-        notesOf(
-          orgId,
-          posts.map((p) => p.id),
-        ),
-      ]);
-      return posts.map((post) =>
-        itemOf(
-          post,
-          files.filter((f) => f.postId === post.id),
-          notes.filter((n) => n.postId === post.id),
-        ),
-      );
-    },
+    items: async () =>
+      itemsOf(
+        await db
+          .select()
+          .from(portalPosts)
+          .where(and(eq(portalPosts.orgId, orgId), notArchivedSql))
+          .orderBy(desc(portalPosts.updatedAt)),
+      ),
 
     cards: async (client) => {
-      const rows = client
-        ? await db
-            .select()
-            .from(portalCards)
-            .where(and(eq(portalCards.orgId, orgId), eq(portalCards.client, client)))
-            .orderBy(asc(portalCards.order))
-        : await db.select().from(portalCards).where(eq(portalCards.orgId, orgId)).orderBy(asc(portalCards.order));
-      const shelves = await shelvesOf(orgId);
-      return rows.map((card) => cardOf(card, shelves));
+      const rows = await db
+        .select({ card: portalCards, kind: portalLists.kind })
+        .from(portalCards)
+        .leftJoin(portalLists, and(eq(portalLists.id, portalCards.list), eq(portalLists.orgId, orgId)))
+        .where(and(eq(portalCards.orgId, orgId), client ? eq(portalCards.client, client) : undefined))
+        .orderBy(asc(portalCards.order), asc(portalCards.createdAt), asc(portalCards.id));
+      return rows.map(({ card, kind }) => cardOf(card, kind));
+    },
+
+    spaceCardOrders: async (client, list) => {
+      // Only after a tie or when no float lies between the neighbours. Keep the same tie-break as cards().
+      await db.execute(sql`
+        with locked as (
+          select id, "order", created_at from ${portalCards} c
+          where org_id=${orgId}::uuid and client=${client} and list is not distinct from ${list}::uuid
+            and (list is null or exists (select 1 from ${portalLists} l
+              where l.id=c.list and l.org_id=c.org_id and l.client=c.client and l.kind<>'finance'))
+          order by id for update
+        ), ranked as (
+          select id, row_number() over (order by "order", created_at, id) * 1024 as place from locked
+        )
+        update ${portalCards} c set "order"=ranked.place from ranked where c.id=ranked.id`);
+    },
+
+    appendPlan: async (client, posts) => {
+      if (!posts.length) return;
+      const lists = [...new Set(posts.map((p) => p.list))];
+      await db.transaction(async (tx) => {
+        // Serialize plans sharing a list. A list can be removed or made private after name resolution.
+        const locked = await tx
+          .select({ kind: portalLists.kind })
+          .from(portalLists)
+          .where(and(eq(portalLists.orgId, orgId), eq(portalLists.client, client), inArray(portalLists.id, lists)))
+          .orderBy(asc(portalLists.id))
+          .for("update");
+        if (locked.length !== lists.length || locked.some((l) => l.kind === "finance"))
+          throw new ApprovalPortalError(404, "list not found");
+        const [last] = await tx
+          .select({ order: sql<number>`coalesce(max(${portalCards.order}), -1)` })
+          .from(portalCards)
+          .where(and(eq(portalCards.orgId, orgId), eq(portalCards.client, client), inArray(portalCards.list, lists)));
+        let order = Number(last?.order) + 1;
+        await tx.insert(portalCards).values(posts.map((p) => ({ ...cardFields(p), orgId, client, order: order++ })));
+      });
     },
 
     createCard: async (client, input) => {
@@ -586,95 +641,34 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
       const order = input.order ?? (last?.order == null ? 0 : Number(last.order) + 1);
       const [card] = await db
         .insert(portalCards)
-        .values({
-          orgId,
-          client,
-          title: input.title,
-          order,
-          ...(input.type !== undefined ? { type: input.type } : {}),
-          ...(input.state !== undefined ? { state: input.state } : {}),
-          ...(input.caption !== undefined ? { caption: input.caption } : {}),
-          ...(input.date !== undefined ? { date: input.date } : {}),
-          ...(input.editor !== undefined ? { editor: input.editor } : {}),
-          ...(input.owner !== undefined ? { owner: input.owner } : {}),
-          ...(input.note !== undefined ? { note: input.note } : {}),
-          ...(input.files !== undefined ? { files: input.files } : {}),
-          ...(input.produceOn !== undefined ? { produceOn: input.produceOn } : {}),
-          ...(input.list !== undefined ? { list: input.list } : {}),
-          ...(input.description !== undefined ? { description: input.description } : {}),
-          ...(input.labels !== undefined ? { labels: input.labels } : {}),
-          ...(input.members !== undefined ? { members: input.members } : {}),
-          ...(input.checklist !== undefined ? { checklist: input.checklist } : {}),
-          ...(input.item !== undefined ? { item: input.item } : {}),
-          ...(input.task !== undefined ? { task: input.task } : {}),
-          ...(input.done !== undefined ? { done: input.done } : {}),
-        })
+        .values({ ...cardFields(input), orgId, client, order })
         .returning();
       if (!card) throw new ApprovalPortalError(500, "The card could not be made");
-      return cardOf(card, await shelvesOf(orgId));
+      return cardView(card);
     },
 
     updateCard: async (id, input, by) => {
-      const card = await db.transaction(async (tx) => {
-        const [before] = await tx
-          .select()
-          .from(portalCards)
-          .where(and(eq(portalCards.orgId, orgId), eq(portalCards.id, id)));
-        if (!before) throw new ApprovalPortalError(404, "card not found");
-        // Every file removed from a card goes to recoverable backup first: card files are never lost.
-        if (input.files !== undefined) {
-          const nextIds = new Set(input.files.map((f) => f.id));
-          const removed = before.files.filter((f) => !nextIds.has(f.id));
-          if (removed.length > 0) {
-            await backupCardFiles(tx, orgId, {
-              card: before,
-              files: removed,
-              reason: "file_removed",
-              by,
+      const change = cardFields(input);
+      const files = input.files;
+      const saved =
+        files === undefined
+          ? await saveCard(db, id, change)
+          : await db.transaction(async (tx) => {
+              // Compare and back up the exact files being replaced, even under concurrent edits.
+              const card = await readCard(tx, id);
+              if (!card) throw new ApprovalPortalError(404, "card not found");
+              const kept = new Set(files.map((f) => f.id));
+              const removed = card.files.filter((f) => !kept.has(f.id));
+              if (removed.length)
+                await backupCardFiles(tx, orgId, { card, files: removed, reason: "file_removed", by });
+              return saveCard(tx, id, change);
             });
-          }
-        }
-        const [updated] = await tx
-          .update(portalCards)
-          .set({
-            ...(input.title !== undefined ? { title: input.title } : {}),
-            ...(input.type !== undefined ? { type: input.type } : {}),
-            ...(input.state !== undefined ? { state: input.state } : {}),
-            ...(input.caption !== undefined ? { caption: input.caption } : {}),
-            ...(input.date !== undefined ? { date: input.date } : {}),
-            ...(input.editor !== undefined ? { editor: input.editor } : {}),
-            ...(input.owner !== undefined ? { owner: input.owner } : {}),
-            ...(input.note !== undefined ? { note: input.note } : {}),
-            ...(input.files !== undefined ? { files: input.files } : {}),
-            ...(input.produceOn !== undefined ? { produceOn: input.produceOn } : {}),
-            ...(input.list !== undefined ? { list: input.list } : {}),
-            ...(input.order !== undefined ? { order: input.order } : {}),
-            ...(input.description !== undefined ? { description: input.description } : {}),
-            ...(input.labels !== undefined ? { labels: input.labels } : {}),
-            ...(input.members !== undefined ? { members: input.members } : {}),
-            ...(input.checklist !== undefined ? { checklist: input.checklist } : {}),
-            ...(input.item !== undefined ? { item: input.item } : {}),
-            ...(input.task !== undefined ? { task: input.task } : {}),
-            ...(input.done !== undefined ? { done: input.done } : {}),
-            updatedAt: new Date(),
-          })
-          .where(and(eq(portalCards.orgId, orgId), eq(portalCards.id, id)))
-          .returning();
-        if (!updated) throw new ApprovalPortalError(404, "card not found");
-        return updated;
-      });
-      const shelves = await shelvesOf(orgId);
-      return cardOf(card, shelves);
+      return cardView(saved);
     },
 
     deleteCard: async (id, by) => {
-      // Read before the transaction opens: `shelvesOf` takes its own connection.
-      const shelves = await shelvesOf(orgId);
       await db.transaction(async (tx) => {
-        const [before] = await tx
-          .select()
-          .from(portalCards)
-          .where(and(eq(portalCards.orgId, orgId), eq(portalCards.id, id)));
+        const before = await readCard(tx, id);
         // A card's files are always saved to recoverable backup before the card row is deleted.
         if (before && before.files.length > 0) {
           await backupCardFiles(tx, orgId, {
@@ -687,61 +681,34 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
         // A non-finance card's snapshot stays readable after it goes, so agents still open it and its files. Its own
         // savepoint: a snapshot that can't be saved never keeps the card from being deleted.
         if (before) {
-          const view = cardOf(before, shelves);
+          const view = await cardView(before, tx);
           if (!view.finance) {
             await tx.transaction((sp) => archivePortalCard(sp, orgId, view, by ?? null)).catch(() => {});
           }
         }
-        await tx.delete(portalCards).where(and(eq(portalCards.orgId, orgId), eq(portalCards.id, id)));
+        await tx.delete(portalCards).where(cardWhere(id));
       });
     },
 
-    comment: async (cardId, text, by) => {
-      const [card] = await db
-        .select()
-        .from(portalCards)
-        .where(and(eq(portalCards.orgId, orgId), eq(portalCards.id, cardId)));
-      if (!card) throw new ApprovalPortalError(404, "card not found");
-      const next = [...card.comments, { id: Bun.randomUUIDv7(), by, text, at: Date.now() }];
-      const [saved] = await db
-        .update(portalCards)
-        .set({ comments: next, updatedAt: new Date() })
-        .where(eq(portalCards.id, cardId))
-        .returning();
-      const shelves = await shelvesOf(orgId);
-      return cardOf(saved ?? { ...card, comments: next }, shelves);
-    },
+    // Evaluate against the locked row so concurrent requests cannot erase one another.
+    comment: (id, text, by) =>
+      changeComments(
+        id,
+        sql`${portalCards.comments} || ${JSON.stringify([{ id: Bun.randomUUIDv7(), by, text, at: Date.now() }])}::jsonb`,
+      ),
+    deleteComment: (id, commentId) =>
+      changeComments(
+        id,
+        sql`coalesce((select jsonb_agg(c order by n)
+      from jsonb_array_elements(${portalCards.comments}) with ordinality as entries(c,n)
+      where c->>'id' is distinct from ${commentId}), '[]'::jsonb)`,
+      ),
 
-    deleteComment: async (cardId, commentId) => {
-      const [card] = await db
-        .select()
-        .from(portalCards)
-        .where(and(eq(portalCards.orgId, orgId), eq(portalCards.id, cardId)));
-      if (!card) throw new ApprovalPortalError(404, "card not found");
-      const next = card.comments.filter((c) => c.id !== commentId);
-      const [saved] = await db
-        .update(portalCards)
-        .set({ comments: next, updatedAt: new Date() })
-        .where(eq(portalCards.id, cardId))
-        .returning();
-      const shelves = await shelvesOf(orgId);
-      return cardOf(saved ?? { ...card, comments: next }, shelves);
-    },
-
-    lists: async (client) => {
-      const rows = await db
-        .select()
-        .from(portalLists)
-        .where(and(eq(portalLists.orgId, orgId), eq(portalLists.client, client)))
-        .orderBy(asc(portalLists.position), asc(portalLists.createdAt));
-      return rows.map(listView);
-    },
+    lists: async (client) =>
+      (await listsFor(client).orderBy(asc(portalLists.position), asc(portalLists.createdAt))).map(listView),
 
     createList: async (client, name, kind = "plan", week = null) => {
-      const rows = await db
-        .select()
-        .from(portalLists)
-        .where(and(eq(portalLists.orgId, orgId), eq(portalLists.client, client)));
+      const rows = await listsFor(client);
       const same = rows.find((l) => l.name.toLowerCase() === name.toLowerCase());
       if (same) return listView(same);
       const [row] = await db
@@ -752,54 +719,16 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
       return listView(row);
     },
 
-    renameList: async (id, name) => {
-      const [row] = await db
-        .update(portalLists)
-        .set({ name })
-        .where(and(eq(portalLists.orgId, orgId), eq(portalLists.id, id)))
-        .returning();
-      if (!row) throw new ApprovalPortalError(404, "list not found");
-      return listView(row);
-    },
-
-    setListWeek: async (id, week) => {
-      const [row] = await db
-        .update(portalLists)
-        .set({ startsOn: week?.from ?? null, endsOn: week?.to ?? null })
-        .where(and(eq(portalLists.orgId, orgId), eq(portalLists.id, id)))
-        .returning();
-      if (!row) throw new ApprovalPortalError(404, "list not found");
-      return listView(row);
-    },
-
-    setListKind: async (id, kind) => {
-      const [row] = await db
-        .update(portalLists)
-        .set({ kind })
-        .where(and(eq(portalLists.orgId, orgId), eq(portalLists.id, id)))
-        .returning();
-      if (!row) throw new ApprovalPortalError(404, "list not found");
-      return listView(row);
-    },
+    renameList: (id, name) => editList(id, { name }),
+    setListWeek: (id, week) =>
+      editList(id, { startsOn: week?.from ?? null, endsOn: week?.to ?? null, weekBackfilled: true }),
+    setListKind: (id, kind) => editList(id, { kind }),
 
     orderLists: async (client, ids) => {
-      const rows = await db
-        .select()
-        .from(portalLists)
-        .where(and(eq(portalLists.orgId, orgId), eq(portalLists.client, client)));
-      if (ids.length !== rows.length || rows.some((l) => !ids.includes(l.id))) {
-        throw new ApprovalPortalError(409, "the order must carry every list once");
-      }
-      for (const [position, id] of ids.entries()) {
-        await db
-          .update(portalLists)
-          .set({ position })
-          .where(and(eq(portalLists.orgId, orgId), eq(portalLists.id, id)));
-      }
-      return ids.map((id) => {
-        const row = rows.find((l) => l.id === id) as (typeof rows)[number];
-        return listView(row);
-      });
+      const rows = await listsFor(client);
+      const ordered = orderedPortalLists(rows, ids);
+      await writePositions(db, portalLists, orgId, ids);
+      return ordered.map(listView);
     },
 
     deleteList: async (id) => {
@@ -807,7 +736,7 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
         .update(portalCards)
         .set({ list: null })
         .where(and(eq(portalCards.orgId, orgId), eq(portalCards.list, id)));
-      await db.delete(portalLists).where(and(eq(portalLists.orgId, orgId), eq(portalLists.id, id)));
+      await db.delete(portalLists).where(listWhere(id));
     },
 
     labels: async () => {
@@ -816,13 +745,13 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
         .from(portalLabels)
         .where(eq(portalLabels.orgId, orgId))
         .orderBy(asc(portalLabels.createdAt));
-      return rows.map((l) => ({ id: l.id, name: l.name, color: l.color as never }));
+      return rows.map(labelView);
     },
 
     createLabel: async (name, color) => {
       const [row] = await db.insert(portalLabels).values({ orgId, name, color }).returning();
       if (!row) throw new ApprovalPortalError(500, "The label could not be made");
-      return { id: row.id, name: row.name, color: row.color as never };
+      return labelView(row);
     },
 
     updateLabel: async (id, change) => {
@@ -835,19 +764,14 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
         .where(and(eq(portalLabels.orgId, orgId), eq(portalLabels.id, id)))
         .returning();
       if (!row) throw new ApprovalPortalError(404, "label not found");
-      return { id: row.id, name: row.name, color: row.color as never };
+      return labelView(row);
     },
 
     deleteLabel: async (id) => {
-      await db.delete(portalLabels).where(and(eq(portalLabels.orgId, orgId), eq(portalLabels.id, id)));
-      const cards = await db.select().from(portalCards).where(eq(portalCards.orgId, orgId));
-      for (const card of cards) {
-        if (!card.labels.includes(id)) continue;
-        await db
-          .update(portalCards)
-          .set({ labels: card.labels.filter((l) => l !== id) })
-          .where(eq(portalCards.id, card.id));
-      }
+      await db.execute(sql`
+        with removed as (delete from ${portalLabels} where org_id=${orgId} and id=${id})
+        update ${portalCards} set labels=labels - ${id}::text
+        where org_id=${orgId} and labels ? ${id}::text`);
     },
 
     clientLooks: async () => {
@@ -864,23 +788,9 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
       return { colors, logos };
     },
 
-    setClientColor: async (client, color) => {
-      await db
-        .update(portalClients)
-        .set({ color, updatedAt: new Date() })
-        .where(and(eq(portalClients.orgId, orgId), eq(portalClients.client, client)));
-    },
-
-    setClientLogo: async (client, file) => {
-      await db
-        .update(portalClients)
-        .set({ logo: file, updatedAt: new Date() })
-        .where(and(eq(portalClients.orgId, orgId), eq(portalClients.client, client)));
-    },
-
-    upload: async (name, bytes) => {
-      return (await keep(orgId, name, bytes, portalContentType(name))).id;
-    },
+    setClientColor: (client, color) => editLook(client, { color }),
+    setClientLogo: (client, logo) => editLook(client, { logo }),
+    upload: async (name, bytes) => (await keep(orgId, name, bytes, portalContentType(name))).id,
 
     uploadStream: async (name, stream, size) => {
       if (size > PORTAL_FILE_BYTES) {
@@ -1360,41 +1270,13 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
 
     archivedItems: async (client): Promise<PortalArchivedItem[]> => {
       const rows = await db
-        .select({
-          postId: portalPostArchive.postId,
-          archivedBy: portalPostArchive.archivedBy,
-          archivedAt: portalPostArchive.archivedAt,
-        })
+        .select({ post: portalPosts, by: portalPostArchive.archivedBy, at: portalPostArchive.archivedAt })
         .from(portalPostArchive)
-        .where(
-          client
-            ? and(eq(portalPostArchive.orgId, orgId), eq(portalPostArchive.client, client))
-            : eq(portalPostArchive.orgId, orgId),
-        )
+        .innerJoin(portalPosts, and(eq(portalPosts.id, portalPostArchive.postId), eq(portalPosts.orgId, orgId)))
+        .where(and(eq(portalPostArchive.orgId, orgId), client ? eq(portalPostArchive.client, client) : undefined))
         .orderBy(desc(portalPostArchive.archivedAt));
-      if (rows.length === 0) return [];
-      const ids = rows.map((r) => r.postId);
-      const posts = await db
-        .select()
-        .from(portalPosts)
-        .where(and(eq(portalPosts.orgId, orgId), inArray(portalPosts.id, ids)));
-      const [files, notes] = await Promise.all([filesOf(orgId, ids), notesOf(orgId, ids)]);
-      const byId = new Map(posts.map((p) => [p.id, p]));
-      return rows.flatMap((r) => {
-        const post = byId.get(r.postId);
-        if (!post) return [];
-        return [
-          {
-            ...itemOf(
-              post,
-              files.filter((f) => f.postId === post.id),
-              notes.filter((n) => n.postId === post.id),
-            ),
-            archivedAt: r.archivedAt ? r.archivedAt.toISOString() : null,
-            archivedBy: r.archivedBy,
-          },
-        ];
-      });
+      const items = await itemsOf(rows.map((r) => r.post));
+      return items.map((item, i) => ({ ...item, archivedAt: iso(rows[i]?.at), archivedBy: rows[i]?.by ?? null }));
     },
 
     markPublished: async (client, item, input) => {

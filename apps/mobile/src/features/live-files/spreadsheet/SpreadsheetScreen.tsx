@@ -1,5 +1,5 @@
-import { type ArtifactDetail, isLiveFileKind, nextFrame, useArtifact } from "@dougbot/client";
-import { type LiveRoom, useLiveDocVersion, useLivePeers, useLiveSelector } from "@dougbot/client/live";
+import { nextFrame } from "@dougbot/client";
+import { useLiveDocVersion, useLivePeers, useLiveSelector } from "@dougbot/client/live";
 import { LOCAL } from "@dougbot/live";
 import {
   addSheet,
@@ -31,16 +31,14 @@ import Animated, { useAnimatedStyle } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type * as Y from "yjs";
 import { Button, Filters, type HeaderMenuItem, Text, useTheme, useToast } from "@/ui";
-import { router } from "@/ui/navigation";
 import { Face } from "../../shared/Face";
 import { showActionSheet } from "../../shared/PickerSheet";
 import { copyText, errorHaptic, successHaptic, useSurface } from "../../shared/parts";
-import { liveClosed, liveRoute } from "../logic";
-import { setFollowing, useFollowing } from "../shared/follow";
-import { LiveBar, LiveUnavailable } from "../shared/LiveBar";
+import { useFollowedPeer } from "../shared/follow";
+import { LiveBar } from "../shared/LiveBar";
+import { type EditorProps, LiveFileScreen } from "../shared/LiveFileScreen";
 import { usePeerLook } from "../shared/peers";
-import { type LiveDoc, useLiveDoc } from "../shared/useLiveDoc";
-import { useAskAgent, useRevealHere, useTalkFocus } from "../talk/hooks";
+import { useAskAgent, useRevealHere } from "../talk/hooks";
 import { FileTalkLine } from "../talk/TalkLine";
 import { type Caret, CellBar, type CellEditing } from "./CellBar";
 import { boxLabel, cellLabel, commitCell, formulaKeys, insertReference, takesReference } from "./edit";
@@ -56,38 +54,12 @@ import { GridBones, type GridPeer, type GridSelection, SheetGrid } from "./Sheet
  */
 export function SpreadsheetScreen({ id, focusId = null }: { id: string; focusId?: string | null }) {
   const { i18n } = useTranslation();
-  const live = useLiveDoc(id, { kind: "spreadsheet" });
-  const query = useArtifact(live.orgId, id);
-  const detail = query.data;
-  useTalkFocus(detail, focusId);
-  const title = detail?.title ?? "";
-  const closed = liveClosed(live);
   const locale = useMemo(() => sheetLocale(i18n.language || "en"), [i18n.language]);
-
-  // A link that named the wrong screen (or a file that isn't a spreadsheet) gives way to the right one.
-  const docKind = live.room && live.loaded ? live.room.kind : null;
-  const kind = detail?.kind ?? docKind;
-  useEffect(() => {
-    if (!kind || kind === "spreadsheet") return;
-    if (isLiveFileKind(kind)) router.replace(liveRoute(kind, id));
-    else router.replace({ pathname: "/file/[id]", params: { id } });
-  }, [kind, id]);
-
-  if (closed)
-    return (
-      <>
-        <LiveBar live={live} fileId={id} title={title} detail={undefined} />
-        <LiveUnavailable reason={closed} />
-      </>
-    );
-  if (!live.room || !live.loaded || docKind !== "spreadsheet")
-    return (
-      <>
-        <LiveBar live={live} fileId={id} title={title} detail={detail} />
-        <GridBones />
-      </>
-    );
-  return <LiveSheet live={live} room={live.room} fileId={id} title={title} detail={detail} locale={locale} />;
+  return (
+    <LiveFileScreen id={id} kind="spreadsheet" focusId={focusId} bones={<GridBones />}>
+      {(props) => <LiveSheet {...props} locale={locale} />}
+    </LiveFileScreen>
+  );
 }
 
 const sameTabs = (a: GridSheetTab[], b: GridSheetTab[]) =>
@@ -123,21 +95,7 @@ const firstCell = (frozenRows: number, frozenCols: number): GridSelection => ({
   box: { r1: frozenRows, c1: frozenCols, r2: frozenRows, c2: frozenCols },
 });
 
-function LiveSheet({
-  live,
-  room,
-  fileId,
-  title,
-  detail,
-  locale,
-}: {
-  live: LiveDoc;
-  room: LiveRoom;
-  fileId: string;
-  title: string;
-  detail: ArtifactDetail | undefined;
-  locale: SheetLocale;
-}) {
+function LiveSheet({ live, room, fileId, title, detail, locale }: EditorProps & { locale: SheetLocale }) {
   const { t } = useTranslation();
   const { colors: c } = useTheme();
   const toast = useToast();
@@ -330,16 +288,10 @@ function LiveSheet({
   }, [peers, indexes, sheetId, look]);
 
   // ── Following someone ──────────────────────────────────────────────────────────────────────────────────────────
-  const followId = useFollowing(fileId);
-  const followed = followId === null ? null : (peers.find((p) => p.clientId === followId && !p.self) ?? null);
+  const { followId, followed, stopFollowing } = useFollowedPeer(fileId, peers, live.status === "live");
   useEffect(() => {
     room.setLocal({ following: followId ?? undefined });
   }, [room, followId]);
-  // They left the file: following ends.
-  const gone = followId !== null && followed === null && live.status === "live";
-  useEffect(() => {
-    if (gone) setFollowing(fileId, null);
-  }, [gone, fileId]);
   const theirSel = followed?.state.sel?.sheet;
   const theirSheet = theirSel?.sheet ?? followed?.state.at?.sheet;
   const theirKey = theirSel ? `${theirSel.sheet}:${theirSel.r1}:${theirSel.c1}:${theirSel.r2}:${theirSel.c2}` : "";
@@ -351,9 +303,6 @@ function LiveSheet({
   useEffect(() => {
     if (theirRing) revealBox(theirRing.box);
   }, [theirKey, theirRing?.box.r1, theirRing?.box.c1]);
-  const stopFollowing = useCallback(() => {
-    if (followId !== null) setFollowing(fileId, null);
-  }, [followId, fileId]);
 
   // ── The file's conversation (ADR 0199) ─────────────────────────────────────────────────────────────────────────
   const asking = useAskAgent(detail);

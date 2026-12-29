@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useSilentChange } from "../api/api-hooks";
 import type { ApiClient } from "../api/client";
 import { useApi } from "../api/context";
 import { keys } from "../api/keys";
@@ -52,13 +53,8 @@ export function useVaultItem(orgId: string, itemId: string | null | undefined) {
 }
 
 export function useCreateVaultItem(orgId: string) {
-  const api = useApi();
-  const refresh = useVaultRefresh(orgId);
-  return useMutation({
-    mutationFn: (input: VaultItemInput) => vaultOf(api).create(orgId, input),
-    meta: { silent: true },
+  return useSilentChange(keys.vault(orgId), (api, input: VaultItemInput) => vaultOf(api).create(orgId, input), {
     gcTime: 0,
-    onSuccess: () => void refresh(),
   });
 }
 
@@ -110,14 +106,11 @@ export function useImportVault(orgId: string) {
 
 /** Several keys in one save (an imported .env): the values go once and are forgotten with the mutation. */
 export function useImportVaultKeys(orgId: string) {
-  const api = useApi();
-  const refresh = useVaultRefresh(orgId);
-  return useMutation({
-    mutationFn: (input: VaultKeysImportInput) => vaultOf(api).importKeys(orgId, input),
-    meta: { silent: true },
-    gcTime: 0,
-    onSuccess: () => void refresh(),
-  });
+  return useSilentChange(
+    keys.vault(orgId),
+    (api, input: VaultKeysImportInput) => vaultOf(api).importKeys(orgId, input),
+    { gcTime: 0 },
+  );
 }
 
 export function useMoveVaultItem(orgId: string) {
@@ -135,61 +128,42 @@ export function useMoveVaultItem(orgId: string) {
 }
 
 export function useConnectVault(orgId: string) {
-  const api = useApi();
-  const refresh = useVaultRefresh(orgId);
-  return useMutation({
-    mutationFn: (input: VaultConnectInput) => vaultOf(api).connect(orgId, input),
-    meta: { silent: true },
+  return useSilentChange(keys.vault(orgId), (api, input: VaultConnectInput) => vaultOf(api).connect(orgId, input), {
     gcTime: 0,
-    onSuccess: () => void refresh(),
   });
 }
 
 /** Default access, or new credentials (reconnect). */
 export function useUpdateVaultConnection(orgId: string) {
-  const api = useApi();
-  const refresh = useVaultRefresh(orgId);
-  return useMutation({
-    mutationFn: ({ connectionId, ...patch }: VaultConnectionPatch & { connectionId: string }) =>
+  return useSilentChange(
+    keys.vault(orgId),
+    (api, { connectionId, ...patch }: VaultConnectionPatch & { connectionId: string }) =>
       vaultOf(api).updateConnection(orgId, connectionId, patch),
-    meta: { silent: true },
-    gcTime: 0,
-    onSuccess: () => void refresh(),
-  });
+    { gcTime: 0 },
+  );
 }
 
 /** "Sync now". */
 export function useSyncVaultConnection(orgId: string) {
-  const api = useApi();
-  const refresh = useVaultRefresh(orgId);
-  return useMutation({
-    mutationFn: (connectionId: string) => vaultOf(api).syncConnection(orgId, connectionId),
-    meta: { silent: true },
-    onSuccess: () => void refresh(),
-  });
+  return useSilentChange(keys.vault(orgId), (api, connectionId: string) =>
+    vaultOf(api).syncConnection(orgId, connectionId),
+  );
 }
 
 export function useDeleteVaultConnection(orgId: string) {
-  const api = useApi();
-  const refresh = useVaultRefresh(orgId);
-  return useMutation({
-    mutationFn: (connectionId: string) => vaultOf(api).removeConnection(orgId, connectionId),
-    meta: { silent: true },
-    onSuccess: () => void refresh(),
-  });
+  return useSilentChange(keys.vault(orgId), (api, connectionId: string) =>
+    vaultOf(api).removeConnection(orgId, connectionId),
+  );
 }
 
 /** "Save to the Vault" on a secret request's card, after the value was delivered. */
 export function useSaveSecretToVault(orgId: string) {
-  const api = useApi();
-  const refresh = useVaultRefresh(orgId);
-  return useMutation({
-    mutationFn: ({ requestId, ...input }: SecretToVaultInput & { requestId: string }) => {
+  return useSilentChange(
+    keys.vault(orgId),
+    (api, { requestId, ...input }: SecretToVaultInput & { requestId: string }) => {
       if (!api.secrets.saveToVault) throw new Error("This server has no Vault");
       return api.secrets.saveToVault(orgId, requestId, input);
     },
-    meta: { silent: true },
-    gcTime: 0,
-    onSuccess: () => void refresh(),
-  });
+    { gcTime: 0 },
+  );
 }

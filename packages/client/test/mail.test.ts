@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import type { TFunction } from "i18next";
+import { resources } from "@dougbot/i18n";
+import i18next from "i18next";
 import { ApiError, createHttpApi } from "../src/index";
 import { knownErrorText } from "../src/lib/errors";
 import {
@@ -166,13 +167,13 @@ test("only who connected a mailbox gives access to it; whoever manages the agent
 });
 
 test("the owner-only refusal names who connected the mailbox, or says so without a blank name", () => {
-  const t = ((key: string, o?: Record<string, unknown>) => `${key} ${JSON.stringify(o)}`) as unknown as TFunction;
+  const instance = i18next.createInstance();
+  void instance.init({ lng: "en", resources, initAsync: false });
+  const { t } = instance;
   const refusal = (ownerName: string) =>
     new ApiError(403, "mail.owner_only", "Only", { address: "x@y.com", ownerUserId: "", ownerName });
-  expect(knownErrorText(t, refusal("Ana"))).toStartWith("errors.mail.ownerOnly {");
-  expect(knownErrorText(t, refusal(""))).toBe(
-    'errors.mail.ownerOnlyUnknown {"address":"x@y.com","ownerUserId":"","ownerName":""}',
-  );
+  expect(knownErrorText(t, refusal("Ana"))).toBe("Only Ana can give an agent access to x@y.com: they connected it.");
+  expect(knownErrorText(t, refusal(""))).toBe("Only the person who connected x@y.com can give an agent access to it.");
 });
 
 test("only a mailbox's owner reads that the right hand uses it for them alone", () => {

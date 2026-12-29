@@ -9,7 +9,7 @@ import {
   tabLinkOf,
   takeOpenedSession,
 } from "../src";
-import { type Fixture, setup } from "./fixtures";
+import { type Fixture, setupEach } from "./fixtures";
 
 /**
  * Sessions side by side on several tabs (docs/adr/doug-0079-person-browser.md, addendum 2026-12-11): every open panel
@@ -19,19 +19,14 @@ import { type Fixture, setup } from "./fixtures";
 
 setDefaultTimeout(30_000);
 
-let f: Fixture;
-afterEach(async () => {
-  const current = f;
-  f = undefined as unknown as Fixture;
-  await current?.close();
-});
+const setup = setupEach(afterEach);
 
-const deps = () => ({ db: f.db, pubsub: f.pubsub });
+const deps = (f: Fixture) => ({ db: f.db, pubsub: f.pubsub });
 const TAB_A = "0b6f8f9e-1c1a-4f7e-9a39-6f2a3c1d0a01";
 const TAB_B = "0b6f8f9e-1c1a-4f7e-9a39-6f2a3c1d0b02";
 
 test("every open panel keeps its own link; a run asks for its own panel's and never another's", async () => {
-  f = await setup();
+  const f = await setup();
   const org = f.org.id;
   const me = f.owner.id;
   const now = Date.now();
@@ -56,9 +51,9 @@ test("every open panel keeps its own link; a run asks for its own panel's and ne
 });
 
 test("a message typed in another tab's panel starts its own run beside the first; the same tab's joins it", async () => {
-  f = await setup();
+  const f = await setup();
   const say = (body: string, tabLink: string) =>
-    postPersonMessage(deps(), f.owner.id, f.org.id, f.general.id, { body, fromBrowser: true, tabLink });
+    postPersonMessage(deps(f), f.owner.id, f.org.id, f.general.id, { body, fromBrowser: true, tabLink });
   const first = await say("@dev testa o checkout em low", TAB_A);
   expect(first.meta?.tabLink).toBe(TAB_A);
   const runs = () => f.db.select().from(schema.agentRuns).orderBy(schema.agentRuns.createdAt);
@@ -75,13 +70,13 @@ test("a message typed in another tab's panel starts its own run beside the first
 });
 
 test("a tab link is kept only on a message from the panel, and only as an id", async () => {
-  f = await setup();
-  const fromApp = await postPersonMessage(deps(), f.owner.id, f.org.id, f.general.id, {
+  const f = await setup();
+  const fromApp = await postPersonMessage(deps(f), f.owner.id, f.org.id, f.general.id, {
     body: "@dev oi",
     tabLink: TAB_A,
   });
   expect(fromApp.meta?.tabLink).toBeUndefined();
-  const junk = await postPersonMessage(deps(), f.owner.id, f.org.id, f.general.id, {
+  const junk = await postPersonMessage(deps(f), f.owner.id, f.org.id, f.general.id, {
     body: "@dev oi de novo",
     fromBrowser: true,
     tabLink: "not a uuid",
@@ -90,22 +85,22 @@ test("a tab link is kept only on a message from the panel, and only as an id", a
 });
 
 test("a panel session is a conversation of its own: answered in its thread, joining nothing, reading only itself", async () => {
-  f = await setup();
-  const before = await postPersonMessage(deps(), f.owner.id, f.org.id, f.general.id, {
+  const f = await setup();
+  const before = await postPersonMessage(deps(f), f.owner.id, f.org.id, f.general.id, {
     body: "@dev segredo antigo XYZ",
   });
   const runs = () => f.db.select().from(schema.agentRuns).orderBy(schema.agentRuns.createdAt);
   expect((await runs()).length).toBe(1);
 
   // Same tab, a new session: it joins neither the conversation's run nor the tab's earlier session.
-  const one = await postPersonMessage(deps(), f.owner.id, f.org.id, f.general.id, {
+  const one = await postPersonMessage(deps(f), f.owner.id, f.org.id, f.general.id, {
     body: "@dev testa o checkout",
     fromBrowser: true,
     tabLink: TAB_A,
     panelSession: true,
   });
   expect(one.meta?.panelSession).toBe(true);
-  const two = await postPersonMessage(deps(), f.owner.id, f.org.id, f.general.id, {
+  const two = await postPersonMessage(deps(f), f.owner.id, f.org.id, f.general.id, {
     body: "@dev testa o cupom",
     fromBrowser: true,
     tabLink: TAB_A,
@@ -119,7 +114,7 @@ test("a panel session is a conversation of its own: answered in its thread, join
   expect(runOf(before.id)?.replyInThread).toBe(false);
 
   // A reply in the session's thread joins that session's run.
-  await postPersonMessage(deps(), f.owner.id, f.org.id, f.general.id, {
+  await postPersonMessage(deps(f), f.owner.id, f.org.id, f.general.id, {
     body: "@dev e o frete",
     threadId: one.id,
     fromBrowser: true,
@@ -135,7 +130,7 @@ test("a panel session is a conversation of its own: answered in its thread, join
   expect(text).not.toContain("segredo antigo XYZ");
   expect(text).not.toContain("testa o cupom");
   // Only from the panel: the app can't start one.
-  const app = await postPersonMessage(deps(), f.owner.id, f.org.id, f.general.id, {
+  const app = await postPersonMessage(deps(f), f.owner.id, f.org.id, f.general.id, {
     body: "@dev oi",
     panelSession: true,
   });
@@ -143,8 +138,8 @@ test("a panel session is a conversation of its own: answered in its thread, join
 });
 
 test("the panel lists the person's sessions with their state; an agent's offer opens one session once", async () => {
-  f = await setup();
-  const one = await postPersonMessage(deps(), f.owner.id, f.org.id, f.general.id, {
+  const f = await setup();
+  const one = await postPersonMessage(deps(f), f.owner.id, f.org.id, f.general.id, {
     body: "@dev testa o checkout",
     fromBrowser: true,
     tabLink: TAB_A,
@@ -168,7 +163,7 @@ test("the panel lists the person's sessions with their state; an agent's offer o
   // Someone else can't use it, nor spend it; the person's first message takes it once.
   expect(await takeOpenedSession(f.db, { orgId: f.org.id, userId: "someone-else", token: token as string })).toBeNull();
   const again = token;
-  const opened = await postPersonMessage(deps(), f.owner.id, f.org.id, f.general.id, {
+  const opened = await postPersonMessage(deps(f), f.owner.id, f.org.id, f.general.id, {
     body: "@dev testa em max",
     fromBrowser: true,
     tabLink: TAB_B,
@@ -181,8 +176,8 @@ test("the panel lists the person's sessions with their state; an agent's offer o
 });
 
 test("a message typed in the app never joins a panel session's run: it is a conversation of its own", async () => {
-  f = await setup();
-  await postPersonMessage(deps(), f.owner.id, f.org.id, f.general.id, {
+  const f = await setup();
+  await postPersonMessage(deps(f), f.owner.id, f.org.id, f.general.id, {
     body: "@dev testa o checkout",
     fromBrowser: true,
     tabLink: TAB_A,
@@ -190,15 +185,15 @@ test("a message typed in the app never joins a panel session's run: it is a conv
   });
   const runs = () => f.db.select().from(schema.agentRuns);
   expect((await runs()).length).toBe(1);
-  await postPersonMessage(deps(), f.owner.id, f.org.id, f.general.id, { body: "@dev qual o status do deploy?" });
+  await postPersonMessage(deps(f), f.owner.id, f.org.id, f.general.id, { body: "@dev qual o status do deploy?" });
   const two = await runs();
   expect(two.length).toBe(2);
   expect(two.filter((r) => r.status === "queued" || r.status === "running").length).toBe(2);
 });
 
 test("a session whose agent waits on an approval shows as waiting", async () => {
-  f = await setup();
-  const one = await postPersonMessage(deps(), f.owner.id, f.org.id, f.general.id, {
+  const f = await setup();
+  const one = await postPersonMessage(deps(f), f.owner.id, f.org.id, f.general.id, {
     body: "@dev manda o email",
     fromBrowser: true,
     tabLink: TAB_A,

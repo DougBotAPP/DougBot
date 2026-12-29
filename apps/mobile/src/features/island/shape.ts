@@ -5,10 +5,6 @@
 
 /** The camera's island on iPhones that have one: the island grows out of it and folds back into it. */
 export const CAMERA = { width: 126, height: 37, top: 11 };
-/** From this top inset an iPhone has the camera's island (14 Pro and later). */
-export const CAMERA_INSET = 59;
-/** From this top inset, below the camera's, an iPhone has the notch (X to 14). */
-export const NOTCH_INSET = 44;
 /** The status bar's room under the notch: the notch reaches the top inset less this. */
 const NOTCH_GAP = 14;
 

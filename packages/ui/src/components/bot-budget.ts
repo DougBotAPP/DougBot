@@ -118,22 +118,16 @@ export function joinBotBudget(
 ): { tier: BotTier; setPriority: (p: number) => void; stop: () => void } {
   const io = shared();
   if (!io) return { tier: "vidro", setPriority: () => {}, stop: () => {} };
+  const old = faces.get(el);
+  if (old) holdRelease(old);
   const face: Face = {
-    handle: undefined as unknown as BotBudgetHandle,
+    handle: budget.join(el, { priority, visible: false, onTier }),
     priority,
     onTier,
     visible: false,
     released: false,
     timer: null,
   };
-  // A released face hears nothing until it shows again: the budget never ranks a face out of view anyway.
-  face.handle = budget.join(el, {
-    priority,
-    visible: false,
-    onTier: (tier) => {
-      if (!face.released) onTier(tier);
-    },
-  });
   faces.set(el, face);
   io.observe(el);
   return {
@@ -141,6 +135,7 @@ export function joinBotBudget(
       return face.released ? "parado" : face.handle.tier;
     },
     setPriority(p) {
+      if (faces.get(el) !== face) return;
       face.priority = p;
       face.handle.setPriority(p);
       // At work: it keeps its body (one released already gets it back as it shows). At rest out of view: it may go.
@@ -148,6 +143,7 @@ export function joinBotBudget(
       else releaseLater(face);
     },
     stop() {
+      if (faces.get(el) !== face) return;
       holdRelease(face);
       io.unobserve(el);
       faces.delete(el);

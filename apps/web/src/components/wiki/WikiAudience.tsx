@@ -3,18 +3,9 @@ import { useRoles, useSetWikiFolderAudience, useWikiAction, useWikiFolderAudienc
 import { errorText } from "@dougbot/client/lib/errors";
 import { can } from "@dougbot/client/lib/permissions";
 import { isEveryone, sortRoles } from "@dougbot/client/lib/roles";
+import { useWikiAccess } from "@dougbot/client/lib/use-wiki-access";
 import { wikiAudienceOf } from "@dougbot/client/lib/who-sees";
-import {
-  OPEN_WIKI_ACCESS,
-  type WikiAccess,
-  type WikiAccessDraft,
-  type WikiLevel,
-  wikiAccessDraft,
-  wikiAccessLimited,
-  wikiAccessOf,
-  wikiBaseLevels,
-  wikiRowCap,
-} from "@dougbot/client/lib/wiki";
+import { OPEN_WIKI_ACCESS, type WikiAccess, type WikiLevel, wikiAccessLimited } from "@dougbot/client/lib/wiki";
 import { AccessDialog, type AccessLevel, type AccessSubject, Avatar, Button, Icon, RoleMark } from "@dougbot/ui";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -108,12 +99,7 @@ function PageForm({
     <AudienceForm
       title={t("wiki.audienceTitle", { title: page.title })}
       description={t("wiki.audienceText")}
-      initial={{
-        audience: page.audience ?? null,
-        agentIds: page.agentIds ?? null,
-        editors: page.editors ?? null,
-        agentEditorIds: page.agentEditorIds ?? null,
-      }}
+      initial={page}
       above={page.folderAudience ?? null}
       saving={action.isPending}
       extra={
@@ -177,8 +163,6 @@ function FolderForm({
   );
 }
 
-type Group = "roles" | "users" | "agentRows";
-
 function AudienceForm({
   title,
   description,
@@ -191,7 +175,7 @@ function AudienceForm({
 }: {
   title: string;
   description: string;
-  initial: WikiAccess;
+  initial: Partial<WikiAccess>;
   /** The limited folder this sits in: here it can only be narrower. */
   above: WikiFolderAudience | null;
   saving: boolean;
@@ -203,22 +187,19 @@ function AudienceForm({
   const { org } = useOrg();
   const roles = useRoles(org.id);
   const dir = useDirectory(org.id);
-  const [draft, setDraft] = useState<WikiAccessDraft>(() => wikiAccessDraft(initial));
-  const cap = wikiAccessDraft(above ?? OPEN_WIKI_ACCESS);
+  const { base, row, access } = useWikiAccess(initial, above);
   const names = {
     none: t("wiki.audienceLevelNone"),
     view: t("wiki.audienceLevelView"),
     edit: t("wiki.audienceLevelEdit"),
   };
   const level = (value: WikiLevel): AccessLevel<WikiLevel> => ({ value, label: names[value] });
-  const groupOf = (id: string): Group => (id[0] === "r" ? "roles" : id[0] === "u" ? "users" : "agentRows");
-  const baseOf = (group: Group) => (group === "agentRows" ? draft.agents : draft.people);
-  const capOf = (group: Group, id: string) =>
-    group === "users"
-      ? ("edit" as const)
-      : group === "roles"
-        ? wikiRowCap(cap.people, cap.roles[id])
-        : wikiRowCap(cap.agents, cap.agentRows[id]);
+  const entry = ({ id }: AccessSubject) =>
+    row(id[0] === "r" ? "roles" : id[0] === "u" ? "users" : "agentRows", id.slice(2));
+  const everyone = (key: "people" | "agents") => {
+    const choice = base(key);
+    return { ...choice, levels: choice.levels.map(level) };
+  };
   const subjects: AccessSubject[] = [
     ...sortRoles((roles.data?.roles ?? []).filter((r) => !isEveryone(r))).map((r) => ({
       id: `r:${r.id}`,
@@ -242,23 +223,6 @@ function AudienceForm({
       lead: <AgentAvatar agent={a} size="sm" name={a.name} />,
     })),
   ];
-  const parts = (s: AccessSubject) => ({ group: groupOf(s.id), id: s.id.slice(2) });
-  const levelsFor = (s: AccessSubject) => {
-    const { group, id } = parts(s);
-    const most = capOf(group, id);
-    if (most === "none") return [];
-    if (baseOf(group) === "view") return most === "edit" ? [level("edit")] : [];
-    return most === "edit" ? [level("view"), level("edit")] : [level("view")];
-  };
-  const levelOf = (s: AccessSubject) => {
-    const { group, id } = parts(s);
-    const value = draft[group][id] ?? "none";
-    // With everyone editing, a row says nothing: it comes back when "everyone" is lowered.
-    if (value === "none" || baseOf(group) === "edit" || (baseOf(group) === "view" && value !== "edit")) {
-      return undefined;
-    }
-    return value;
-  };
   return (
     <AccessDialog<WikiLevel>
       title={title}
@@ -276,33 +240,20 @@ function AudienceForm({
           name: t("wiki.audienceEveryone"),
           detail: t("wiki.audienceEveryoneText"),
           lead: <Icon name="audienceEveryone" size={20} />,
-          level: draft.people,
-          levels: [...wikiBaseLevels(cap.people)].reverse().map(level),
-          onChange: (people) => setDraft((d) => ({ ...d, people })),
+          ...everyone("people"),
         },
         {
           id: "agents",
           name: t("wiki.audienceAgentsAll"),
           detail: t("wiki.audienceAgentsAllText"),
           lead: <Icon name="agent" size={20} />,
-          level: draft.agents,
-          levels: [...wikiBaseLevels(cap.agents)].reverse().map(level),
-          onChange: (agents) => setDraft((d) => ({ ...d, agents })),
+          ...everyone("agents"),
         },
       ]}
       subjects={subjects}
-      levelOf={levelOf}
-      levelsFor={levelsFor}
-      onLevelChange={(s, value) => {
-        const { group, id } = parts(s);
-        // Adding someone while everyone edits means limiting it: "everyone" drops, in plain sight, until Salvar.
-        const base = group === "agentRows" ? "agents" : "people";
-        setDraft((d) => ({
-          ...d,
-          [group]: { ...d[group], [id]: value ?? "none" },
-          ...(value && d[base] === "edit" ? { [base]: "none" } : {}),
-        }));
-      }}
+      levelOf={(s) => entry(s).value}
+      levelsFor={(s) => entry(s).levels.map(level)}
+      onLevelChange={(s, value) => entry(s).onChange(value)}
       labels={{
         add: t("wiki.audienceAdd"),
         addList: t("wiki.audienceAdd"),
@@ -316,7 +267,7 @@ function AudienceForm({
       }}
       footerStart={extra}
       saving={saving}
-      onSave={() => onSave(wikiAccessOf(draft))}
+      onSave={() => onSave(access())}
       onClose={onClose}
     />
   );

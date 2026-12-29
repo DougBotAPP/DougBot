@@ -1,10 +1,10 @@
 import type { EmailSender } from "@dougbot/adapters";
-import { and, type Database, type Executor, eq, isNull, lt, ne, or, schema, sql } from "@dougbot/db";
+import { and, type Database, type Executor, eq, isNull, lt, or, schema, sql } from "@dougbot/db";
 import { type AppLocale, appLocale, LOCALE_CODES } from "@dougbot/i18n/locale";
 import { randomToken, sha256 } from "./crypto";
 import { emailLocale, queueEmail, rethrowEmailError } from "./email";
 import { ValidationError } from "./errors";
-import { enqueue } from "./outbox";
+import { enqueue, enqueueMissing } from "./outbox";
 
 const { waitlistEntries } = schema;
 
@@ -144,12 +144,14 @@ export const WAITLIST_IMPORT_SOURCE = "import";
  * makes it a no-op for the rest). Returns how many entries were looked at.
  */
 export async function enqueueWaitlistContacts(db: Database): Promise<number> {
-  const rows = await db
-    .select({ id: waitlistEntries.id, confirmedAt: waitlistEntries.confirmedAt })
-    .from(waitlistEntries)
-    .where(ne(waitlistEntries.source, WAITLIST_IMPORT_SOURCE));
-  for (const row of rows) await enqueueWaitlistContact(db, row.id, row.confirmedAt ? "confirmed" : "pending");
-  return rows.length;
+  return enqueueMissing(
+    db,
+    "waitlist.contact",
+    sql`
+    select null::uuid, 'waitlist.contact:' || id || case when confirmed_at is null then ':pending' else '' end,
+      jsonb_build_object('entryId',id), ${new Date().toISOString()}::timestamptz
+    from ${waitlistEntries} where source <> ${WAITLIST_IMPORT_SOURCE}`,
+  );
 }
 
 /**

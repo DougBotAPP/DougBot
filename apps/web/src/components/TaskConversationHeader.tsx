@@ -1,5 +1,6 @@
 import type { ThreadInfo } from "@dougbot/client";
 import { joinNames, relativeTime } from "@dougbot/client/lib/format";
+import { threadFaces } from "@dougbot/client/lib/threads";
 import { AvatarStack, Button, cx, Icon } from "@dougbot/ui";
 import { useTranslation } from "react-i18next";
 import { useActors } from "@/components/actors";
@@ -23,11 +24,11 @@ export function TaskConversationHeader({
 }) {
   const { t, i18n } = useTranslation();
   const actors = useActors();
-  const people = thread.participants.flatMap((p) => (p.id && p.type !== "app" ? [{ type: p.type, id: p.id }] : []));
+  const people = threadFaces(thread.participants, 4);
   // A task's room hides its root; a thread the task holds shows it, so it counts (ADR doug-0018).
   const count = thread.channelKind === "task" ? thread.replyCount : thread.replyCount + 1;
   const names = joinNames(
-    people.slice(0, 4).map((p) => actors.name(p)),
+    people.map((p) => actors.name(p)),
     t,
   );
   return (

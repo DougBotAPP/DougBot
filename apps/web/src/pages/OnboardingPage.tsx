@@ -20,7 +20,9 @@ import {
   type CompanyAnswers,
   companyContext,
   companyOf,
+  type FirstRunScreen,
   firstRunFlow,
+  firstRunScreen,
   type OnboardingStepId,
   railState,
   stepIndex,
@@ -46,7 +48,6 @@ import { LanguageSelect } from "@/components/LanguageSelect";
 import { ErrorState } from "@/components/Loading";
 import { OrgProvider } from "@/components/org-context";
 import { useSignOut } from "@/hooks/useSignOut";
-import { localePatch, rememberLocale } from "@/i18n";
 import { showWorkspaceReady } from "@/lib/doug-moments";
 import { sendNewLink } from "@/lib/email-confirmation";
 import { useOpenParam } from "@/lib/open-param";
@@ -74,9 +75,6 @@ import "./onboarding.css";
 const PAID_POLL_MS = 5000;
 /** On the AI step, its status is read this often: a connection made in another tab moves it on. */
 const AI_POLL_MS = 10_000;
-
-/** The screens, in order: what the workspace is for, the company, a ready-made team, the plan, the AI, the people. */
-type Screen = "type" | "company" | "template" | "plan" | "ai" | "people";
 
 /**
  * The first run (docs/adr/doug-0042-onboarding-curto.md, addendum 2026-11-26): DougBot's desktop first run on the web,
@@ -197,10 +195,9 @@ export function OnboardingPage() {
   // The AI decides between its screen and opening: until it is read, the screen on view stays.
   const deciding =
     lodi !== undefined && thinks === undefined && !status.isError && (rail.at === "ai" || rail.at === "open");
-  const screenOf = (at: typeof rail.at): Screen | "open" =>
-    at === "name" ? (orgId === null && !pro ? "type" : "company") : at === "team" ? "template" : at;
-  const lastScreen = useRef<Screen | "open" | null>(null);
-  const screen = deciding || leaving.current ? (lastScreen.current ?? screenOf(rail.at)) : screenOf(rail.at);
+  const nextScreen = firstRunScreen(rail.at, orgId !== null, pro);
+  const lastScreen = useRef<FirstRunScreen | null>(null);
+  const screen = deciding || leaving.current ? (lastScreen.current ?? nextScreen) : nextScreen;
   useEffect(() => {
     if (loaded && !deciding && !leaving.current) lastScreen.current = screen;
   });
@@ -502,13 +499,7 @@ export function OnboardingPage() {
       <header className="frun__top" data-tauri-drag-region="deep">
         <Logo size={22} />
         <span className="frun__top-end">
-          <LanguageSelect
-            signedIn
-            align="end"
-            onPick={(choice) =>
-              void api.account.updateMe(localePatch(choice)).catch(() => rememberLocale(choice, true))
-            }
-          />
+          <LanguageSelect signedIn align="end" send={(patch) => api.account.updateMe(patch)} />
           <Menu
             align="end"
             label={t("onboarding.flow.account")}

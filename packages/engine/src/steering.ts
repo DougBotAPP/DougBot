@@ -1,25 +1,25 @@
 import type { PubSub } from "@dougbot/adapters";
-import { and, type Database, eq, inArray, schema } from "@dougbot/db";
-import { getAgentCached } from "./agents";
+import { and, type Database, eq, isNull, schema, sql } from "@dougbot/db";
 import { runBrainOf } from "./brains/select";
-import { effectiveBusyMessageMode } from "./busy-mode";
+import { DEFAULT_BUSY_MESSAGE_MODE, isBusyMessageMode } from "./busy-mode";
+import { preparedFor } from "./cache";
 import { cancelRun, interruptRun } from "./cancel";
 import { frontOfLine } from "./computer-queue";
 import { publishChannelEvent } from "./events";
 import { isMessageForSomeoneElse, type Judge } from "./judge";
 import { deliverLiveResult } from "./live-steer";
 import type { Message } from "./messages";
-import { missionOfThread } from "./missions";
 import { wakeParkedOnMessage } from "./outage-wake";
 import { enqueue } from "./outbox";
-import { moveToSibling, quotedRunId, siblingRuns, taskOf } from "./parallel-work";
+import { deliveryColumns, moveToSibling, quotedRunId } from "./parallel-work";
 import { holdsMessages } from "./run-hold";
 import { handOnMessages, markTriage, queueAfterRun, releaseFromRun } from "./run-inbox";
-import { type AgentRun, computerWaitOf, outageParkedOf, replyThreadOf } from "./runs";
+import { type AgentRun, computerWaitOf, outageParkedOf, replyThreadOf, usageWaitOf } from "./runs";
+import { taskText } from "./steer-framing";
 import { onMessageWhileWaiting } from "./waits";
 import { sharesWorkings } from "./workings";
 
-const { agentRuns, channels, messages } = schema;
+const { agentRuns, channels, messages, agents, organizationSettings, missions } = schema;
 
 /**
  * Routes a message that went into an agent's task but was for someone else (`isMessageForSomeoneElse`,
@@ -34,7 +34,7 @@ export const ROUTE_RELEASED_JOB = "message.route_released";
  * `after_message_ids` when running in `"queue"` mode without `steer: "now"`). In order:
  *
  * 1. Publish `agent.run.steered` while the message is still in `pending_message_ids` or `after_message_ids`.
- * 2. Deterministic quote-to-sibling routing (`toQuotedSibling`, docs/adr/doug-0038-parallel-work.md): a reply quoting
+ * 2. Deterministic quote-to-sibling routing (`moveToSibling`, docs/adr/doug-0038-parallel-work.md): a reply quoting
  *    another active run of the same agent in this conversation moves to that run's inbox.
  * 3. In a shared multi-person channel without an `@mention` or quote of the agent (`sharedConversation`), run the
  *    narrow binary check `isMessageForSomeoneElse` (`kind: "steer_elsewhere"`). If sure (>= `ELSEWHERE_SURE`), release
@@ -74,54 +74,67 @@ export interface SteeredInput {
   now: boolean;
 }
 
+const steeredRuns = preparedFor((db) =>
+  db
+    .select({
+      run: deliveryColumns(),
+      agent: { name: agents.name, brain: agents.brain, busyMessageMode: agents.busyMessageMode },
+      defaultMode: organizationSettings.busyMessageMode,
+    })
+    .from(agentRuns)
+    .leftJoin(
+      agents,
+      and(eq(agents.orgId, agentRuns.orgId), eq(agents.id, agentRuns.agentId), isNull(agents.deletedAt)),
+    )
+    .leftJoin(organizationSettings, eq(organizationSettings.orgId, agentRuns.orgId))
+    .where(
+      and(
+        eq(agentRuns.orgId, sql.placeholder("orgId")),
+        eq(agentRuns.channelId, sql.placeholder("channelId")),
+        sql`${agentRuns.id}=any((select ${sql.placeholder("ids")}::uuid[])::uuid[])`,
+      ),
+    )
+    .prepare("steered_runs"),
+);
+
 export async function afterSteered(deps: SteeringDeps, input: SteeredInput) {
   const { orgId, userId, channelId, message, now } = input;
-  const runs = await deps.db.select().from(agentRuns).where(inArray(agentRuns.id, input.runIds));
-  for (const runId of input.runIds) {
-    const active = runs.find((r) => r.id === runId);
-    if (!active) continue;
-    const threadId = replyThreadOf(active);
-    /** Parked waiting for its computer brain, its plan or its budget (`waitingForBrain`). */
-    const parked =
-      active.status === "waiting_input"
-        ? ((active.transcript as { waitingForBrain?: { waitId?: string; code?: string; source?: string } } | null)
-            ?.waitingForBrain ?? null)
+  const ids = [...new Set(input.runIds)];
+  if (!ids.length || message.orgId !== orgId || message.channelId !== channelId) return;
+  const rows = await steeredRuns(deps.db).execute({ orgId, channelId, ids: `{${ids.join(",")}}` });
+  const runs = new Map(rows.map((r) => [r.run.id, r]));
+  const quotedRun = await quotedRunId(deps.db, message).catch(() => null);
+  for (const id of ids) {
+    const row = runs.get(id);
+    if (!row) continue;
+    const { run, agent, defaultMode } = row;
+    // A late steer must neither rewind a read receipt nor interrupt a later turn.
+    if (!run.pendingMessageIds.includes(message.id) && !run.afterMessageIds.includes(message.id)) continue;
+    const first = await receipt(deps, input, run);
+    const sibling =
+      !now &&
+      quotedRun &&
+      quotedRun !== id &&
+      (!message.authorUserId || (await sharesWorkings(deps.db, orgId, quotedRun, message.authorUserId)))
+        ? await moveToSibling(deps.db, deps.pubsub, run, quotedRun, message).catch(() => null)
         : null;
+    const active = sibling ?? run;
+    const runId = active.id;
+    const threadId = replyThreadOf(active);
+    const parked = sibling ? await receipt(deps, input, sibling) : first;
     // Long work paused near a limit is no wait a message moves (`holdsMessages`): it isn't woken for it.
     const brainWait = parked?.code === "usage_pause" ? null : parked;
     // A conversation's catch-up on its plan or budget takes the message and stays in its place in line: a look now
     // would only ask the plan again, early and out of order.
     const usageWait = brainWait?.code === "plan_limit" || brainWait?.code === "budget";
-    const computerWait = computerWaitOf(active);
-    // Gone from its inbox already, the app heard where it went (`agent.run.read`, `agent.run.redispatched`):
-    // a late "steered" would move the receipt back onto this run.
-    if (active.pendingMessageIds.includes(message.id) || active.afterMessageIds.includes(message.id)) {
-      await publishChannelEvent(deps.pubsub, {
-        type: "agent.run.steered",
-        channelId,
-        threadId,
-        runId,
-        agentId: active.agentId,
-        messageId: message.id,
-        ...(now ? { now: true as const } : {}),
-        // Into a run waiting for its computer: the message shows that wait, as a reload would.
-        ...(computerWait
-          ? { computer: computerWait }
-          : active.status === "waiting_input" && brainWait?.code === "work_queue"
-            ? { computer: "line" as const }
-            : {}),
-        // On its plan or budget (long work paused near one too, by its `source`), as a reload says (`usageWaitSql`).
-        ...(parked?.code === "plan_limit" || parked?.code === "budget" || parked?.code === "usage_pause"
-          ? { usage: parked.code === "budget" || parked.source === "budget" ? ("budget" as const) : ("plan" as const) }
-          : {}),
-      });
-    }
-    // A quote of another of its runs at work here: that run reads it (docs/adr/doug-0038-parallel-work.md).
-    const quotedRun = await quotedRunId(deps.db, message).catch(() => null);
-    if (!now && (await toQuotedSibling(deps, active, message, quotedRun))) continue;
-
-    const agent = await getAgentCached(deps.db, orgId, active.agentId);
-    const mode = message.meta?.queueAfter === true ? "queue" : await effectiveBusyMessageMode(deps.db, orgId, agent);
+    const mode =
+      message.meta?.queueAfter === true
+        ? "queue"
+        : isBusyMessageMode(agent?.busyMessageMode)
+          ? agent.busyMessageMode
+          : isBusyMessageMode(defaultMode)
+            ? defaultMode
+            : DEFAULT_BUSY_MESSAGE_MODE;
     const computer = active.status === "running" && !!agent && runBrainOf(active, agent) !== "model";
     const waiting =
       !active.waitingMachineId &&
@@ -130,7 +143,7 @@ export async function afterSteered(deps: SteeringDeps, input: SteeredInput) {
     // A card holds its task, never the conversation (docs/adr/doug-0152-task-scoped-cards.md): a message that doesn't
     // quote this run is another request, in a run of its own.
     const holds = waiting && (await holdsMessages(deps.db, active, userId, quotedRun === active.id));
-    const shared = deps.judge ? await sharedConversation(deps.db, input, active).catch(() => null) : null;
+    const shared = !sibling && deps.judge ? await sharedConversation(deps.db, input, active).catch(() => null) : null;
 
     // The task stops for the message to be read when a computer brain cannot accept an urgent live steer.
     // Re-check status and inbox before canceling so a run that already read the message or parked is untouched.
@@ -201,14 +214,15 @@ export async function afterSteered(deps: SteeringDeps, input: SteeredInput) {
 
     const judge = deps.judge;
     if (!shared || !judge) {
-      if (waiting && !holds) trackStopCheck(deliver());
+      if (message.meta.triage) await markTriage(deps.db, message, false);
+      if (!sibling && waiting && !holds) trackStopCheck(deliver());
       else await deliver();
       continue;
     }
 
     // In a shared channel without an `@mention` or quote, hold the inbox briefly (`TRIAGE_GRACE_MS`) while the narrow
     // binary judge checks whether the message is clearly for someone else.
-    await markTriage(deps.db, message, true).catch(() => undefined);
+    if (!message.meta.triage) await markTriage(deps.db, message, true).catch(() => undefined);
     trackStopCheck(
       (async () => {
         try {
@@ -216,7 +230,7 @@ export async function afterSteered(deps: SteeringDeps, input: SteeredInput) {
             orgId,
             text: message.body,
             agentName: agent?.name ?? "the agent",
-            task: await taskOf(deps.db, active).catch(() => null),
+            task: shared.task,
             fromAsker: shared.fromAsker,
             agentId: active.agentId,
             runId: active.id,
@@ -235,53 +249,32 @@ export async function afterSteered(deps: SteeringDeps, input: SteeredInput) {
   }
 }
 
-/**
- * A message that quotes another of the agent's runs at work in this conversation (its reply, or what it was asked)
- * moves to that run (docs/adr/doug-0038-parallel-work.md). False: it quotes nothing such, or it could not move.
- */
-async function toQuotedSibling(
-  deps: SteeringDeps,
-  run: AgentRun,
-  message: Message,
-  quoted: string | null,
-): Promise<boolean> {
-  if (!run.pendingMessageIds.includes(message.id) && !run.afterMessageIds.includes(message.id)) return false;
-  if (!quoted || quoted === run.id) return false;
-  if (message.authorUserId && !(await sharesWorkings(deps.db, run.orgId, quoted, message.authorUserId))) return false;
-  const sibling = (await siblingRuns(deps.db, run).catch(() => [])).find((s) => s.run.id === quoted)?.run;
-  if (!sibling || !(await moveToSibling(deps.db, deps.pubsub, run, sibling, message).catch(() => false))) return false;
-  await handToSibling(deps, sibling, message);
-  return true;
-}
-
-/**
- * The run a message moved to hears it: in `steer` mode, a computer brain mid-turn gets it live (a model brain reads
- * its inbox each step); in `queue` mode, it stays in `after_message_ids` until the sibling finishes.
- */
-async function handToSibling(deps: SteeringDeps, run: AgentRun, message: Message) {
+async function receipt(deps: SteeringDeps, { channelId, message, now }: SteeredInput, active: AgentRun) {
+  /** Parked waiting for its computer brain, its plan or its budget (`waitingForBrain`). */
+  const parked =
+    active.status === "waiting_input"
+      ? ((active.transcript as { waitingForBrain?: { waitId?: string; code?: string } } | null)?.waitingForBrain ??
+        null)
+      : null;
+  const computerWait = computerWaitOf(active);
+  const usage = usageWaitOf(active);
   await publishChannelEvent(deps.pubsub, {
     type: "agent.run.steered",
-    channelId: message.channelId,
-    threadId: replyThreadOf(run),
-    runId: run.id,
-    agentId: run.agentId,
+    channelId,
+    threadId: replyThreadOf(active),
+    runId: active.id,
+    agentId: active.agentId,
     messageId: message.id,
+    ...(now ? { now: true as const } : {}),
+    // Into a run waiting for its computer: the message shows that wait, as a reload would.
+    ...(computerWait
+      ? { computer: computerWait }
+      : active.status === "waiting_input" && parked?.code === "work_queue"
+        ? { computer: "line" as const }
+        : {}),
+    ...(usage ? { usage } : {}),
   });
-  // Waiting on a card the quote may move (a handoff, a device, a connection: `holdsMessages` lets it through): the
-  // wait reads it now, as when the quote reached that run first.
-  if (
-    (run.status === "waiting_input" || run.status === "waiting_approval") &&
-    !run.waitingMachineId &&
-    !(run.transcript as { waitingForBrain?: unknown } | null)?.waitingForBrain
-  ) {
-    await toWaitingRun(deps, run, message);
-    return;
-  }
-  if (run.status !== "running") return;
-  const agent = await getAgentCached(deps.db, run.orgId, run.agentId);
-  if (!agent || runBrainOf(run, agent) === "model") return;
-  const mode = message.meta?.queueAfter === true ? "queue" : await effectiveBusyMessageMode(deps.db, run.orgId, agent);
-  if (mode === "steer") await deliverLiveResult(deps, run, { messageId: message.id, urgent: false }).catch(() => false);
+  return parked;
 }
 
 /** A message reached a run waiting on something it may move (`onMessageWhileWaiting`); the app hears what it did. */
@@ -309,23 +302,27 @@ async function sharedConversation(
   db: Database,
   input: SteeredInput,
   run: AgentRun,
-): Promise<{ fromAsker: boolean } | null> {
+): Promise<{ fromAsker: boolean; task: string | null } | null> {
   const { message } = input;
   if (input.now || message.authorType !== "person" || message.mentionedAgentIds.includes(run.agentId)) return null;
   const quoted = (message.meta.replyTo as { author?: { type?: string; id?: string } } | undefined)?.author;
   if (quoted?.type === "agent" && quoted.id === run.agentId) return null;
-  const [channel] = await db
-    .select({ kind: channels.kind })
-    .from(channels)
-    .where(and(eq(channels.orgId, input.orgId), eq(channels.id, input.channelId)));
-  if (channel?.kind !== "channel") return null;
-  if (await missionOfThread(db, input.orgId, run.threadRootId)) return null;
-  const [trigger] = await db
-    .select({ authorUserId: messages.authorUserId })
-    .from(messages)
-    .where(and(eq(messages.orgId, run.orgId), eq(messages.id, run.triggerMessageId)))
+  const [shared] = await db
+    .select({
+      authorId: messages.authorUserId,
+      body: messages.body,
+      request: sql<unknown>`${agentRuns.transcript}->'request'`,
+    })
+    .from(agentRuns)
+    .innerJoin(
+      channels,
+      and(eq(channels.id, agentRuns.channelId), eq(channels.orgId, agentRuns.orgId), eq(channels.kind, "channel")),
+    )
+    .leftJoin(missions, and(eq(missions.orgId, agentRuns.orgId), eq(missions.threadRootId, agentRuns.threadRootId)))
+    .leftJoin(messages, and(eq(messages.orgId, agentRuns.orgId), eq(messages.id, agentRuns.triggerMessageId)))
+    .where(and(eq(agentRuns.orgId, input.orgId), eq(agentRuns.id, run.id), isNull(missions.id)))
     .limit(1);
-  return { fromAsker: trigger?.authorUserId === input.userId };
+  return shared ? { fromAsker: shared.authorId === input.userId, task: taskText(shared.request, shared.body) } : null;
 }
 
 /**

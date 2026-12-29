@@ -11,7 +11,13 @@ import {
   plainLink,
   sameChoices,
 } from "@dougbot/client/lib/invite-start";
-import { INVITE_NOTE_MAX, sendingNews, sendsEmail } from "@dougbot/client/lib/join-requests";
+import {
+  INVITE_NOTE_MAX,
+  inviteRecipients,
+  rejectedAddresses,
+  sendingNews,
+  sendsEmail,
+} from "@dougbot/client/lib/join-requests";
 import { membersFull } from "@dougbot/client/lib/limits";
 import { can } from "@dougbot/client/lib/permissions";
 import { playSound } from "@dougbot/client/lib/sounds";
@@ -122,18 +128,7 @@ export function InviteDialog({
   const pending = send.isPending || make.isPending;
   const unsaved = useEdited(open, [chips, draft, note]) || pending;
 
-  // Who is in already, and who has an invitation waiting: said on their token and left out of the send.
-  const members = new Set(dir.members.map((m) => m.email.toLowerCase()));
-  const waiting = new Set(
-    (invitations.data ?? []).filter((i) => i.status === "pending").map((i) => i.email.toLowerCase()),
-  );
-  const stateOf = (c: ChipAddress) =>
-    !c.valid ? "bad" : members.has(c.email) ? "member" : waiting.has(c.email) ? "invited" : "ok";
-  // What's typed and not a token yet counts, as leaving the field would make it one.
-  const all = draft.trim() ? [...chips, ...chipsFrom(draft, chips)] : chips;
-  const ready = all.filter((c) => stateOf(c) === "ok");
-  const bad = all.some((c) => !c.valid);
-  const leftOut = all.some((c) => stateOf(c) === "member" || stateOf(c) === "invited");
+  const { all, ready, bad, leftOut, stateOf } = inviteRecipients(chips, draft, dir.members, invitations.data ?? []);
 
   const sendNow = async () => {
     if (all !== chips) {
@@ -162,7 +157,7 @@ export function InviteDialog({
     }
     const sent = results.filter((r) => r.status === "invited");
     // An address the server reads as none stays, marked, to fix or take out; the rest went.
-    const fix = new Set(results.filter((r) => r.status === "invalid_email").map((r) => r.email));
+    const { rejected: fix, remaining } = rejectedAddresses(results);
     // Only what the mail server took reads as sent: one still on its way, or that didn't go, says so.
     const news = sendingNews(t, sent);
     if (news.sent) {
@@ -176,9 +171,7 @@ export function InviteDialog({
     if (news.notSent) toast.show(news.notSent, "error");
     if (fix.size > 0) {
       for (const email of fix) toast.show(t("members.batch.invalid_email", { email }), "error");
-      setChips((list) =>
-        list.filter((c) => !c.valid || fix.has(c.email)).map((c) => (fix.has(c.email) ? { ...c, valid: false } : c)),
-      );
+      setChips(remaining);
       return;
     }
     onClose();
@@ -470,7 +463,7 @@ function LinkForm({
             variant={shown ? "default" : "primary"}
             loading={make.isPending}
             disabled={plain && !shown}
-            onClick={() => (shown ? copy(shown.id, shown.url) : create())}
+            onClick={() => (shown ? copy(shown.id, shown) : create())}
           >
             <span className="ac-swap">
               {(["copy", "copied", "make"] as const).map((k) => (

@@ -1,15 +1,6 @@
 import { afterDeviceAccessDecided, decideDeviceAccess, deviceWaitAction, firstNames } from "@dougbot/engine";
 import { z } from "@hono/zod-openapi";
-import {
-  type AppDeps,
-  body,
-  createAppRouter,
-  errors,
-  noContent,
-  OrgParams,
-  requireSession,
-  sessionRoutes,
-} from "./context";
+import { type AppDeps, OrgParams, objectBody, organizationRoutes, returns, scalar } from "./context";
 
 const tags = ["Devices"];
 
@@ -20,24 +11,18 @@ const tags = ["Devices"];
 export function deviceWaitRoutes(deps: AppDeps) {
   const { db } = deps;
   const pubsub = deps.adapters.pubsub;
-  const app = createAppRouter(deps);
-  const endpoints = sessionRoutes(app, tags);
-  app.use("/organizations/*", requireSession(deps.auth));
+  const { app, workspace } = organizationRoutes(deps, tags);
 
-  endpoints.post(
-    "/organizations/{orgId}/devices/access-requests/{requestId}/decide",
+  workspace.post(
+    "/devices/access-requests/{requestId}/decide",
     {
       summary:
         "The device's owner answers an agent's request to use it: once (this work), always (the person joins who can use it) or no; the waiting agent goes on",
-      request: {
-        params: OrgParams.extend({ requestId: z.uuid() }),
-        body: body(z.object({ decision: z.enum(["once", "always", "no"]) })),
-      },
-      responses: { 204: noContent[204], ...errors },
+      params: OrgParams.extend({ requestId: scalar.uuid }),
+      body: objectBody({ decision: z.enum(["once", "always", "no"]) }),
+      responses: returns.done,
     },
-    async (c) => {
-      const { orgId, requestId } = c.req.valid("param");
-      const userId = c.get("user").id;
+    async (c, { orgId, requestId }, userId) => {
       const decided = await decideDeviceAccess({ db, pubsub }, userId, orgId, requestId, c.req.valid("json").decision);
       const owner = (await firstNames(db, [userId])).get(userId) ?? "The owner";
       await afterDeviceAccessDecided({ db, pubsub }, orgId, decided, owner);
@@ -45,20 +30,17 @@ export function deviceWaitRoutes(deps: AppDeps) {
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/runs/{runId}/device-wait",
+  workspace.post(
+    "/runs/{runId}/device-wait",
     {
       summary:
         "Try now or Stop waiting on an agent's device card (whom it works for, the agent's owner, or who manages agents)",
-      request: {
-        params: OrgParams.extend({ runId: z.uuid() }),
-        body: body(z.object({ action: z.enum(["retry", "stop"]) })),
-      },
-      responses: { 204: noContent[204], ...errors },
+      params: OrgParams.extend({ runId: scalar.uuid }),
+      body: objectBody({ action: z.enum(["retry", "stop"]) }),
+      responses: returns.done,
     },
-    async (c) => {
-      const { orgId, runId } = c.req.valid("param");
-      await deviceWaitAction({ db, pubsub }, c.get("user").id, orgId, runId, c.req.valid("json").action);
+    async (c, { orgId, runId }, userId) => {
+      await deviceWaitAction({ db, pubsub }, userId, orgId, runId, c.req.valid("json").action);
       return c.body(null, 204);
     },
   );

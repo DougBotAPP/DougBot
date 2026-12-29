@@ -1,5 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { listenResumedTopic, type PubSub } from "@dougbot/adapters";
+import type { Database, Executor } from "@dougbot/db";
+import type { MessageView } from "./messages";
 
 /**
  * Per-process caches for data read on every run but rarely changed (agent
@@ -20,17 +22,43 @@ export function enableCaches(on = true) {
   if (!on) clearCaches();
 }
 
-export const cachesEnabled = () => enabled;
+export const cachesEnabled = (db?: Executor) => enabled && (!db || !("rollback" in db));
+
+// Transactions read their own writes and never fill a process cache with rows that might roll back.
+export function cached<T>(
+  db: Executor,
+  cache: TtlCache<unknown>,
+  key: string,
+  load: () => Promise<T>,
+  keep?: (value: unknown) => boolean,
+): Promise<T> {
+  return cachesEnabled(db) ? (cache.getOrLoad(key, load, keep) as Promise<T>) : load();
+}
+
+/** Reuse a prepared statement per pool. Only the statement is shared, each execution reads fresh rows. */
+export function preparedFor<T extends object>(prepare: (db: Database) => T) {
+  const statements = new WeakMap<Database, T>();
+  return (db: Database) => {
+    let query = statements.get(db);
+    if (!query) {
+      query = prepare(db);
+      statements.set(db, query);
+    }
+    return query;
+  };
+}
 
 export class TtlCache<V> {
   private readonly entries = new Map<string, { value: V; expires: number }>();
-  /** Secondary index by leading `<orgId>:` prefix so `deletePrefix` is O(keys in org) instead of O(max). */
-  private readonly byPrefix = new Map<string, Set<string>>();
+  // Both settled and pending keys, grouped by "org:" and optionally by ":id".
+  private readonly groups = new Map<string, Set<string>>();
   /** Loads under way by key: a miss while one runs waits for it instead of reading the database again. */
-  private readonly loading = new Map<string, Promise<V>>();
+  private readonly loading = new Map<string, { promise: Promise<V>; started: number }>();
   constructor(
     private readonly ttlMs: number,
     private readonly max = 5000,
+    private readonly allowUnscopedDelete = false,
+    private readonly normalize?: (key: string) => string,
   ) {}
 
   private prefixOf(key: string): string | null {
@@ -38,32 +66,30 @@ export class TtlCache<V> {
     return colon > 0 ? key.slice(0, colon + 1) : null;
   }
 
-  private indexAdd(key: string) {
-    const prefix = this.prefixOf(key);
-    if (!prefix) return;
-    let bucket = this.byPrefix.get(prefix);
-    if (!bucket) {
-      bucket = new Set();
-      this.byPrefix.set(prefix, bucket);
-    }
-    bucket.add(key);
+  private group(name: string, key: string, add: boolean) {
+    const bucket = this.groups.get(name);
+    if (add) {
+      if (bucket) bucket.add(key);
+      else this.groups.set(name, new Set([key]));
+    } else if (bucket?.delete(key) && !bucket.size) this.groups.delete(name);
   }
 
-  private indexRemove(key: string) {
+  private index(key: string, add: boolean) {
     const prefix = this.prefixOf(key);
     if (!prefix) return;
-    const bucket = this.byPrefix.get(prefix);
-    if (!bucket) return;
-    bucket.delete(key);
-    if (bucket.size === 0) this.byPrefix.delete(prefix);
+    this.group(prefix, key, add);
+    if (this.allowUnscopedDelete) this.group(key.slice(prefix.length - 1), key, add);
+  }
+
+  private drop(key: string) {
+    if (this.entries.delete(key) || this.loading.delete(key)) this.index(key, false);
   }
 
   private entry(key: string) {
     const e = this.entries.get(key);
     if (!e) return undefined;
     if (e.expires < Date.now()) {
-      this.entries.delete(key);
-      this.indexRemove(key);
+      this.drop(key);
       return undefined;
     }
     if (this.entries.size > this.max >> 1) {
@@ -74,23 +100,21 @@ export class TtlCache<V> {
   }
 
   get(key: string): V | undefined {
-    return this.entry(key)?.value;
+    return this.entry(this.normalize?.(key) ?? key)?.value;
   }
 
-  set(key: string, value: V) {
-    this.loading.delete(key);
+  set(key: string, value: V, loadedAt = Date.now()) {
+    if (this.normalize) key = this.normalize(key);
+    const pending = this.loading.delete(key);
     const existed = this.entries.has(key);
     if (existed) {
       this.entries.delete(key);
     } else if (this.entries.size >= this.max) {
       const oldest = this.entries.keys().next().value;
-      if (oldest !== undefined) {
-        this.entries.delete(oldest);
-        this.indexRemove(oldest);
-      }
+      if (oldest !== undefined) this.drop(oldest);
     }
-    this.entries.set(key, { value, expires: Date.now() + this.ttlMs });
-    if (!existed) this.indexAdd(key);
+    this.entries.set(key, { value, expires: loadedAt + this.ttlMs });
+    if (!existed && !pending) this.index(key, true);
   }
 
   /** Told of each invalidation made in this process (`shareCacheInvalidations`). */
@@ -122,24 +146,24 @@ export class TtlCache<V> {
   apply(op: CacheOp, key: string) {
     if (op === "clear") {
       this.entries.clear();
-      this.byPrefix.clear();
+      this.groups.clear();
       this.loading.clear();
       return;
     }
+    if (this.normalize) key = this.normalize(key);
     if (op === "delete") {
-      if (this.entries.delete(key)) this.indexRemove(key);
-      this.loading.delete(key);
+      if (this.allowUnscopedDelete && key.startsWith(":")) {
+        for (const scoped of this.groups.get(key) ?? []) this.drop(scoped);
+      } else this.drop(key);
       return;
     }
     const root = this.prefixOf(key);
-    const candidates = root ? (this.byPrefix.get(root) ?? []) : this.entries.keys();
-    for (const k of candidates) {
-      if (k.startsWith(key)) {
-        this.entries.delete(k);
-        this.indexRemove(k);
-      }
+    if (root) {
+      for (const k of this.groups.get(root) ?? []) if (k.startsWith(key)) this.drop(k);
+    } else {
+      for (const k of this.entries.keys()) if (k.startsWith(key)) this.drop(k);
+      for (const k of this.loading.keys()) if (k.startsWith(key)) this.drop(k);
     }
-    for (const k of this.loading.keys()) if (k.startsWith(key)) this.loading.delete(k);
   }
 
   /**
@@ -150,62 +174,119 @@ export class TtlCache<V> {
    */
   async getOrLoad(key: string, load: () => Promise<V>, keep?: (value: V) => boolean): Promise<V> {
     if (!enabled) return load();
+    if (this.normalize) key = this.normalize(key);
     const hit = this.entry(key);
     if (hit) return hit.value;
     const running = this.loading.get(key);
-    if (running) {
-      const value = await running;
+    // A missed invalidation bounds reuse from the start of the query, even while it is still running.
+    const started = Date.now();
+    if (running && started <= running.started + this.ttlMs) {
+      const value = await running.promise;
       return (keep?.(value) ?? true) ? value : load();
     }
     // Register before invoking user code. A write, including one in load or keep, retires this exact read.
-    const { promise: mine, resolve, reject } = Promise.withResolvers<V>();
+    const { promise, resolve, reject } = Promise.withResolvers<V>();
+    const mine = { promise, started };
     this.loading.set(key, mine);
+    if (!running) this.index(key, true);
     try {
       resolve(load());
     } catch (error) {
       reject(error);
     }
     try {
-      const value = await mine;
-      if ((keep?.(value) ?? true) && this.loading.get(key) === mine) this.set(key, value);
+      const value = await promise;
+      if ((keep?.(value) ?? true) && this.loading.get(key) === mine && Date.now() <= started + this.ttlMs)
+        this.set(key, value, started);
       return value;
     } finally {
-      if (this.loading.get(key) === mine) this.loading.delete(key);
+      if (this.loading.get(key) === mine) this.drop(key);
     }
   }
 }
 
 const TTL_MS = 30_000;
 
+// PostgreSQL UUIDs compare without case. User IDs are text and must keep their exact spelling.
+const uuidKey = (key: string) => key.toLowerCase();
+const membershipKey = (key: string) => {
+  const end = key.indexOf(":");
+  return end < 0 ? uuidKey(key) : uuidKey(key.slice(0, end)) + key.slice(end);
+};
+
+// A receipt snapshot includes membership. A directory change must also retire an outstanding receipt read.
+type Receipts = { viewers: Set<string>; byUser: Map<string, string> };
+class ReceiptCache extends TtlCache<Receipts> {
+  // Overlapping marks of one DM share a token. The first fill or a covering
+  // invalidation retires it. Failed or abandoned writes are bounded like pages.
+  private readonly writers = new TtlCache<symbol>(TTL_MS, 5000, false, uuidKey);
+
+  reserve(key: string) {
+    const pending = this.writers.get(key);
+    if (pending) return pending;
+    const token = Symbol();
+    this.writers.set(key, token);
+    return token;
+  }
+
+  canSeed(key: string, token: symbol) {
+    return this.writers.get(key) === token;
+  }
+
+  override set(key: string, value: Receipts, loadedAt?: number) {
+    this.writers.apply("delete", key);
+    super.set(key, value, loadedAt);
+  }
+
+  override apply(op: CacheOp, key: string) {
+    this.writers.apply(op, key);
+    super.apply(op, key);
+  }
+}
+const channelReads = new ReceiptCache(TTL_MS, 5000, false, uuidKey);
+class ChannelCache extends TtlCache<unknown> {
+  override apply(op: CacheOp, key: string) {
+    super.apply(op, key);
+    channelReads.apply(op, key);
+  }
+}
+
+// A workspace directory and an individual membership never share keys, even for an arbitrary text user id.
+const people = new TtlCache<unknown>(5_000, 5000, false, uuidKey);
+class MembershipCache extends TtlCache<unknown> {
+  override apply(op: CacheOp, key: string) {
+    super.apply(op, key);
+    if (op === "delete") people.apply("delete", `${key.split(":")[0]}:`);
+    else people.apply(op, key);
+  }
+}
+
 /** The engine's caches, keyed `orgId:id`. Invalidated by the functions that write them. */
 export const caches = {
   agents: new TtlCache<unknown>(TTL_MS),
   orgs: new TtlCache<unknown>(TTL_MS),
-  channels: new TtlCache<unknown>(TTL_MS),
-  channelMembers: new TtlCache<unknown>(TTL_MS),
-  /** Per-channel read receipts (`orgId:channelId` -> Map<userId, iso>), updated on `markChannelRead`. */
-  channelReads: new TtlCache<Map<string, string>>(120_000),
+  channels: new ChannelCache(TTL_MS, 5000, false, uuidKey),
+  channelMembers: new ChannelCache(TTL_MS, 5000, false, uuidKey),
+  channelReads,
   /** Per-channel latest top-level message page (`orgId:channelId`), write-through on plain posts. */
-  channelLatest: new TtlCache<unknown>(120_000, 500),
+  channelLatest: new TtlCache<MessageView[]>(120_000, 500, true, uuidKey),
   /** Recently inserted/read messages (`orgId:messageId`), invalidated on edits/deletes/meta updates. */
-  recentMessages: new TtlCache<unknown>(30_000, 4000),
+  recentMessages: new TtlCache<unknown>(30_000, 4000, true, uuidKey),
   /** User display names (`userId` -> name | null), invalidated on user profile updates. */
   userNames: new TtlCache<string | null>(60_000, 4000),
   /** User app locales (`userId` -> locale | null), invalidated on `setMyLocale`. */
   userLocales: new TtlCache<string | null>(60_000, 4000),
-  /** Per-channel pinned message IDs (`orgId:channelId` -> Set<messageId>), invalidated on pin/unpin. */
-  channelPins: new TtlCache<Set<string>>(TTL_MS),
   /** Per-channel permission overrides (`orgId:channelId` and `orgId:all`), invalidated on override/role/channel edits. */
-  channelOverrides: new TtlCache<unknown>(TTL_MS),
+  channelOverrides: new TtlCache<unknown>(TTL_MS, 5000, false, uuidKey),
   /** Per-org settings rows (`orgId:settings`), invalidated on settings writes. */
   orgSettings: new TtlCache<unknown>(TTL_MS),
   /** Per-org / per-agent resource presence & config (whatsapp accounts, sandbox, skills, profiles, etc.). */
-  orgResources: new TtlCache<unknown>(TTL_MS),
+  orgResources: new TtlCache<unknown>(TTL_MS, 5000, false, membershipKey),
   /** Immutable run header fields (`orgId:runId`: agentId, channelId, threadRootId, triggerMessageId, background). */
-  runHeaders: new TtlCache<unknown>(24 * 3600_000, 10_000),
+  runHeaders: new TtlCache<unknown>(24 * 3600_000, 10_000, false, uuidKey),
   /** Pinned installation owner userId (rarely changes; invalidated on signup/account deletion). */
   pinnedOwner: new TtlCache<unknown>(60_000, 10),
-  scopes: new TtlCache<unknown>(TTL_MS),
+  scopes: new TtlCache<unknown>(TTL_MS, 5000, false, uuidKey),
   connections: new TtlCache<unknown>(TTL_MS),
   credentials: new TtlCache<unknown>(TTL_MS),
   /** Whether an org has any active context item (skips memory retrieval for empty orgs). */
@@ -213,14 +294,15 @@ export const caches = {
   /** Whether a thread's context range from another channel is still visible to everyone in the thread. */
   rangeVisible: new TtlCache<unknown>(TTL_MS),
   /** A person's time zone in an org, else the org's (`orgId:userId`): the "Now" block of every run. */
-  zones: new TtlCache<unknown>(TTL_MS),
+  zones: new TtlCache<unknown>(TTL_MS, 5000, false, membershipKey),
   /** A conversation's session boundaries (docs/adr/doug-0056-conversation-sessions.md), read on every run there. */
-  sessions: new TtlCache<unknown>(TTL_MS),
+  sessions: new TtlCache<unknown>(TTL_MS, 5000, false, uuidKey),
   /**
    * A person's membership (`getMembership`, `orgId:userId`), read by nearly every request and socket check. Only a
    * membership is kept, never its absence, so someone who just joined is let in at once.
    */
-  membership: new TtlCache<unknown>(5_000),
+  membership: new MembershipCache(5_000, 5000, false, membershipKey),
+  people,
   /** An org's standing (`standing.ts`), read before every model and computer call: a hold bites within 5 s everywhere. */
   standing: new TtlCache<unknown>(5_000),
   /** Whether an org spent its platform AI for the month (`limits.ts`), read before every Jev call and route. */
@@ -233,7 +315,7 @@ export const caches = {
   /** Runs that read outside content (`runReadOutside`): only `true` is kept, since it never turns false. */
   readOutsideRuns: new TtlCache<true>(3600_000, 20_000),
   /** The workspace's devices by name (`deviceRoster`): a run's prompt and its tool lists read it once. */
-  deviceRoster: new TtlCache<unknown>(5_000),
+  deviceRoster: new TtlCache<unknown>(5_000, 5000, false, uuidKey),
   /** A week of usage per routine (`orgId:routineIds`), summed for the routines list. */
   routineWeekUsage: new TtlCache<unknown>(60_000, 1000),
   /** Workspace-wide common instructions and group instructions (`${orgId}:org` / `${orgId}:groups`). */
@@ -253,9 +335,9 @@ export const caches = {
   /** Light previews of design review slides (`orgId:config:previewKey`), avoiding repeated bucket reads. */
   designPreviews: new TtlCache<{ body: Uint8Array; contentType: string }>(3600_000, 200),
   /** Active artifact rows (`orgId:artifactId`), invalidated on every artifact write/share/delete/restore. */
-  artifacts: new TtlCache<unknown>(TTL_MS, 5000),
+  artifacts: new TtlCache<unknown>(TTL_MS, 5000, false, uuidKey),
   /** Immutable artifact version rows (`orgId:artifactId:version`), invalidated on storage migration or purge. */
-  artifactVersions: new TtlCache<unknown>(300_000, 10_000),
+  artifactVersions: new TtlCache<unknown>(300_000, 10_000, false, uuidKey),
   /** Active storage config DB row per org (`orgId:active`, never decrypted secrets), invalidated on storage switch. */
   storageConfig: new TtlCache<unknown>(TTL_MS, 1000),
   /** Workspace limits row (`orgId:limits`), invalidated on `setOrgLimits`. */
@@ -325,9 +407,6 @@ export function clearRunReadMemo(): void {
   runReadMemo.getStore()?.clear();
 }
 
-const channelLatestOrg = new Map<string, string>();
-const MAX_CHANNEL_LATEST_ORG = 10_000;
-
 const startedRunMessages = new Set<string>();
 const MAX_STARTED_RUN_MESSAGES = 8_192;
 
@@ -345,35 +424,16 @@ export function consumeRunsStarted(messageId: string): boolean {
   return startedRunMessages.delete(messageId);
 }
 
-/** Records `orgId` for a channel cached in `caches.channelLatest` so channel-only events can evict it in O(1). */
-export function rememberChannelLatestOrg(orgId: string, channelId: string): void {
-  if (channelLatestOrg.size >= MAX_CHANNEL_LATEST_ORG && !channelLatestOrg.has(channelId)) channelLatestOrg.clear();
-  channelLatestOrg.set(channelId, orgId);
-}
-
 /** Evicts a channel's cached latest-message page. */
 export function invalidateChannelLatest(orgId: string, channelId: string): void {
   caches.channelLatest.delete(`${orgId}:${channelId}`);
 }
 
 /** Evicts a cached message row when only `channelId` + `messageId` are known (e.g. from a channel pub/sub event). */
-export function invalidateRecentMessageByChannel(channelId: string, messageId?: string): void {
-  const orgId = channelLatestOrg.get(channelId);
-  if (!orgId) return;
-  caches.channelLatest.delete(`${orgId}:${channelId}`);
+export function invalidateRecentMessageByChannel(channelId: string, messageId?: string, orgId = ""): void {
+  if (!enabled && !orgId) return;
+  invalidateChannelLatest(orgId, channelId);
   if (messageId) caches.recentMessages.delete(`${orgId}:${messageId}`);
-}
-
-/**
- * A message was posted in `channelId`: its kept page goes, unless whoever posted it already put it there
- * (`appendChannelLatestView`). Every post is announced, so none is missing for someone who opens the conversation.
- */
-export function evictLatestWithout(channelId: string, messageId: string): void {
-  const orgId = channelLatestOrg.get(channelId);
-  if (!orgId) return;
-  const key = `${orgId}:${channelId}`;
-  const kept = caches.channelLatest.get(key) as { views?: { id: string }[] } | undefined;
-  if (kept?.views?.at(-1)?.id !== messageId) caches.channelLatest.delete(key);
 }
 
 /** Forgets everything about an org (used after broad changes and in tests). */
@@ -382,7 +442,6 @@ export function invalidateOrg(orgId: string) {
 }
 
 export function clearCaches() {
-  channelLatestOrg.clear();
   startedRunMessages.clear();
   for (const c of Object.values(caches)) c.clear();
 }

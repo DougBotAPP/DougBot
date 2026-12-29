@@ -116,29 +116,23 @@ export function createJevRouterStrategy(options: {
           ...(c.machine ? { computer: c.machine } : {}),
         })),
       };
+      const audience = whoFor();
       const questions: Record<string, unknown> = {
         needs_agent: {
           type: "noul",
-          instructions: `Should any AI agent reply to \`latest_message\`? ${whoFor()} ${input.personal ? PERSONAL_CHAT : TEAM_CHAT}: an agent should reply only when the message speaks to an agent (by @, by name or by its role), asks the agents or anyone something an agent can help with ("does anyone know…", "alguém sabe…"), speaks to the agents as a group, or continues a conversation with an agent. Also yes when the person insists or complains that nobody answered ("alô???", "ninguém vai responder?", a greeting again after nobody answered the first): they want an agent's reply. Otherwise, when unsure, no.`,
+          instructions: `Should any AI agent reply to \`latest_message\`? ${audience} ${input.personal ? PERSONAL_CHAT : TEAM_CHAT}: an agent should reply only when the message speaks to an agent (by @, by name or by its role), asks the agents or anyone something an agent can help with ("does anyone know…", "alguém sabe…"), speaks to the agents as a group, or continues a conversation with an agent. Also yes when the person insists or complains that nobody answered ("alô???", "ninguém vai responder?", a greeting again after nobody answered the first): they want an agent's reply. Otherwise, when unsure, no.`,
           criteria: {
             true: "The message is for an agent or needs an agent's answer, or the person insists that nobody answered.",
             false: "People talking to each other, or unclear; no agent should interrupt.",
           },
         },
       };
-      input.candidates.forEach((c, i) => {
+      state.agents_in_channel.forEach((agent, i) => {
         questions[`agent_${i}`] = {
           type: "noul",
           instructions: {
-            agent: {
-              handle: `@${c.handle}`,
-              name: c.name,
-              role: c.role || null,
-              about: c.about || null,
-              can: c.can ?? null,
-              ...(c.machine ? { computer: c.machine } : {}),
-            },
-            question: `Should \`agent\` reply to \`latest_message\`? ${whoFor()} Yes when the message speaks to this agent, even when what it asks needs another agent: it can ask that one. When it speaks to no agent in particular, yes when it asks this agent or anyone something its role and what it \`can\` do cover, or follows up on a conversation this agent was just part of (see \`agent_just_talking\`). Also yes when it speaks to all the agents or the whole room ("everyone", "all of you", "gente", "vocês", "agentes") and each one has its own answer about itself (its name, its own usage limit, its status): then every agent should reply. No when it speaks to another agent, even when it names this one as someone to ask, involve or hand over to; when it is for a person; when it is a greeting or small talk not to this agent; and when it speaks to no agent in particular and this agent can't actually help with it, or it is about an app or tool (Sentry, GitHub, the Drive…) that is not in its \`can\`: it has no access to it.`,
+            agent,
+            question: `Should \`agent\` reply to \`latest_message\`? ${audience} Yes when the message speaks to this agent, even when what it asks needs another agent: it can ask that one. When it speaks to no agent in particular, yes when it asks this agent or anyone something its role and what it \`can\` do cover, or follows up on a conversation this agent was just part of (see \`agent_just_talking\`). Also yes when it speaks to all the agents or the whole room ("everyone", "all of you", "gente", "vocês", "agentes") and each one has its own answer about itself (its name, its own usage limit, its status): then every agent should reply. No when it speaks to another agent, even when it names this one as someone to ask, involve or hand over to; when it is for a person; when it is a greeting or small talk not to this agent; and when it speaks to no agent in particular and this agent can't actually help with it, or it is about an app or tool (Sentry, GitHub, the Drive…) that is not in its \`can\`: it has no access to it.`,
           },
           criteria: {
             true: "This agent should answer (alone, or along with the others when the message is for all of them).",
@@ -174,7 +168,7 @@ export function createJevRouterStrategy(options: {
         criteria[NONE] = "No agent should reply.";
         questions.best_agent = {
           type: "choice",
-          instructions: `Which agent is best placed to reply to \`latest_message\`? ${whoFor()}`,
+          instructions: `Which agent is best placed to reply to \`latest_message\`? ${audience}`,
           criteria,
         };
       }
@@ -196,14 +190,14 @@ export function createJevRouterStrategy(options: {
         spoken[NONE] = "No agent in particular.";
         questions.addressee = {
           type: "choice",
-          instructions: `Which agent does \`latest_message\` speak to? ${whoFor()} The agent the person was just talking to is \`agent_just_talking\`. \`${NONE}\` when it speaks to no agent in particular: to a person, to anyone, to all the agents, or a follow-up that names nobody.`,
+          instructions: `Which agent does \`latest_message\` speak to? ${audience} The agent the person was just talking to is \`agent_just_talking\`. \`${NONE}\` when it speaks to no agent in particular: to a person, to anyone, to all the agents, or a follow-up that names nobody.`,
           criteria: spoken,
         };
       }
       if (input.authorUserId !== null) {
         questions.social = {
           type: "choice",
-          instructions: `Is \`latest_message\` purely social, needing no real answer, and which emoji fits it as a reaction? ${whoFor()} \`${NONE}\` when it asks or says anything that needs an answer, or the person wants an actual reply: they insist, or complain that nobody answered ("alô???", "ninguém vai responder?", a greeting again after nobody answered the first).`,
+          instructions: `Is \`latest_message\` purely social, needing no real answer, and which emoji fits it as a reaction? ${audience} \`${NONE}\` when it asks or says anything that needs an answer, or the person wants an actual reply: they insist, or complain that nobody answered ("alô???", "ninguém vai responder?", a greeting again after nobody answered the first).`,
           criteria: { ...SOCIAL_REACTIONS, [NONE]: "Needs a real answer, or isn't social." },
         };
       }

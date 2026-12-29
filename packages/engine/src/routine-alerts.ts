@@ -1,6 +1,8 @@
-import type { PubSub } from "@dougbot/adapters";
-import { and, type Executor, eq, isNull, schema } from "@dougbot/db";
+import { firstValid, type PubSub } from "@dougbot/adapters";
+import { and, type Executor, eq, isNull, schema, sql } from "@dougbot/db";
+import { alertRefOf } from "@dougbot/tokens/notifications";
 import type * as AppApi from "@dougbot/ui/app-api";
+import type { RoutineAlertCard } from "@dougbot/ui/app-api";
 import { readableChannelIds } from "./channels";
 import { openDm } from "./dms";
 import { NotFoundError, ValidationError } from "./errors";
@@ -14,13 +16,14 @@ import {
   type NotificationView,
   notificationCounts,
   notificationSnippet,
+  notificationView,
 } from "./notifications";
 import { requirePermission } from "./organizations";
 import { maskCredentials } from "./tool-detail";
+import { UUID } from "./uuid";
 
 const { approvals, artifacts, issues, kanbanCards, messages, notifications } = schema;
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_CARD_ITEMS = 6;
 
 export const ROUTINE_ALERT_REF_KINDS = ["approval", "task", "file", "card", "message", "url"] as const;
@@ -34,92 +37,17 @@ export interface RoutineAlertRef {
   label?: string;
 }
 
-export interface RoutineAlertCardDiff {
-  kind: "diff";
-  before: { title: string; detail?: string };
-  after: { title: string; detail?: string };
-  primaryAction?: string;
-  secondaryAction?: string;
-  whereLabel?: string;
-}
-
-export interface RoutineAlertCardConversation {
-  kind: "conversation";
-  from: string;
-  channel?: string;
-  incoming?: string;
-  draft: string;
-  time?: string;
-  primaryAction?: string;
-  secondaryAction?: string;
-  whereLabel?: string;
-}
-
-export interface RoutineAlertCardBudget {
-  kind: "budget";
-  current: string;
-  proposed: string;
-  note?: string;
-  series?: number[];
-  seriesLabel?: string;
-  primaryAction?: string;
-  secondaryAction?: string;
-  whereLabel?: string;
-}
-
-export interface RoutineAlertCardChoices {
-  kind: "choices";
-  options: { label: string; detail?: string; recommended?: boolean }[];
-  primaryAction?: string;
-  secondaryAction?: string;
-  whereLabel?: string;
-}
-
-export interface RoutineAlertCardChecklist {
-  kind: "checklist";
-  items: { label: string; detail?: string; tag?: string }[];
-  primaryAction?: string;
-  secondaryAction?: string;
-  whereLabel?: string;
-}
-
-export interface RoutineAlertCardRelease {
-  kind: "release";
-  branch: string;
-  summary?: string;
-  checks?: { label: string; tone?: "ok" | "warn" | "bad" }[];
-  primaryAction?: string;
-  secondaryAction?: string;
-  whereLabel?: string;
-}
-
-export interface RoutineAlertCardAccess {
-  kind: "access";
-  target: string;
-  scopes?: string[];
-  primaryAction?: string;
-  secondaryAction?: string;
-  whereLabel?: string;
-}
-
-export interface RoutineAlertCardMedia {
-  kind: "media";
-  items: { title: string; channel?: string; when?: string; preview?: string }[];
-  primaryAction?: string;
-  secondaryAction?: string;
-  whereLabel?: string;
-}
-
-/** Structured, sanitized visual card payload for ready-to-decide routine alerts (doug-0165 addendum). */
-export type RoutineAlertCard =
-  | RoutineAlertCardDiff
-  | RoutineAlertCardConversation
-  | RoutineAlertCardBudget
-  | RoutineAlertCardChoices
-  | RoutineAlertCardChecklist
-  | RoutineAlertCardRelease
-  | RoutineAlertCardAccess
-  | RoutineAlertCardMedia;
+export type {
+  RoutineAlertCard,
+  RoutineAlertCardAccess,
+  RoutineAlertCardBudget,
+  RoutineAlertCardChecklist,
+  RoutineAlertCardChoices,
+  RoutineAlertCardConversation,
+  RoutineAlertCardDiff,
+  RoutineAlertCardMedia,
+  RoutineAlertCardRelease,
+} from "@dougbot/ui/app-api";
 
 /** The person's latest reply to a routine alert, kept on the notification row and fed into the next run's brief. */
 export type RoutineAlertReply = AppApi.RoutineAlertReply;
@@ -210,15 +138,13 @@ export function cleanAlertCard(raw: unknown): RoutineAlertCard | undefined {
     if (!current || !proposed) return undefined;
     const note = cleanStr(r.note, 140) || undefined;
     const seriesLabel = cleanStr(r.seriesLabel ?? r.series_label, 80) || undefined;
-    const series = Array.isArray(r.series)
-      ? r.series.filter((n): n is number => typeof n === "number" && Number.isFinite(n)).slice(0, 12)
-      : undefined;
+    const series = firstValid(r.series, 12, (n) => (typeof n === "number" && Number.isFinite(n) ? n : undefined));
     return {
       kind: "budget",
       current,
       proposed,
       ...(note ? { note } : {}),
-      ...(series && series.length >= 2 ? { series } : {}),
+      ...(series.length >= 2 ? { series } : {}),
       ...(seriesLabel ? { seriesLabel } : {}),
       ...common,
     };
@@ -287,13 +213,8 @@ export function cleanAlertCard(raw: unknown): RoutineAlertCard | undefined {
   if (kind === "access") {
     const target = cleanStr(r.target, 140);
     if (!target) return undefined;
-    const scopes = Array.isArray(r.scopes)
-      ? r.scopes
-          .map((s) => cleanStr(s, 60))
-          .filter(Boolean)
-          .slice(0, 6)
-      : undefined;
-    return { kind: "access", target, ...(scopes && scopes.length > 0 ? { scopes } : {}), ...common };
+    const scopes = firstValid(r.scopes, MAX_CARD_ITEMS, (s) => cleanStr(s, 60) || undefined);
+    return { kind: "access", target, ...(scopes.length > 0 ? { scopes } : {}), ...common };
   }
 
   if (kind === "media" && Array.isArray(r.items)) {
@@ -344,7 +265,7 @@ export async function resolveRoutineAlertRef(
   if (!id) return {};
 
   if (ref.kind === "approval") {
-    if (!UUID_RE.test(id)) return {};
+    if (!UUID.test(id)) return {};
     const [row] = await db
       .select({ id: approvals.id, channelId: approvals.channelId, title: approvals.title })
       .from(approvals)
@@ -358,7 +279,7 @@ export async function resolveRoutineAlertRef(
 
   if (ref.kind === "task") {
     const byNum = /^\d+$/.test(id) ? Number(id) : null;
-    if (byNum === null && !UUID_RE.test(id)) return {};
+    if (byNum === null ? !UUID.test(id) : byNum > 2147483647) return {};
     const [row] = await db
       .select({ id: issues.id, number: issues.number, title: issues.title, channelId: issues.channelId })
       .from(issues)
@@ -377,7 +298,7 @@ export async function resolveRoutineAlertRef(
   }
 
   if (ref.kind === "file") {
-    if (!UUID_RE.test(id)) return {};
+    if (!UUID.test(id)) return {};
     const [row] = await db
       .select({ id: artifacts.id, title: artifacts.title, channelId: artifacts.channelId, share: artifacts.share })
       .from(artifacts)
@@ -392,7 +313,7 @@ export async function resolveRoutineAlertRef(
   }
 
   if (ref.kind === "card") {
-    if (!UUID_RE.test(id)) return {};
+    if (!UUID.test(id)) return {};
     const [row] = await db
       .select({ id: kanbanCards.id, boardId: kanbanCards.boardId, title: kanbanCards.title })
       .from(kanbanCards)
@@ -403,7 +324,7 @@ export async function resolveRoutineAlertRef(
   }
 
   if (ref.kind === "message") {
-    if (!UUID_RE.test(id)) return {};
+    if (!UUID.test(id)) return {};
     const [row] = await db
       .select({ id: messages.id, channelId: messages.channelId, threadId: messages.threadId })
       .from(messages)
@@ -423,22 +344,7 @@ export async function resolveRoutineAlertRef(
   return {};
 }
 
-/** Reads `meta.alertRef` from a message when valid; null otherwise. */
-export function alertRefOf(meta: unknown): AlertMessageRef | null {
-  if (!meta || typeof meta !== "object") return null;
-  const raw = (meta as Record<string, unknown>).alertRef;
-  if (!raw || typeof raw !== "object") return null;
-  const r = raw as Record<string, unknown>;
-  const key = typeof r.key === "string" ? r.key.trim() : "";
-  const title = typeof r.title === "string" ? r.title.trim() : "";
-  if (!key || !title) return null;
-  return {
-    key,
-    title,
-    ...(typeof r.routineId === "string" && r.routineId ? { routineId: r.routineId } : {}),
-    ...(typeof r.routineName === "string" && r.routineName ? { routineName: r.routineName } : {}),
-  };
-}
+export { alertRefOf };
 
 /** Context note read by an agent woken by a person's reply to a `routine_alert` (`attachedLine` in `context.ts`). */
 export function alertRefLine(meta: unknown): string {
@@ -476,8 +382,8 @@ export async function replyRoutineAlert(
   const src = row.source as NotificationSource;
   const lat = row.latest as NotificationLatest;
   const agentId =
-    (typeof lat.executorAgentId === "string" && UUID_RE.test(lat.executorAgentId) ? lat.executorAgentId : null) ??
-    (typeof src.agentId === "string" && UUID_RE.test(src.agentId) ? src.agentId : null) ??
+    (typeof lat.executorAgentId === "string" && UUID.test(lat.executorAgentId) ? lat.executorAgentId : null) ??
+    (typeof src.agentId === "string" && UUID.test(src.agentId) ? src.agentId : null) ??
     (row.actors[0]?.type === "agent" ? row.actors[0].id : null);
   if (!agentId) throw new ValidationError("This alert has no agent to reply to", "notifications.no_agent");
 
@@ -504,36 +410,23 @@ export async function replyRoutineAlert(
     messageId: posted.id,
     channelId: dm.id,
   };
-  const nextLatest: NotificationLatest = { ...lat, reply };
+  // A run can replace the card while the DM is being posted. Merge into the row we lock.
   const [updated] = await deps.db
     .update(notifications)
     .set({
-      latest: nextLatest as Record<string, unknown>,
-      readAt: row.readAt ?? now,
+      latest: sql`${notifications.latest} || ${JSON.stringify({ reply })}::jsonb`,
+      readAt: sql`coalesce(${notifications.readAt}, ${now.toISOString()}::timestamptz)`,
       updatedAt: now,
     })
     .where(eq(notifications.id, row.id))
     .returning();
   const finalRow = updated ?? {
     ...row,
-    latest: nextLatest as Record<string, unknown>,
+    latest: { ...lat, reply },
     readAt: row.readAt ?? now,
     updatedAt: now,
   };
-  const view: NotificationView = {
-    id: finalRow.id,
-    kind: finalRow.kind as NotificationView["kind"],
-    waiting: finalRow.waiting,
-    actors: finalRow.actors,
-    count: finalRow.count,
-    source: finalRow.source as NotificationSource,
-    latest: finalRow.latest as NotificationLatest,
-    readAt: finalRow.readAt?.toISOString() ?? null,
-    doneAt: finalRow.doneAt?.toISOString() ?? null,
-    snoozedUntil: finalRow.snoozedUntil?.toISOString() ?? null,
-    createdAt: finalRow.createdAt.toISOString(),
-    updatedAt: finalRow.updatedAt.toISOString(),
-  };
+  const view = notificationView(finalRow);
 
   if (!finalRow.doneAt) {
     await publishUserEvent(deps.pubsub, orgId, userId, {

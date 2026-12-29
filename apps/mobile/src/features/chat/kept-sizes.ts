@@ -1,3 +1,4 @@
+import { BoundedMap } from "@dougbot/ui/bounded-map";
 /**
  * Sizes a conversation's rows measured, kept in memory while the app runs (nothing is stored anywhere).
  *
@@ -16,16 +17,12 @@ export const MAX_KEPT = 3000;
 /** A height or a width, a table's columns by index, or a part the person opened (`keepOpen`). */
 type Kept = number | Readonly<Record<number, number>> | true;
 
-const kept = new Map<string, Kept>();
+const kept = new BoundedMap<string, Kept>(MAX_KEPT);
 
 function keep(key: string, value: Kept) {
   // Kept again, it becomes the newest: the oldest are the ones not seen for longest.
   kept.delete(key);
   kept.set(key, value);
-  if (kept.size > MAX_KEPT) {
-    const oldest = kept.keys().next();
-    if (!oldest.done) kept.delete(oldest.value);
-  }
 }
 
 export function keptSize(key: string): number | undefined {

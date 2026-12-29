@@ -1,3 +1,4 @@
+import { createSignal } from "@dougbot/client/lib/keyed-listeners";
 import { useSyncExternalStore } from "react";
 import { readValueSync, STORED, writeValue, writeValueSync } from "@/lib/storage";
 import {
@@ -14,8 +15,8 @@ import { watchBridge } from "./native";
  * and a way for any screen to ask for a sync now.
  */
 let settings: WatchSettings | null = null;
-const listeners = new Set<() => void>();
-const syncAsks = new Set<() => void>();
+const listeners = createSignal();
+const syncAsks = createSignal();
 /** The fingerprint of the last payload the watch took: the same one isn't sent again. */
 let lastSent: string | null = null;
 
@@ -27,17 +28,10 @@ export const watchSettings = (): WatchSettings => {
 export function setWatchSettings(patch: Partial<WatchSettings>): void {
   settings = { ...watchSettings(), ...patch };
   writeValueSync(STORED.watch, JSON.stringify(settings));
-  for (const fn of listeners) fn();
+  listeners.notify();
 }
 
-const subscribe = (fn: () => void) => {
-  listeners.add(fn);
-  return () => {
-    listeners.delete(fn);
-  };
-};
-
-export const useWatchSettings = () => useSyncExternalStore(subscribe, watchSettings, watchSettings);
+export const useWatchSettings = () => useSyncExternalStore(listeners.subscribe, watchSettings, watchSettings);
 
 /** Sends the payload unless the watch already has it (`force`: send anyway). True: the watch has it now. */
 export function sendToWatch(json: string, fingerprint: string, force = false): boolean {
@@ -49,15 +43,10 @@ export function sendToWatch(json: string, fingerprint: string, force = false): b
 
 /** Asks the mounted `WatchInbox` to send the state again now, even unchanged. */
 export function requestWatchSync(): void {
-  for (const fn of syncAsks) fn();
+  syncAsks.notify();
 }
 
-export function onWatchSyncRequest(fn: () => void): () => void {
-  syncAsks.add(fn);
-  return () => {
-    syncAsks.delete(fn);
-  };
-}
+export const onWatchSyncRequest = syncAsks.subscribe;
 
 /** Nobody is signed in on this phone any more: the watch forgets the session and every name, and the choices go. */
 export function clearWatchSession(): void {
@@ -65,5 +54,5 @@ export function clearWatchSession(): void {
   void writeValue(STORED.watch, null);
   const payload = signedOutWatchPayload();
   sendToWatch(JSON.stringify(payload), payloadFingerprint(payload));
-  for (const fn of listeners) fn();
+  listeners.notify();
 }

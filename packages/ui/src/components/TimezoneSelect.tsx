@@ -1,6 +1,6 @@
-import { useCallback, useMemo } from "react";
+import { useCallback } from "react";
 import { cx } from "../cx";
-import { filterZones, type ZoneOption, type ZoneRegion, zoneOption, zoneOptions } from "../timezones";
+import { matchesZone, type ZoneOption, type ZoneRegion, zoneOption, zoneOptions } from "../timezones";
 import { SearchSelect } from "./SearchSelect";
 import type { SelectOption } from "./Select";
 
@@ -39,7 +39,7 @@ const zoneRow = (o: ZoneRow) => (
   </>
 );
 
-const zoneMatches = (o: ZoneRow, query: string) => filterZones([o.zone], query).length > 0;
+const zoneMatches = (o: ZoneRow, query: string) => matchesZone(o.zone, query);
 
 /**
  * Our time zone selector (a `SearchSelect`): the trigger says "Horário de Brasília · UTC−3"; the search (city,
@@ -55,15 +55,13 @@ export function TimezoneSelect({
   className,
   ...rest
 }: TimezoneSelectProps) {
-  const suggestedKey = suggested.join(",");
-  // Read each time the list opens (the offsets are live); the lists only change with the suggestions.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: names are stable
+  // Rebuild on open and on language changes.
   const options = useCallback((): ZoneRow[] => {
     const all = zoneOptions(suggested, nameOf);
     const row = (zone: ZoneOption, group: ZoneRegion): ZoneRow => ({ value: zone.zone, label: zone.name, group, zone });
     return [...all.suggested.map((z) => row(z, "suggested")), ...all.rest.map((z) => row(z, z.region))];
-  }, [suggestedKey]);
-  const current = useMemo(() => zoneOption(value || "UTC", nameOf), [value, nameOf]);
+  }, [suggested, nameOf]);
+  const current = zoneOption(value || "UTC", nameOf);
   return (
     <SearchSelect
       {...rest}

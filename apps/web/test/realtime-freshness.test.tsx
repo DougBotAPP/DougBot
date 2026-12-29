@@ -1,9 +1,10 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { setupDom } from "@dougbot/ui/testing/dom";
+import { exhaust } from "@dougbot/ui/testing/property";
 
 setupDom();
 
-import { type Message, NetworkError } from "@dougbot/client";
+import { keys, type Message, NetworkError } from "@dougbot/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { ADA_ID, createFakeApi, ENG_ID, GENERAL_ID, ORG_ID, seedState } from "./fake-api";
 import type { FakeSocket } from "./fake-socket";
@@ -196,4 +197,33 @@ describe("after a reconnect, every screen of the workspace reads again", () => {
     expect(pills()[0]).toBe("Esperando você1");
     expect(bar()).toBeNull();
   });
+});
+
+test("4bc67c7a27: the first socket opening rereads billing limits and setup, and rereads only stale viewer data", async () => {
+  for (const stale of [false, true]) {
+    const { services, sockets } = await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(seedState()) });
+    await settle(5);
+    const qc = services.queryClient;
+    const viewer = qc.getQueryData(keys.me);
+    expect(viewer).toBeDefined();
+    await act(async () => {
+      qc.setQueryData(keys.me, viewer, { updatedAt: Date.now() - (stale ? 60000 : 0) });
+    });
+    const calls = spyOn(qc, "invalidateQueries");
+    try {
+      await act(async () => sockets.last().open());
+      const refreshed = calls.mock.calls.map(([filter]) => filter?.queryKey);
+      exhaust([ORG_ID, "another"], (id) => {
+        for (const key of [keys.limits(id), keys.computerSetup(id)]) {
+          if (id === ORG_ID) expect(refreshed).toContainEqual(key);
+          else expect(refreshed).not.toContainEqual(key);
+        }
+      });
+      if (stale) expect(refreshed).toContainEqual(keys.me);
+      else expect(refreshed).not.toContainEqual(keys.me);
+    } finally {
+      calls.mockRestore();
+      cleanup();
+    }
+  }
 });

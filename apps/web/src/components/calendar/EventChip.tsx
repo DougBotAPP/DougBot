@@ -1,7 +1,6 @@
-import type { RoutineTarget } from "@dougbot/client";
-import { useChannels } from "@dougbot/client";
-import { type CalItem, type RsvpStatus, shortDay } from "@dougbot/client/lib/calendar";
-import { formatTime } from "@dougbot/client/lib/format";
+import { type RoutineTarget, useChannels } from "@dougbot/client";
+import { type CalItem, type RsvpStatus, sameDay, shortDay } from "@dougbot/client/lib/calendar";
+import type { CalendarClock } from "@dougbot/client/lib/zone-clock";
 import { appearanceStyle, Button, cx, Icon, Popover } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
 import type { CSSProperties, ReactNode, PointerEvent as ReactPointerEvent } from "react";
@@ -31,10 +30,11 @@ export function useAccent(item: CalItem): CSSProperties {
 }
 
 /** "09:00–10:00"; a routine run or a reminder is a moment: "09:00". */
-export const timeRange = (locale: string, it: CalItem) =>
-  it.kind === "routine" || it.kind === "reminder"
-    ? formatTime(locale, it.start.toISOString())
-    : `${formatTime(locale, it.start.toISOString())}–${formatTime(locale, it.end.toISOString())}`;
+function timeRange(locale: string, it: CalItem, clock: CalendarClock) {
+  const start = clock.time(locale, it.start);
+  const end = it.kind === "routine" || it.kind === "reminder" ? "" : `–${clock.time(locale, it.end)}`;
+  return { start, end, text: start + end };
+}
 
 /** How often a routine band runs: "a cada hora", "a cada 15 min", "6× por dia". */
 export function useCadence() {
@@ -48,9 +48,6 @@ export function useCadence() {
     return t("calendar.perDay", { count: Math.round((it.runs?.length ?? 0) / spanDays) });
   };
 }
-
-/** "seg, 12 out". */
-export const dayLabel = shortDay;
 
 /** A moment (a routine's run, a reminder) is over once its time came; anything else once it ended. */
 const isOver = (item: CalItem, now: Date) =>
@@ -73,7 +70,9 @@ export function EventChip({
   details,
   onPointerDown,
   resizeHandle,
+  clock,
 }: {
+  clock: CalendarClock;
   item: CalItem;
   /**
    * `block` a meeting in the hour grid (its title, then its time where there's room), `run` a moment there (a
@@ -97,8 +96,8 @@ export function EventChip({
   const accent = useAccent(item);
   const band = Boolean(item.runs);
   const bar = item.allDay && !band;
-  const at = (d: Date) => formatTime(i18n.language, d.toISOString());
-  const time = day ? at(day.at) : bar ? t("calendar.allDay") : timeRange(i18n.language, item);
+  const hours = !day && !bar ? timeRange(i18n.language, item, clock) : null;
+  const time = day ? clock.time(i18n.language, day.at) : (hours?.text ?? t("calendar.allDay"));
   const title =
     item.kind === "deadline" ? t("calendar.deadline", { number: item.issueNumber, title: item.title }) : item.title;
   const label = bar
@@ -124,10 +123,10 @@ export function EventChip({
   );
   const range = (
     <span className="cal-chip__time tabular">
-      {variant === "block" && item.kind === "event" ? (
+      {variant === "block" && item.kind === "event" && hours ? (
         <>
-          {at(item.start)}
-          <span className="cal-chip__end">{`–${at(item.end)}`}</span>
+          {hours.start}
+          <span className="cal-chip__end">{hours.end}</span>
         </>
       ) : (
         time
@@ -195,7 +194,9 @@ export function ItemDetails({
   onDelete,
   onCancel,
   rsvp,
+  clock,
 }: {
+  clock: CalendarClock;
   item: CalItem;
   onEdit?: () => void;
   onDelete?: () => void;
@@ -209,6 +210,8 @@ export function ItemDetails({
   const actors = useActors();
   const cadence = useCadence();
   const channels = useChannels(org.id);
+  const first = clock.day(item.start);
+  const last = item.runs && clock.day(new Date(+item.end - 1));
   const target = (tg: RoutineTarget) => {
     if (tg.type === "channel") return `#${channels.data?.find((c) => c.id === tg.channelId)?.name ?? ""}`;
     if (tg.type === "conversation") {
@@ -236,12 +239,10 @@ export function ItemDetails({
           : item.title}
       </span>
       <span className="small muted">
-        {dayLabel(i18n.language, item.start)}
-        {item.runs
-          ? `${item.end.getTime() - item.start.getTime() > 86_400_000 ? ` – ${dayLabel(i18n.language, new Date(item.end.getTime() - 1))}` : ""} · ${cadence(item)}`
-          : item.allDay
-            ? ` · ${t("calendar.allDay")}`
-            : ` · ${timeRange(i18n.language, item)}`}
+        {shortDay(i18n.language, first)}
+        {last && !sameDay(first, last) && ` – ${shortDay(i18n.language, last)}`}
+        {" · "}
+        {item.runs ? cadence(item) : item.allDay ? t("calendar.allDay") : timeRange(i18n.language, item, clock).text}
         {item.kind === "event" && item.recurring && (
           <>
             {" · "}
@@ -342,7 +343,7 @@ export function ItemDetails({
         )}
         {onEdit && (
           <Button size="sm" variant="primary" icon="edit" onClick={onEdit}>
-            {t("calendar.edit")}
+            {t("common.edit")}
           </Button>
         )}
       </div>

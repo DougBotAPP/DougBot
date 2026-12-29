@@ -1,12 +1,11 @@
 import { afterEach, expect, test } from "bun:test";
 import { schema } from "@dougbot/db";
-import { browser, createTestServer, joinByInvitation, seedOrg, signUp, type TestServer } from "./harness";
+import { browser, joinByInvitation, seedOrg, serverEach, signUp } from "./harness";
 
-let t: TestServer;
-afterEach(() => t.close());
+const createTestServer = serverEach(afterEach);
 
 test("search context follows the visible timeline or thread, even between messages with the same timestamp", async () => {
-  t = await createTestServer();
+  const t = await createTestServer();
   const owner = browser(t);
   await signUp(owner, "owner@example.com");
   const { orgId, agentId, channelId } = await seedOrg(owner);
@@ -58,7 +57,7 @@ test("search context follows the visible timeline or thread, even between messag
 });
 
 test("search context rechecks the place even for a known id, including admins outside a DM", async () => {
-  t = await createTestServer();
+  const t = await createTestServer();
   const owner = browser(t);
   await signUp(owner, "owner@example.com");
   const { orgId, agentId, channelId } = await seedOrg(owner);

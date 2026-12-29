@@ -36,6 +36,7 @@ import { addRunStep, replyThreadOf } from "../runs";
 import { injectableChannels } from "../search";
 import { skillWords } from "../skill-name";
 import type { ToolContext } from "../tools/types";
+import { messageAuthors } from "../user-names";
 import { workingsOpenInRun } from "../workings";
 import { isPersonalWorkspace } from "../workspace-mode";
 import {
@@ -66,7 +67,6 @@ const {
   messages,
   skillRevisions,
   skills,
-  users,
 } = schema;
 
 export const LEARN_DEFAULTS = { maxPerAgentDay: 20, minToolCalls: 6, skillAfter: 3 };
@@ -268,13 +268,34 @@ export async function afterTurnDone(
         ? Promise.resolve({ ids: [] as string[], counted: true })
         : injectedHowTos(db, run),
     ]);
-    // Once per run, however many turns it ends: a run that took more messages is still one reuse.
     if (usedHowTos.length > 0 && !counted) {
-      await db
-        .update(contextItems)
-        .set({ recurrence: sql`${contextItems.recurrence} + 1`, updatedAt: new Date() })
-        .where(inArray(contextItems.id, usedHowTos));
-      await addRunStep(db, run, "context", { [HOW_TOS_COUNTED]: true });
+      // Two workers can finish different turns before either has appended the mark.
+      // Lock just this run, recheck after waiting and commit the count with its mark.
+      await db.transaction(async (tx) => {
+        const [current] = await tx
+          .select({ id: agentRuns.id })
+          .from(agentRuns)
+          .where(and(eq(agentRuns.orgId, run.orgId), eq(agentRuns.id, run.id)))
+          .for("no key update");
+        if (!current) return;
+        const [done] = await tx
+          .select({ id: agentRunSteps.id })
+          .from(agentRunSteps)
+          .where(
+            and(
+              eq(agentRunSteps.runId, run.id),
+              eq(agentRunSteps.kind, "context"),
+              sql`${agentRunSteps.data} -> ${HOW_TOS_COUNTED}::text = 'true'::jsonb`,
+            ),
+          )
+          .limit(1);
+        if (done) return;
+        await tx
+          .update(contextItems)
+          .set({ recurrence: sql`${contextItems.recurrence} + 1`, updatedAt: new Date() })
+          .where(and(eq(contextItems.orgId, run.orgId), inArray(contextItems.id, usedHowTos)));
+        await addRunStep(tx, run, "context", { [HOW_TOS_COUNTED]: true });
+      });
     }
     // A skill made or changed in the turn: "Aprendi a fazer isso" may follow (ADR 0120, addendum 2026-11-20). Keyed by
     // the calls so far: a later turn of the same run that changes another skill queues again.
@@ -306,9 +327,13 @@ export async function afterTurnDone(
 /** A failed call, then the same tool working later, in a run of at least `min` calls. */
 export function fixedAfterFailing(calls: RunCall[], min: number) {
   if (calls.length < min) return false;
-  return calls.some(
-    (c, i) => c.result?.isError && calls.slice(i + 1).some((d) => d.name === c.name && d.result && !d.result.isError),
-  );
+  const failed = new Set<string>();
+  for (const { name, result } of calls) {
+    if (!result) continue;
+    if (result.isError) failed.add(name);
+    else if (failed.has(name)) return true;
+  }
+  return false;
 }
 
 /** `search_context` brought its own earlier steps for this task. */
@@ -922,22 +947,9 @@ async function conversationOf(db: Database, run: typeof agentRuns.$inferSelect) 
     .orderBy(desc(messages.createdAt), desc(messages.id))
     .limit(LEARN_MESSAGES + 6);
   const list = rows.reverse();
-  const people = [...new Set(list.flatMap((m) => (m.authorUserId ? [m.authorUserId] : [])))];
-  const team = [...new Set(list.flatMap((m) => (m.authorAgentId ? [m.authorAgentId] : [])))];
-  const [names, handles] = await Promise.all([
-    people.length
-      ? db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, people))
-      : Promise.resolve([]),
-    team.length
-      ? db.select({ id: agents.id, handle: agents.handle }).from(agents).where(inArray(agents.id, team))
-      : Promise.resolve([]),
-  ]);
-  const nameOf = new Map<string, string>([
-    ...names.map((u) => [u.id, u.name] as [string, string]),
-    ...handles.map((a) => [a.id, `@${a.handle}`] as [string, string]),
-  ]);
+  const { name } = await messageAuthors(db, run.orgId, list);
   return {
     messages: list,
-    names: new Map(list.map((m) => [m.id, nameOf.get(m.authorUserId ?? m.authorAgentId ?? "") ?? "someone"])),
+    names: new Map(list.map((m) => [m.id, name(m) ?? "someone"])),
   };
 }

@@ -1,4 +1,15 @@
-import { cx, FactLine, Icon, type IconName, type LineFact, useDragScroll } from "@dougbot/ui";
+import {
+  Button,
+  cx,
+  FactLine,
+  Icon,
+  type IconName,
+  Input,
+  type LineFact,
+  MenuItem,
+  MenuSeparator,
+  useDragScroll,
+} from "@dougbot/ui";
 import {
   type HTMLAttributes,
   type MouseEvent as ReactMouseEvent,
@@ -355,6 +366,137 @@ export function CardFace({
   );
 }
 
+/** Enter or blur accepts the name exactly once. Escape cancels it. */
+export function NameField({
+  label,
+  start,
+  className = "issues-col__rename",
+  onDone,
+}: {
+  label: string;
+  start: string;
+  className?: string;
+  onDone: (name: string | null) => void;
+}) {
+  const [name, setName] = useState(start);
+  const gone = useRef(false);
+  const done = (value: string | null) => {
+    if (gone.current) return;
+    gone.current = true;
+    onDone(value);
+  };
+  return (
+    <Input
+      className={className}
+      aria-label={label}
+      value={name}
+      maxLength={80}
+      autoFocus
+      onChange={(e) => setName(e.target.value)}
+      onBlur={() => done(name.trim() || null)}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") done(name.trim() || null);
+        if (e.key === "Escape") done(null);
+      }}
+    />
+  );
+}
+
+/** The inline form stays open for consecutive additions. */
+export function BoardAdd({
+  action,
+  label,
+  maxLength,
+  className,
+  block = true,
+  onAdd,
+}: {
+  action: string;
+  label: string;
+  maxLength: number;
+  className?: string;
+  block?: boolean;
+  onAdd: (name: string) => void;
+}) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState("");
+  if (!open) {
+    return (
+      <Button
+        variant="ghost"
+        icon="plus"
+        block={block}
+        size={block ? undefined : "sm"}
+        className={className}
+        onClick={() => setOpen(true)}
+      >
+        {action}
+      </Button>
+    );
+  }
+  return (
+    <form
+      className="plan-add__form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!name.trim()) return;
+        onAdd(name.trim());
+        setName("");
+      }}
+    >
+      <Input
+        aria-label={label}
+        placeholder={label}
+        value={name}
+        maxLength={maxLength}
+        autoFocus
+        onChange={(e) => setName(e.target.value)}
+        onKeyDown={(e) => e.key === "Escape" && setOpen(false)}
+      />
+      <span className="plan-add__acts">
+        <Button type="submit" size="sm" disabled={!name.trim()}>
+          {action}
+        </Button>
+        <Button
+          size="sm"
+          variant="ghost"
+          iconOnly
+          icon="close"
+          aria-label={t("common.close")}
+          onClick={() => setOpen(false)}
+        />
+      </span>
+    </form>
+  );
+}
+
+/** Computing destinations and translating their labels belongs inside the open menu. */
+export function MoveItems<T extends { id: string; go: () => void }>({
+  moves,
+  separate = true,
+  children,
+  icon,
+}: {
+  moves: () => T[];
+  separate?: boolean;
+  children: (move: T) => ReactNode;
+  icon?: (move: T) => IconName;
+}) {
+  const options = moves();
+  if (!options.length) return null;
+  return (
+    <>
+      {separate && <MenuSeparator />}
+      {options.map((m) => (
+        <MenuItem key={m.id} icon={icon?.(m) ?? "move"} onSelect={m.go}>
+          {children(m)}
+        </MenuItem>
+      ))}
+    </>
+  );
+}
+
 /** `ids` with `id` taken out and put back at `index` among the others: what a list dropped there makes the order. */
 export function orderAfterDrop(ids: readonly string[], id: string, index: number): string[] {
   const rest = ids.filter((x) => x !== id);
@@ -394,13 +536,13 @@ export function useListDrag({
 }: {
   ids: readonly string[];
   enabled: boolean;
-  onOrder: (next: string[]) => void;
+  onOrder: (id: string, index: number) => void;
   onAway?: (id: string, where: string) => void;
 }) {
   const [drop, setDrop] = useState<{ id: string; where: "before" | "after" } | null>(null);
   const [lifted, setLifted] = useState<string | null>(null);
-  const latest = useRef({ ids, onOrder, onAway });
-  latest.current = { ids, onOrder, onAway };
+  const latest = useRef({ ids, onOrder, onAway, enabled });
+  latest.current = { ids, onOrder, onAway, enabled };
   const stop = useRef<(() => void) | null>(null);
   useEffect(() => () => stop.current?.(), []);
 
@@ -525,18 +667,21 @@ export function useListDrag({
       stop.current = null;
       setLifted(null);
       setDrop(null);
-      if (!started) return;
+      if (!started || !commit) return;
       // The press that ends a drag isn't a click on what is under it (the name it would rename).
       const swallow = (click: MouseEvent) => {
+        if (!(click.target instanceof Node && wrap.contains(click.target))) return;
         click.stopPropagation();
         click.preventDefault();
       };
       document.addEventListener("click", swallow, { capture: true, once: true });
       window.setTimeout(() => document.removeEventListener("click", swallow, true), 0);
-      if (!commit) return;
-      if (away) return latest.current.onAway?.(id, away);
-      const next = orderAfterDrop(latest.current.ids, id, index);
-      if (next.join() !== latest.current.ids.join()) latest.current.onOrder(next);
+      const { ids, onOrder, onAway, enabled } = latest.current;
+      const from = ids.indexOf(id);
+      if (!enabled || from < 0) return;
+      if (away) return onAway?.(id, away);
+      const to = Math.min(index, ids.length - 1);
+      if (from !== to) onOrder(id, to);
     };
     const onMove = (m: PointerEvent) => {
       if (m.pointerId !== pointerId) return;

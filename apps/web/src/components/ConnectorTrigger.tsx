@@ -1,37 +1,25 @@
-import type { CustomServer, Routine, RoutineConnectorTrigger } from "@dougbot/client";
+/**
+ * "Quando chegar um email no MillionSend" (ADR 0130): the connection, the inbox's address (any inbox when empty) and
+ * the same optional filters as a mailbox's (de, assunto contém).
+ */
+import type { CustomServer, RoutineConnectorTrigger } from "@dougbot/client";
 import { useAgentScopes, useCustomServers } from "@dougbot/client";
+import { type ConnectorDraft as ConnectorTriggerDraft, MILLIONSEND_EMAIL } from "@dougbot/client/lib/routine-form";
 import { connectionReader, triggerChoices } from "@dougbot/client/lib/routines";
 import { Field, Input, Select } from "@dougbot/ui";
-import type { TFunction } from "i18next";
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { AddressList } from "@/components/AddressList";
 import { AgentAccessNote } from "@/components/EmailTrigger";
 import { useOrg } from "@/components/org-context";
 
-/**
- * "Quando chegar um email no MillionSend" (ADR 0130): the connection, the inbox's address (any inbox when empty) and
- * the same optional filters as a mailbox's (de, assunto contém).
- */
-export interface ConnectorTriggerDraft {
-  connectionId: string;
-  filter: RoutineConnectorTrigger["filter"];
-}
-
-export const MILLIONSEND_EMAIL: RoutineConnectorTrigger["event"] = "millionsend.email.received";
+export type { ConnectorTriggerDraft };
 
 /** The workspace's connections whose received email can start a routine. */
 export function useEmailEventConnections(orgId: string): CustomServer[] {
   const servers = useCustomServers(orgId);
   return (servers.data ?? []).filter((s) => s.events?.includes(MILLIONSEND_EMAIL));
 }
-
-/** Only the filters that say something. */
-export const cleanConnectorFilter = (f: RoutineConnectorTrigger["filter"]): RoutineConnectorTrigger["filter"] => ({
-  ...(f.to?.trim() ? { to: f.to.trim().toLowerCase() } : {}),
-  ...(f.from?.length ? { from: f.from } : {}),
-  ...(f.subject?.trim() ? { subject: f.subject.trim() } : {}),
-});
 
 export function ConnectorTriggerFields({
   value,
@@ -106,11 +94,4 @@ export function ConnectorTriggerFields({
       </Field>
     </div>
   );
-}
-
-/** "Quando chegar um email em vendas@loja.com", or in any MillionSend inbox. */
-export function connectorWhen(t: TFunction, routine: Routine) {
-  if (routine.trigger.type !== "connector") return "";
-  const to = routine.trigger.filter.to;
-  return to ? t("mail.routine.when", { address: to }) : t("mail.routine.whenMillionSend");
 }

@@ -1,5 +1,5 @@
 import type { MemberPresence, OrgRole, Role } from "../api/types";
-import { isRightHand } from "./right-hand";
+import { isRightHand } from "./right-hand-id";
 
 interface GroupPerson {
   userId: string;
@@ -27,9 +27,12 @@ export interface MemberGroup<P, A> {
 /** The color of a person's name in a conversation: the mark of their highest role; an owner's is the owners' mark. */
 export function memberRoleColor(person: Pick<GroupPerson, "role" | "roleIds">, roles: OrgRole[]) {
   if (person.role === "owner") return "violet";
-  const top = roles
-    .filter((r) => r.kind !== "everyone" && person.roleIds?.includes(r.id))
-    .sort((a, b) => a.position - b.position)[0];
+  if (!person.roleIds?.length) return undefined;
+  let top: OrgRole | undefined;
+  for (const role of roles) {
+    if (role.kind !== "everyone" && (!top || role.position < top.position) && person.roleIds.includes(role.id))
+      top = role;
+  }
   return top?.color;
 }
 
@@ -72,23 +75,28 @@ export function memberGroups<P extends GroupPerson, A extends GroupAgent>({
       (top ? (byRole.get(top.id) as P[]) : online).push(p);
     }
   }
-  const sortedAgents = [...agents].sort(
-    (a, b) =>
-      Number(isRightHand(b)) - Number(isRightHand(a)) || Number(busy(b.id)) - Number(busy(a.id)) || byName(a, b),
-  );
+  const away: A[] = [];
+  // Right hand first, then busy within each class. Each presence lookup runs once.
+  const active: [A[], A[], A[], A[]] = [[], [], [], []];
+  for (const a of agents) {
+    if (agentOff(a.id)) away.push(a);
+    else {
+      const bucket = isRightHand(a) ? (busy(a.id) ? 0 : 1) : busy(a.id) ? 2 : 3;
+      active[bucket].push(a);
+    }
+  }
+  const sortedAgents = active.flatMap((list) => list.sort(byName));
   const person = (ps: P[]) => ps.map((p): MemberRow<P, A> => ({ kind: "person", person: p }));
   const agent = (list: A[]) => list.map((a): MemberRow<P, A> => ({ kind: "agent", agent: a }));
   const named = (r: MemberRow<P, A>) => (r.kind === "person" ? r.person : r.agent);
   const groups: MemberGroup<P, A>[] = [
     { key: "owner", rows: person(owner) },
     ...hoisted.map((r) => ({ key: `role:${r.id}`, role: r, rows: person(byRole.get(r.id) ?? []) })),
-    { key: "agents", rows: agent(sortedAgents.filter((a) => !agentOff(a.id))) },
+    { key: "agents", rows: agent(sortedAgents) },
     { key: "online", rows: person(online) },
     {
       key: "offline",
-      rows: [...person(offline), ...agent(agents.filter((a) => agentOff(a.id)))].sort((a, b) =>
-        byName(named(a), named(b)),
-      ),
+      rows: [...person(offline), ...agent(away)].sort((a, b) => byName(named(a), named(b))),
     },
   ];
   return groups.filter((g) => g.rows.length > 0);
@@ -103,11 +111,17 @@ export function sheetGroups<W extends { kind: "person" | "agent"; name: string }
   found: W[],
   off: (w: W) => boolean,
 ) {
-  const of = (list: W[], key: "agents" | "people" | "offline") =>
-    list.filter((w) => (key === "offline" ? off(w) : !off(w) && (w.kind === "agent") === (key === "agents")));
-  return (["agents", "people", "offline"] as const).map((key) => ({
-    key,
-    count: of(all, key).length,
-    rows: key === "offline" ? of(found, key).sort(byName) : of(found, key),
-  }));
+  const group = (key: "agents" | "people" | "offline") => ({ key, count: 0, rows: [] as W[] });
+  const agents = group("agents"),
+    people = group("people"),
+    offline = group("offline");
+  const home = (w: W) => (off(w) ? offline : w.kind === "agent" ? agents : people);
+  for (const w of all) {
+    const g = home(w);
+    g.count++;
+    if (all === found) g.rows.push(w);
+  }
+  if (all !== found) for (const w of found) home(w).rows.push(w);
+  offline.rows.sort(byName);
+  return [agents, people, offline];
 }

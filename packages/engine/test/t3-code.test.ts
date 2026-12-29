@@ -24,16 +24,13 @@ import {
   toolKind,
 } from "../src";
 import { toolDetail } from "../src/tool-detail";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, type Fixture, setupEach } from "./fixtures";
 import { fakeRunner, pairMachine } from "./machine-fixtures";
 
-let f: Fixture;
-afterEach(async () => {
-  await f?.close();
-  f = undefined as never;
-});
+const setup = setupEach(afterEach);
 
 async function makeRun(
+  f: Fixture,
   agentId: string,
   userId: string,
 ): Promise<{ ctx: ToolContext; run: typeof schema.agentRuns.$inferSelect }> {
@@ -86,7 +83,7 @@ describe("T3 Code orchestration engine module (ADR doug-0137)", () => {
   });
 
   test("authorizedT3Accounts enforces active status, useOrder, and ADR 0059 §3 owner privacy", async () => {
-    f = await setup();
+    const f = await setup();
     const bob = await addMember(f.db, f.org.id, "member", "Bob");
     const paired = await pairMachine({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, { name: "Dev Mac" });
 
@@ -170,7 +167,7 @@ describe("T3 Code orchestration engine module (ADR doug-0137)", () => {
   });
 
   test("createT3CodeToolSource gates on coder role & protocol 78, mirrors accounts, handles steer/wait/pending/untrustedBlock/audit", async () => {
-    f = await setup({ machines: true });
+    const f = await setup({ machines: true });
     const hub = f.machineHub as MachineHub;
     await ensureRightHand(f.db, f.org.id);
     const [rightHand] = await f.db
@@ -266,9 +263,9 @@ describe("T3 Code orchestration engine module (ADR doug-0137)", () => {
     };
 
     const source = createT3CodeToolSource({ machines: caller, pubsub: f.pubsub });
-    const juninRun = await makeRun(junin.id, f.owner.id);
-    const nonCoderRun = await makeRun(nonCoder.id, f.owner.id);
-    const rhRun = rightHand ? await makeRun(rightHand.id, f.owner.id) : null;
+    const juninRun = await makeRun(f, junin.id, f.owner.id);
+    const nonCoderRun = await makeRun(f, nonCoder.id, f.owner.id);
+    const rhRun = rightHand ? await makeRun(f, rightHand.id, f.owner.id) : null;
 
     // Older runner (protocol 77): gracefully returns no t3_* tools
     expect(await source.tools(juninRun.ctx)).toEqual([]);

@@ -6,7 +6,8 @@ import { can, getMembership } from "./organizations";
 import { chosenAudience, personBehindCall, routineCreatorOfCall, visibleToField, wikiActorOfCall } from "./requester";
 import { isRightHand } from "./right-hand";
 import { audienceOfConversation } from "./task-access";
-import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
+import { failed, str, withToolErrors } from "./tools/output";
+import type { ToolContext, ToolDefinition, ToolSource } from "./tools/types";
 import {
   appendToWikiPage,
   createWikiPage,
@@ -26,12 +27,6 @@ const WIKI_PERSONAL = {
   search_wiki:
     "Search this workspace's wiki (what the person keeps written down: notes, decisions, how-tos, lists). Returns pages with their [[link]] to cite.",
 };
-
-const str = (v: unknown) => (typeof v === "string" ? v : "");
-const failed = (error: unknown): ToolOutput => ({
-  content: `Failed: ${error instanceof Error ? error.message : String(error)}`,
-  isError: true,
-});
 
 /** Shown when an agent tries to write with nobody who could have asked. */
 export const WIKI_WRITE_REFUSAL =
@@ -101,28 +96,24 @@ export function createWikiToolSource(deps: Omit<WikiDeps, "db">): ToolSource {
         required: ["query"],
         additionalProperties: false,
       },
-      async execute(input, ctx) {
-        try {
-          const actor = await wikiActorOfCall(ctx);
-          const { pages, held } = await searchWikiForRun(wiki(ctx), actor, ctx.orgId, str(input.query), 8);
-          const note =
-            held && (await sendHeldToDm({ db: ctx.db, pubsub: deps.pubsub }, heldRun(ctx))) ? RESTRICTED_HERE : "";
-          if (pages.length === 0) return { content: note || "No wiki pages match." };
-          return {
-            content: [
-              note,
-              ...pages.map(
-                (p) =>
-                  `- [[${p.title}]] (${p.folder ? `${p.folder}/` : ""}${p.slug}, v${p.version}): ${cutText(p.body.replace(/\s+/g, " "), 200)}`,
-              ),
-            ]
-              .filter(Boolean)
-              .join("\n"),
-          };
-        } catch (error) {
-          return failed(error);
-        }
-      },
+      execute: withToolErrors(async (input, ctx) => {
+        const actor = await wikiActorOfCall(ctx);
+        const { pages, held } = await searchWikiForRun(wiki(ctx), actor, ctx.orgId, str(input.query), 8);
+        const note =
+          held && (await sendHeldToDm({ db: ctx.db, pubsub: deps.pubsub }, heldRun(ctx))) ? RESTRICTED_HERE : "";
+        if (pages.length === 0) return { content: note || "No wiki pages match." };
+        return {
+          content: [
+            note,
+            ...pages.map(
+              (p) =>
+                `- [[${p.title}]] (${p.folder ? `${p.folder}/` : ""}${p.slug}, v${p.version}): ${cutText(p.body.replace(/\s+/g, " "), 200)}`,
+            ),
+          ]
+            .filter(Boolean)
+            .join("\n"),
+        };
+      }),
     },
     {
       name: "read_wiki_page",
@@ -134,39 +125,35 @@ export function createWikiToolSource(deps: Omit<WikiDeps, "db">): ToolSource {
         required: ["page"],
         additionalProperties: false,
       },
-      async execute(input, ctx) {
-        try {
-          const actor = await wikiActorOfCall(ctx);
-          if (
-            (await wikiPageHeld(ctx.db, actor, ctx.orgId, str(input.page))) &&
-            (await sendHeldToDm({ db: ctx.db, pubsub: deps.pubsub }, heldRun(ctx)))
-          ) {
-            return { content: RESTRICTED_HERE };
-          }
-          const p = await getWikiPage(ctx.db, actor, ctx.orgId, str(input.page));
-          await recordWikiReads(ctx.db, {
-            orgId: ctx.orgId,
-            agentId: ctx.agentId,
-            runId: ctx.runId,
-            channelId: ctx.channelId,
-            pageIds: [p.id],
-            kind: "opened",
-          });
-          const backlinks = p.backlinks.filter((b) => b.kind === "page").map((b) => `[[${b.title}]]`);
-          return {
-            content: [
-              `# ${p.title} (slug ${p.slug}, version ${p.version}${p.folder ? `, folder ${p.folder}` : ""}${p.locked ? ", locked" : ""}${p.canEdit ? "" : ", read-only for you"})`,
-              p.tags.length ? `Tags: ${p.tags.join(", ")}` : "",
-              cutText(p.body, 40_000),
-              backlinks.length ? `Linked from: ${backlinks.join(", ")}` : "",
-            ]
-              .filter(Boolean)
-              .join("\n\n"),
-          };
-        } catch (error) {
-          return failed(error);
+      execute: withToolErrors(async (input, ctx) => {
+        const actor = await wikiActorOfCall(ctx);
+        if (
+          (await wikiPageHeld(ctx.db, actor, ctx.orgId, str(input.page))) &&
+          (await sendHeldToDm({ db: ctx.db, pubsub: deps.pubsub }, heldRun(ctx)))
+        ) {
+          return { content: RESTRICTED_HERE };
         }
-      },
+        const p = await getWikiPage(ctx.db, actor, ctx.orgId, str(input.page));
+        await recordWikiReads(ctx.db, {
+          orgId: ctx.orgId,
+          agentId: ctx.agentId,
+          runId: ctx.runId,
+          channelId: ctx.channelId,
+          pageIds: [p.id],
+          kind: "opened",
+        });
+        const backlinks = p.backlinks.filter((b) => b.kind === "page").map((b) => `[[${b.title}]]`);
+        return {
+          content: [
+            `# ${p.title} (slug ${p.slug}, version ${p.version}${p.folder ? `, folder ${p.folder}` : ""}${p.locked ? ", locked" : ""}${p.canEdit ? "" : ", read-only for you"})`,
+            p.tags.length ? `Tags: ${p.tags.join(", ")}` : "",
+            cutText(p.body, 40_000),
+            backlinks.length ? `Linked from: ${backlinks.join(", ")}` : "",
+          ]
+            .filter(Boolean)
+            .join("\n\n"),
+        };
+      }),
     },
     {
       name: "create_wiki_page",

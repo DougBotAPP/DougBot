@@ -1,5 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import type { DeviceAudience, DeviceStatus, PhoneDevice } from "@dougbot/client";
+import { waitEndedText } from "@dougbot/client/lib/devices";
+import { LOCALE_CODES } from "@dougbot/i18n/locale";
+import { array, exhaust, forAll, pick, tuple } from "@dougbot/ui/testing/property";
+import i18next from "i18next";
 import { placeOf, subtitleOf } from "../../src/features/activity/logic";
 import {
   androidStage,
@@ -18,6 +22,7 @@ import {
   statusView,
   thisPhoneOn,
 } from "../../src/features/devices/logic";
+import { FEATURES } from "../../src/features/i18n/locales";
 import { translator } from "./fixtures";
 
 const when = { time: () => "14:10", short: () => "14:02" };
@@ -291,4 +296,88 @@ describe("notices, waits and facts", async () => {
     );
     expect(pt("mobile.devices.connect.appConnected", { name: "Mac mini da Ana" })).toBe("Conectado: Mac mini da Ana");
   });
+});
+
+test("d6d744a424: notices name the device without assuming it belongs to the reader", async () => {
+  const i18n = i18next.createInstance();
+  await i18n.init({
+    fallbackLng: false,
+    resources: Object.fromEntries(LOCALE_CODES.map((code) => [code, { translation: { mobile: FEATURES[code] } }])),
+  });
+  const ownership = /\b(your|seu|tu|votre|dein|tuo|je|milikmu)\b|あなたの|내 |你的|cihazınız|twoje|ваше/iu;
+  exhaust(LOCALE_CODES, (code) => {
+    for (const kind of ["device.in_use", "device.waiting", "device.access_request"] as const) {
+      const notice = deviceNoticeOf({ kind, source: { label: "Box-5" } });
+      if (!notice) throw Error(kind);
+      for (const person of ["", "Rui"]) {
+        const title = deviceNoticeTitle(i18n.getFixedT(code), notice, "Lia", person, "Acme");
+        expect(title).toContain("Box-5");
+        expect(title).toContain("Lia");
+        expect(title.includes("Rui")).toBe(Boolean(person));
+        expect(title).not.toMatch(ownership);
+      }
+    }
+  });
+});
+
+test("a saved device wait keeps the phone and its host with nested or flat metadata", () => {
+  for (const state of ["waiting", "back", "denied", "retried", "stopped", "gave_up", "allowed", "moved_on", "left"]) {
+    const flat = { deviceName: "Pixel", hostName: "Host", state, runId: "r" };
+    const nested = { device: { id: "p", kind: "phone", name: "Pixel", hostName: "Host" }, state, runId: "r" };
+    for (const raw of [flat, nested, { ...nested, ...flat }]) {
+      expect(deviceWaitOf({ deviceWait: raw })).toMatchObject({
+        device: "Pixel",
+        host: "Host",
+        runId: "r",
+        state,
+        over: state !== "waiting",
+      });
+    }
+  }
+});
+
+test("legacy device waits retain aliases and treat unknown final states as closed", () => {
+  for (const state of [undefined, "waiting", "future_end", "back"]) {
+    const raw = { deviceName: "X", host: "Old", code: "locked", state };
+    for (const meta of [{ deviceWait: raw }, { brainUnavailable: { ...raw, kind: "device" } }])
+      expect(deviceWaitOf(meta)).toMatchObject({
+        device: "X",
+        host: "Old",
+        reason: "locked",
+        over: !!state && state !== "waiting",
+      });
+    expect(deviceWaitOf({ deviceWait: null, brainUnavailable: { ...raw, kind: "other" } })).toBeNull();
+  }
+});
+
+test("setup picks the first matching physical phone or the only one on the platform", () => {
+  const platform = pick(["ios", "android"] as const);
+  const model = pick(["Pixel 8", "PIXEL-8", "Pixel 9", "iPhone16", "iPhone 16", ""]);
+  const normalize = (s: string) => s.toUpperCase().replaceAll(" ", "").replaceAll("-", "");
+  forAll(
+    tuple(platform, model, array(tuple(platform, model, pick(["device", "emulator"] as const)))),
+    ([os, wanted, data]) => {
+      const phones = data.map(([platform, model, phoneKind], i) =>
+        phone({ id: String(i), platform, model, phoneKind }),
+      );
+      const eligible = phones.filter((p) => p.platform === os && p.phoneKind === "device");
+      const match = eligible.find((p) => wanted && normalize(p.model) === normalize(wanted));
+      expect(thisPhoneOn(phones, os, wanted)).toBe(match ?? (eligible.length === 1 ? eligible[0] : null));
+    },
+  );
+});
+
+test("a denial, stop or timeout never tells the phone user the device came back", async () => {
+  for (const lang of ["en", "pt-BR"] as const) {
+    const t = await translator(lang, false);
+    const back = waitEndedText(t, { deviceName: "Pixel", state: "back" });
+    expect(back).toContain("Pixel");
+    for (const state of ["denied", "stopped", "gave_up", "moved_on", "left", "retried", "allowed", "unknown"]) {
+      const info = deviceWaitOf({ deviceWait: { state, device: { name: "Pixel" } } });
+      if (!info?.over) throw Error(state);
+      const line = waitEndedText(t, { state: info.state, deviceName: info.device });
+      expect(line).not.toBe(back);
+      expect(line).not.toContain("devices.wait.");
+    }
+  }
 });

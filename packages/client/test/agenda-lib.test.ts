@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { array, bool, forAll, int, record } from "@dougbot/ui/testing/property";
 import type { Agenda, AgendaEvent, AgendaTask } from "../src/api/types";
 import {
   agendaDay,
@@ -287,4 +288,112 @@ describe("a timed event on my agenda", () => {
     expect(advice?.next?.end.toISOString()).toBe("2027-03-28T01:15:00.000Z");
     expect(advice?.next && slotClock("pt-BR", zone, advice.next.end, "2027-03-28")).toBe("02:15");
   });
+});
+
+test("fitting tasks agrees with checking every quarter hour, including partial steps and overlapping appointments", () => {
+  const appointment = record({ start: int(500, 850), duration: int(1, 100), done: bool });
+  forAll(
+    record({
+      busy: array(appointment),
+      queue: array(record({ minutes: int(10, 120), blocked: bool })),
+      from: int(500, 620),
+    }),
+    ({ busy, queue, from }) => {
+      const blocks = busy
+        .map(({ start, duration, done }, i) => ({ id: String(i), title: "", start, end: start + duration, done }))
+        .sort((a, b) => a.start - b.start);
+      const day = { ymd: TODAY, blocks, loose: [], allDay: [] };
+      const tasks = queue.map((t, i) => task(String(i), t));
+      const original = structuredClone(day);
+      const occupied = blocks.filter((b) => !b.done).map(({ start, end }) => [start, end] as const);
+      const expected = [];
+      for (const [i, { minutes, blocked }] of queue.entries()) {
+        if (blocked) continue;
+        for (let start = from; start + Math.max(minutes, 15) <= 900; start++) {
+          if (start % 15 || occupied.some(([a, b]) => start < b && a < start + Math.max(minutes, 15))) continue;
+          occupied.push([start, start + minutes]);
+          expected.push({ issueId: String(i), at: at(0, start), day: TODAY });
+          break;
+        }
+      }
+      expect(fitTasks(day, tasks, from, 900)).toEqual(expected);
+      expect(day).toEqual(original);
+    },
+  );
+});
+
+test("a drop fits entirely inside an uneven gap whenever the task fits", () => {
+  forAll(record({ length: int(1, 240), room: int(0, 480), percent: int(-10, 110) }), ({ length, room, percent }) => {
+    const end = 600 + length + room;
+    const start = dropTime([600, end], percent / 100, length);
+    expect(start % 15).toBe(0);
+    expect(start).toBeGreaterThanOrEqual(600);
+    expect(start + length).toBeLessThanOrEqual(end);
+    expect(dropTime([600, end], 1, length)).toBe(600 + 15 * Math.floor(room / 15));
+  });
+});
+
+test("each team row keeps the agent's first assignment and counts all remaining ones", () => {
+  forAll(array(int(0, 6)), (ids) => {
+    const team = ids.map((n, i) => ({
+      agentId: String(n),
+      id: String(i),
+      number: i,
+      title: "",
+      status: "todo" as const,
+      state: null,
+      runId: null,
+      since: "",
+    }));
+    const agents = ["0", "2", "8"];
+    const order = [...new Set([...ids.map(String), ...agents])];
+    expect(teamRows(team, agents)).toEqual(
+      order.map((agentId) => {
+        const all = team.filter((t) => t.agentId === agentId);
+        return { agentId, item: all[0] ?? null, more: Math.max(0, all.length - 1) };
+      }),
+    );
+  });
+});
+
+test("fitting a queue across a missing hour reserves real time once and stops at the next appointment", () => {
+  const was = process.env.TZ;
+  try {
+    for (const [zone, ymd, jump] of [
+      ["America/New_York", "2026-03-08", 60],
+      ["Australia/Lord_Howe", "2026-10-04", 30],
+      ["America/Sao_Paulo", "2018-11-04", 60],
+    ] as const) {
+      process.env.TZ = zone;
+      const day = { ymd, blocks: [{ id: "event", title: "", start: 240, end: 300 }], allDay: [], loose: [] };
+      for (const minutes of [15, 30, 45, 60, 75, 90]) {
+        const tasks = Array.from({ length: 16 }, (_, i) => task(String(i), { minutes }));
+        const moves = fitTasks(day, tasks, 0, 300);
+        const midnight = +atMinutes(ymd, 0);
+        expect(moves.map((m) => Date.parse(m.at ?? ""))).toEqual(
+          Array.from({ length: Math.floor((240 - jump) / minutes) }, (_, i) => midnight + i * minutes * 60000),
+        );
+      }
+    }
+    process.env.TZ = "Pacific/Apia";
+    const skipped = { ymd: "2011-12-30", blocks: [], allDay: [], loose: [] };
+    expect(fitTasks(skipped, [task("a")], 0, 1440)).toEqual([]);
+  } finally {
+    if (was === undefined) delete process.env.TZ;
+    else process.env.TZ = was;
+  }
+});
+
+test("fitting a long queue stays within the plan endpoint limit and leaves overflow in queue order", () => {
+  for (const n of [59, 60, 61, 96, 400]) {
+    const tasks = Array.from({ length: n }, (_, i) => task(String(i), { minutes: 5, blocked: i % 4 === 0 }));
+    const day = { ymd: TODAY, blocks: [], loose: tasks, allDay: [] };
+    const moves = fitTasks(day, tasks, 0, 1440);
+    expect(moves.map((m) => m.issueId)).toEqual(
+      tasks
+        .filter((t) => !t.blocked)
+        .slice(0, 60)
+        .map((t) => t.id),
+    );
+  }
 });

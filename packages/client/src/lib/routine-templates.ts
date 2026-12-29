@@ -1,4 +1,5 @@
 import { ANALYTICS, CRM, HELP_DESK, PAYMENTS, TASKS } from "@dougbot/ui/proactivity";
+import type { Weekday as Day } from "@dougbot/ui/recurrence";
 import type { TFunction } from "i18next";
 import type { ConnectorDef, RoutineEvent, RoutineReport } from "../api/types";
 import { type ConnectedItem, connectedIds } from "./connected";
@@ -17,11 +18,6 @@ export const ROUTINE_TEMPLATE_AREAS = [
 ] as const;
 export type RoutineTemplateArea = (typeof ROUTINE_TEMPLATE_AREAS)[number];
 
-/**
- * A template's schedule: part of `@dougbot/ui`'s `RecurrenceRule`, written out because the shared client stays free
- * of the web's package (`no-dom.test.ts`). What `templateRule` returns is a whole `RecurrenceRule`.
- */
-type Day = "MO" | "TU" | "WE" | "TH" | "FR" | "SA" | "SU";
 export interface TemplateRule {
   freq: "hourly" | "daily" | "weekly" | "monthly";
   interval: number;
@@ -184,9 +180,11 @@ function needsText(t: TFunction, template: RoutineTemplateItem, apps: ConnectorD
  * Composio) leaves the list: nothing there could make it work.
  */
 export function routineTemplateOptions(t: TFunction, catalog: ConnectorDef[] | undefined): RoutineTemplateOption[] {
+  const available = new Map<string, ConnectorDef>();
+  for (const d of catalog ?? []) if (d.available && !available.has(d.id)) available.set(d.id, d);
   return ROUTINE_TEMPLATES.flatMap((template) => {
     const wanted: readonly string[] = "apps" in template ? template.apps : [];
-    const apps = wanted.flatMap((id) => catalog?.find((d) => d.id === id && d.available) ?? []);
+    const apps = wanted.flatMap((id) => available.get(id) ?? []);
     if (catalog && wanted.length > 0 && apps.length === 0) return [];
     const text = t(`routines.presets.${template.key}.text`);
     const needs = needsText(t, template, apps);
@@ -220,5 +218,8 @@ export const ownWords = (prompt: string, template: Pick<RoutineTemplateOption, "
   prompt.trim() !== "" && prompt.trim() !== template?.prompt.trim();
 
 /** Whether the template's part in brackets is still there to fill: such a routine would have nothing to work on. */
-export const blankLeft = (prompt: string, template: Pick<RoutineTemplateOption, "prompt" | "blank"> | undefined) =>
-  Boolean(template?.blank) && prompt.trim() === template?.prompt.trim();
+export function blankLeft(prompt: string, template: Pick<RoutineTemplateOption, "prompt" | "blank"> | undefined) {
+  if (!template?.blank) return false;
+  const blank = template.prompt.match(/\([^)]+\)/)?.[0];
+  return blank ? prompt.includes(blank) : prompt.trim() === template.prompt.trim();
+}

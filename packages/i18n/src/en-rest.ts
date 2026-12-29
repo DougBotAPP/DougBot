@@ -1414,7 +1414,6 @@ export const enRest = {
       cancel: "Not now",
       submit_one: "Switch {{count}} agent",
       submit_other: "Switch {{count}} agents",
-      close: "Close",
       none: "No other computer can run these agents right now. Connect another computer or wait for this one to come back.",
       on: "On",
       has: "Has {{brains}}",
@@ -1482,7 +1481,6 @@ export const enRest = {
     deleted_one: "{{name}} deleted. {{count}} group went to the top.",
     deleted_other: "{{name}} deleted. {{count}} groups went to the top.",
     deletedEmpty: "{{name}} deleted.",
-    undo: "Undo",
     collapseAll: "Close all",
     expandAll: "Open all",
     newChannelHere: "New group here",
@@ -2097,14 +2095,9 @@ export const enRest = {
     everyoneName: "Everyone",
     orderHint:
       "Whoever is higher manages the roles and the people below. Each person's name color comes from their highest role. Drag to change the order.",
-    reorder: "Reorder",
-    reorderDone: "Done",
-    moveUp: "Move {{name}} up",
-    moveDown: "Move {{name}} down",
     back: "Roles",
     people_one: "{{count}} person",
     people_other: "{{count}} people",
-    canDo: "What {{name}} can do",
     administrator: "Administrator",
     administratorDesc: "Can do everything but what only the owner does.",
     levels: {
@@ -2114,29 +2107,8 @@ export const enRest = {
       manage: "Manage",
       custom: "Custom",
     },
-    levelsOf: "Level in {{area}}",
-    adjust: "Adjust {{area}} item by item",
-    areaFoot: "In each area, what adds to what Everyone can already do. “Adjust” shows each item.",
-    areaFootBase: "One level in each area. “Adjust” shows each item.",
-    fromEveryone: "From Everyone",
-    fromAdmin: "From Administrator",
-    viaAdmin: "Everything, as Administrator",
-    nothing: "Nothing",
     computer: {
       title: "Agents' computers",
-      levels: { none: "None", browser: "Browser only", full: "Whole computer" },
-      /** A role but Everyone: on every agent of the workspace. */
-      every: {
-        none: "Only what Everyone can already do",
-        browser: "Any agent's browser and sign-in requests, never the full screen or the terminal",
-        full: "Any agent's full screen, control and terminal",
-      },
-      /** Everyone: on the agents each person is responsible for, the computers they connected and when asked. */
-      own: {
-        none: "Nobody sees or uses the agents' computers or browsers, sign-in requests included",
-        browser: "Their own agents' browser and sign-in requests made to them, never the full screen",
-        full: "The full screen and terminal of their own agents and of the computers they connected",
-      },
       /** The five steps of one choice, as the select shows the one chosen. */
       steps: {
         off: "No access",
@@ -2181,13 +2153,10 @@ export const enRest = {
       foot: "Every workspace has at least one owner.",
     },
     peopleTitle: "People",
-    peopleSub_one: "{{count}} person with {{name}}",
-    peopleSub_other: "{{count}} people with {{name}}",
     addPeople: "Add people",
     remove: "Remove",
     removeOf: "Remove {{person}} from {{name}}",
     nobody: "Nobody has {{name}} yet.",
-    everyonePeople: "Every person in the workspace has Everyone.",
     soleOwner: "The only owner can't leave the role: make someone else an owner first.",
     lookTitle: "Name, color and icon",
     name: "Name",
@@ -2214,7 +2183,6 @@ export const enRest = {
       everyone: "Everyone always keeps this name and icon.",
     },
     newTitle: "Create role",
-    newSub: "You can change everything later.",
     namePlaceholder: "E.g. Support",
     startFrom: "Start from",
     templates: {
@@ -2237,7 +2205,6 @@ export const enRest = {
     addCount_other: "Add {{count}}",
     added_one: "1 person with {{name}}",
     added_other: "{{count}} people with {{name}}",
-    rolesOf: "{{name}}'s roles",
     rolesCta: "Roles",
     aboveYou: "Above your role",
     /** Settings › Roles (ADR 0085, addendum of 2026-11-13): the list, a role's page and its tabs. */
@@ -2344,7 +2311,6 @@ export const enRest = {
     holders: {
       agent: "{{name}} is an agent. Agents have no role.",
       removed: "{{person}} no longer has {{name}}",
-      undo: "Undo",
       selfTitle: "Remove yourself from {{name}}?",
       selfText: "You lose what only {{name}} gives. Only someone above you can give it back.",
       noMatch: "Nobody matches “{{q}}”.",
@@ -2964,19 +2930,10 @@ export const enRest = {
     },
   },
   invite: {
-    invitedYou: "{{name}} invited you to {{org}}",
-    invitedYouNoName: "You were invited to {{org}}",
-    joinAs: "You join as <b>{{role}}</b>.",
     /** On a phone, under the invitation's step. */
     getApp: "Get the phone app",
     emailHelp: "The invitation is only valid for this email.",
     createPassword: "Create a password",
-    accept: "Accept and join {{org}}",
-    haveAccountWithEmail: "Already have an account with this email?",
-    signedInAs: "You're signed in as {{email}}.",
-    wrongAccount: "This invitation was sent to {{email}}. Sign out and sign in with that email to accept it.",
-    expiredTitle: "This invitation expired",
-    expiredText: "Invitations last 7 days.",
     askNew: "Ask for a new invitation",
     askedNew: "Request sent",
     askNewFailed:
@@ -3175,37 +3132,8 @@ export const enRest = {
       customer: "Draft a reply to a customer",
       competition: "Research my competitors",
     } as unknown as LooseWords,
-    stepsLabel: "Steps to get started",
     deleteLink: "Delete this workspace",
-    optionalTag: "optional",
     stepDone: "(done)",
-    stepNames: {
-      workspace: "Workspace",
-      context: "Context",
-      import: "Bring your agents",
-      agents: "Agents",
-      /** "Sua marca", after the Doug team (docs/adr/doug-0030-time-doug.md). */
-      brand: "Your brand",
-      computer: "Computer",
-      ai: "AI",
-      team: "Team",
-      done: "Done",
-    },
-    hosts: {
-      ada: "Hi, I'm Ada. I'll set everything up with you.",
-      lia: "Hi, I'm Lia. I do research.",
-      theo: "Nice to meet you, I'm Theo. I organize the team's tasks.",
-      atlas: "Hey, Atlas here. I look after the computers.",
-    },
-    progress: {
-      left_one: "{{count}} step left",
-      left_other: "{{count}} steps left",
-      done: "All set",
-    },
-    /**
-     * The blue rail with Doug (ADR 0162): its steps, Doug's line on each, the preview, the team step's question and
-     * import, the plan step and the AI step. `<key>Personal`: a personal workspace's words (ADR 0159).
-     */
     /**
      * A company's first step (docs/adr/doug-0042-onboarding-curto.md): its name, what it does, its site or Instagram
      * and, optionally, its files, on one screen. `siteLabel` and `filesLabel` start the lines the step writes into the
@@ -3228,86 +3156,12 @@ export const enRest = {
     },
     flow: {
       steps: {
-        name: "Your company",
-        business: "What you do",
-        /** The person's own step: their photo, their name and their area. */
-        you: "About you",
-        team: "Your team",
-        /** The Doug team's, between its card and its brand (docs/adr/doug-0030-time-doug.md). */
-        who: "Who joins",
-        brand: "Your brand",
         plan: "Turn the team on",
-        /** The rail's last step: connecting the AI the team thinks with. */
-        ai: "The AI",
-        /** A team's last step: inviting the people who work there. */
-        people: "Invite people",
-        /** A personal workspace's first step: what it is for ("For me"). */
-        namePersonal: "What it's for",
-        teamPersonal: "Your agents",
-        whoPersonal: "Who joins",
-        brandPersonal: "Your brand",
         planPersonal: "Turn the agents on",
-        aiPersonal: "Connect an AI",
       },
       stepOf: "Step {{n}} of {{total}}",
       lodi: {
-        name: "Hi, {{first}}. I'm {{name}}. I'll put the team together with you in about two minutes.",
-        business: "With that I'll know who to bring onto the team.",
-        team: "This is the team I'd put together. You can change anything later.",
-        /** Back on the team step once the team is made: the list of who is in it. */
-        teamMade: "The team is already put together. We move on whenever you're ready.",
-        teamMadePersonal: "Your agents are already here. We move on whenever you're ready.",
-        /** On "Quem entra" and "Sua marca", the Doug team's (docs/adr/doug-0030-time-doug.md). */
-        who: "The Doug team already knows the craft. Pick who joins now, the rest can come later.",
-        brand: "Last thing before I put them to work: teach them your brand. ROSA and SONY read it before every piece.",
         plan: "After the plan, all that's left is connecting an AI. I'll show you where.",
-        /** On the plan step, with the AI step right after it. */
-        planThen: "Once the plan is on, the next screen is where you connect your AI.",
-        /** The person's own area, asked once: on a team's rail after what it does, on a personal one after its purpose. */
-        you: "Before the team, a little about you.",
-        youPersonal: "Before your agents, a little about you.",
-        /** The team step's question: does the person already have agents in another app. */
-        ask: "Already have a team somewhere else? I'll bring all of it here.",
-        /** How a team with no agents yet starts: the template for what it does, or just the two of them. */
-        start: "I have a team ready for what you do. Or we start with just the two of us.",
-        askPersonal: "Already use agents somewhere else? I'll bring them all here.",
-        /** `{{app}}`: the other app ("Grok Bot"). */
-        bring: "Copy the request, paste it in {{app}} and bring back the answer. I'll do the rest.",
-        /** The same, for an app that hands back a file or a folder, dropped on the step. */
-        bringFiles: "Drop here what the app exported. I'll do the rest.",
-        /** The same, while the import's "Connect with MCP" steps are on screen: the app creates the agents itself. */
-        bringMcp: "Follow the steps in the app and it creates the agents here itself. I'll watch for them.",
-        found: "Found your team. Check that everyone is here.",
-        foundPersonal: "Found your agents. Check that they're all here.",
-        /** The AI step: picking an AI wakes the team (or, alone, Doug). */
-        ai: "Last step. Pick the AI you already use and the team wakes up.",
-        aiPersonal: "Last step. Pick the AI you already use and I wake up.",
-        /** The same where inviting people comes after it (a team's rail), for the team or the right hand alone. */
-        aiThen: "Pick the AI you already use and the team wakes up. Then all that's left is inviting people.",
-        aiThenAlone: "Pick the AI you already use and I wake up. Then all that's left is inviting people.",
-        /** Once an AI is connected, before the workspace opens. */
-        connected: "There we go. Call me in the workspace and I'll show you the rest.",
-        /** Once an AI is connected, with inviting people still to come. */
-        connectedThen: "There we go. All that's left is inviting the people you work with.",
-        /** The people step: by email, or (a server that sends no email) through the workspace's link. */
-        people: "Now the people. Give me their emails and I'll send the invitations.",
-        peopleLink: "Now the people. Send them the link and I'll show you each request.",
-      },
-      /**
-       * The person's own area (about them, never the workspace), asked once per account: on a team's rail after what
-       * it does, on a personal one after what it is for. Optional; the operator API reads it.
-       */
-      /** The person's own step (ADR 0162, amended 2026-11-12): their photo, their name and their area. */
-      you: {
-        title: "Now, about you",
-        lead: "Your name and photo show to the team and to the agents.",
-        leadPersonal: "Your name and photo show to your agents.",
-        photo: "Your photo",
-        build: "Build an avatar",
-        edit: "Edit avatar",
-        upload: "Upload a photo",
-        area: "What do you work on?",
-        areaHint: "Optional. Just so we know who uses DougBot.",
       },
       area: {
         options: {
@@ -3320,176 +3174,8 @@ export const enRest = {
           other: "Something else",
         },
       },
-      preview: {
-        label: "Your workspace, as you answer",
-        /** The workspace's name in the preview until one is typed. */
-        name: "Your workspace",
-        ghost: "Your team shows up here",
-        ghostPersonal: "Your agents show up here",
-      },
-      team: {
-        title: "Your team",
-        /** Under the title once the team is made (back from a later step): the list of who is in it. */
-        madeLead: "They're already in the workspace. You can adjust each one later.",
-        /**
-         * After "I don't use any yet", how a team starts: the template for what it does (its templates next) or from
-         * scratch (the next step with only the right hand; the agents are created by hand later). Two radio cards, each
-         * with who comes in it.
-         */
-        start: {
-          title: "How do you want to start the team?",
-          lead: "You can change all of it later, nothing is lost.",
-          template: "Start with a ready-made team",
-          /** `{{template}}`: the template's name ("Marketing agency"). */
-          templateText_one:
-            "{{count}} agent from the {{template}} template, in its own group, with its recurring task ready.",
-          templateText_other:
-            "{{count}} agents from the {{template}} template, each in its own group, with their recurring tasks ready.",
-          scratch: "Start from scratch",
-          /** `{{name}}`: the right hand's name. */
-          scratchText: "Just {{name}}, your right hand. You create each agent later, your way.",
-          /** Beside the right hand's face and an empty place: who the team starts with. */
-          scratchWho: "{{name}} and whoever you create",
-          /** The button, with the template's team picked. */
-          see: "See the ready-made team",
-          /** The button, with "Start from scratch" picked. */
-          scratchGo: "Go on with just {{name}}",
-          /** The Doug team's card (docs/adr/doug-0030-time-doug.md): first, already picked. */
-          doug: "Start with the Doug team",
-          /** Beside its title: the card that comes picked. */
-          dougBadge: "Recommended",
-          dougText:
-            "The team that runs Doug's operation: design, video, ads, strategy, social media, code and finance. They arrive with no memory at all, ready to learn your company.",
-          /** Under its faces: how many agents the card brings. */
-          dougWho_one: "{{count}} agent",
-          dougWho_other: "{{count}} agents",
-          /** The button, with the Doug team picked. */
-          dougGo: "Choose who joins",
-        },
-        /** The team step opens on this question; the cards are the import page's apps, then "none". */
-        ask: {
-          title: "Do you already have agents in another app?",
-          lead: "If you do, I'll bring the whole team: their way of working, skills and recurring tasks.",
-          leadPersonal: "If you do, I'll bring them all: their way of working, skills and recurring tasks.",
-          none: "I don't use any yet",
-          /** `{{org}}`: the workspace's name. */
-          noneText: "I'll put together a team for {{org}} from what you do.",
-          noneTextPersonal: "We start with just the two of us. Agents can come later, whenever you want.",
-          /** The button, with an app picked. `{{app}}`: the other app. */
-          from: "Bring from {{app}}",
-          /** The button, with "I don't use any yet" picked. */
-          fresh: "Build a new team",
-          freshPersonal: "Continue without agents",
-          /** A team's quiet link under the button: on to the next step with only the right hand, no agents brought. */
-          skip: "Skip this step",
-          /** Beside "Skip this step": what skipping means. */
-          skipText: "You can create the agents later, one by one.",
-        },
-        /** Bringing the team from an app that answers a request: copy the request there, paste its answer here. */
-        bring: {
-          title: "Bring your team from {{app}}",
-          titlePersonal: "Bring your agents from {{app}}",
-          /** The same, for "Another app". */
-          titleOther: "Bring your team from another app",
-          titleOtherPersonal: "Bring your agents from another app",
-          lead: "It takes a minute. Nothing changes there.",
-          ask: "Ask {{app}} to export",
-          paste: "Paste it in your chat with {{app}}.",
-          reply: "It answers with a JSON: copy the whole answer and paste it in the field below.",
-          field: "Paste the answer from {{app}} here",
-          placeholder: "The answer's JSON",
-          read: "Read the answer",
-          fresh: "I'd rather build a new team",
-        },
-        /** What the other app sent, before anything is made. */
-        found: {
-          title_one: "Found {{count}} agent in {{app}}",
-          title_other: "Found {{count}} agents in {{app}}",
-          lead: "They arrive with the way of working, skills and recurring tasks they already have. You can change everything later.",
-          bring: "Bring the team",
-          bringPersonal: "Bring the agents",
-        },
-      },
-      /**
-       * "Quem entra no seu time?" (docs/adr/doug-0030-time-doug.md): the Doug team's agents, all checked, the right
-       * hand fixed, and the QG de Tráfego's team under its MARK. "Who enters it" before the team is made.
-       */
-      who: {
-        title: "Who joins your team?",
-        lead: "Uncheck whoever you don't need now. You can call any of them later, in Team › New agent.",
-        /** The right hand's row: it never leaves (it is already here). */
-        fixed: "Stays",
-        /** Under the MARK's rows: the QG de Tráfego it opens. `{{count}}`: how many it holds. */
-        teamOf_one: "{{count}} in its team",
-        teamOf_other: "{{count}} in its team",
-        /** What the checked ones bring, above the list: a name under a number (a `dt` before its `dd`). */
-        countAgents_one: "agent on the team",
-        countAgents_other: "agents on the team",
-        countSkills_one: "craft skill",
-        countSkills_other: "craft skills",
-        countRoutines_one: "ready recurring task, paused until you turn it on",
-        countRoutines_other: "ready recurring tasks, paused until you turn them on",
-        /** The chip at a row's end: what that one agent brings, with its number. */
-        skillsCount_one: "{{count}} craft skill",
-        skillsCount_other: "{{count}} craft skills",
-        note: "None of them arrives with memory, a client or a file from another company.",
-        /** The channel a row's agent works in: its HQ. */
-        qg: "in {{channel}}",
-        /** The notice on an agent that only works on a computer, and the button beside it. */
-        needsComputer: "needs a computer connected",
-        connectComputer: "Use a computer",
-        /** What still waits after the team is made: the agents that need a computer, named. */
-        computerPending: "Needs a computer connected: {{names}}.",
-        create: "Create the team",
-        /** The boxes that must be answered, beside their labels. */
-        required: "Required",
-      },
-      /**
-       * "Ensine a sua marca ao time" (docs/adr/doug-0030-time-doug.md): the company's name and tone, required, and the
-       * site, the profile, the audience and the brand manual, optional. It becomes the workspace skill "Marca".
-       */
-      brand: {
-        title: "Teach your brand to the team",
-        lead: "This is where ROSA takes the identity, SONY the style of the videos and the Social Media the tone. All of it stays in your workspace.",
-        company: "Company name",
-        companyPlaceholder: "Aurora Bakery",
-        site: "Website",
-        instagram: "Instagram",
-        instagramPlaceholder: "@thecompany",
-        audience: "Audience",
-        audiencePlaceholder: "Who buys from you?",
-        tone: "Tone of voice",
-        /** The chip that opens the field for a tone of the person's own. */
-        toneOwn: "Write your own",
-        tonePlaceholder: "In your words: how the brand talks",
-        /** The brand manual: a file or a link, optional. */
-        manual: "Brand manual, logo, fonts and colors",
-        manualText: "A PDF, Figma, images or a link. It becomes the skill “Brand {{company}}” for the whole team.",
-        manualPick: "Choose files",
-        manualLink: "Paste a link",
-        manualLinkPlaceholder: "https://drive.google.com/…",
-        /** The button that keeps the pasted link, beside its field. */
-        manualAdd: "Add",
-        /** Beside the company's name and the tone: what the step can't be answered without. */
-        required: "Required",
-        /** Under the file's title, once it's in the Drive. */
-        saved: "Uploaded",
-        /** A file that didn't go to the Drive, under its name. */
-        failed: "Not uploaded: {{reason}}",
-        /** What saves the step, and what it still waits for under a button that can't press yet. */
-        missingCompany: "Say the company's name.",
-        missingTone: "Pick a tone of voice or write your own.",
-        /** The × beside a file or a link, once the brand saved: it goes from the skill too. */
-        removeSaved: "Removes it from the saved brand too. Take it off?",
-        /** The skill it becomes, once saved. */
-        madeTitle: "The team learned your brand",
-        made: "“Brand {{company}}” is now the skill ROSA, SONY, the Social Media and CHESS read.",
-      },
       plan: {
         title: "Turn your team on",
-        lead: "Your team is ready. With the plan and an AI, it starts today.",
-        /** The same, for a team with only its right hand (the team step was skipped). */
-        leadAlone: "With the plan and an AI, your right hand starts today. You can create the other agents later.",
         asleep: "Asleep until the plan",
         price: "<b>{{name}} plan</b> · {{price}} a month",
         name: "<b>{{name}} plan</b>",
@@ -3502,40 +3188,15 @@ export const enRest = {
         /** Beside the plan's button: the step after it. */
         next: "Next: connect your AI.",
         titlePersonal: "Turn your agents on",
-        leadPersonal: "With the plan and an AI, they start today.",
         asleepPersonal: "Asleep until the plan",
         ctaPersonal: "Turn the agents on",
       },
       /** The rail's last step (ADR 0162): the AI the team thinks with, then the workspace. */
       ai: {
-        /** A personal workspace's heading for the step (a team's is `arrival.connect.title`). */
-        titlePersonal: "Connect an AI for your agents to think",
-        /** A team's heading for it with no agents but its right hand: `{{name}}`, the right hand ("Doug"). */
-        titleAlone: "Connect an AI for {{name}} to think",
         later: "Connect later",
-        /** `{{org}}`: the workspace's name. */
-        doneTitle: "Done. The {{org}} team is thinking now.",
-        /** `{{name}}`: the right hand, alone in a personal workspace. */
-        doneTitlePersonal: "Done. {{name}} is thinking now.",
-        /** `{{label}}`: the AI picked ("Claude"). */
-        doneLead: "Your {{label}} answers for every agent. You can change it later, one by one.",
-        doneLeadAny: "The AI you connected answers for every agent. You can change it later, one by one.",
         /** The tag on the card of the AI just connected ("Claude"). */
         connected: "Connected",
         enter: "Go to the workspace",
-        /** Under the team, once it wakes. `{{names}}`: the agents, already joined ("Doug, Nina and Leo"). */
-        awake: "Your team woke up",
-        answer_one: "{{names}} answers now.",
-        answer_other: "{{names}} answer now.",
-        /**
-         * Over a personal workspace's sky (a team's is `arrival.stage`): its agents, or `{{name}}`, its right hand,
-         * while it is alone there. Asleep, then awake.
-         */
-        readyPersonal: "Your agents are ready",
-        readyAlone: "{{name}} is ready",
-        wakePersonal: "Just one AI away from waking up.",
-        awakePersonal: "Your agents woke up",
-        awakeAlone: "{{name}} woke up",
       },
       /** A team's last step (ADR 0162, amended 2026-11-11): inviting the people who work there. */
       people: {
@@ -3548,92 +3209,19 @@ export const enRest = {
       },
       account: "Your account",
     },
-    railValue: {
-      context: "Written",
-      skipped: "Skipped",
-      later: "Later",
-      /** The plan step, once the plan is on. */
-      on: "On",
-      /** The AI step, once an AI is connected (its name when picked here). */
-      ai: "Connected",
-      invites_one: "{{count}} invite",
-      invites_other: "{{count}} invites",
-    },
     back: "Back",
     leave: "Back to {{name}}",
     actions: {
       continue: "Continue",
-      create_one: "Create {{count}} agent",
-      create_other: "Create {{count}} agents",
-      saveAndContinue: "Save and continue",
-      invite_one: "Invite {{count}} person",
-      invite_other: "Invite {{count}} people",
-    },
-    yourCompany: "your company",
-    /** The first question (ADR 0159): who the workspace is for. "For me" makes a personal one at once. */
-    purpose: {
-      title: "What will you use DougBot for?",
-      lead: "You can change this later, nothing is lost.",
-      personal: "For me",
-      personalText: "Agents that look after your day.",
-      team: "For my team",
-      teamText: "People and agents work together, with groups, roles and approvals.",
-      /** A quiet line of what it does, under each answer. */
-      personalExamples: "Your day at 7 · Bills · Training",
-      teamExamples: "Customer support · Finance · Reports",
-      /** The web's cards (ADR 0162): one line under the title, then a pill per agent of the drawing. */
-      personalLine: "Agents that look after your day.",
-      teamLine: "People and agents in one place.",
-      /** What each agent of a card's drawing does, on its pill: a few words. */
-      activities: {
-        agenda: "Daily agenda",
-        home: "Home",
-        bills: "Bills",
-        studies: "Studies",
-        travel: "Trips",
-        support: "Support",
-        finance: "Finance",
-        reports: "Reports",
-        sales: "Sales",
-      },
     },
     /** A personal workspace's name, given at once in the person's language (renamed in Settings like any other). */
     personal: {
       name: "Personal",
     },
     workspace: {
-      title: "What's your workspace called?",
-      lead: "It's where the team and the agents talk.",
-      zone: "Time zone: {{zone}}",
-      zoneChange: "change",
-      logoHelp: "A PNG with a transparent background looks best. It shows in the sidebar for everyone.",
-      logoPick: "Choose the logo",
-      logoChange: "Change the logo",
-      name: "Name",
       namePlaceholder: "E.g. Acme",
-      timezone: "Time zone",
-      timezoneHelp: "For recurring tasks and reminders. Detected from your browser.",
       inviteOnly: "New workspaces need an invitation for now.",
       inviteOnlyAsk: "New workspaces need an invitation for now. Ask for one at {{email}}.",
-    },
-    vault: {
-      title: "Already documented in Obsidian?",
-      text: "It becomes the workspace's wiki.",
-      ready: "Ready",
-      optional: "optional",
-      when: "It goes into the wiki when you continue.",
-    },
-    context: {
-      title: "What does the company do?",
-      lead: "The other agents and I read it before answering.",
-      starters: {
-        sell: { label: "What you sell", text: "What we sell: " },
-        who: { label: "For whom", text: "Our customers: " },
-        rules: { label: "House rules", text: "House rules: " },
-      },
-      label: "Context",
-      placeholder:
-        "E.g. {{org}} sells inventory software to retailers. We talk to customers in English. Deploys only on Tuesdays, approved by John.",
     },
     import: {
       title: "Already using agents in another app?",
@@ -3910,36 +3498,14 @@ export const enRest = {
         tooMany: "That's too many items at once. Uncheck some, import, then bring the rest.",
       },
     },
-    agents: {
-      title: "Keep this team?",
-      lead: "I'm already in: uncheck anyone you don't want.",
-      listLabel: "Ready-made agents",
-      importedTitle: "Your agents, and anyone else?",
-      importedLabel: "Imported agents",
-    },
     brain: {
-      title: "Who thinks",
       failed:
         "Some agents couldn't switch to the {{brand}} account on {{computer}}. You can switch each one on its page.",
-    },
-    presets: {
-      theo: { name: "Theo", role: "PM", desc: "Organizes tasks and keeps the roadmap up to date." },
-      ada: { name: "Ada", role: "Dev", desc: "Codes in branches, reviews PRs and investigates bugs." },
-      lia: {
-        name: "Lia",
-        role: "Research",
-        desc: "Researches the market, competitors and feedback.",
-        instructions:
-          "Researches the market, competitors and feedback.\nLooks at the sources first (feedback, analytics, the web, earlier research) and cites them: links, numbers and dates.\nEnds with what it recommends, not just a summary.",
-      },
-      atlas: { name: "Atlas", role: "Ops", desc: "Watches errors, queues and deploys." },
     },
     keyStep: {
       title: "Which AI will they use?",
       lead: "Sign in with your AI plan: no\u00a0API\u00a0key needed.",
       paid: "Your DougBot plan is active. Their computer is on its way.",
-      /** Back from paying, for a minute at most, until the billing service lifts the workspace's hold (ADR 0079). */
-      confirming: "Confirming the payment for this workspace's DougBot plan.",
       leadNoComputer: "Your agents think with an API\u00a0key, or with your AI plan on a computer you connect.",
     },
     jev: {
@@ -3947,12 +3513,8 @@ export const enRest = {
       lead: "Jev, by TypeSafe, makes quick decisions for them.",
     },
     budget: {
-      title: "Spending limit per agent",
-      label: "Monthly limit per agent, in dollars",
-      perMonth: "/month",
       noteKey:
         "Only for API usage, charged by the key's provider, not by DougBot. When an agent reaches it, it stops and tells you. Plans don't count here.",
-      notePlatform: "Only for API usage. When an agent reaches it, it stops and tells you.",
     },
     keySite: "Create the key at {{site}}.",
     keyNotPlan: "Use a pay-as-you-go key: a subscription plan's key only works in coding tools.",
@@ -4010,20 +3572,8 @@ export const enRest = {
       },
     },
     team: {
-      title: "Who else works with you?",
-      payment: "You can invite your team once you choose a DougBot plan.",
-      lead: "Invite them by email, or share the link.",
-      leadLink: "Share the invitation link with them.",
-      emails: "Emails",
       placeholder: "name@company.com",
-      more: "More emails…",
       emailsHint: "Each person gets an invitation by email and joins directly.",
-      invalidHelp: "Check the marked emails: they won't be invited.",
-      sent: "invited",
-      link: "Invitation link",
-      linkHint: "Works for 30 days. Turn it off in Members.",
-      linkHelp: "You approve each person who asks.",
-      meet: "They'll meet in #general:",
     },
     done: {
       title: "Welcome to {{org}}",
@@ -4057,7 +3607,6 @@ export const enRest = {
         skip: "Open #general without sending",
       },
     },
-    skip: "Skip this step",
     confirmation: {
       sent: "We sent a confirmation link to {{email}}.",
       first: "Already invited? Confirm your email first.",
@@ -4369,7 +3918,6 @@ export const enRest = {
     dropHere: "Drag agents here",
     moved: "{{name}} moved to {{group}}",
     movedOut: "{{name}} left {{group}}",
-    undo: "Undo",
     instructionsLabel: "Standing instructions for this department",
     instructionsPlaceholder: "Optional rules shared by every agent in this department.",
     instructionsEmpty: "No standing instructions for this department yet.",
@@ -4523,7 +4071,6 @@ export const enRest = {
       lodi: "Organizes the team with you",
       hint: "Drag an agent to another group and {{name}} prepares the change for you to apply",
       proposed: "{{name}} prepared the change in your conversation. Apply it there.",
-      open: "Open",
       /** The card's reason line, in the right hand's DM. */
       reasonMove: "Move {{agent}} from #{{from}} to #{{to}}, from the team map.",
       reasonJoin: "Add {{agent}} to #{{to}}, from the team map.",
@@ -5764,7 +5311,6 @@ export const enRest = {
   inlineProposal: {
     group: "Change proposed by {{name}}",
     groupMany: "{{name}}'s change proposal for {{count}} agents",
-    edit: "Edit",
     open: "Open in Proposals",
   },
   newChannel: {
@@ -6974,7 +6520,6 @@ export const enRest = {
       done: "Mark as done",
       unread: "Mark as read or unread",
       reply: "Reply",
-      open: "Open",
     },
     day: { today: "Today", yesterday: "Yesterday", week: "This week", older: "Older" },
     dayUnread_one: "{{count}} unread",
@@ -6985,32 +6530,14 @@ export const enRest = {
     speaker: "{{name}}:",
     wait: {
       title: "Waiting on you",
-      stuckF: "{{names}} is stopped until you answer.",
-      stuckM: "{{names}} is stopped until you answer.",
-      stuckMany: "{{names}} are stopped until you answer.",
-      asks: "asks",
       stoppedForF: "Stopped for {{time}}",
       stoppedForM: "Stopped for {{time}}",
       openThread: "Open the conversation",
-      approval: "asks for approval",
-      decide: "Decide in Permission requests",
       wants: "<b>{{name}}</b> wants to <b>{{action}}</b>",
-      why: "Why?",
-      hideWhy: "Hide why",
-      openApprovals: "Open in Permission requests",
       joinRequest_one: "{{name}} asks to join",
       joinRequest_other: "{{name}} and others ask to join",
       joinRequestNames: "{{names}} ask to join",
       joinSuggestion: "{{by}} suggested {{name}}",
-      doing: {
-        merge: "merge",
-        deploy: "deploy",
-        rollback: "roll back",
-        publish: "publish",
-        delete: "delete data",
-        send: "send a message outside",
-        draft: "save a draft",
-      },
       resolved: "{{name}} got your answer and is back at work",
     },
     what: {
@@ -7173,7 +6700,6 @@ export const enRest = {
     restoreTip: "Move back · E",
     snooze: "Remind me later",
     snoozeShort: "Remind",
-    open: "Open",
     openTip: "Open · ↵",
     composer: {
       replyTo: "Reply to {{name}}",
@@ -7185,8 +6711,6 @@ export const enRest = {
       sends: "sends",
       closes: "closes",
       escKey: "esc",
-      cancel: "Cancel",
-      send: "Send",
     },
     snoozeMenu: {
       schedule: "Set reminder",
@@ -7204,7 +6728,6 @@ export const enRest = {
       doneQuestion: "{{name}} is still waiting. The question stays in the conversation.",
       doneApproval: "The request stays in Permission requests.",
       restored: "Back in your inbox",
-      undo: "Undo",
       readAll_one: "{{count}} marked as read",
       readAll_other: "{{count}} marked as read",
       doneAll_one: "{{count}} moved to Done",
@@ -7430,19 +6953,6 @@ export const enRest = {
     doneAt: "delivered at {{time}}",
     going: "in progress",
     failed: "didn't finish",
-  },
-  /** An agent's profile in simple mode, as the mock (docs/adr/doug-0055-redesign-vidro.md). */
-  agentProfile: {
-    works: "How it works",
-    asks: "Asks your OK",
-    knows: "What it already knows",
-    knowsCount_one: "{{count}} thing",
-    knowsCount_other: "{{count}} things",
-    /** A switch's name for a screen reader: "Rosa can use Instagram". */
-    uses: "{{name}} can use {{app}}",
-    revokeTitle: "Take {{app}} away from {{name}}?",
-    revokeText: "{{name}} stops using {{app}} now. You can give it back anytime.",
-    revoke: "Take away",
   },
   teamOffice: {
     search: "Search agents or tasks",
@@ -8133,7 +7643,6 @@ export const enRest = {
       mail: "Email",
     },
     changed: "Changed",
-    undo: "Undo",
     undoLabel: "Undo: {{what}}",
     before: "Before:",
     change: "Change",
@@ -8323,10 +7832,7 @@ export const enRest = {
       learnedEmptyTitle: "Learns from every correction",
       howTo: "How-to",
       disputed: "Disputed",
-      edit: "Edit",
       forget: "Forget",
-      save: "Save",
-      cancel: "Cancel",
       forgotten: "Forgotten. It's in Archived if you want it back.",
       saved: "Saved. It counts as verified now.",
       /** Where the agent works in other workspaces too (ADR doug-0013): whether one memory goes there. */
@@ -9481,8 +8987,6 @@ export const enRest = {
     },
     filters: "Filter people",
     rolesOf: "{{name}}'s roles",
-    rolesAdd: "Add role",
-    rolesChange: "Change roles",
     moreOf: "More for {{name}}",
     /** On a server that sends no email, an owner's new-password link for a member (ADR 0158). */
     passwordLink: {
@@ -9492,7 +8996,6 @@ export const enRest = {
       lead: "It works once, for 1 hour. Send it wherever you talk.",
       label: "Link",
       making: "Making the link…",
-      copy: "Copy link",
     },
     everyoneNote: "Everyone applies to every person in the workspace.",
     /** A personal workspace (ADR 0159): `role` is its helper role's own name ("Admin"). */
@@ -9576,14 +9079,10 @@ export const enRest = {
       checkMarked: "Check the marked emails: they won't get an invitation.",
       pasteHelp: "Paste a list if you like: commas, spaces or one per line.",
       leftOut: "Whoever is already in or already invited stays out.",
-      withNote: "with a note",
-      alsoJoin: "They also join",
-      generalAlways: "Everyone joins #{{channel}}",
       note: "Note in the email",
       optional: "(optional)",
       notePlaceholder: "Hi. Come join {{org}}: the team and the agents are all here.",
       notePlaceholderPersonal: "Hi. Come join me here: my agents can help you too.",
-      or: "or send the link",
       send_one: "Invite {{count}} person",
       send_other: "Invite {{count}} people",
       sent: "Invitation sent to {{email}}.",
@@ -9600,9 +9099,6 @@ export const enRest = {
         open: "See the link",
       },
       role: {
-        // A personal workspace asks it plainly (ADR 0159): two choices, each one of the workspace's roles.
-        titleOnePersonal: "What can {{name}} do here?",
-        leadPersonal: "You can change it later.",
         /** A member with no role of their own. */
         uses: "Uses the agents",
         usesText: "Talks to the agents and uses what's shared with them.",
@@ -9612,15 +9108,6 @@ export const enRest = {
           "Can change agents, settings and who's here, as you can. Sees everything shared here, except your direct messages.",
       },
       where: {
-        titleOne: "Which groups does {{name}} join right away?",
-        titleMany: "Which groups do these people join right away?",
-        /** A personal workspace calls its channels group conversations. */
-        titleOnePersonal: "Which group conversations does {{name}} join right away?",
-        titleManyPersonal: "Which group conversations do these people join right away?",
-        lead: "Everyone starts in #{{channel}}. You pick the others.",
-        label: "Groups",
-        labelPersonal: "Group conversations",
-        everyone: "Everyone joins",
         private: "Private · you're in it",
         people_one: "{{count}} person",
         people_other: "{{count}} people",
@@ -9629,26 +9116,18 @@ export const enRest = {
       finish: "Done",
       // The link's own screen (ADR 0068).
       linkStep: {
-        title: "This is {{org}}'s link.",
-        titlePersonal: "This is your workspace's link.",
         lead: "Whoever opens it asks to join. I'll show you each request, and you approve.",
         how1: "The person opens the link and says who they are.",
         how2: "The request reaches whoever invites, here and on the phone.",
         how3: "You approve and pick the role they join with.",
-        waiting_one: "One request waiting for you",
-        waiting_other: "{{count}} requests waiting for you",
-        seeRequests: "See requests",
-        byEmail: "Invite by email",
       },
     },
     // Sent invitations: each one's link at any time, sent again with the same link, its role, cancel (ADR 0090).
     invitations: {
-      title: "Sent invitations",
       empty: "No open invitations.",
       label: "Invitation for {{email}}",
       mine: "your invitation",
       by: "invitation from {{name}}",
-      sentWhen: "sent {{when}}",
       expires: "Expires in {{left}}",
       expired: "Expired {{when}}",
       renewedState: "Renewed · works until {{date}}",
@@ -9670,14 +9149,11 @@ export const enRest = {
       drop: "Remove",
       dropped: "{{email}} is off the list.",
       more: "More for {{email}}",
-      changeRole: "Change the role",
       cancel: "Cancel invitation",
       // Under Cancel invitation: sending again keeps the link, so one that leaked stops only by cancelling (ADR 0090).
       linkStays: "Resending keeps the link. If it reached the wrong person, cancel and invite again.",
       cancelled: "{{email}}'s invitation cancelled.",
-      roleTitle: "{{email}}'s role",
       roleText: "Changes what they get when they join. The link stays the same.",
-      roleSaved: "{{email}} joins as {{roles}}.",
     },
     // A member who may not invite suggests someone: a request for whoever invites (ADR 0090).
     suggest: {
@@ -9732,7 +9208,6 @@ export const enRest = {
     },
     activeNow: "Active now",
     joined: "Joined {{when}}",
-    roleOf: "{{name}}'s role",
     agents: "Agents",
     // Requests to join through the invitation link, and the link itself (ADR 0068).
     requests: {
@@ -9765,7 +9240,6 @@ export const enRest = {
     },
     link: {
       title: "Invitation link",
-      help: "An admin approves each person who asks. Works until {{date}}.",
       make: "Make a link",
       turnOff: "Turn off",
       turnOffTitle: "Turn off the link?",
@@ -9775,8 +9249,6 @@ export const enRest = {
       earlier: "Earlier link, made by {{name}} {{when}}. Works until {{date}}.",
       earlierNoName: "Earlier link, made {{when}}. Works until {{date}}.",
       until: "Works until {{date}}",
-      renew: "Renew",
-      renewed: "The link works until {{date}}. It's still the same.",
       none: "No active link.",
     },
     ownerLine: "Owner: {{name}}",
@@ -10161,7 +9633,6 @@ export const enRest = {
     emptyTitle: "Give the work an owner and a date",
     panelLabel: "Task #{{number}}",
     openPage: "Open the task's page",
-    close: "Close",
     moved: "#{{number}} in {{status}}.",
     movedTo: "Moved to {{column}}",
     newIn: "New task in {{column}}",
@@ -10276,7 +9747,6 @@ export const enRest = {
         canceled: "Canceled tasks go to the first column of Canceled.",
       },
       create: "Add column",
-      cancel: "Cancel",
       created: "Column {{name}} created",
       createdDetail: "In {{stage}}",
       renamed: "Column renamed to {{name}}",
@@ -10292,7 +9762,6 @@ export const enRest = {
       deletedDetail_one: "{{count}} task went to {{name}}",
       deletedDetail_other: "{{count}} tasks went to {{name}}",
     },
-    undo: "Undo",
     criteriaLabel: "{{done}} of {{total}} acceptance criteria",
     checkedBy: "Checked by {{name}}",
     auto: "automatic",
@@ -10385,7 +9854,6 @@ export const enRest = {
       due: "Due date (optional)",
       dueHelp: "{{example}} or {{exampleYear}}.",
       dueInvalid: "Use {{example}} or {{exampleYear}}.",
-      cancel: "Cancel",
       create: "Create task",
       created: "Task #{{number}} created.",
       /** The agent picked for it couldn't start: under it, why (`errorText`), and Ask again. */
@@ -10457,7 +9925,6 @@ export const enRest = {
       title: "Task conversation",
       messages_one: "{{count}} message",
       messages_other: "{{count}} messages",
-      open: "Open",
       /** The summary line of a task nobody wrote in yet. */
       start: "Talk about the task",
       close: "Close the conversation",
@@ -10954,7 +10421,6 @@ export const enRest = {
     resume: "Resume",
     pause: "Pause",
     edit: "Edit",
-    editName: "Edit {{name}}",
     editTitle: "Edit recurring task",
     more: "More actions: {{name}}",
     duplicate: "Duplicate",
@@ -11086,8 +10552,6 @@ export const enRest = {
     once: "Once · {{weekday}}, {{date}} at {{time}}{{zone}}",
     reminder: "Reminder",
     onceChip: "One-off task",
-    recurringChip: "Recurring",
-    fired: "Fired",
     canceled: "Canceled",
     done: "Done",
     doneToggle: "Done ({{count}})",
@@ -11117,12 +10581,8 @@ export const enRest = {
     next: "Next: {{when}}",
     waitingEvent: "Waits for the next event",
     paused: "Paused",
-    last: "Last: {{when}} · {{summary}}",
-    never: "Last: never ran",
     runNow: "Run now",
-    running: "Running…",
     runs: "See runs",
-    runsTitle: "Runs: {{name}}",
     noRuns: "No runs yet.",
     statusWord: {
       ok: "answered",
@@ -11187,10 +10647,6 @@ export const enRest = {
       agentRoutines_other: "{{count}} recurring tasks",
       andMore: "{{name}} and {{count}} more",
       pick: "See {{name}}'s recurring tasks",
-      restLater_one: "{{count}} more agent runs later",
-      restLater_other: "{{count}} more agents run later",
-      restIdle_one: "{{count}} with nothing in the next {{hours}} hours",
-      restIdle_other: "{{count}} with nothing in the next {{hours}} hours",
       showAll: "Show all",
       legend: { ok: "answered", silent: "nothing new", failed: "failed", next: "will run" },
     },
@@ -11203,10 +10659,9 @@ export const enRest = {
       when: "When",
       where: "Where it delivers",
       runs: "Runs",
-      runningBy: "{{name}} is working on it",
       firstRun: "The first one is {{when}}.",
       eventEvery: "Runs every time the event arrives.",
-      state: { live: "Live", paused: "Paused", done: "Done", running: "Running" },
+      state: { live: "Live", paused: "Paused", done: "Done" },
       report: "When it posts",
       runsOn: "Where it runs",
       usage: "Use this week",
@@ -11502,7 +10957,6 @@ export const enRest = {
           "Check the overdue task. See what blocked progress and propose the concrete next step or reschedule for its owner.",
       },
     },
-    close: "Close",
     event: {
       "sentry.issue_created": "New Sentry error",
       "github.pr_opened": "PR opened on GitHub",
@@ -11572,11 +11026,9 @@ export const enRest = {
         notMcpRoutine: "This routine doesn't start on MCP events.",
       },
     } as unknown as LooseWords,
-    when: { event: "When: {{event}}" },
     form: {
       active: "Active: runs on schedule",
       title: "Title",
-      save: "Save",
       saved: "Recurring task saved. {{next}}",
       savedNoNext: "Recurring task saved.",
       utcHint: "This recurring task runs in UTC. Use {{zone}} instead?",
@@ -11591,7 +11043,6 @@ export const enRest = {
       when: "When",
       kind: { schedule: "Time", event: "Event", email: "Email", webhook: "Webhook", connector: "MillionSend email" },
       frequency: "Frequency",
-      frequencyPlaceholder: "E.g.: every Monday at 9am",
       onceWhen: "When",
       oncePlaceholder: "E.g. tomorrow at 5pm",
       onceRepeats: "That repeats. Pick Recurring task.",
@@ -11604,7 +11055,6 @@ export const enRest = {
       timezone: "Time zone",
       event: "Event",
       eventHelp: "Comes through {{org}}'s connected apps. The agent gets the event as context.",
-      cancel: "Cancel",
       create: "Create recurring task",
       created: "Recurring task created.",
       required: "Say what the agent should do.",
@@ -12313,7 +11763,6 @@ export const enRest = {
       footer: "Changes apply to this mission right away",
       savedNow: "Saved just now",
       saved: "Saved",
-      undo: "Undo",
       readOnly: "Only the people running the mission change these settings.",
       autonomy: {
         sub: "When the mission stops and asks you.",
@@ -12570,7 +12019,6 @@ export const enRest = {
     occurrences: "times",
     timezone: "Time zone",
     upcoming: "Next",
-    phrase: "Or type it",
     phrasePlaceholder: "E.g. every 2 weeks, Monday and Wednesday at 9am",
     s: {
       once: "Once, on {{date}}",
@@ -12692,7 +12140,6 @@ export const enRest = {
     allDay: "All day",
     now: "Now",
     recurring: "Recurring event",
-    edit: "Edit",
     delete: "Delete",
     deleted: "Event deleted.",
     moved: "Event moved.",
@@ -12732,10 +12179,8 @@ export const enRest = {
       location: "Location or link",
       locationPlaceholder: "Room, address or call link",
       description: "Description",
-      cancel: "Cancel",
       create: "Create event",
       created: "Event created.",
-      save: "Save",
     },
   },
   skills: {
@@ -13609,7 +13054,6 @@ export const enRest = {
       url: "The service's address",
       token: "The service's token",
       sealed: "It's checked with the service and kept sealed. Nobody sees it again.",
-      save: "Connect",
       footer:
         "The line is yours, not this workspace's: it serves every workspace you own. Each call is billed by your service.",
       removeTitle: "Disconnect your phone line?",
@@ -17284,7 +16728,6 @@ export const enRest = {
       unknown: "Couldn't connect right now. Try again in a moment.",
       no_databases: "This user can't open any database on this server. Check its permissions or the start of the name.",
     },
-    connect: "Connect",
     connectedToast: "{{name}} connected.",
     connectedToastAll_one: "{{name}} connected with {{count}} database.",
     connectedToastAll_other: "{{name}} connected with {{count}} databases.",
@@ -19420,7 +18863,6 @@ export const enRest = {
     access: { none: "No access", read: "Reads", post: "Reads and posts" },
     webhook: "Webhook address",
     webhookHelp: "Agents' replies here go to this address, signed. Empty: the app reads them through the API.",
-    save: "Save",
     create: "Connect",
     edit: "Edit",
     actions: "Actions for {{name}}",
@@ -22441,7 +21883,6 @@ export const enRest = {
     readOnlyDrive: "Only who made the file and administrators change who sees it.",
     savedOnlyYou: "Only you see the file now.",
     savedOnlyMaker: "Only {{name}} sees the file now.",
-    undo: "Undo",
     fileRef: "File {{title}}",
     fileRefNone: "File without access",
     /** Who sees the file (`text`, no full stop) and who Compartilhar added. */
@@ -23139,7 +22580,6 @@ export const enRest = {
     lead: "Each client approves your posts at a link of its own, with no account. A client's contacts are told by e-mail and WhatsApp when a post waits on them.",
     add: "Add client",
     addTitle: "New client",
-    edit: "Edit",
     editTitle: "Client",
     remove: "Remove",
     removeTitle: "Remove this client?",
@@ -23155,7 +22595,6 @@ export const enRest = {
     addContact: "Add contact",
     dropContact: "Remove contact",
     link: "Client link",
-    copy: "Copy link",
     copied: "Link copied",
     copyFailed: "Couldn't copy the link",
     revoked: "The link was revoked",
@@ -23772,7 +23211,6 @@ export const enRest = {
       },
       tools: {
         label: "Presentation tools",
-        undo: "Undo",
         redo: "Redo",
         newSlide: "New slide",
         newSlideLayout: "New slide with a layout",
@@ -23928,7 +23366,6 @@ export const enRest = {
         notNumber: "Type a number",
         fix: "Fill every value with a number to see the chart",
         insert: "Insert chart",
-        save: "Save",
       },
       table: {
         size: "Table size",
@@ -23968,12 +23405,10 @@ export const enRest = {
       },
       menu: {
         cut: "Cut",
-        copy: "Copy",
         paste: "Paste",
         duplicate: "Duplicate",
         editText: "Edit text",
         editTable: "Edit cells",
-        selectAll: "Select all",
         delete: "Delete",
       },
       clipboard: {
@@ -24007,7 +23442,6 @@ export const enRest = {
       /** An empty document's hint. */
       placeholder: "Start writing, or ask an agent in the conversation",
       toolbar: "Document tools",
-      undo: "Undo",
       redo: "Redo",
       /** "Text ▾": the block's style. */
       style: {
@@ -24131,7 +23565,6 @@ export const enRest = {
         closing: "The workspace is being deleted. Its files can only be read.",
       },
       present: "Present",
-      download: "Download",
       /** What a live file downloads as (ADR 0198). */
       formats: {
         xlsx: "Excel (.xlsx)",
@@ -24148,7 +23581,6 @@ export const enRest = {
         saveVersion: "Save version…",
         duplicate: "Duplicate",
         showInDrive: "Show in the Drive",
-        copyLink: "Copy link",
         trash: "Move to the trash",
         shortcuts: "Keyboard shortcuts",
       },
@@ -24169,7 +23601,6 @@ export const enRest = {
       /** A duplicate's name. */
       copyTitle: "{{title}} (copy)",
       duplicated: "Copy made: {{title}}",
-      open: "Open",
       notFound: {
         title: "This file doesn't exist or wasn't shared with you",
         back: "Back to the Drive",
@@ -24237,7 +23668,6 @@ export const enRest = {
       shortcuts: {
         title: "Keyboard shortcuts",
         general: "General",
-        undo: "Undo",
         redo: "Redo",
         saveVersion: "Save a version",
         show: "Show the shortcuts",
@@ -24251,7 +23681,6 @@ export const enRest = {
         italic: "Italic",
         fillDown: "Fill down",
         clear: "Clear the cells",
-        selectAll: "Select all",
         slides: "In the presentation",
         duplicate: "Duplicate",
         remove: "Delete",
@@ -24323,8 +23752,6 @@ export const enRest = {
         button: "Comment",
         placeholder: "Ask for a change here",
         who: "{{name}} makes the change",
-        send: "Send",
-        cancel: "Cancel",
         failed: "The comment didn't go out. Try again.",
         open: "Open comment",
         done: "Done by {{name}}",
@@ -24459,7 +23886,6 @@ export const enRest = {
       },
       actions: {
         cut: "Cut",
-        copy: "Copy",
         paste: "Paste",
         duplicate: "Duplicate",
         delete: "Delete",
@@ -24469,7 +23895,6 @@ export const enRest = {
         openFile: "Open the file",
         addNote: "New note",
         addText: "New text",
-        selectAll: "Select all",
       },
       arrange: {
         label: "Arrange",
@@ -24634,7 +24059,6 @@ export const enRest = {
       inspector: {
         title: "Image",
         generated: "Generated image",
-        close: "Close",
         prompt: "Description",
         model: "Model",
         askedBy: "Asked by",
@@ -24642,9 +24066,7 @@ export const enRest = {
         references: "Made from",
         variations: "Variations",
         edit: "Edit with AI",
-        download: "Download",
         copy: "Copy image",
-        open: "Open",
         size: "{{w}} × {{h}} pixels",
         uploaded: "Uploaded to this canvas",
       },
@@ -24691,7 +24113,6 @@ export const enRest = {
       readOnly: "Read only",
       /** An uploaded workbook with no sheets. */
       empty: "This spreadsheet is empty",
-      undo: "Undo",
       redo: "Redo",
       numberFormat: "Number format",
       /** The number format menu, each beside a sample in the reader's language. */
@@ -25368,7 +24789,6 @@ export const enRest = {
     seeTip: "See the details",
     open: "Open",
     act: {
-      connect: "Connect",
       see: "See",
       fold: "Close",
       /** A piece ready for the client: approving sends it to their portal. */
@@ -25706,7 +25126,6 @@ export const enRest = {
       },
     } as unknown as LooseWords,
     readOnly: "You can see these settings. Whoever configures the workspace can change them.",
-    save: "Save",
     saved: "Saved.",
     saveError: "Couldn't save. Try again.",
     discard: "Discard changes",
@@ -26521,7 +25940,6 @@ export const enRest = {
     selected_other: "{{count}} selected",
     clearSelection: "Clear selection",
     someone: "Someone",
-    undo: "Undo",
     adjustAction: "Adjust",
     status: {
       needsYou: "Waiting for you",
@@ -26607,7 +26025,6 @@ export const enRest = {
       moved_other: "{{count}} messages moved to the thread {{title}}",
       by: "by {{name}} · {{time}}",
       open: "Open thread",
-      openShort: "Open",
       reply: "Reply",
       replies_one: "{{count}} reply",
       replies_other: "{{count}} replies",
@@ -28046,10 +27463,8 @@ export const enRest = {
     label: "Actions",
     react: "React",
     reply: "Reply",
-    copy: "Copy",
     copyText: "Copy text",
     textCopied: "Text copied.",
-    copyLink: "Copy link",
     openComputer: "Open the computer",
     linkCopied: "Link copied.",
     saveToWiki: "Save to wiki",
@@ -28062,14 +27477,11 @@ export const enRest = {
     unpin: "Unpin message",
     pinned: "Message pinned.",
     unpinned: "Message unpinned.",
-    open: "Open",
     openInBrowser: "Open in browser",
-    download: "Download",
     conversation: "Message",
     agentPage: "View page",
     back: "Back",
     forward: "Forward",
-    reload: "Reload",
     search: "Search or ask…",
     look: "Right click",
     lookOurs: "DougBot",
@@ -28183,7 +27595,6 @@ export const enRest = {
     },
     menu: {
       label: "More",
-      open: "Open",
       refresh: "Update now",
       change: "Ask {{name}} for a change",
       schedule: "Change when it updates",
@@ -28281,7 +27692,6 @@ export const enRest = {
       done: "Pinned to {{where}}",
       doneUpdating: "Pinned to {{where}} · {{name}} redoes it {{schedule}}",
       subtitle: "It keeps the chart's data. Its agent can also keep it up to date.",
-      open: "Open",
     },
     home: "My Home",
     /** A card taller than the board allows: cut, faded out, this button on the fade opens all of it. */
@@ -28851,7 +28261,6 @@ export const enRest = {
       resume: "Resume",
       stop: "Stop",
       empty: "No active missions in this conversation.",
-      open: "Open",
     },
   } as unknown as LooseWords,
   /** Live voice with GPT-Live (ADR doug-0006): voice rooms with people and agents, and Listen on a message. */
@@ -29732,7 +29141,6 @@ export const enRest = {
     },
     chat: {
       openWorkspace: "Open workspace",
-      back: "Back",
       switchTo: "Talk to the Doug in {{workspace}}",
       empty: "No messages with this Doug yet. Say hi.",
       noDm: "This Doug's conversation isn't ready yet. Open the workspace to start it.",

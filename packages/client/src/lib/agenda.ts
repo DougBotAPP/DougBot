@@ -1,5 +1,6 @@
+import { AGENDA_MOVES_MAX } from "@dougbot/ui/calendar-days";
 import type { Agenda, AgendaEvent, AgendaMove, AgendaTask, AgendaTeamItem } from "../api/types";
-import { addDays, startOfDay } from "./calendar";
+import { addDays, atMinute, minutesOfDay as minutesOf, sameDay, startOfDay } from "./calendar";
 import { dateOnly, toYmd } from "./format";
 
 /**
@@ -40,13 +41,8 @@ export interface AgendaDay {
   loose: AgendaTask[];
 }
 
-export const minutesOf = (d: Date) => d.getHours() * 60 + d.getMinutes();
-/** The instant `minutes` into `ymd`, by the clock on the wall (a day the clocks change included). */
-export const atMinutes = (ymd: string, minutes: number) => {
-  const d = startOfDay(dateOnly(ymd));
-  d.setHours(Math.floor(minutes / 60), minutes % 60, 0, 0);
-  return d;
-};
+export { minutesOf };
+export const atMinutes = (ymd: string, minutes: number) => atMinute(dateOnly(ymd), minutes);
 const ceilStep = (minutes: number) => Math.ceil(minutes / AGENDA_STEP) * AGENDA_STEP;
 
 /** What the agenda asks the server for: from today's midnight. */
@@ -87,7 +83,7 @@ export function missedAt(task: Pick<AgendaTask, "at" | "minutes">, now: Date): D
 const RANK = { high: 0, normal: 1, low: 2 } as const;
 /** Late first, then what matters more, then the shorter deadline; the server's order (the person's queue) decides. */
 const byWeight = (today: string) => (a: AgendaTask, b: AgendaTask) =>
-  Math.sign(daysLate(b, today)) - Math.sign(daysLate(a, today)) ||
+  Number(!!b.dueDate && b.dueDate < today) - Number(!!a.dueDate && a.dueDate < today) ||
   RANK[a.priority] - RANK[b.priority] ||
   (a.dueDate ?? "9999").localeCompare(b.dueDate ?? "9999");
 
@@ -95,10 +91,8 @@ const byWeight = (today: string) => (a: AgendaTask, b: AgendaTask) =>
 export function agendaDay(data: Pick<Agenda, "events" | "tasks" | "done">, ymd: string, now: Date): AgendaDay {
   const today = toYmd(now);
   const from = atMinutes(ymd, 0).getTime();
-  const to = addDays(dateOnly(ymd), 1);
-  const until = startOfDay(to).getTime();
-  const inDay = (iso: string) => {
-    const at = new Date(iso);
+  const until = atMinutes(ymd, DAY_MINUTES).getTime();
+  const inDay = (at: Date) => {
     if (at.getTime() <= from) return 0;
     return at.getTime() >= until ? DAY_MINUTES : minutesOf(at);
   };
@@ -110,9 +104,12 @@ export function agendaDay(data: Pick<Agenda, "events" | "tasks" | "done">, ymd: 
         allDay.push(e);
       continue;
     }
-    if (new Date(e.start).getTime() >= until || new Date(e.end).getTime() <= from) continue;
+    const begin = new Date(e.start),
+      finish = new Date(e.end);
+    if (begin.getTime() >= until || finish.getTime() <= from) continue;
     // One that holds the whole day (a trip) is a day's fact, not a wall over it.
-    const [start, end] = [inDay(e.start), inDay(e.end)];
+    const start = inDay(begin),
+      end = inDay(finish);
     if (start === 0 && end === DAY_MINUTES) allDay.push(e);
     else blocks.push({ id: e.id, title: e.title, start, end: Math.max(end, start + 5), event: e });
   }
@@ -141,8 +138,9 @@ export const undatedTasks = (data: Pick<Agenda, "tasks">) => data.tasks.filter((
 
 /** Where the day ends on screen: the working day, the evening once it is over, and whatever is later than that. */
 export function dayEnd(day: Pick<AgendaDay, "blocks">, nowMinutes: number) {
-  const end = nowMinutes >= EVENING_FROM ? EVENING_END : DAY_END;
-  return Math.min(DAY_MINUTES, Math.max(end, ...day.blocks.filter((b) => !b.done).map((b) => b.end)));
+  let end = nowMinutes >= EVENING_FROM ? EVENING_END : DAY_END;
+  for (const b of day.blocks) if (!b.done && b.end > end) end = b.end;
+  return Math.min(DAY_MINUTES, end);
 }
 
 export type Span = [start: number, end: number];
@@ -176,7 +174,8 @@ export const clashAt = (blocks: AgendaBlock[], start: number, minutes: number, e
 /** Where a drop lands in a hole: `share` of the way down it, on a step, and always whole inside when it fits. */
 export function dropTime([start, end]: Span, share: number, minutes: number) {
   const room = Math.max(0, end - start - minutes);
-  return start + Math.round((room * Math.min(1, Math.max(0, share))) / AGENDA_STEP) * AGENDA_STEP;
+  const steps = Math.round((room * Math.min(1, Math.max(0, share))) / AGENDA_STEP);
+  return start + Math.min(Math.floor(room / AGENDA_STEP), steps) * AGENDA_STEP;
 }
 
 export type AgendaNow =
@@ -205,13 +204,11 @@ export function placeFrom(now: AgendaNow, nowMinutes: number) {
   return now.kind === "task" ? nowMinutes + taskMinutes(now.task) : nowMinutes;
 }
 
-const moveTo = (task: AgendaTask, ymd: string | null, minutes: number | null): AgendaMove => ({
+export const agendaMove = (task: AgendaTask, ymd: string | null, minutes: number | null): AgendaMove => ({
   issueId: task.id,
   day: ymd,
   at: ymd && minutes !== null ? atMinutes(ymd, minutes).toISOString() : null,
 });
-
-export { moveTo as agendaMove };
 
 /** The plan a task has now, to put it back. */
 export const planOf = (task: AgendaTask): AgendaMove => ({
@@ -223,15 +220,28 @@ export const planOf = (task: AgendaTask): AgendaMove => ({
 
 /** Fits these tasks in the day's holes, the ones that matter first; what finds no room stays without a time. */
 export function fitTasks(day: AgendaDay, tasks: AgendaTask[], from: number, to: number): AgendaMove[] {
-  const blocks = [...day.blocks];
+  const spans = freeSpans(day.blocks, from, to);
   const moves: AgendaMove[] = [];
+  if (!spans.length) return moves;
+  const date = dateOnly(day.ymd);
+  if (toYmd(date) !== day.ymd) return moves;
   for (const task of tasks) {
+    if (moves.length === AGENDA_MOVES_MAX) break;
     if (task.blocked) continue;
-    const start = firstFit(blocks, taskMinutes(task), from, to);
-    if (start === null) continue;
-    blocks.push({ id: task.id, title: task.title, start, end: start + taskMinutes(task), task });
-    blocks.sort((a, b) => a.start - b.start);
-    moves.push(moveTo(task, day.ymd, start));
+    const length = taskMinutes(task);
+    for (const gap of spans) {
+      // A spring gap can otherwise book the same instant twice. Skip nonexistent
+      // starts and reserve both the displayed block and its actual elapsed time.
+      const last = gap[1] - Math.max(GAP_MIN, length);
+      while (gap[0] <= last && minutesOf(atMinute(date, gap[0])) !== gap[0]) gap[0] += AGENDA_STEP;
+      if (gap[0] > last) continue;
+      const at = atMinute(date, gap[0]);
+      const finish = new Date(at.getTime() + length * 60_000);
+      if (finish > atMinute(date, gap[1])) continue;
+      moves.push({ issueId: task.id, day: day.ymd, at: at.toISOString() });
+      gap[0] = ceilStep(Math.max(gap[0] + length, sameDay(finish, date) ? minutesOf(finish) : DAY_MINUTES));
+      break;
+    }
   }
   return moves;
 }
@@ -306,10 +316,16 @@ export interface TeamRow {
 
 /** The team's rows: whoever has something of the person's first (what waits on them on top), then who is free. */
 export function teamRows(team: AgendaTeamItem[], agentIds: string[]): TeamRow[] {
-  const by = new Map<string, AgendaTeamItem[]>();
-  for (const item of team) by.set(item.agentId, [...(by.get(item.agentId) ?? []), item]);
-  const busy = [...by].map(([agentId, items]) => ({ agentId, item: items[0] ?? null, more: items.length - 1 }));
-  return [...busy, ...agentIds.filter((id) => !by.has(id)).map((agentId) => ({ agentId, item: null, more: 0 }))];
+  const rows = new Map<string, TeamRow>();
+  for (const item of team) {
+    const row = rows.get(item.agentId);
+    if (row) row.more++;
+    else rows.set(item.agentId, { agentId: item.agentId, item, more: 0 });
+  }
+  return [
+    ...rows.values(),
+    ...agentIds.filter((id) => !rows.has(id)).map((agentId) => ({ agentId, item: null, more: 0 })),
+  ];
 }
 
 /** A call's address written in a meeting's place ("https://meet.google.com/…"), or null. */

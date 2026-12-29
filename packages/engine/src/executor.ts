@@ -2,7 +2,7 @@ import {
   type BrainIdleTier,
   type BrainTurnTimings,
   CODEX_FOLDER_PROTOCOL,
-  PERMISSION_TOOL,
+  channelTopic,
   type PlanUsage,
   type ProviderFailureCause,
   type PubSub,
@@ -150,7 +150,7 @@ import {
   slotKey,
 } from "./brains/fallback-chain";
 import { ModelBrain } from "./brains/model";
-import type { ComputerTurn } from "./brains/prompt";
+import { type ComputerTurn, flattenContent } from "./brains/prompt";
 import {
   accountFailureKey,
   apiFailureKey,
@@ -213,9 +213,7 @@ import {
   caches,
   cachesEnabled,
   clearRunReadMemo,
-  hasOrgResource,
   invalidateChannelLatest,
-  markOrgResource,
   seedRunReadMemo,
   withRunReadMemo,
 } from "./cache";
@@ -387,7 +385,7 @@ import type { PendingFeedbackOffer } from "./feedback-offers";
 import { withOwnFileLinks } from "./file-links";
 import { pickOnReply } from "./file-pick";
 import { comesBackHere, FOLLOW_UP_TOOL, keepPromise, wakesLater } from "./follow-through";
-import { cutMarked, cutText, hasQuestionMark, pgSafeJson } from "./format";
+import { cutText, hasQuestionMark, pgSafeJson } from "./format";
 import {
   forgetSpentFreeModel,
   freeModelHeld,
@@ -400,7 +398,7 @@ import {
   noteSpentFreeModel,
 } from "./free-model-rotation";
 import type { ModelGateway } from "./gateway";
-import { type CodeSetup, codeStart } from "./git/machine";
+import { CODE_HISTORY_LIMIT, type CodeSetup, codeStart } from "./git/machine";
 import { agentRepositoryList, repositoriesPrompt } from "./git/repos";
 import { checkGuardrailPause, getGuardrailsConfig, isFreeApiModel } from "./guardrails";
 import { askVerdict, handOffHolds, repeatedAsk, saysNeedsNothing } from "./hand-off";
@@ -447,8 +445,9 @@ import { PLACE_KEPT_MS } from "./message-place";
 import {
   appendChannelLatestView,
   getMessage,
-  insertMessage,
+  insertMessageWithRuns,
   type Message,
+  markMessageResources,
   messageView,
   unreachedAgents,
   unreachedNote,
@@ -478,8 +477,9 @@ import {
   saysNothingNew,
 } from "./notification-producers";
 import { openRequestNudge, openRequestsOf, WITHDRAW_REQUEST_TOOL } from "./open-requests";
+import { mayHaveRows } from "./org-rows";
 import { enqueue, PermanentJobError } from "./outbox";
-import { type OutsideMemo, personWords, runReadOutside } from "./outside";
+import { type OutsideMemo, personWords, recordHarnessCall, runReadOutside } from "./outside";
 import { hiddenInPageRef } from "./page-ref";
 import { assertPersonUnderLimit } from "./person-usage";
 import { createProfiler, type StageTiming } from "./profile";
@@ -505,10 +505,11 @@ import {
 } from "./quick-ack";
 import { scheduleReads } from "./read-plan";
 import {
-  endsWithSentinel,
-  isSentinelOnly,
+  finalReplyText,
+  interruptedReply,
   PASS_TOOL,
   pauseLead,
+  policyWithPass,
   repliesAfterTrigger,
   replyPolicyFor,
   routedAsFollowUp,
@@ -571,7 +572,6 @@ import { type ProofMark, proofLines, runProof } from "./run-proof";
 import { deliverNoticeToRun, type StoredTranscript } from "./run-resume";
 import {
   buildStageHandoffPacket,
-  FINISH_STAGE_TOOL,
   hasPendingWaits,
   isFinishStage,
   type PendingStageTransition,
@@ -607,6 +607,7 @@ import {
   takeBridgeResult,
   waitOf,
 } from "./run-tools";
+import { continueWork, replyWork, turnWork } from "./run-work";
 import {
   type AgentRun,
   addRunStep,
@@ -674,7 +675,7 @@ import { personAskedLately, rerootRun, runStretchOf } from "./stretch";
 import { isStuck, noteStep, STUCK_END_NOTE, STUCK_END_REPLY_NOTE, STUCK_NOTE, type StuckState } from "./stuck";
 import { isT3CoderAgent } from "./t3-code/eligible";
 import { isT3Tool } from "./t3-code/tools";
-import { archivedAgentsPrompt, FIND_AGENT_TOOL, renamedAgentsPrompt, teammateMeans } from "./team";
+import { agentNamePrompts, FIND_AGENT_TOOL, teammateMeans } from "./team";
 import { linkRunChecks, runChecksForReply } from "./team-actions";
 import { type PreviousThreadRun, previousThreadRun } from "./thread-previous-run";
 import {
@@ -720,8 +721,6 @@ import {
   LIVE_FILE_TOOLS,
   LIVE_FILES_GROUP,
   listsEveryTool,
-  ON_DEMAND_FIND,
-  ON_DEMAND_USE,
   presentTools,
   reachesTeammates,
   resolveDirectoryTool,
@@ -756,7 +755,6 @@ import {
 import { closeDoneTurnThread, closeEmptyTurnThread, openTurnThread } from "./turn-thread";
 import { liftersIn, untoldLifters } from "./unblock";
 import { claimsAnything, holdRefusedCheck, holdUnmadeClaims, possibleCheckRetry } from "./unmade-claims";
-import { neutralizeUntrusted } from "./untrusted";
 import { checkUsageCap, usageCapRunError } from "./usage-caps";
 import {
   budgetUsedPercent,
@@ -838,18 +836,12 @@ const {
   routineRuns,
   secretRequests,
   machineAccounts,
-  teamActions,
   users,
 } = schema;
 /** A bridged call can land a moment after the text the brain streamed before it: its text up to this much later counts as before. */
 const ASKED_GRACE_MS = 250;
 /** How much of each decided call's result a run is reminded of when it ended its turn on the decision. */
 const DECIDED_LINE_MAX = 2000;
-/** How many apps a reply's `meta.work.calls` names: its closed block stacks only a few logos. */
-const WORK_CALLS = 12;
-/** The calls a reply's `meta.work` never counts, by name: a reaction, and looking a tool up. */
-const UNCOUNTED_TOOLS = `^(${REACT_TOOL}|${SAY_NOW_TOOL}|${SET_GOAL_TOOL}|${FINISH_STAGE_TOOL}|${ON_DEMAND_FIND}|${ON_DEMAND_USE})$|_${ON_DEMAND_FIND}$`;
-
 /**
  * What the agent engine needs (ADR 0032). The engine is this file: it owns the
  * run for every brain — claim and states, context, transcript, tool execution
@@ -1194,6 +1186,8 @@ export interface Transcript {
   unblock?: string[];
   /** A computer brain's own tool calls (not ours through the bridge), as the judge reads them (`callLine`): the last 20. */
   harnessTried?: string[];
+  /** A computer read survives eviction from the judge's last twenty calls. */
+  harnessReadOutside?: true;
   /** The last judged turn end: `waiting` holds a mission from going on by itself (`keepGoingBlocker`). */
   followThroughVerdict?: "done" | "unkept" | "waiting";
   /**
@@ -1618,50 +1612,33 @@ export function interruptedTurnPrompt(
   t: NonNullable<Transcript["interruptedTurn"]>,
   extra: string | null = null,
 ): string {
-  const why =
-    t.cause === "restart"
-      ? "the server restarted"
-      : t.cause === "plan_limit" || t.cause === "usage_limit"
-        ? "the plan's usage limit was reached"
-        : t.cause === "no_tools"
-          ? "Claude Code started without your tools (they are back now)"
-          : t.cause === "authentication"
-            ? "the previous provider rejected authentication"
-            : t.cause === "rate_limit"
-              ? "the previous provider hit a rate limit"
-              : t.cause === "provider_unavailable"
-                ? "the previous provider became unavailable"
-                : t.cause === "network"
-                  ? "the connection to the previous provider dropped"
-                  : t.cause === "timeout"
-                    ? "the previous provider timed out"
-                    : "the computer disconnected";
-  if (t.steps && t.steps.length > 0) {
-    const lines = t.steps.map((s) => {
-      const parts = [`- ${s.label} [${s.status}]`];
-      if (s.summary) parts.push(s.summary);
-      if (s.externalRef) parts.push(`(external: ${s.externalRef})`);
-      return parts.join(": ");
-    });
-    const done = t.executed.length > 0 ? ` Already done in it, do not repeat: ${t.executed.join(", ")}.` : "";
-    return [
-      `The previous provider stopped after starting this task because ${why}.${done} Do not repeat completed actions (especially external sends/writes). Check the outcome of any interrupted action before retrying it.`,
-      ["[work steps]", ...lines, "[end work steps]"].join("\n"),
-      "Pick up where you left off and finish it. What you were asked:",
-      t.prompt,
-      extra,
-    ]
+  const reasons: Partial<Record<NonNullable<typeof t.cause>, string>> = {
+    restart: "the server restarted",
+    plan_limit: "the plan's usage limit was reached",
+    usage_limit: "the plan's usage limit was reached",
+    no_tools: "Claude Code started without your tools (they are back now)",
+    authentication: "the previous provider rejected authentication",
+    rate_limit: "the previous provider hit a rate limit",
+    provider_unavailable: "the previous provider became unavailable",
+    network: "the connection to the previous provider dropped",
+    timeout: "the previous provider timed out",
+  };
+  const why = (t.cause && reasons[t.cause]) ?? "the computer disconnected";
+  const done = t.executed.length ? ` Already done in it, do not repeat: ${t.executed.join(", ")}.` : "";
+  const resume = "Pick up where you left off and finish it. What you were asked:";
+  const lines = t.steps?.map((s) =>
+    [`- ${s.label} [${s.status}]`, s.summary, s.externalRef && `(external: ${s.externalRef})`]
       .filter(Boolean)
-      .join("\n\n");
-  }
-  const done = t.executed.length > 0 ? ` Already done in it, do not repeat: ${t.executed.join(", ")}.` : "";
-  return [
-    `Your previous turn was cut off because ${why}.${done} Pick up where you left off and finish it. What you were asked:`,
-    t.prompt,
-    extra,
-  ]
-    .filter(Boolean)
-    .join("\n\n");
+      .join(": "),
+  );
+  const intro = lines?.length
+    ? [
+        `The previous provider stopped after starting this task because ${why}.${done} Do not repeat completed actions (especially external sends/writes). Check the outcome of any interrupted action before retrying it.`,
+        ["[work steps]", ...lines, "[end work steps]"].join("\n"),
+        resume,
+      ]
+    : [`Your previous turn was cut off because ${why}.${done} ${resume}`];
+  return [...intro, t.prompt, extra].filter(Boolean).join("\n\n");
 }
 
 /** How many model calls before the cap a run is told to wrap up (ADR 0053 §10). */
@@ -2204,16 +2181,15 @@ async function executeRunInner(
   ]);
   if (topTrigger && run.trigger !== "router") {
     const tr = run.transcript as unknown as Transcript | null;
-    const opts = {
-      followUp: false,
-      answerOwed: Boolean(tr?.answerOwed),
-      catchUp: Boolean(tr?.catchUp?.mayPass),
-    };
-    const pol = replyPolicyFor(run, topTrigger, { ...opts, moot: Boolean(tr?.requestMoot) });
-    seedRunReadMemo(`replyPolicy:${run.orgId}:${run.id}`, {
-      ...pol,
-      listsPass: replyPolicyFor(run, topTrigger, opts).mayPass || Boolean(tr?.passListed),
-    });
+    seedRunReadMemo(
+      `replyPolicy:${run.orgId}:${run.id}`,
+      policyWithPass(run, topTrigger, {
+        answerOwed: tr?.answerOwed,
+        catchUp: tr?.catchUp?.mayPass,
+        moot: tr?.requestMoot,
+        passListed: tr?.passListed,
+      }),
+    );
   }
   let channelRow = firstChannel;
   // Where it answers. Long work (ADR 0121) moves it to its anchor's thread mid-run, a move a person asked for to
@@ -2862,17 +2838,7 @@ async function executeRunInner(
       return;
     }
     if (checkDb && !run.workId && !run.background) {
-      if (cachesEnabled()) {
-        const hasWorks = await hasOrgResource(run.orgId, "agentWorks", async () => {
-          const [row] = await db
-            .select({ id: schema.agentWorks.id })
-            .from(schema.agentWorks)
-            .where(eq(schema.agentWorks.orgId, run.orgId))
-            .limit(1);
-          return Boolean(row);
-        });
-        if (!hasWorks) return;
-      }
+      if (!(await mayHaveRows(db, run.orgId, "agentWorks"))) return;
       const [row] = await db.select({ workId: agentRuns.workId }).from(agentRuns).where(eq(agentRuns.id, run.id));
       if (row?.workId) await adoptWork();
     }
@@ -2944,7 +2910,7 @@ async function executeRunInner(
           .where(and(eq(agentRuns.id, run.id), eq(agentRuns.status, "running")))
           .for("update");
         if (!current) return null;
-        const message = await postAgentMessage(tx, run, replyThreadId, answer, {
+        const { message } = await postAgentMessage(tx, run, replyThreadId, answer, {
           workStatusMs: Math.max(0, Date.now() - topTrigger.createdAt.getTime()),
         });
         await addRunStep(tx, run, "message", { messageId: message.id, workStatus: true });
@@ -3419,7 +3385,7 @@ async function executeRunInner(
         if (!work || ackClosed) return;
         const line = pickAckLine(agent.id, ackLanguage(person[0]?.locale, body), body);
         ackLine = line;
-        const m = await postAgentMessage(db, run, replyThreadId, line, ackMeta(run.id));
+        const { message: m } = await postAgentMessage(db, run, replyThreadId, line, ackMeta(run.id));
         await publishMessageCreated(deps.pubsub, messageView(m), { orgId: run.orgId });
       })
       .catch(() => {});
@@ -3690,54 +3656,7 @@ async function executeRunInner(
         : await runProof(tx, run, transcript.proof ?? null).catch(() => null);
     // Rich answers (docs/adr/doug-0054-rich-answers.md): the cards its `::card[…]` lines name and the sites it drew on.
     const answer = note || !hadTools ? null : await answerMeta(tx, run, said).catch(() => null);
-    // "Ver o que ele fez" under the reply: how many tool calls so far, so the apps leave it out at 0, and one call
-    // per logo of the closed block, in order of first use: per service, else app, else screen, else tool (a
-    // connector's dozens of tools would push the next apps past the few kept). A reaction already shows on the
-    // message it reacts to, looking a tool up is how our tools load (`find_tools`, a big connector's own, a
-    // `use_tool` that named none), the line before slow work is a message already (`say_now`, ADR 0207), and the runner
-    // asking again about a command waiting on a person is that command's line (`promptPoll`): none is counted, as the
-    // apps leave them out of the opened block (`UNLISTED`).
-    const name = sql<string>`${agentRunSteps.data}->>'name'`;
-    const screen = sql`substring(${name} from '^(?:mcp__agentes__)?(browser|desktop)_')`;
-    const app = sql`coalesce(${agentRunSteps.data}->>'service', ${agentRunSteps.data}->>'connector', ${screen}, ${name})`;
-    const tools = !hadTools
-      ? []
-      : await tx
-          .select({
-            name: sql<string>`min(${name})`,
-            connector: sql<string | null>`min(${agentRunSteps.data}->>'connector')`,
-            service: sql<string | null>`min(${agentRunSteps.data}->>'service')`,
-            serviceIcon: sql<string | null>`min(${agentRunSteps.data}->>'serviceIcon')`,
-            n: count(),
-          })
-          .from(agentRunSteps)
-          .where(
-            and(
-              eq(agentRunSteps.runId, run.id),
-              eq(agentRunSteps.kind, "tool_call"),
-              sql`coalesce(${name}, '') !~ ${UNCOUNTED_TOOLS}`,
-              sql`(${agentRunSteps.data}->>'name' is distinct from ${PERMISSION_TOOL} or ${agentRunSteps.data}->'input'->>'request_id' is null)`,
-            ),
-          )
-          .groupBy(app)
-          .orderBy(sql`min(${agentRunSteps.seq})`);
-    // The one call beside the screens' (their cards show those steps): its time and outcome, for its own line.
-    const besideScreens = tools.length > 1 ? tools.filter((t) => !SCREEN_TOOL.test(t.name)) : [];
-    const leftover = besideScreens.length === 1 && besideScreens[0]?.n === 1 ? besideScreens[0] : null;
-    const leftoverCall = leftover ? await loneCall(tx, run.id, leftover.name) : {};
-    const work = {
-      steps: tools.reduce((n, t) => n + t.n, 0),
-      durationMs: Math.max(0, Date.now() - run.createdAt.getTime()),
-      ...(tools.length === 1 && tools[0]?.n === 1 ? await loneCall(tx, run.id, tools[0].name) : {}),
-      calls: tools.slice(0, WORK_CALLS).map((t) => ({
-        name: t.name,
-        n: t.n,
-        ...(t.connector ? { connector: t.connector } : {}),
-        ...(t.service ? { service: t.service } : {}),
-        ...(t.serviceIcon ? { serviceIcon: t.serviceIcon } : {}),
-        ...(t === leftover ? leftoverCall : {}),
-      })),
-    };
+    const work = await replyWork(tx, run, hadTools);
     // A mention reaches only this conversation's members: the agents it names that aren't here stay on the message,
     // and the agent reads so in its next context (`toTurns`). Not where mentions start nobody anyway (the agents'
     // DM).
@@ -3771,7 +3690,7 @@ async function executeRunInner(
       note || !said.trim()
         ? []
         : matchOrigins(said, [...(tools.length ? await readEvidence(tx, run) : []), ...evidence]);
-    const m = await postAgentMessage(
+    const { message: m, hasSessions } = await postAgentMessage(
       tx,
       run,
       threadId,
@@ -3792,6 +3711,7 @@ async function executeRunInner(
         ...(missed.length > 0 ? { unreachedPeople: missed } : {}),
       },
       createdAt,
+      !note && !run.background && !threadId,
     );
     // Its first words in a channel's main timeline: kept, so what it posts after them goes in their thread.
     if (opensTurn && threadId === null && transcript) transcript.turnLine = m.id;
@@ -3816,7 +3736,7 @@ async function executeRunInner(
     // Act with undo (ADR 0037 round 2): the changes the run made so far become this message's receipts.
     if (hadTools && (await linkRunActions(tx, run.orgId, run.id, m.id)) > 0) withReceipts.push(m.id);
     // A run of a closed session answering after the pencil: its session's written summary takes the reply too.
-    if (!note && !run.background) await foldLateReply(tx, run, m);
+    if (hasSessions) await foldLateReply(tx, run, m);
     if (!note && transcript) {
       transcript.lastPosted = body.trim();
       if (proof) transcript.proof = { ...proof.mark, calls };
@@ -4352,16 +4272,13 @@ async function executeRunInner(
       ...system.map((b) => b.text),
       ...context.messages.map((m) => (typeof m.content === "string" ? m.content : "")),
     ];
-    const [[archived, renamed], scopeKeys, canReadWorkings] = await Promise.all([
-      prof.time("names", () =>
-        Promise.all([archivedAgentsPrompt(db, run.orgId, read), renamedAgentsPrompt(db, run.orgId, read)]),
-      ),
+    const [names, scopeKeys, canReadWorkings] = await Promise.all([
+      prof.time("names", () => agentNamePrompts(db, run.orgId, read)),
       deps.tools ? grantedScopeKeys(db, run.orgId, agent.id) : [],
       workingsOpen(),
     ]);
     // Per turn, like memory: a live computer session reads "# This turn", never a later system prompt.
-    if (archived) system.push({ turn: true, found: true, text: archived });
-    if (renamed) system.push({ turn: true, found: true, text: renamed });
+    for (const text of names) if (text) system.push({ turn: true, found: true, text });
     const stats = {
       ...context.stats,
       model: agent.model,
@@ -4817,17 +4734,7 @@ async function executeRunInner(
     // Nobody stopped it: its cause, for the apps to say in the person's words (an archived agent, a closed workspace).
     const cause = by ? null : runErrorDetail(row?.error);
     // A reply held for its wording is a finished answer, nothing it held for what it says (`heldWording`).
-    const wrote = [
-      t.heldWording ?? "",
-      ...t.messages
-        .slice(t.postedUpTo)
-        // A step that called a tool wrote working text: it stays on the transcript and the run's activity.
-        .filter((m) => m.role === "assistant" && !hasToolUse(m))
-        .map((m) => stripSentinel(textOf(m.content))),
-      stripSentinel(said),
-    ]
-      .filter(Boolean)
-      .join("\n\n");
+    const wrote = interruptedReply(t, said);
     // Never the line it said on the way again (`say_now`): a cut turn's lines are only in the conversation yet.
     const unsaid = withoutSaidNow(wrote, await linesSaid(db, run).catch(() => []));
     // The apps show `canceled.text`, not the body: the right hand's is scrubbed here, before both (ADR 0137 §4).
@@ -5525,11 +5432,11 @@ async function executeRunInner(
           : m;
       if (published && cachesEnabled()) {
         caches.recentMessages.set(`${published.orgId}:${published.id}`, published);
-        if (published.meta.readOutside === true) markOrgResource(published.orgId, "readOutsideMessages");
+        markMessageResources(published);
         invalidateChannelLatest(published.orgId, published.channelId);
       }
       const [view] = published ? await withWikiLinks(db, run.orgId, [messageView(published)]) : [];
-      if (view) await publishMessageCreated(deps.pubsub, view, { orgId: run.orgId });
+      if (view) await publishMessageCreated(deps.pubsub, view, { orgId: run.orgId, pageUpdated: true });
     }
     await publishChannelEvent(deps.pubsub, event("done"));
     await finished("done");
@@ -5670,7 +5577,7 @@ async function executeRunInner(
 
   /** What this run already ran, as a dropped turn's resume names it: a fresh session must not repeat it. */
   const doneInRun = async () => [
-    ...(await executedSince(db, run.id, 0, [])).map((c) => c.label),
+    ...(await turnWork(db, run, 0, [])).executed.map((c) => c.label),
     ...((transcript as Transcript).harnessTried ?? []),
   ];
   /** The session last told what the run already did (`movedSessionNote`). */
@@ -7097,15 +7004,12 @@ async function executeRunInner(
   ) => {
     await deferred;
     const t = transcript as Transcript;
-    const prev = t.interruptedTurn;
-    const earlyDrops = (prev?.early ?? 0) + (early && !serverStop ? 1 : 0);
-    t.interruptedTurn = {
-      prompt: prev?.prompt ?? prompt,
-      executed: [...new Set([...(prev?.executed ?? []), ...executed])],
-      drops: (prev?.drops ?? 0) + (serverStop || early ? 0 : 1),
-      ...(earlyDrops > 0 ? { early: earlyDrops } : {}),
-      ...(serverStop ? { cause: "restart" as const } : {}),
-    };
+    t.interruptedTurn = continueWork(
+      t.interruptedTurn,
+      prompt,
+      executed,
+      serverStop ? "restart" : early ? "early" : "drop",
+    );
     const waitId = Bun.randomUUIDv7();
     t.waitingForBrain = { kind: from, machineId, code: "machine_dropped", waitId };
     t.lastBrainError = { code: "machine_offline", reason: "brain_dropped", at: Date.now() };
@@ -7164,24 +7068,15 @@ async function executeRunInner(
     if (now - startedAt >= staleMs || attempts >= maxRetries) return false;
 
     await deferred;
-    const prev = t.interruptedTurn;
-    const allExecuted = [...new Set([...(prev?.executed ?? []), ...executed])];
+    const cut = continueWork(t.interruptedTurn, prompt, executed);
     const workContext = [
       workHome?.title ? `Background work: ${workHome.title}.` : "",
       workHome?.lastUpdateText ? `Last update posted: ${workHome.lastUpdateText}` : "",
     ]
       .filter(Boolean)
       .join(" ");
-    const basePrompt = prev?.prompt ?? prompt;
-    const resumePrompt =
-      workContext && !basePrompt.includes(workContext) ? `${workContext}\n\n${basePrompt}` : basePrompt;
-    t.interruptedTurn = {
-      prompt: resumePrompt,
-      executed: allExecuted,
-      ...(prev?.steps ? { steps: prev.steps } : {}),
-      drops: prev?.drops ?? 0,
-      ...(prev?.early ? { early: prev.early } : {}),
-    };
+    if (workContext && !cut.prompt.includes(workContext)) cut.prompt = `${workContext}\n\n${cut.prompt}`;
+    t.interruptedTurn = cut;
     t.lastBrainError = { code: "machine_offline", reason, at: now };
     const nextAttempt = attempts + 1;
     const status = await deps.machines?.status(machineId).catch(() => null);
@@ -7228,7 +7123,7 @@ async function executeRunInner(
     await addRunStep(db, run, "error", {
       reason: "brain_dropped",
       code: "machine_offline",
-      executed: allExecuted,
+      executed: cut.executed,
       workRecovery: { attempt: nextAttempt, reason },
     });
     const moved = await transitionRun(db, run.id, "running", "waiting_input", {
@@ -8489,7 +8384,7 @@ async function executeRunInner(
         holds: () => transcript?.checkClaims === true,
         checkReport: () => !!transcript?.failureReport,
         cards: async (ids) => {
-          const found = await runAnswerCards(db, run.orgId, run.id);
+          const found = await runAnswerCards(db, run.orgId, run.id, ids);
           return ids.map((id) => found.get(id)).filter((c): c is AnswerCard => Boolean(c));
         },
       });
@@ -8627,15 +8522,17 @@ async function executeRunInner(
         plan.kind !== "model" ? (needsContext && computerTurns === 0 ? 0 : await lastStepSeq(db, run.id)) : 0;
       /** Calls the computer brain said it ran in this turn (through the bridge or on its own). */
       const executedNow: { id: string; name: string; input: unknown; result?: ToolResult }[] = [];
-      /** How many of them were its own (not ours through the bridge, which counts those itself). */
-      const ownExecutedNow = () => executedNow.filter((c) => !turnTools.some((t) => t.name === c.name)).length;
+      // Bridge calls have their own steps and count. Classify each computer call once, even on an interrupted turn.
+      const bridgeTools = new Set(turnTools.map((t) => t.name));
+      let ranItself = 0;
+      let toolSearches = 0;
       /** Files the brain's own tools made this turn (`file` events), on their way to the Drive. */
       const sharing: Promise<void>[] = [];
       /** Its own calls whose step line went out as they started (`tool_started`): not again as they end. */
       const stepTold = new Set<string>();
       /** A call of its own (not ours through the bridge, which says its step as it starts) is the step line now. */
       const ownStep = (call: { id: string; name: string }) => {
-        if (run.background || turnTools.some((t) => t.name === call.name)) return;
+        if (run.background || bridgeTools.has(call.name)) return;
         progressTool = call.name;
         const said = takeStepWords(run.id) ?? progressWords(run.id);
         void publishChannelEvent(deps.pubsub, {
@@ -8999,7 +8896,7 @@ async function executeRunInner(
               ? {
                   code: startAgain(earlyCode.code, {
                     trigger: prompt,
-                    messages: transcript.messages.map((m) => ({ content: flattenContent(m.content) })),
+                    messages: transcript.messages.slice(-CODE_HISTORY_LIMIT),
                   }),
                 }
               : {}),
@@ -9247,7 +9144,14 @@ async function executeRunInner(
             },
             onExecuted: (call) => {
               // Its line on the way (`say_now`) is talk, not work: a turn that fails after it did nothing to keep.
-              if (!isSayNow(call.name)) executedNow.push(call);
+              if (!isSayNow(call.name)) {
+                executedNow.push(call);
+                if (!bridgeTools.has(call.name)) {
+                  ranItself++;
+                  if (call.name === "ToolSearch") toolSearches++;
+                  recordHarnessCall(transcript, callLine(call.name, call.input, call.result));
+                }
+              }
               progress?.step(call);
               // A brain that tells its calls only once they ended (Codex, an older runner) says the step now.
               if (!stepTold.delete(call.id)) ownStep(call);
@@ -9344,7 +9248,7 @@ async function executeRunInner(
           kind: turnPlan.kind,
           model: turnPlan.kind === "model" ? thinker.model : null,
         });
-        const ownExecuted = turnPlan.kind === "model" ? result.executedCount : ownExecutedNow();
+        const ownExecuted = turnPlan.kind === "model" ? result.executedCount : ranItself;
         // Its line on the way (`say_now`) and stage checkpoints (`finish_stage`) are not counted as work done.
         const worked = result.toolCalls.filter((c) => !isSayNow(c.name) && !isFinishStage(c.name)).length;
         transcript.executedCalls = (transcript.executedCalls ?? 0) + worked + ownExecuted;
@@ -9417,6 +9321,7 @@ async function executeRunInner(
         await deferred;
         const failedTurn = sessionTurn;
         if (failedTurn) await failedTurn.failed().catch(() => {});
+        const spoke = deltas.hasText();
         // Canceled mid-stream: the gateway recorded the usage so far; keep the text so far.
         if (await isCanceled()) return stopCanceled(deltas.text(), deltas.answer());
         // Keep the sequence moving: a retried turn must not reuse numbers the app already saw (it drops them).
@@ -9434,17 +9339,14 @@ async function executeRunInner(
         refused = error instanceof BrainFailure && (error.code === "busy" || error.code === RUNNER_RESTARTING);
         // Dropped before the computer said or did anything (a deploy as the turn went out): still in line.
         const unsent =
-          error instanceof BrainFailure &&
-          error.code === "machine_offline" &&
-          !deltas.text() &&
-          executedNow.length === 0;
+          error instanceof BrainFailure && error.code === "machine_offline" && !spoke && executedNow.length === 0;
         if (!refused && !unsent) {
           delete transcript.roomWaitSince;
           delete transcript.roomOrderSince;
           delete transcript.roomRefused;
         }
         // A turn that said or did something there made the fresh session one only it may go on in.
-        if (executedNow.length > 0 || deltas.text()) {
+        if (executedNow.length > 0 || spoke) {
           delete transcript.freshSession;
           delete transcript.pendingStage;
         }
@@ -9458,14 +9360,14 @@ async function executeRunInner(
           const saidBefore = transcript.saidNow?.length ?? 0;
           mergeToolEffects(transcript, bridged.effects);
           heardSaidNow(transcript, saidBefore);
-          if (!callsCounted) transcript.executedCalls = (transcript.executedCalls ?? 0) + ownExecutedNow();
+          if (!callsCounted) transcript.executedCalls = (transcript.executedCalls ?? 0) + ranItself;
           transcript.executedCalls = (transcript.executedCalls ?? 0) + bridged.calls;
           // A bridged call paused the run before the brain failed: the run waits for the person, with the
           // pending calls the bridge wrote (no fallback, no failure; the decision resumes the session).
           const [row] = await db.select({ status: agentRuns.status }).from(agentRuns).where(eq(agentRuns.id, run.id));
           if (row?.status === "waiting_approval" || row?.status === "waiting_input") {
             delete transcript.stageFinished;
-            return suspendedByBridge(row.status, deltas.lastText(), deltas.text() ? deltas.textBefore : undefined);
+            return suspendedByBridge(row.status, deltas.lastText(), spoke ? deltas.textBefore : undefined);
           }
         }
         // Only while the run is running: never over the pending calls of a bridged pause.
@@ -9503,13 +9405,14 @@ async function executeRunInner(
         // they would run them again. Fail over carrying captured steps when allowed (ADR doug-0094),
         // else post what the brain said and what it did and end the run there.
         if (turnPlan.kind !== "model") {
-          const executed = await executedSince(db, run.id, turnStepSeq, executedNow);
+          const work = await turnWork(db, run, turnStepSeq, executedNow);
+          const { executed } = work;
           // A full disk there fails every turn the same way, a wait for the computer included: only freeing space helps.
           if (error instanceof BrainFailure && saysDiskFull(error.message)) return fail(DISK_FULL);
           // The computer dropped mid-turn: the turn resumes there when it is back (its session keeps what it did).
           const machineId = turnPlan.session?.machineId;
           if (machineId && error instanceof BrainFailure && error.code === "machine_offline") {
-            const early = executed.length === 0 && !deltas.text();
+            const early = executed.length === 0 && !spoke;
             const cut = transcript.interruptedTurn;
             const labels = executed.map((c) => c.label);
             if (
@@ -9596,16 +9499,7 @@ async function executeRunInner(
             error.code === "plan_limit" &&
             (error.worked !== false || executed.length > 0)
           ) {
-            const prev = transcript.interruptedTurn;
-            const steps = await capturedStepsSince(db, run.orgId, run.id, turnStepSeq, executedNow);
-            transcript.interruptedTurn = {
-              prompt: prev?.prompt ?? prompt,
-              executed: [...new Set([...(prev?.executed ?? []), ...executed.map((c) => c.label)])],
-              ...(steps.length > 0 ? { steps: [...(prev?.steps ?? []), ...steps].slice(-MAX_INTERRUPTED_STEPS) } : {}),
-              drops: prev?.drops ?? 0,
-              ...(prev?.early ? { early: prev.early } : {}),
-              cause: "plan_limit",
-            };
+            transcript.interruptedTurn = await work.resume(transcript.interruptedTurn, prompt, "plan_limit");
             const refusal = await refusalOf(machineId, error);
             // One of OpenCode's free models at its limit: the next free one carries the cut turn on, told what it
             // already did (docs/adr/doug-0122, addendum 2026-12-10).
@@ -9652,14 +9546,7 @@ async function executeRunInner(
             transcript.toolsRetried = true;
             const labels = executed.map((c) => c.label);
             if (labels.length > 0) {
-              const prev = transcript.interruptedTurn;
-              transcript.interruptedTurn = {
-                prompt: prev?.prompt ?? prompt,
-                executed: [...new Set([...(prev?.executed ?? []), ...labels])],
-                drops: prev?.drops ?? 0,
-                ...(prev?.early ? { early: prev.early } : {}),
-                cause: "no_tools",
-              };
+              transcript.interruptedTurn = await work.resume(transcript.interruptedTurn, prompt, "no_tools");
               nextPrompt = interruptedTurnPrompt(transcript.interruptedTurn);
             }
             await saveTranscript(db, transcript);
@@ -9678,18 +9565,7 @@ async function executeRunInner(
             // Post-work failover for eligible provider failures (ADR doug-0094): carry structured work steps to the
             // next account (same-CLI or cross-brain in `use_order`), or for the Doug to workspace key / house AI.
             if (CONTINUE_AFTER_WORK_CAUSES.has(turnCause) && fallbackMode !== "pinned" && !plan.missionId) {
-              const prev = transcript.interruptedTurn;
-              const steps = await capturedStepsSince(db, run.orgId, run.id, turnStepSeq, executedNow);
-              transcript.interruptedTurn = {
-                prompt: prev?.prompt ?? prompt,
-                executed: [...new Set([...(prev?.executed ?? []), ...executed.map((c) => c.label)])],
-                ...(steps.length > 0
-                  ? { steps: [...(prev?.steps ?? []), ...steps].slice(-MAX_INTERRUPTED_STEPS) }
-                  : {}),
-                drops: prev?.drops ?? 0,
-                ...(prev?.early ? { early: prev.early } : {}),
-                cause: turnCause,
-              };
+              transcript.interruptedTurn = await work.resume(transcript.interruptedTurn, prompt, turnCause);
               const before = nextPrompt;
               const handoffPrompt = interruptedTurnPrompt(transcript.interruptedTurn);
               nextPrompt = handoffPrompt;
@@ -9869,7 +9745,7 @@ async function executeRunInner(
             !modelWorked &&
             !t.failedOver &&
             !options.finalAttempt &&
-            !deltas.text() &&
+            !spoke &&
             !turnPlan.missionId &&
             run.turns <= 1
           ) {
@@ -10040,19 +9916,6 @@ async function executeRunInner(
               lines.map((c) => ({ text: sayNowText((c.input as { text?: unknown }).text) })),
             )
           : "";
-      // The calls a computer turn ran itself (Codex's commands and edits, Claude Code's Bash, WebSearch…):
-      // the report tells action from talk by them. Ours through the bridge have steps of their own.
-      const ours = new Set(turnTools.map((t) => t.name));
-      const own = executedNow.filter((c) => !ours.has(c.name));
-      const ranItself = own.length;
-      // Claude Code's lookups of our deferred tools have no step of their own: ADR 0043's uncached-input query
-      // splits turns by them.
-      const toolSearches = own.filter((c) => c.name === "ToolSearch").length;
-      if (own.length > 0)
-        transcript.harnessTried = [
-          ...(transcript.harnessTried ?? []),
-          ...own.map((c) => callLine(c.name, c.input, c.result)),
-        ].slice(-20);
       // Where its prompt-cache prefix broke since the call before (ADR 0050, "Measure"): kept on the step.
       const prefix = result.prefix
         ? prefixCheck(result.prefix, transcript.prefix ?? (await previousPrefix()))
@@ -10109,7 +9972,7 @@ async function executeRunInner(
       // A computer brain's call through the bridge paused the run during the turn: it waits now.
       if (turnPlan.kind !== "model" && (run.status === "waiting_approval" || run.status === "waiting_input")) {
         delete transcript.stageFinished;
-        return suspendedByBridge(run.status, turnText, deltas.text() ? deltas.textBefore : undefined);
+        return suspendedByBridge(run.status, turnText, deltas.hasText() ? deltas.textBefore : undefined);
       }
 
       // Canceled while the model answered: its tool calls never run. A shutdown ends the step below instead: its
@@ -10258,7 +10121,19 @@ async function executeRunInner(
           await saveTranscript(db, transcript);
           return stopCanceled("");
         }
-        if (waiting.length === 0 && asks.length === 0 && secretAsks.length === 0 && waits.length === 0) {
+        const suspend = waiting.length + asks.length + secretAsks.length + waits.length > 0;
+        const observations =
+          turnPlan.kind === "model" && transcript.stuck?.endAt === undefined && !shuttingDown()
+            ? (suspend ? calls.filter((c) => c.result) : calls).map((c) => ({
+                name: c.name,
+                input: requested.get(c.toolUseId)?.input,
+                content: c.result?.content ?? "",
+                isError: c.result?.isError === true,
+                scope: scopeByName.get(c.name),
+                ...(blockedByResearch.has(c.toolUseId) ? { blockedByBudget: true } : {}),
+              }))
+            : null;
+        if (!suspend) {
           transcript.messages.push({
             role: "user",
             content: calls.map((c) => ({
@@ -10270,15 +10145,7 @@ async function executeRunInner(
             })),
           });
           // Going in circles (`stuck.ts`): only a step that repeats is judged, and the next verdict needs new steps.
-          if (turnPlan.kind === "model" && transcript.stuck?.endAt === undefined && !shuttingDown()) {
-            const observations = calls.map((c) => ({
-              name: c.name,
-              input: requested.get(c.toolUseId)?.input,
-              content: c.result?.content ?? "",
-              isError: c.result?.isError === true,
-              scope: scopeByName.get(c.name),
-              ...(blockedByResearch.has(c.toolUseId) ? { blockedByBudget: true } : {}),
-            }));
+          if (observations) {
             const noted = noteStep(transcript.stuck, run.turns, observations);
             const stuck = noted.state;
             transcript.stuck = stuck;
@@ -10322,14 +10189,7 @@ async function executeRunInner(
             // volume (including batched & indirect calls), marginal new evidence, and remaining context/step budget,
             // reserving a dedicated synthesis phase before the run exhausts its budget or hits max_tokens.
             if (stuck.endAt === undefined) {
-              const postToolTokens =
-                turnContextBudgetTokens !== undefined
-                  ? estimateRequestTokens({
-                      system: transcript.system,
-                      messages: cutOldToolSteps(transcript.messages, turnTools),
-                      tools: turnTools,
-                    })
-                  : undefined;
+              const { system, messages } = transcript;
               const research = noteResearchStep(
                 transcript.researchBudget,
                 run.turns,
@@ -10337,7 +10197,14 @@ async function executeRunInner(
                 {
                   maxTurns,
                   mayAutoContinue: mayGoOnAlone(),
-                  contextTokens: postToolTokens,
+                  scopeByName,
+                  get contextTokens() {
+                    return estimateRequestTokens({
+                      system,
+                      messages: cutOldToolSteps(messages, turnTools),
+                      tools: turnTools,
+                    });
+                  },
                   contextBudgetTokens: turnContextBudgetTokens,
                 },
                 deps.researchBudget,
@@ -10386,6 +10253,17 @@ async function executeRunInner(
         }
 
         // Suspend: post what the agent said (`pauseLead`), one card per approval and each question, then wait.
+        // Preserve completed reads with the pause. The pending calls have no results yet.
+        if (observations?.length && transcript.researchBudget?.phase !== "synthesis") {
+          const research = noteResearchStep(
+            transcript.researchBudget,
+            run.turns,
+            observations,
+            { maxTurns, scopeByName, suspending: true },
+            deps.researchBudget,
+          );
+          if (research.stepResearchCalls) transcript.researchBudget = research.state;
+        }
         transcript.pending = { calls };
         const t = transcript;
         // Only this turn's text: what leads to a question, or what says more than an approval's or a secret's
@@ -10472,22 +10350,29 @@ async function executeRunInner(
       const anythingPosted = transcript.postedCount > (transcript.waitNoteCount ?? 0);
       // The silence word (NO_REPLY) is never posted, on any run (reply-policy.ts): what it really wrote, without the line
       // it already said on the way (`say_now`) when it writes it again.
-      const answer = inRequestedOrder(withoutSaidNow(stripSentinel(turnText), transcript.saidNow), transcript);
+      const { text: cleaned, sentinelOnly, wantsQuiet } = finalReplyText(turnText);
+      const unsent = withoutSaidNow(cleaned, transcript.saidNow);
+      const answer = inRequestedOrder(unsent, transcript);
       const said = transcript.failureReport
         ? await holdRefusedCheck(db, run.orgId, run.id, transcript.failureReport, answer)
         : answer;
-      const sentinelOnly = isSentinelOnly(turnText);
-      // Quiet on purpose: only the word, or a note it closes ("Nada novo desde ontem.\n\nNO_REPLY").
-      const wantsQuiet = endsWithSentinel(turnText);
-      const loadRecentSteps = async () =>
-        (
-          await db
-            .select({ kind: agentRunSteps.kind, data: agentRunSteps.data })
-            .from(agentRunSteps)
-            .where(eq(agentRunSteps.runId, run.id))
-            .orderBy(desc(agentRunSteps.seq))
-            .limit(25)
-        ).reverse();
+      const priorFailure = async (t: Transcript) => {
+        if (t.interruptedTurn || t.lastBrainError) return true;
+        const rows = await db
+          .select({
+            kind: agentRunSteps.kind,
+            data: sql`case kind
+              when 'model_call' then data
+              when 'tool_result' then jsonb_build_object('isError', data->'isError')
+              else '{}'::jsonb end`.mapWith(agentRunSteps.data),
+          })
+          .from(agentRunSteps)
+          .where(and(eq(agentRunSteps.runId, run.id), eq(agentRunSteps.orgId, run.orgId)))
+          .orderBy(desc(agentRunSteps.seq))
+          .limit(25)
+          .catch(() => []);
+        return hasUnrecoveredFailure(rows.reverse());
+      };
       if (run.background) {
         const record = wantsQuiet ? "" : said;
         // Found stuck twice, it ended as told: the routine run failed all the same (a hand-off already made stays
@@ -10513,12 +10398,8 @@ async function executeRunInner(
           await saveTranscript(db, transcript);
           return fail(MAX_TOKENS_ERROR, { code: MAX_TOKENS_ERROR });
         }
-        const routineSteps = !record && !wantsQuiet ? await loadRecentSteps().catch(() => []) : [];
         const routinePriorFailure =
-          !record &&
-          !wantsQuiet &&
-          routineRun?.status !== "reported" &&
-          Boolean(transcript.interruptedTurn || transcript.lastBrainError || hasUnrecoveredFailure(routineSteps));
+          !record && !wantsQuiet && routineRun?.status !== "reported" && (await priorFailure(transcript));
         const judging = await evidenceFor(transcript);
         let routineGap = "";
         const decision = await decideTurnEnd({
@@ -10568,7 +10449,7 @@ async function executeRunInner(
               : null,
           evidence: judging.evidence,
           ...(transcript.goal ? { goal: transcript.goal } : {}),
-          ...(routinePriorFailure ? { priorFailure: true, recentSteps: routineSteps } : {}),
+          priorFailure: routinePriorFailure,
         });
         prof.mark(`turn_end#${run.turns}`);
         transcript.continuation = advanceContinuation(state, decision, judging.work);
@@ -10623,7 +10504,6 @@ async function executeRunInner(
           delete transcript.lastBrainError;
           transcript.postedUpTo = transcript.messages.length;
           appendUserText(transcript, stageRecord(finishedStage));
-          const unsent = withoutSaidNow(stripSentinel(turnText), transcript.saidNow).trim();
           if (run.turns >= maxTurns) {
             await saveTranscript(db, transcript);
             continue;
@@ -10821,19 +10701,13 @@ async function executeRunInner(
       const emptyExempt =
         policy.mayPass ||
         wantsQuiet ||
-        sentinelOnly ||
         Boolean(t.passed || t.reacted || t.mediaSent || t.reported) ||
         planEmittedInTurn ||
         Boolean(runMeta.compaction || triggerMessage?.meta?.compaction) ||
         Boolean(runMeta.planMode || triggerMessage?.meta?.planMode) ||
         Boolean(plan.missionId && (await missionAsksPerson(db, plan.missionId).catch(() => false)));
       const zeroStepEmpty = executedCountInTurn === 0 && !text && !anythingPosted && !silent;
-      const recentSteps = !text && !silent ? await loadRecentSteps().catch(() => []) : [];
-      const unrecoveredFailure =
-        !text &&
-        !silent &&
-        !anythingPosted &&
-        Boolean(t.interruptedTurn || t.lastBrainError || hasUnrecoveredFailure(recentSteps));
+      const unrecoveredFailure = !text && !silent && !anythingPosted && (await priorFailure(t));
       if (zeroStepEmpty && !unrecoveredFailure) {
         const quietTurn =
           run.background ||
@@ -11152,7 +11026,7 @@ async function executeRunInner(
         evidence: judging.evidence,
         ...(t.goal ? { goal: t.goal } : {}),
         instinct,
-        ...(unrecoveredFailure ? { priorFailure: true, recentSteps } : {}),
+        priorFailure: unrecoveredFailure,
       });
       // A card holds a question: a reply with no question mark asks nothing (the card has no choices), so it is its
       // answer and nobody waits on it. One that only repeats its last message word for word, with nothing else to
@@ -11394,8 +11268,7 @@ async function executeRunInner(
         const [view] = await withWikiLinks(db, run.orgId, [messageView(publishedReply)]);
         if (cachesEnabled()) {
           caches.recentMessages.set(`${publishedReply.orgId}:${publishedReply.id}`, publishedReply);
-          if (publishedReply.meta.readOutside === true) markOrgResource(publishedReply.orgId, "readOutsideMessages");
-          if (publishedReply.body.includes("card=")) markOrgResource(publishedReply.orgId, "portalCardLinks");
+          markMessageResources(publishedReply);
           const isPlainReply =
             view &&
             !publishedReply.threadId &&
@@ -11413,7 +11286,7 @@ async function executeRunInner(
             invalidateChannelLatest(publishedReply.orgId, publishedReply.channelId);
           }
         }
-        if (view) await publishMessageCreated(deps.pubsub, view, { orgId: run.orgId });
+        if (view) await publishMessageCreated(deps.pubsub, view, { orgId: run.orgId, pageUpdated: true });
       }
       if (reply && typeof issueId === "string") {
         await mirrorReplyToIssue({ db, pubsub: deps.pubsub }, run, issueId, reply.body).catch(() => {});
@@ -11653,22 +11526,7 @@ function brainTurnOf(
 const startAgain = (code: Promise<CodeSetup | null>, turn: Parameters<typeof codeStart>[1]) =>
   code.then((c) => (c?.pick ? { ...c, ...codeStart(c.pick, turn) } : c));
 
-/** A message as plain text for brains that take text: tool calls and results inline, provider blocks dropped. */
-export const flattenContent = (content: string | ContentBlock[]): string =>
-  typeof content === "string"
-    ? content
-    : content
-        .map((b) =>
-          b.type === "text"
-            ? b.text
-            : b.type === "tool_use"
-              ? `[tool call ${b.name} ${JSON.stringify(b.input)}]`
-              : b.type === "tool_result"
-                ? `[tool result${b.isError ? " (error)" : ""}: ${b.content}]`
-                : "",
-        )
-        .filter(Boolean)
-        .join("\n");
+export { flattenContent };
 
 /** One brain turn, collected: what the engine needs to extend the transcript and record the step. */
 interface BrainStep {
@@ -11701,12 +11559,32 @@ interface BrainStep {
  */
 export function dropSquashedEcho(text: string): string {
   const head = /^\S{12,}/.exec(text)?.[0];
-  if (!head || head.includes("://")) return text;
-  for (let k = head.length; k >= 10; k--) {
-    const rest = text.slice(k);
-    if (rest.replace(/\s+/g, "").startsWith(head.slice(0, k)) && /\s/.test(rest)) return rest.trimStart();
+  if (!head || head.length === text.length || head.includes("://")) return text;
+  // A cut k inside the first word removes no spaces, so it matches exactly when the
+  // compact text starts with two copies of its first k units. Only 2 * head.length
+  // units can matter, even when the rest of the answer is a long document.
+  const limit = head.length * 2;
+  let compact = text.slice(0, limit * 2).replace(/\s+/g, "");
+  if (compact.length < limit && text.length > limit * 2) compact = text.replace(/\s+/g, "");
+  const max = Math.min(head.length, Math.floor(compact.length / 2));
+  if (max < 10) return text;
+  // Z algorithm: [left,right) matches a prefix. Reuse its known matches and
+  // compare new units only past its right edge. The last matching cut wins.
+  const z = new Uint32Array(max + 1);
+  let left = 0,
+    right = 0,
+    cut = 0;
+  for (let k = 1; k <= max; k++) {
+    let n = k < right ? Math.min(right - k, z[k - left] ?? 0) : 0;
+    while (n < head.length && k + n < compact.length && compact[n] === compact[k + n]) n++;
+    z[k] = n;
+    if (k + n > right) {
+      left = k;
+      right = k + n;
+    }
+    if (k >= 10 && n >= k) cut = k;
   }
-  return text;
+  return cut ? text.slice(cut).trimStart() : text;
 }
 
 /**
@@ -11917,163 +11795,6 @@ async function lastStepSeq(db: Executor, runId: string): Promise<number> {
   return Number(row?.seq ?? 0);
 }
 
-/** Maximum steps included in a failover `[work steps]` handoff (ADR doug-0094). */
-const MAX_INTERRUPTED_STEPS = 20;
-const STEP_SUMMARY_MAX = 300;
-
-function sanitizeStepSummary(raw: unknown): string | undefined {
-  if (typeof raw !== "string") return undefined;
-  const clean = neutralizeUntrusted(maskCredentials(raw)).replace(/\s+/g, " ").trim();
-  if (!clean) return undefined;
-  return cutMarked(clean, STEP_SUMMARY_MAX);
-}
-
-/**
- * Captures structured tool steps (`completed` / `failed` / `interrupted`) executed in a computer turn since `fromSeq`,
- * enriched with short sanitized summaries and `team_actions` external references recorded for `runId` (ADR doug-0094).
- */
-async function capturedStepsSince(
-  db: Executor,
-  orgId: string,
-  runId: string,
-  fromSeq: number,
-  reported: { id: string; name: string; input?: unknown; result?: ToolResult }[],
-): Promise<InterruptedStep[]> {
-  const [steps, actions] = await Promise.all([
-    db
-      .select({ kind: schema.agentRunSteps.kind, data: schema.agentRunSteps.data })
-      .from(schema.agentRunSteps)
-      .where(
-        and(
-          eq(schema.agentRunSteps.runId, runId),
-          inArray(schema.agentRunSteps.kind, ["tool_call", "tool_result"]),
-          sql`${schema.agentRunSteps.seq} > ${fromSeq}`,
-        ),
-      )
-      .orderBy(schema.agentRunSteps.seq),
-    db
-      .select({ tool: teamActions.tool, summary: teamActions.summary, ref: teamActions.ref })
-      .from(teamActions)
-      .where(and(eq(teamActions.orgId, orgId), eq(teamActions.runId, runId)))
-      .orderBy(teamActions.createdAt)
-      .catch(() => []),
-  ]);
-
-  const byId = new Map<string, InterruptedStep>();
-  const actionByTool = new Map<string, string>();
-  for (const a of actions) {
-    const desc = sanitizeStepSummary(a.ref ? `${a.summary} (${a.ref})` : a.summary);
-    if (desc) actionByTool.set(a.tool, desc);
-  }
-
-  for (const { kind, data } of steps) {
-    const id = typeof data.toolUseId === "string" ? data.toolUseId : null;
-    const name = typeof data.name === "string" ? data.name : null;
-    if (name && isSayNow(name)) continue;
-    if (kind === "tool_call") {
-      const key = id ?? `call:${byId.size}`;
-      const toolName = name ?? "tool";
-      byId.set(key, {
-        id: key,
-        name: toolName,
-        label: executedLabel(toolName, data.input),
-        status: "interrupted",
-      });
-      continue;
-    }
-    const key = id ?? `res:${byId.size}`;
-    const existing = byId.get(key);
-    const toolName = name ?? existing?.name ?? "tool";
-    const status: InterruptedStep["status"] = data.isError === true ? "failed" : "completed";
-    const summary = sanitizeStepSummary(data.content);
-    const externalRef = actionByTool.get(toolName);
-    byId.set(key, {
-      id: key,
-      name: toolName,
-      label: existing?.label ?? executedLabel(toolName, undefined),
-      status,
-      ...(summary ? { summary } : {}),
-      ...(externalRef ? { externalRef } : {}),
-    });
-  }
-
-  for (const c of reported) {
-    if (isSayNow(c.name)) continue;
-    const status: InterruptedStep["status"] = c.result?.isError ? "failed" : "completed";
-    const summary = sanitizeStepSummary(c.result?.content);
-    const externalRef = actionByTool.get(c.name);
-    byId.set(c.id, {
-      id: c.id,
-      name: c.name,
-      label: executedLabel(c.name, c.input),
-      status,
-      ...(summary ? { summary } : {}),
-      ...(externalRef ? { externalRef } : {}),
-    });
-  }
-
-  return [...byId.values()].slice(-MAX_INTERRUPTED_STEPS);
-}
-
-/**
- * The tools a computer-brain turn already ran: the bridge's successful calls
- * after `fromSeq` (the gateway records a `tool_call` and a `tool_result` step
- * for each) and the calls the brain reported as executed. Once per call: its
- * name, and `label` with what it ran on (`executedLabel`).
- */
-async function executedSince(
-  db: Executor,
-  runId: string,
-  fromSeq: number,
-  reported: { id: string; name: string; input?: unknown }[],
-): Promise<{ name: string; label: string }[]> {
-  const steps = await db
-    .select({ kind: schema.agentRunSteps.kind, data: schema.agentRunSteps.data })
-    .from(schema.agentRunSteps)
-    .where(
-      and(
-        eq(schema.agentRunSteps.runId, runId),
-        inArray(schema.agentRunSteps.kind, ["tool_call", "tool_result"]),
-        sql`${schema.agentRunSteps.seq} > ${fromSeq}`,
-      ),
-    )
-    .orderBy(schema.agentRunSteps.seq);
-  const inputs = new Map<string, unknown>();
-  const calls = new Map<string, { name: string; label: string }>();
-  for (const { kind, data } of steps) {
-    const id = typeof data.toolUseId === "string" ? data.toolUseId : null;
-    if (kind === "tool_call") {
-      if (id) inputs.set(id, data.input);
-      continue;
-    }
-    // Its line on the way (`say_now`) is talk: a turn cut after it still has everything left to do.
-    if (data.isError === true || typeof data.name !== "string" || isSayNow(data.name)) continue;
-    const input = id ? inputs.get(id) : undefined;
-    calls.set(id ?? `step:${calls.size}`, { name: data.name, label: executedLabel(data.name, input) });
-  }
-  for (const c of reported)
-    if (!isSayNow(c.name)) calls.set(c.id, { name: c.name, label: executedLabel(c.name, c.input) });
-  return [...new Map([...calls.values()].map((c) => [c.label, c])).values()];
-}
-
-/**
- * A call a cut-off turn already ran, as its resumed turn reads it: the command's first line or the
- * path it touched ("Bash (git push origin main)", "Edit (src/app.ts)"), so it can tell which ran.
- */
-function executedLabel(name: string, input: unknown): string {
-  const i = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
-  const text = (v: unknown) => (typeof v === "string" ? v : "");
-  const changes = Array.isArray(i.changes) ? i.changes.map((c) => text((c as { path?: unknown })?.path)) : [];
-  const what =
-    (text(i.command) || text(i.code)).trim().split("\n")[0] ||
-    text(i.file_path) ||
-    text(i.notebook_path) ||
-    text(i.path) ||
-    changes.filter(Boolean).join(", ");
-  const head = maskCredentials(what.trim().replace(/\s+/g, " "));
-  return head ? `${name} (${head.length > 120 ? `${cutText(head, 119)}…` : head})` : name;
-}
-
 /** Identity of a run for tool access from outside the model loop (the runner MCP bridge). */
 export interface RunIdentity {
   orgId: string;
@@ -12120,9 +11841,6 @@ export async function executeToolForRun(
   return { ...result, isError: result.isError === true };
 }
 
-const hasToolUse = (m: Transcript["messages"][number]) =>
-  typeof m.content !== "string" && m.content.some((b) => b.type === "tool_use");
-
 /** A call that does the work itself: not talk, a look for tools or skills, or the plan it keeps. */
 const NOT_WORK =
   /^(?:mcp__\w+?__)?(?:say_now|react|pass|set_status|set_goal|finish_stage|load_skill|tool_search|tool_describe|find_tools|ToolSearch|TodoWrite|update_plan|permission_prompt|search_context)$/;
@@ -12154,40 +11872,17 @@ function closingSummary(t: Transcript, anythingPosted: boolean, allowFallbackDon
   // same response is work, though: a run that did it and wrote nothing after still closes with "Done.".
   const said = t.saidNow?.at(-1)?.at;
   const from = said === undefined ? t.postedUpTo : Math.max(t.postedUpTo, said + 1);
-  const last = t.messages
-    .slice(from)
-    .filter((m) => m.role === "assistant")
-    .map((m) => withoutSaidNow(stripSentinel(textOf(m.content)), t.saidNow))
-    .filter(Boolean)
-    .at(-1);
-  if (last) return last;
+  for (let i = t.messages.length - 1; i >= from; i--) {
+    const m = t.messages[i];
+    if (m?.role !== "assistant") continue;
+    const line = withoutSaidNow(stripSentinel(textOf(m.content)), t.saidNow);
+    if (line) return line;
+  }
   if (!allowFallbackDone) return "";
   const usedTools = t.messages
     .slice(t.postedUpTo)
     .some((m) => typeof m.content !== "string" && m.content.some((b) => b.type === "tool_use" && !isSayNow(b.name)));
   return usedTools && !anythingPosted ? DONE_TEXT : "";
-}
-
-/**
- * A reply's lone tool call (`meta.work` of one step): how long it took and whether the tool answered with an error, so
- * the reply's line for it ("Criou uma rotina · 0,9 s") reads right before anyone loads the run's steps.
- */
-/** The screens' tools (`browser_*`, `desktop_*`), as the work summary groups them. */
-const SCREEN_TOOL = /^(?:mcp__agentes__)?(?:browser|desktop)_/;
-
-async function loneCall(tx: Executor, runId: string, name: string): Promise<{ ms?: number; failed?: true }> {
-  const steps = await tx
-    .select({ kind: agentRunSteps.kind, data: agentRunSteps.data, createdAt: agentRunSteps.createdAt })
-    .from(agentRunSteps)
-    .where(and(eq(agentRunSteps.runId, runId), inArray(agentRunSteps.kind, ["tool_call", "tool_result"])))
-    .orderBy(agentRunSteps.seq);
-  const call = steps.find((s) => s.kind === "tool_call" && s.data.name === name);
-  const result = call && steps.find((s) => s.kind === "tool_result" && s.data.toolUseId === call.data.toolUseId);
-  if (!call || !result) return {};
-  return {
-    ms: Math.max(0, result.createdAt.getTime() - call.createdAt.getTime()),
-    ...(result.data.isError === true ? { failed: true as const } : {}),
-  };
 }
 
 function postAgentMessage(
@@ -12197,16 +11892,21 @@ function postAgentMessage(
   body: string,
   meta?: Record<string, unknown>,
   createdAt?: Date,
+  checkSessions = false,
 ) {
-  return insertMessage(tx, {
-    orgId: run.orgId,
-    channelId: run.channelId,
-    threadId,
-    author: { type: "agent", agentId: run.agentId, runId: run.id, hop: run.hop },
-    body,
-    meta,
-    ...(createdAt ? { createdAt } : {}),
-  });
+  return insertMessageWithRuns(
+    tx,
+    {
+      orgId: run.orgId,
+      channelId: run.channelId,
+      threadId,
+      author: { type: "agent", agentId: run.agentId, runId: run.id, hop: run.hop },
+      body,
+      meta,
+      ...(createdAt ? { createdAt } : {}),
+    },
+    { startRuns: false, checkSessions },
+  );
 }
 
 /** Most read-only tool calls of one model turn run at once (each call is independent I/O). */
@@ -12328,9 +12028,9 @@ function createReasoningStream(
  * (its words were said on the way: the posted reply is what comes after). Never a routine's quiet run, never text that
  * holds the no-reply word, and the right hand's words go scrubbed of any sign-in.
  */
-function createTurnText(
+export function createTurnText(
   pubsub: PubSub,
-  run: AgentRun,
+  run: Pick<AgentRun, "turns" | "id">,
   /** Where the run answers, read at each event: a computer brain's turn can move mid-way. */
   where: { channelId: string; threadId: string | null; agentId: string; runId: string },
   first: {
@@ -12348,37 +12048,18 @@ function createTurnText(
   },
 ) {
   let started = false;
-  let all = "";
-  /** The stretches read as the answer so far, and where the current one starts in `all`. */
-  let kept = "";
+  // Keep the open stretch separate. Slicing an ever-growing concatenation on
+  // every tool call copies the entire turn even for a one-line step.
+  let open = "";
   let openAt = 0;
-  const showable = (final: boolean) => {
-    const open = all.slice(openAt);
-    return final || open.trim().length >= WORKING_TEXT_MAX ? kept + open : kept;
-  };
+  let kept = "";
+  let last = "";
   const scrubbed = (text: string) => (first.scrub ? scrubSignIns(text, "••••").text : text);
-  /** When each piece arrived: [ms, length of `all` once it was added]. */
-  const marks: [number, number][] = [];
-  /**
-   * Where a call the brain ran inside its turn ended: [ms, length of `all` then]. A computer brain's turn spans many
-   * model calls; the text of each is a stretch of its own, and one may stop mid-sentence for a call and be written
-   * again after it. Nothing posted ever glues them.
-   */
-  const breaks: [number, number][] = [];
-  /** The turn's text cut at those calls, each stretch trimmed, empty ones left out. */
-  const stretches = () => {
-    const out: string[] = [];
-    let from = 0;
-    for (const cut of [...breaks.map(([, at]) => at), all.length]) {
-      const piece = all.slice(from, cut).trim();
-      if (piece) out.push(piece);
-      from = cut;
-    }
-    return out;
-  };
+  // Both lists use absolute UTF-16 offsets, including paragraph breaks inserted on a read.
+  const marks: [when: number, end: number][] = [];
+  const breaks: [when: number, end: number, text: string][] = [];
   let pending: Promise<void> = Promise.resolve();
   // The reply being written (`agent.draft`): which stretch, what the apps hold of it, when it next goes out.
-  let stretchNo = 0;
   let drafting = false;
   let withheld = false;
   let sentText = "";
@@ -12386,23 +12067,14 @@ function createTurnText(
   let draftTimer: ReturnType<typeof setTimeout> | null = null;
   let lastDraftAt = 0;
   const cardsSent = new Set<string>();
-  const draftKey = () => `${run.turns + 1}.${stretchNo}`;
-  const sendDraft = (at: number, text: string, cards?: AnswerCard[]) => {
-    pending = pending.then(() =>
-      publishChannelEvent(pubsub, {
-        type: "agent.draft",
-        ...where,
-        key: draftKey(),
-        at,
-        text,
-        ...(cards?.length ? { cards } : {}),
-      }),
-    );
+  const draftKey = () => `${run.turns + 1}.${breaks.length}`;
+  const sendDraft = (at: number, text: string) => {
+    const key = draftKey();
+    pending = pending.then(() => publishChannelEvent(pubsub, { type: "agent.draft", ...where, key, at, text }));
   };
   const draftNow = () => {
     draftTimer = null;
     lastDraftAt = Date.now();
-    const open = all.slice(openAt);
     if (/NO_REPLY/.test(open) || (first.checkReport?.() && possibleCheckRetry(open))) return;
     // A reply that copies the house's material stops going out as it is written; its post says so instead
     // (`publishable`, docs/adr/doug-0063-protected-house-material.md).
@@ -12412,37 +12084,52 @@ function createTurnText(
     }
     if (!drafting && open.trim().length < WORKING_TEXT_MAX && !answerRefs(open).length) return;
     drafting = true;
-    const shown = shownWhileWriting(scrubbed(open).trimStart());
+    const shown = shownWhileWriting(scrubbed(open).trimStart()).replace(/[\uD800-\uDBFF]$/, "");
     // The ids its lines name that the app hasn't got: their cards go first, so a line never waits on its card.
-    const ids = answerRefs(shown).filter((id) => !cardsSent.has(id));
-    for (const id of ids) cardsSent.add(id);
-    const look = ids.length && first.cards ? first.cards(ids).catch(() => []) : Promise.resolve([]);
-    pending = pending.then(async () => {
-      const cards = await look;
-      for (let i = 0; i < cards.length; i += 4) sendDraftCards(cards.slice(i, i + 4));
-    });
+    const read = first.cards;
+    const refs = read && answerRefs(shown);
+    if (read && refs?.length) {
+      const key = draftKey();
+      pending = pending.then(async () => {
+        // Only a completed read can settle an id. A later draft retries missing cards, even across overlapping flushes.
+        const ids = refs.filter((id) => !cardsSent.has(id));
+        if (!ids.length) return;
+        for (const card of await read(ids).catch(() => [])) {
+          if (cardsSent.has(card.id)) continue;
+          // Unlike ordinary ephemeral deltas we need to know whether the publisher accepted this card.
+          const event: ChannelEvent = { type: "agent.draft", ...where, key, at: -1, text: "", cards: [card] };
+          try {
+            await pubsub.publish(channelTopic(event.channelId), event);
+            cardsSent.add(card.id);
+          } catch {
+            // Keep the text flowing. A later draft may try this card again.
+          }
+        }
+      });
+    }
     sends++;
     let at = 0;
     if (!(shown.length <= DRAFT_WHOLE_MAX && sends % DRAFT_WHOLE_EVERY === 0)) {
-      while (at < sentText.length && at < shown.length && sentText[at] === shown[at]) at++;
+      if (shown.startsWith(sentText)) at = sentText.length;
+      else while (at < sentText.length && at < shown.length && sentText[at] === shown[at]) at++;
     }
     if (at === shown.length && at === sentText.length) return;
-    for (let from = at; from < shown.length || from === at; from += DRAFT_CHUNK) {
-      sendDraft(from, shown.slice(from, from + DRAFT_CHUNK));
-      if (from + DRAFT_CHUNK >= shown.length) break;
-    }
+    // A replacement may share only the high surrogate with the preceding emoji.
+    if (at && /[\uD800-\uDBFF]/.test(shown[at - 1] ?? "")) at--;
+    do {
+      // A JSON control escape takes six bytes. Ordinary text needs at most
+      // three per UTF-16 unit, plus the two quotes in its JSON representation.
+      let chunk = cutText(shown.slice(at), DRAFT_CHUNK);
+      if (
+        chunk.length > DRAFT_CHUNK / 2 &&
+        /\p{Cc}/u.test(chunk) &&
+        Buffer.byteLength(JSON.stringify(chunk)) > DRAFT_CHUNK * 3 + 2
+      )
+        chunk = cutText(chunk, DRAFT_CHUNK / 2);
+      sendDraft(at, chunk);
+      at += chunk.length;
+    } while (at < shown.length);
     sentText = shown;
-  };
-  // Cards ride an event of their own, cut at nothing: their words never splice the text.
-  const sendDraftCards = (cards: AnswerCard[]) => {
-    void publishChannelEvent(pubsub, {
-      type: "agent.draft",
-      ...where,
-      key: draftKey(),
-      at: -1,
-      text: "",
-      cards,
-    });
   };
   const scheduleDraft = () => {
     if (first.quiet || draftTimer) return;
@@ -12452,10 +12139,7 @@ function createTurnText(
   const endDraft = () => {
     if (draftTimer) clearTimeout(draftTimer);
     draftTimer = null;
-    if (drafting) {
-      stretchNo++;
-      sendDraft(0, "");
-    } else stretchNo++;
+    if (drafting) sendDraft(0, "");
     drafting = false;
     sentText = "";
   };
@@ -12467,12 +12151,12 @@ function createTurnText(
         // Published in order: the apps say it writes, its words wait for its message.
         if (!first.quiet) pending = pending.then(() => publishChannelEvent(pubsub, { type: "agent.typing", ...where }));
       }
-      all += text;
-      if (text) marks.push([Date.now(), all.length]);
+      open += text;
+      if (text) marks.push([Date.now(), openAt + open.length]);
       if (text) scheduleDraft();
       // Only its start is read for a step line (`takeStepWords`): the rest of a long stretch is never copied.
-      if (!first.quiet && all.length - text.length - openAt < STEP_HELD_MAX)
-        holdStepWords(run.id, scrubbed(all.slice(openAt, openAt + STEP_HELD_MAX)));
+      if (!first.quiet && open.length - text.length < STEP_HELD_MAX)
+        holdStepWords(run.id, scrubbed(open.slice(0, STEP_HELD_MAX)));
     },
     /** The turn ended (on its text, a tool call or a failure): what it held for a step line goes. */
     async flush() {
@@ -12487,30 +12171,33 @@ function createTurnText(
     /** A call the brain ran inside its turn ended (through the bridge or on its own): later text is a new stretch. */
     toolEnded() {
       takeStepWords(run.id);
+      openAt += open.length;
+      breaks.push([Date.now(), openAt, open]);
       endDraft();
-      breaks.push([Date.now(), all.length]);
-      kept = showable(false);
-      openAt = all.length;
+      const closed = open.trim();
+      if (closed) last = closed;
+      if (closed.length >= WORKING_TEXT_MAX) kept += open;
+      open = "";
     },
     /** A person's message was read: what it writes next opens a paragraph, as in the answer it posts (`joinText`). */
     messageRead() {
-      const stretch = all.slice(breaks.at(-1)?.[1] ?? 0);
-      if (stretch.trim() && !stretch.endsWith("\n\n")) all += "\n\n";
+      if (open.trim() && !open.endsWith("\n\n")) open += "\n\n";
     },
     /**
      * Everything streamed in this turn (kept when the run is canceled mid-stream), the stretches between the brain's
      * calls set apart as paragraphs.
      */
-    text: () => stretches().join("\n\n"),
+    text: () => [...breaks.map(([, , text]) => text.trim()), open.trim()].filter(Boolean).join("\n\n"),
+    hasText: () => Boolean(last || open.trim()),
     /** What it has written since its last call ended, with how far into the turn that text reaches. */
-    stretch: () => ({ text: all.slice(openAt), from: openAt, to: all.length }),
+    stretch: () => ({ text: open, from: openAt, to: openAt + open.length }),
     /** What a stopped reply shows: the stretches read as the answer and the one it was on, none a call ended. */
-    answer: () => showable(true),
+    answer: () => kept + open,
     /**
      * What the brain said after its last call, as its final answer is (the model brain's is its last call's text): the
      * stretches before it were said on the way, or dropped half-written for a call and written again after it.
      */
-    lastText: () => stretches().at(-1) ?? "",
+    lastText: () => open.trim() || last,
     /**
      * What led to a bridged call made at `askedAt` (ms): the stretch the brain was writing then, from the call before
      * it. Text that lands up to `graceMs` later still counts (the stream can trail the call), but never past a call
@@ -12523,15 +12210,12 @@ function createTurnText(
         end = upTo;
       }
       let start = 0;
-      for (const [when, at] of breaks) {
+      for (const [when, at, text] of breaks) {
         // No text after it by then: the asking call itself (ended in the same millisecond), or nothing written since.
-        if (when > askedAt || at >= end) {
-          end = Math.min(end, at);
-          break;
-        }
+        if (when > askedAt || at >= end) return text.slice(0, end - start);
         start = at;
       }
-      return all.slice(start, end);
+      return open.slice(0, end - start);
     },
   };
 }
@@ -12547,37 +12231,28 @@ const FEEDBACK_SEND = "feedbackSend";
  * that a file it opened reached it as text only.
  */
 function takeMemoryUpdates(t: Transcript): Record<string, unknown> | undefined {
-  const updates = t.memoryUpdates ?? [];
-  const files = t.artifacts ?? [];
-  const making = t.generations ?? [];
-  // The option it would use among its files (`suggest_file`): only a file this reply carries.
-  const pick = pickOnReply(t.pick, files);
-  const link = t.missionLink ?? null;
-  const consulted = t.consulted ?? [];
-  const browser = t.browser ?? [];
-  const desktop = t.desktop ?? [];
-  const tasks = t.tasks ?? [];
+  const meta: Record<string, unknown> = {};
+  if (t.strategies?.length) meta.strategies = t.strategies;
+  if (t.hiddenInstructions?.length) meta.hiddenInstructions = t.hiddenInstructions;
+  if (t.filesTextOnly === true) meta.filesTextOnly = true;
+  if (t.toolOff) meta.toolOff = t.toolOff;
+  if (t.memoryUpdates?.length) meta.memoryUpdates = t.memoryUpdates;
+  if (t.artifacts?.length) meta.artifacts = t.artifacts;
+  if (t.generations?.length) meta.generations = t.generations;
+  // Only a file carried by this reply can be selected.
+  const pick = pickOnReply(t.pick, t.artifacts ?? []);
+  if (pick) meta.pick = pick;
+  if (t.missionLink) meta.missionLink = t.missionLink;
+  if (t.consulted?.length) meta.consulted = t.consulted;
+  if (t.browser?.length) meta.browser = { steps: t.browser };
+  if (t.desktop?.length) meta.desktop = { steps: t.desktop };
+  if (t.tasks?.length) meta.tasks = t.tasks;
   const offer = t.feedbackOffer;
-  const textOnly = t.filesTextOnly === true;
-  const toolOff = t.toolOff;
-  const hidden = t.hiddenInstructions ?? [];
-  const strategies = t.strategies ?? [];
-  if (
-    !offer &&
-    !textOnly &&
-    !toolOff &&
-    hidden.length === 0 &&
-    strategies.length === 0 &&
-    updates.length === 0 &&
-    files.length === 0 &&
-    making.length === 0 &&
-    !link &&
-    consulted.length === 0 &&
-    browser.length === 0 &&
-    desktop.length === 0 &&
-    tasks.length === 0
-  )
-    return undefined;
+  if (offer) {
+    meta.feedbackOffer = offer.view;
+    if (offer.send) meta[FEEDBACK_SEND] = { key: `offer:${offer.view.id}`, feedback: offer.send };
+  }
+  if (!Object.keys(meta).length) return undefined;
   t.memoryUpdates = [];
   t.artifacts = [];
   t.generations = [];
@@ -12592,25 +12267,6 @@ function takeMemoryUpdates(t: Transcript): Record<string, unknown> | undefined {
   t.toolOff = undefined;
   t.hiddenInstructions = undefined;
   t.strategies = undefined;
-  const meta: Record<string, unknown> = {};
-  if (strategies.length > 0) meta.strategies = strategies;
-  if (hidden.length > 0) meta.hiddenInstructions = hidden;
-  // Its reply carries the way out: another AI for this agent ("Trocar modelo" under it).
-  if (textOnly) meta.filesTextOnly = true;
-  if (toolOff) meta.toolOff = toolOff;
-  if (updates.length > 0) meta.memoryUpdates = updates;
-  if (files.length > 0) meta.artifacts = files;
-  if (making.length > 0) meta.generations = making;
-  if (pick) meta.pick = pick;
-  if (link) meta.missionLink = link;
-  if (consulted.length > 0) meta.consulted = consulted;
-  if (browser.length > 0) meta.browser = { steps: browser };
-  if (desktop.length > 0) meta.desktop = { steps: desktop };
-  if (tasks.length > 0) meta.tasks = tasks;
-  if (offer) {
-    meta.feedbackOffer = offer.view;
-    if (offer.send) meta[FEEDBACK_SEND] = { key: `offer:${offer.view.id}`, feedback: offer.send };
-  }
   return meta;
 }
 

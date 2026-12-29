@@ -21,7 +21,7 @@ import { onScreen as shown } from "@/chat/on-screen";
 import { OrgProvider } from "@/components/org-context";
 import { loadSidebarState } from "@/components/shell-events";
 import { forgetComposerDrafts } from "@/hooks/useComposerDraft";
-import { createI18n, type LocaleCode, setLocale } from "@/i18n";
+import { type LocaleCode, setLocale } from "@/i18n";
 import { dougMomentNow, endDougMoment } from "@/lib/doug-moments";
 import { loadPaneWidth } from "@/lib/right-pane-width";
 import { loadSidebarWidths } from "@/lib/sidebar-width";
@@ -32,6 +32,7 @@ import { routeTree } from "@/routeTree.gen";
 import { fakeLiveOf, ORG_ID } from "./fake-api";
 import { createFakeAuth } from "./fake-auth";
 import { fakeSockets } from "./fake-socket";
+import { createI18n } from "./i18n";
 
 // Screen tests check end states: with reduced motion, streamed text shows whole at once and scrolls
 // jump instead of gliding. The reveal pace itself is unit-tested in `chat-motion.test.ts`. It stays for the rest of

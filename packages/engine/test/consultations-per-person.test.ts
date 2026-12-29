@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { asc, eq, schema, sql } from "@dougbot/db";
 import { createAgent, insertMessage, normalizeNote, personOfMessage, type ToolContext } from "../src";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, type Fixture, mentionContext, setup } from "./fixtures";
 
 let f: Fixture;
 afterEach(async () => {
@@ -36,28 +36,7 @@ async function devRunFor(userId: string, body: string, threadId?: string): Promi
     body,
   });
   const threadRootId = threadId ?? trigger.id;
-  const [run] = await f.db
-    .insert(schema.agentRuns)
-    .values({
-      orgId: f.org.id,
-      agentId: f.agent.id,
-      channelId: f.general.id,
-      threadRootId,
-      triggerMessageId: trigger.id,
-      trigger: "mention",
-      hop: 1,
-    })
-    .returning();
-  if (!run) throw new Error("no run");
-  return {
-    db: f.db,
-    orgId: f.org.id,
-    agentId: f.agent.id,
-    runId: run.id,
-    channelId: f.general.id,
-    threadRootId,
-    triggerMessageId: trigger.id,
-  };
+  return mentionContext(f, trigger.id, { threadRootId });
 }
 
 const invoke = (ctx: ToolContext, name: string, input: Record<string, unknown>) => {

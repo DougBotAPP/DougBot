@@ -2,21 +2,18 @@ import { afterEach, expect, test } from "bun:test";
 import { createHttpApi } from "@dougbot/client/api/http-client";
 import { eq, schema } from "@dougbot/db";
 import { createFileArtifact, sendForReview } from "@dougbot/engine";
-import { browser, createTestServer, seedOrg, signUp, type TestServer } from "./harness";
+import { browser, seedOrg, serverEach, signUp } from "./harness";
 
 /**
  * The review player's video over HTTP (docs/adr/doug-0012-editor-delivery.md, addendum 2026-11-27): an editor's master
  * plays at once while its light copy is made, a part at a time.
  */
 
-let t: TestServer;
-afterEach(async () => {
-  await t?.close();
-});
+const createTestServer = serverEach(afterEach);
 
 const MP4 = new Uint8Array([0, 0, 0, 24, 102, 116, 121, 112, 109, 112, 52, 50]);
 
-async function openReview() {
+async function openReview(t: Awaited<ReturnType<typeof createTestServer>>) {
   const b = browser(t);
   await signUp(b, "ana@example.com");
   const { orgId, channelId, agentId } = await seedOrg(b);
@@ -38,11 +35,11 @@ async function openReview() {
 }
 
 test("the shared client keeps frame areas on typed and spoken notes, separate from their text", async () => {
-  t = await createTestServer({
+  const t = await createTestServer({
     env: { GROQ_API_KEY: "groq-key-1234" },
     speechFetch: (async () => Response.json({ text: "Mova a marca" })) as unknown as typeof fetch,
   });
-  const { b, orgId, review } = await openReview();
+  const { b, orgId, review } = await openReview(t);
   const { videoReviews } = createHttpApi({
     headers: () => ({ cookie: b.cookie(), "x-dougbot-client": "mobile" }),
     fetch: async (url, init) => t.app.request(url, init),
@@ -73,8 +70,8 @@ test("the shared client keeps frame areas on typed and spoken notes, separate fr
 });
 
 test("a master whose light copy is still being made plays at once: the player's parts, a 206 each", async () => {
-  t = await createTestServer();
-  const { b, orgId, review, deps, master } = await openReview();
+  const t = await createTestServer();
+  const { b, orgId, review, deps, master } = await openReview(t);
   // As an editor's master stands while its copy is made: larger than the server reads whole, the copy pending.
   await deps.db
     .update(schema.artifactVersions)

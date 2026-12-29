@@ -14,7 +14,7 @@ import {
   postPersonMessage,
   WHY_AN_AGENT_CALLED,
 } from "../src";
-import { type Fixture, setup } from "./fixtures";
+import { type Fixture, setupEach } from "./fixtures";
 
 /**
  * What agents read so a person's question gets one answer, asked once: an approval asked with the action itself, no
@@ -22,14 +22,9 @@ import { type Fixture, setup } from "./fixtures";
  * chart and a linked message where they help.
  */
 
-let f: Fixture;
-afterEach(async () => {
-  const current = f;
-  f = undefined as unknown as Fixture;
-  await current?.close();
-});
+const setup = setupEach(afterEach);
 
-async function channelRun(body = "@dev quantos pedidos entraram hoje?") {
+async function channelRun(f: Fixture, body = "@dev quantos pedidos entraram hoje?") {
   const ask = await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, { body });
   const [run] = await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.triggerMessageId, ask.id));
   if (!run) throw new Error("no run");
@@ -57,8 +52,8 @@ test("numbers are computed with code and kept in their source's units and curren
 });
 
 test("with tools: a chart without being asked, earlier messages linked, questions on a card", async () => {
-  f = await setup();
-  const run = await channelRun();
+  const f = await setup();
+  const run = await channelRun(f);
   const text = systemText(
     (await buildRunContext(f.db, run, f.agent, { maxMessages: 10, toolsAvailable: true, askUser: true })).system,
   );
@@ -74,7 +69,7 @@ test("with tools: a chart without being asked, earlier messages linked, question
   expect(askUser?.description).toContain("Never to approve an action whose own card asks");
 });
 
-const qaAgent = () =>
+const qaAgent = (f: Fixture) =>
   createAgent(f.db, f.owner.id, f.org.id, { name: "QA", handle: "qa" }, { model: "claude-sonnet-5-5" });
 
 test("an ok, a thanks or an 'I'll wait' gets at most a reaction; a question card's question is never in the text too", async () => {
@@ -89,10 +84,10 @@ test("an ok, a thanks or an 'I'll wait' gets at most a reaction; a question card
 });
 
 test("with other agents in the channel: ask them with ask_agent, never restate, correct in private", async () => {
-  f = await setup();
-  const qa = await qaAgent();
+  const f = await setup();
+  const qa = await qaAgent(f);
   await f.db.insert(schema.channelMembers).values({ orgId: f.org.id, channelId: f.general.id, agentId: qa.id });
-  const run = await channelRun();
+  const run = await channelRun(f);
   const context = await buildRunContext(f.db, run, f.agent, { maxMessages: 10, toolsAvailable: true });
   const text = systemText(context.system);
   expect(text).toContain("ask it yourself with your tools when you need its answer (never by @mention)");
@@ -103,9 +98,9 @@ test("with other agents in the channel: ask them with ask_agent, never restate, 
 });
 
 test("20464fb990 e467fa3e37: an agent answers its peer without duplicating that answer to people", async () => {
-  f = await setup();
-  const qa = await qaAgent();
-  const asking = await channelRun();
+  const f = await setup();
+  const qa = await qaAgent(f);
+  const asking = await channelRun(f);
   const dm = await openAgentDm(f.db, f.org.id, f.agent.id, qa.id);
   const question = await insertMessage(f.db, {
     orgId: f.org.id,

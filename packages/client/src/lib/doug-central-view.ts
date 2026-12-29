@@ -1,5 +1,14 @@
+import { dateFormat } from "@dougbot/i18n/format";
 import type { DougColor } from "@dougbot/ui/brand/doug-colors";
-import { DOUG_CENTRAL_MIN_WORKSPACES, inDougCentral } from "@dougbot/ui/doug-central";
+import {
+  DOUG_CENTRAL_DELEGATE_MAX,
+  DOUG_CENTRAL_INSTRUCTION_MAX,
+  DOUG_CENTRAL_MIN_WORKSPACES,
+  DOUG_CENTRAL_TARGETS_MAX,
+  dougCentralUrgency,
+  inDougCentral,
+} from "@dougbot/ui/doug-central";
+import type { TFunction } from "i18next";
 import type { Me } from "../api/types";
 import type {
   DougCentralActivity,
@@ -125,12 +134,34 @@ export function delegateGroups(
   decisions: readonly DougCentralDecision[],
   workspaces: readonly Pick<DougCentralWorkspace, "orgId" | "name" | "color">[],
 ): { orgId: string; name: string; color: DougColor | null; count: number }[] {
-  const byOrg = new Map<string, number>();
-  for (const d of decisions) if (d.actions.includes("delegate")) byOrg.set(d.orgId, (byOrg.get(d.orgId) ?? 0) + 1);
-  return [...byOrg].map(([orgId, count]) => {
-    const w = workspaces.find((x) => x.orgId === orgId);
-    return { orgId, name: w?.name ?? "", color: w?.color ?? null, count };
-  });
+  const byOrg = new Map<string, { orgId: string; name: string; color: DougColor | null; count: number }>();
+  for (const d of decisions) {
+    if (!d.actions.includes("delegate")) continue;
+    const group = byOrg.get(d.orgId);
+    if (group) group.count++;
+    else byOrg.set(d.orgId, { orgId: d.orgId, name: "", color: null, count: 1 });
+  }
+  let missing = byOrg.size;
+  if (missing)
+    for (const w of workspaces) {
+      const group = byOrg.get(w.orgId);
+      if (group && group.color === null) {
+        group.name = w.name;
+        group.color = w.color;
+        if (!--missing) break;
+      }
+    }
+  return [...byOrg.values()];
+}
+
+/** Reject oversized batches before submitting. The server counts UTF-16 units after trimming. */
+export function delegationError(t: TFunction, items: number, groups: number, words: string) {
+  if (groups > DOUG_CENTRAL_TARGETS_MAX) return t("dougCentral.composer.tooMany", { count: DOUG_CENTRAL_TARGETS_MAX });
+  if (items > DOUG_CENTRAL_DELEGATE_MAX) return t("errors.said.tooMany");
+  const length = words.trim().length;
+  return length > DOUG_CENTRAL_INSTRUCTION_MAX
+    ? t("common.overLimit", { length, max: DOUG_CENTRAL_INSTRUCTION_MAX })
+    : null;
 }
 
 /** The overview with one Doug's color as the person just picked it, before the server answers (null: its default). */
@@ -182,3 +213,74 @@ export function dougCentralClientId(): string {
   if (c && typeof c.randomUUID === "function") return c.randomUUID();
   return `dc-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
+
+/** The Doug's own name (what the workspace calls it), else "Doug". */
+export const dougName = (w: Pick<DougCentralWorkspace, "doug"> | undefined, fallback: string) =>
+  w?.doug?.name?.trim() || fallback;
+
+export function pulseText(t: TFunction, pulse: DougPulse) {
+  if (pulse.kind === "followUps") return `${t("proactivity.follow")} · ${pulse.count}`;
+  return "count" in pulse
+    ? t(`dougCentral.roster.pulse.${pulse.kind}`, { count: pulse.count })
+    : t(`dougCentral.roster.pulse.${pulse.kind}`);
+}
+
+/** "Até 10h", "Até 22 dez", "Atrasada": how soon a decision is due, in the person's language. */
+export function dueText(t: TFunction, locale: string, dueAt: string | null, now = new Date()) {
+  const urgency = dougCentralUrgency(dueAt, now);
+  if (urgency === "none" || !dueAt) return null;
+  if (urgency === "overdue") return { urgency, text: t("dougCentral.triage.due.overdue") };
+  const at = new Date(dueAt);
+  if (urgency === "later") {
+    const date = dateFormat(locale, { day: "numeric", month: "short" }).format(at);
+    return { urgency, text: t("dougCentral.triage.due.byDate", { date }) };
+  }
+  const time = dateFormat(locale, { hour: "numeric", minute: "2-digit" }).format(at);
+  return { urgency, text: t("dougCentral.triage.due.byTime", { time }) };
+}
+
+/** What the conversation shows: main messages with words, never a run's quiet first line (`meta.ack`) or a thread's. */
+export const shownInCentralChat = (m: { threadId: string | null; body: string; meta?: unknown }) =>
+  m.threadId === null && m.body.trim().length > 0 && !(m.meta as { ack?: unknown } | undefined)?.ack;
+
+/** The decision `step` away from the one at `index`, going round. */
+export function stepDecision<T extends { key: string }>(
+  decisions: readonly T[],
+  index: number,
+  step: number,
+): T | null {
+  if (decisions.length === 0) return null;
+  const n = decisions.length;
+  return decisions[(((index + step) % n) + n) % n] ?? null;
+}
+
+/** The decision in front: the one the person chose while it waits, else the first (the triage's order). */
+export function heroIndex(decisions: readonly { key: string }[], key: string | null): number {
+  if (!key) return 0;
+  return Math.max(
+    0,
+    decisions.findIndex((d) => d.key === key),
+  );
+}
+
+/** A batch's selection with `key` added or taken out. */
+export function toggled(selected: ReadonlySet<string>, key: string): Set<string> {
+  const next = new Set(selected);
+  if (next.has(key)) next.delete(key);
+  else next.add(key);
+  return next;
+}
+
+/** The selection with only what still waits (a decided or delegated decision leaves it). */
+export function stillSelected(
+  selected: ReadonlySet<string>,
+  decisions: Set<string> | readonly Pick<DougCentralDecision, "key" | "actions">[],
+): Set<string> {
+  if (!selected.size) return new Set();
+  const keys = decisions instanceof Set ? decisions : new Set(delegableKeys(decisions));
+  return new Set([...selected].filter((k) => keys.has(k)));
+}
+
+/** Every decision of the batch that can be handed to its Doug. */
+export const delegableKeys = (decisions: readonly Pick<DougCentralDecision, "key" | "actions">[]) =>
+  decisions.filter((d) => d.actions.includes("delegate")).map((d) => d.key);

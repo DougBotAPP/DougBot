@@ -260,7 +260,8 @@ describe("the screen keeps to the kit and the app's rules", () => {
   });
 
   test("a load failure and a file that can't open have their own states, never a spinner alone", () => {
-    expect(screen).toContain("<LiveUnavailable reason={closed} />");
+    expect(screen).toContain("<LiveFileScreen");
+    expect(src("features/live-files/shared/LiveFileScreen.tsx")).toContain("<LiveUnavailable reason={closed} />");
     expect(screen).toContain("<GridBones />");
   });
 });

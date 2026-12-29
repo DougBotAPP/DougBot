@@ -111,7 +111,7 @@ export function ChangedTag({ changeKey }: { changeKey: string }) {
         aria-label={t("agentPage.undoLabel", { what: c.label })}
         onClick={() => revert(changeKey)}
       >
-        {t("agentPage.undo")}
+        {t("common.undo")}
       </Button>
     </span>
   );

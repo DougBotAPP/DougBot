@@ -42,6 +42,7 @@ import { maskCredentials } from "./tool-detail";
 import { reachesTeammates, turnMeans } from "./tools/directory";
 import type { ToolContext, ToolDefinition, ToolSource } from "./tools/types";
 import { neutralizeUntrusted } from "./untrusted";
+import { UUID } from "./uuid";
 
 export const HAND_OFF_TOOL = "hand_off";
 /** A report, not a transcript: long enough for findings, why and what next. */
@@ -215,7 +216,7 @@ export function routineAlertsOf(input: unknown): { alerts: RoutineAlert[] | unde
     const ref = cleanAlertRef(r.ref);
     const card = cleanAlertCard(r.card);
     const execRaw = str(r.executor_agent_id ?? r.executorAgentId, 64);
-    const executorAgentId = /^[0-9a-f-]{36}$/i.test(execRaw) ? execRaw : undefined;
+    const executorAgentId = UUID.test(execRaw) ? execRaw : undefined;
     out.push({
       key,
       title,
@@ -333,7 +334,6 @@ export type RoutineProposal =
 
 const PROPOSALS_MAX = 4;
 const ARTIFACT_IDS_MAX = 10;
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const ARTIFACT_IDS_PROPERTY = {
   type: "array",
@@ -501,7 +501,7 @@ function routineArtifactIds(input: unknown): { artifactIds: string[] } | { error
   const out: string[] = [];
   for (const item of input.slice(0, ARTIFACT_IDS_MAX)) {
     const id = typeof item === "string" ? item.trim() : "";
-    if (!id || !UUID_RE.test(id)) return { error: `Invalid artifact id "${String(item)}" in \`artifact_ids\`.` };
+    if (!id || !UUID.test(id)) return { error: `Invalid artifact id "${String(item)}" in \`artifact_ids\`.` };
     if (!out.includes(id)) out.push(id);
   }
   return { artifactIds: out };

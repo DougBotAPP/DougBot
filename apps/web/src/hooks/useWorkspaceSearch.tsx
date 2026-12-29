@@ -1,18 +1,25 @@
 import type { SearchHit, SearchKind, SearchSort } from "@dougbot/client";
 import { useChannels, useDms, useSearch } from "@dougbot/client/core-queries";
-import { dmOfChannel } from "@dougbot/client/lib/dm-tabs";
+import { dmLookup } from "@dougbot/client/lib/dm-tabs";
+import { rowLookup } from "@dougbot/client/lib/row-lookup";
 import {
   formatSearch,
   hasSearch,
   parseSearch,
   rememberSearch,
+  replyThread,
+  type SearchChip,
   type SearchDirectory,
   type SearchPlace,
+  type SearchWords,
+  searchActors,
   searchFilterInput,
+  searchPlaces,
   searchSortFor,
   searchWords,
 } from "@dougbot/client/lib/search-filters";
 import { SEARCH_PAGE, useSearchChange, useSearchChips } from "@dougbot/client/lib/search-recovery";
+import { groupBy } from "@dougbot/ui/groups";
 import { linkOptions } from "@tanstack/react-router";
 import { memo, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -33,32 +40,63 @@ const ORDER: SearchKind[] = ["action", "message", "context_item"];
 
 /** Hits grouped by kind (the team's actions first), each group in the order the server ranked it. */
 export function groupHits(hits: SearchHit[]) {
-  const groups = new Map<SearchKind, SearchHit[]>();
-  for (const h of hits) groups.set(h.kind, [...(groups.get(h.kind) ?? []), h]);
+  const groups = groupBy(hits, (h) => h.kind);
   const rank = (k: SearchKind) => (ORDER.includes(k) ? ORDER.indexOf(k) : ORDER.length);
   return [...groups.entries()].sort(([a], [b]) => rank(a) - rank(b));
 }
 
 /**
- * Where a hit opens, at its message: a reply in its thread, a DM's message in the DM (the channel route only knows
- * channels), the rest in its channel. Null when its place isn't one the person is in.
+ * Where a hit opens, at its message: a reply in its thread, a DM with tabs through its channel
+ * so ChannelPage selects the conversation before opening the agent. Null when its place isn't one the person is in.
  */
 export function hitLink(
   orgId: string,
   hit: SearchHit,
   channelId?: string,
-  dm?: { type: "person" | "agent"; id: string },
+  dm?: { type: "person" | "agent"; id: string; tabbed?: boolean },
 ) {
   if (!channelId) return null;
   const m = hit.kind === "message" ? (hit.messageId ?? undefined) : undefined;
   const search = m ? { m } : {};
-  if (m && hit.threadId && hit.threadId !== m)
-    return linkOptions({ to: "/org/$orgId/threads/$threadId", params: { orgId, threadId: hit.threadId }, search });
-  if (dm?.type === "agent")
+  const threadId = replyThread(hit);
+  if (m && threadId) return linkOptions({ to: "/org/$orgId/threads/$threadId", params: { orgId, threadId }, search });
+  if (dm?.type === "agent" && !dm.tabbed)
     return linkOptions({ to: "/org/$orgId/dm/agent/$agentId", params: { orgId, agentId: dm.id }, search });
-  if (dm) return linkOptions({ to: "/org/$orgId/dm/person/$userId", params: { orgId, userId: dm.id }, search });
+  if (dm?.type === "person")
+    return linkOptions({ to: "/org/$orgId/dm/person/$userId", params: { orgId, userId: dm.id }, search });
   return linkOptions({ to: "/org/$orgId/c/$channelId", params: { orgId, channelId }, search });
 }
+
+// Several DM tabs share a name. Keep their channel ids outside the visible query.
+// Ordinary and existing searches remain plain text.
+export function recentKeyFor(chips: readonly SearchChip[], text: string) {
+  const ids: string[] = [];
+  const rest = chips.filter((c) => {
+    if (c.op !== "in" || !c.place.dm) return true;
+    ids.push(c.place.id);
+    return false;
+  });
+  const query = formatSearch(rest, text);
+  return ids.length ? ["", ...ids, query].join("\0") : query;
+}
+export function readRecent(
+  key: string,
+  directory: SearchDirectory,
+  words: SearchWords,
+  placeOf: (id: string) => SearchPlace | undefined,
+) {
+  const parts = key.startsWith("\0") ? key.slice(1).split("\0") : [key];
+  const parsed = parseSearch(parts.pop() ?? "", directory, words);
+  for (const id of parts.reverse()) {
+    const place = placeOf(id);
+    if (!place?.dm) return [];
+    parsed.chips.unshift({ op: "in", place });
+  }
+  return [{ key, ...parsed, label: parts.length ? formatSearch(parsed.chips, parsed.text) : key }];
+}
+export type RecentQuery = ReturnType<typeof readRecent>[number];
+
+const placeById = rowLookup<SearchPlace>((p) => p.id, "last");
 
 /**
  * The workspace search (`GET …/search`, ADR 0123): words and filter chips, recent searches, the kind and sort, the
@@ -71,38 +109,42 @@ export function useWorkspaceSearch(lazy = false, initial?: { q?: string; filter?
   const dms = useDms(org.id);
   const dir = useDirectory(org.id);
   const words = useMemo(() => searchWords(t), [t]);
-  const places = useMemo<SearchPlace[]>(
-    () => [
-      ...(channels.data ?? [])
-        .filter((c) => c.isMember)
-        .map((c) => ({ id: c.id, name: c.name, ...(c.displayName?.trim() ? { label: c.displayName.trim() } : {}) })),
-      ...(dms.data ?? []).map((d) => ({ id: d.channelId, name: d.with.name, dm: true })),
-    ],
-    [channels.data, dms.data],
-  );
+  const places = useMemo(() => searchPlaces(channels.data, dms.data, true), [channels.data, dms.data]);
+  // Keep the suggestions at one row per DM. A result can name any tab in that row.
+  const lookup = useMemo(() => dmLookup(dms.data), [dms.data]);
+  const placeOf = useMemo(() => {
+    return (id: string | undefined): SearchPlace | undefined => {
+      if (!id) return undefined;
+      const place = placeById(places, id);
+      if (place) return place;
+      const dm = lookup(id);
+      return dm ? { id, name: dm.with.name, dm: true } : undefined;
+    };
+  }, [places, lookup]);
   const directory = useMemo<SearchDirectory>(
     () => ({
-      actors: [
-        ...dir.members.map((m) => ({ type: "person" as const, id: m.userId, name: m.name, handle: m.handle })),
-        ...dir.agents.map((a) => ({ type: "agent" as const, id: a.id, name: a.name, handle: a.handle })),
-      ],
+      actors: searchActors(dir.members, dir.agents),
       places,
     }),
     [dir.members, dir.agents, places],
   );
 
   const recentKey = `${STORAGE_KEYS.searchRecent}.${me.user.id}.${org.id}`;
-  const [recent, setRecent] = useState(() => storedStrings(recentKey));
+  const [saved, setSaved] = useState(() => ({ key: recentKey, list: storedStrings(recentKey) }));
+  if (saved.key !== recentKey) setSaved({ key: recentKey, list: storedStrings(recentKey) });
+  const recent = useMemo(
+    () => saved.list.flatMap((key) => readRecent(key, directory, words, placeOf)),
+    [saved, directory, words, placeOf],
+  );
   const saveRecent = (list: string[]) => {
-    setRecent(list);
+    setSaved({ key: recentKey, list });
     if (list.length) storage.set(recentKey, JSON.stringify(list));
     else storage.remove(recentKey);
   };
 
-  const [input, setInput] = useState(() => (initial?.q ? parseSearch(initial.q, directory, words).text : ""));
-  const { chips, setChips, remove, undo } = useSearchChips(org.id, input, () =>
-    initial?.q ? parseSearch(initial.q, directory, words).chips : [],
-  );
+  const [initialSearch] = useState(() => parseSearch(initial?.q ?? "", directory, words));
+  const [input, setInput] = useState(initialSearch.text);
+  const { chips, setChips, remove, undo } = useSearchChips(org.id, input, initialSearch.chips);
   const [q, setQ] = useState(input);
   const [filter, setFilter] = useState<SearchFilter>(() => initial?.filter ?? "all");
   const [sort, setSort] = useState<SearchSort | null>(() => initial?.sort ?? null);
@@ -159,18 +201,20 @@ export function useWorkspaceSearch(lazy = false, initial?: { q?: string; filter?
     active: hasSearch(chips, q),
     filtered,
     setShown,
-    placeOf: (id: string | undefined) => places.find((p) => p.id === id),
-    dmWith: (id: string | undefined) => (id ? dmOfChannel(dms.data, id)?.with : undefined),
+    placeOf,
+    dmWith: (id: string | undefined) => {
+      const dm = id ? lookup(id) : undefined;
+      return dm?.tabs?.length ? { ...dm.with, tabbed: true } : dm?.with;
+    },
     /** The search as typed, kept with the recent ones. */
     remember: () => {
-      const text = formatSearch(chips, parseSearch(input, directory, words).text);
-      if (text) saveRecent(rememberSearch(recent, text));
+      const text = recentKeyFor(chips, parseSearch(input, directory, words).text);
+      if (text) saveRecent(rememberSearch(saved.list, text));
     },
-    pickRecent: (text: string) => {
-      const parsed = parseSearch(text, directory, words);
-      setChips(parsed.chips);
-      setInput(parsed.text);
-      saveRecent(rememberSearch(recent, text));
+    pickRecent: ({ chips, text, key }: RecentQuery) => {
+      setChips(chips);
+      setInput(text);
+      saveRecent(rememberSearch(saved.list, key));
     },
     clear: () => {
       setChips([]);

@@ -1,4 +1,5 @@
-import { and, type Database, eq, inArray, isNull, schema, sql } from "@dougbot/db";
+import { type Database, rowsOf, schema, sql } from "@dougbot/db";
+import { groupBy } from "./groups";
 
 const { portalCards, portalLists, portalPosts } = schema;
 
@@ -45,16 +46,25 @@ const dayNumber = (day: string) => Date.parse(`${day}T00:00:00Z`) / 86_400_000;
  * tie), from its first post to its last. Null with no day.
  */
 export function weekOfDays(days: string[]): { from: string; to: string } | null {
-  const sorted = [...days].sort();
-  let best: { from: string; to: string; count: number } | null = null;
-  for (let i = 0; i < sorted.length; i++) {
-    const start = dayNumber(sorted[i] as string);
-    let j = i;
-    while (j + 1 < sorted.length && dayNumber(sorted[j + 1] as string) - start <= 6) j++;
-    const count = j - i + 1;
-    if (!best || count > best.count) best = { from: sorted[i] as string, to: sorted[j] as string, count };
+  const counts = new Map<string, number>();
+  for (const day of days) counts.set(day, (counts.get(day) ?? 0) + 1);
+  // Only the distinct start days matter. As the start advances, the last included day never retreats.
+  const sorted = [...counts.keys()].sort();
+  let end = 0,
+    count = 0,
+    best = 0,
+    week = null;
+  for (const from of sorted) {
+    const start = dayNumber(from);
+    while (end < sorted.length && dayNumber(sorted[end] as string) - start <= 6)
+      count += counts.get(sorted[end++] as string) ?? 0;
+    if (count > best) {
+      best = count;
+      week = { from, to: sorted[end - 1] as string };
+    }
+    count -= counts.get(from) ?? 0;
   }
-  return best ? { from: best.from, to: best.to } : null;
+  return week;
 }
 
 /**
@@ -66,34 +76,31 @@ export function weekOfDays(days: string[]): { from: string; to: string } | null 
  * Dates that aren't real days (`realDay`) are skipped. Returns how many lists it looked at.
  */
 export async function backfillListWeeks(db: Database): Promise<number> {
-  const lists = await db
-    .select({ id: portalLists.id, kind: portalLists.kind, startsOn: portalLists.startsOn })
-    .from(portalLists)
-    .where(isNull(portalLists.weekBackfilled))
-    .limit(BACKFILL_BATCH);
-  if (lists.length === 0) return 0;
-  const ids = lists.map((l) => l.id);
-  const cards = await db
-    .select({
-      list: portalCards.list,
-      date: portalCards.date,
-      scheduledFor: portalPosts.scheduledFor,
-    })
-    .from(portalCards)
-    .leftJoin(portalPosts, eq(sql`${portalPosts.id}::text`, portalCards.item))
-    .where(inArray(portalCards.list, ids));
-  for (const list of lists) {
-    let week: { from: string; to: string } | null = null;
-    if (list.kind === "plan" && !list.startsOn) {
-      const days = cards
-        .filter((c) => c.list === list.id)
-        .flatMap((c) => realDay(c.scheduledFor ? c.scheduledFor.toISOString() : c.date) ?? []);
-      week = weekOfDays(days);
-    }
-    await db
-      .update(portalLists)
-      .set({ weekBackfilled: true, ...(week ? { startsOn: week.from, endsOn: week.to } : {}) })
-      .where(and(eq(portalLists.id, list.id), isNull(portalLists.weekBackfilled)));
-  }
-  return lists.length;
+  const rows = rowsOf<{ id: string; day: string | null }>(
+    await db.execute(sql`
+    with pending as (
+      select id, org_id, client, kind, starts_on from ${portalLists}
+      where week_backfilled is null order by id limit ${BACKFILL_BATCH}
+    )
+    select l.id, coalesce(to_char(p.scheduled_for at time zone 'UTC', 'YYYY-MM-DD'), c.date) as day
+    from pending l left join ${portalCards} c on l.kind='plan' and l.starts_on is null
+      and c.list=l.id and c.org_id=l.org_id and c.client=l.client
+    left join ${portalPosts} p on p.org_id=l.org_id and p.client=l.client and p.id::text=c.item`),
+  );
+  if (!rows.length) return 0;
+  const weeks = Array.from(
+    groupBy(rows, (r) => r.id),
+    ([id, cards]) => {
+      const week = weekOfDays(cards.flatMap((c) => realDay(c.day) ?? []));
+      return { id, first: week?.from, last: week?.to };
+    },
+  );
+  // An explicit choice, including clearing a week, marks the list and wins over this snapshot.
+  await db.execute(sql`
+    update ${portalLists} l set week_backfilled=true,
+      starts_on=case when l.kind='plan' and l.starts_on is null then w.first else l.starts_on end,
+      ends_on=case when l.kind='plan' and l.starts_on is null and w.first is not null then w.last else l.ends_on end
+    from jsonb_to_recordset(${JSON.stringify(weeks)}::jsonb) as w(id uuid, first text, last text)
+    where l.id=w.id and l.week_backfilled is null`);
+  return weeks.length;
 }

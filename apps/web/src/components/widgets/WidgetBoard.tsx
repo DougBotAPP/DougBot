@@ -10,6 +10,7 @@ import {
   widgetCardStatus,
 } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
+import { orderedRows } from "@dougbot/client/lib/row-lookup";
 import {
   Button,
   Card,
@@ -26,8 +27,9 @@ import {
   WidgetCard,
 } from "@dougbot/ui";
 import { layoutToSize, nextSize, sizeToLayout } from "@dougbot/ui/widgets/spec";
-import { type ButtonHTMLAttributes, type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
+import { type ButtonHTMLAttributes, type ReactNode, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useArrivals } from "@/hooks/useArrivals";
 import { useNow } from "@/hooks/useNow";
 import { type GridMove, useGridDrag } from "@/lib/grid-drag";
 import { useToast } from "@/lib/toast";
@@ -97,7 +99,7 @@ export function WidgetBoard({
     board.widgets,
     fixed.filter((x) => tiles?.[x.key]),
   );
-  const fresh = useArrivals(board.widgets);
+  const { fresh } = useArrivals(board.widgets, JSON.stringify([orgId, board.id]), 600);
   const editable = board.canEdit;
   // The fixed tiles are the person's own: they move even on a board on Início that the person only sees.
   const organizing = arranging && (editable || Boolean(homeTiles));
@@ -121,9 +123,9 @@ export function WidgetBoard({
     items,
     enabled: organizing,
     onDrop: ({ order }: GridMove) => {
-      const byId = new Map(items.map((x) => [x.id, x]));
-      const next = order.flatMap((id) => byId.get(id) ?? []);
-      if (next.length !== items.length) return false;
+      const requested = new Set(order);
+      if (requested.size !== order.length || items.some((item) => !requested.has(item.id))) return false;
+      const next = orderedRows(items, order);
       commit(next);
       return true;
     },
@@ -323,7 +325,7 @@ function BoardWidget({
             }
           >
             <MenuItem icon="expand" onSelect={onOpen}>
-              {t("widgets.menu.open")}
+              {t("common.open")}
             </MenuItem>
             {editable && (
               <MenuItem icon="refresh" disabled={busy} onSelect={update}>
@@ -464,25 +466,4 @@ export function BoardTile({
       </Dialog>
     </Card>
   );
-}
-
-/** Widgets that arrived after the board first drew (they grow in once). */
-function useArrivals(widgets: readonly Widget[]): Set<string> {
-  const seen = useRef<Set<string> | null>(null);
-  const [fresh, setFresh] = useState<Set<string>>(() => new Set());
-  const ids = widgets.map((w) => w.id).join(",");
-  useEffect(() => {
-    const now = new Set(ids ? ids.split(",") : []);
-    if (!seen.current) {
-      seen.current = now;
-      return;
-    }
-    const added = [...now].filter((id) => !seen.current?.has(id));
-    seen.current = now;
-    if (!added.length) return;
-    setFresh((s) => new Set([...s, ...added]));
-    const timer = setTimeout(() => setFresh((s) => new Set([...s].filter((id) => !added.includes(id)))), 600);
-    return () => clearTimeout(timer);
-  }, [ids]);
-  return fresh;
 }

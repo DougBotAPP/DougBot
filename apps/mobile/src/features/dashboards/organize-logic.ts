@@ -1,3 +1,5 @@
+import { orderedRows } from "@dougbot/client/lib/row-lookup";
+
 /**
  * Organize on the phone (ADR 0135), pure: where a held widget lands as the finger carries it, the order that results,
  * and the small drawing of a size. The ones marked `worklet` also run on the UI thread, inside the drag.
@@ -28,9 +30,10 @@ export function orderWidgets<T extends { id: string; type: "widget" | "tile" }>(
   items: readonly T[],
   ids: readonly string[],
 ): T[] {
-  const widgets = items.filter((item) => item.type === "widget");
-  const byId = new Map(widgets.map((w) => [w.id, w]));
-  const queue = [...ids.flatMap((id) => byId.get(id) ?? []), ...widgets.filter((w) => !ids.includes(w.id))];
+  const queue = orderedRows(
+    items.filter((item) => item.type === "widget"),
+    ids,
+  );
   let k = 0;
   return items.map((item) => (item.type === "widget" ? (queue[k++] ?? item) : item));
 }

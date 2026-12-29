@@ -40,17 +40,12 @@ import {
   wikiGraph,
   wikiSlug,
 } from "../src";
-import { addMember, addUser, type Fixture, setup } from "./fixtures";
+import { addMember, addUser, type Fixture, setupEach } from "./fixtures";
 
-let f: Fixture;
-afterEach(async () => {
-  const current = f;
-  f = undefined as unknown as Fixture;
-  await current?.close();
-});
+const setup = setupEach(afterEach);
 
 const person = (userId: string): WikiActor => ({ type: "person", userId });
-const wikiDeps = () => ({ db: f.db, pubsub: f.pubsub, search: f.context, artifacts: f.artifactDeps });
+const wikiDeps = (f: Fixture) => ({ db: f.db, pubsub: f.pubsub, search: f.context, artifacts: f.artifactDeps });
 
 describe("links", () => {
   test("parsing: titles, folders, labels, sections; code is skipped", () => {
@@ -84,8 +79,8 @@ describe("links", () => {
   });
 
   test("a title keeps its slashes when its folder comes apart; a mention in a DM says who it is with", async () => {
-    f = await setup();
-    const deps = wikiDeps();
+    const f = await setup();
+    const deps = wikiDeps(f);
     const me = person(f.owner.id);
     // An agent wrote the folder apart and dates in the title: the title stays whole (a "/" would name a folder).
     const page = await createWikiPage(deps, me, f.org.id, {
@@ -109,8 +104,8 @@ describe("links", () => {
   });
 
   test("backlinks from pages, messages and issues; unresolved links resolve when the page appears", async () => {
-    f = await setup();
-    const deps = wikiDeps();
+    const f = await setup();
+    const deps = wikiDeps(f);
     const me = person(f.owner.id);
     const runbook = await createWikiPage(deps, me, f.org.id, {
       title: "Runbook",
@@ -180,8 +175,8 @@ describe("links", () => {
   });
 
   test("rename: other pages' links are rewritten, old links still resolve", async () => {
-    f = await setup();
-    const deps = wikiDeps();
+    const f = await setup();
+    const deps = wikiDeps(f);
     const me = person(f.owner.id);
     await createWikiPage(deps, me, f.org.id, { title: "Deploy", body: "## Rollback\nx" });
     await createWikiPage(deps, me, f.org.id, {
@@ -206,8 +201,8 @@ describe("links", () => {
 
 describe("pages", () => {
   test("versions: stale edits conflict; history, diff, duplicate names, sections", async () => {
-    f = await setup();
-    const deps = wikiDeps();
+    const f = await setup();
+    const deps = wikiDeps(f);
     const me = person(f.owner.id);
     const bia = await addMember(f.db, f.org.id, "member", "bia");
     await createWikiPage(deps, me, f.org.id, { title: "FAQ", body: "linha 1\nlinha 2", tags: ["#Suporte"] });
@@ -241,8 +236,8 @@ describe("pages", () => {
   });
 
   test("lock (admins), delete and restore, audit, events", async () => {
-    f = await setup();
-    const deps = wikiDeps();
+    const f = await setup();
+    const deps = wikiDeps(f);
     const me = person(f.owner.id);
     const bia = await addMember(f.db, f.org.id, "member", "bia");
     const events: { type: string; event?: { type: string; action?: string } }[] = [];
@@ -287,8 +282,8 @@ describe("pages", () => {
   });
 
   test('"Salvar na wiki" from a message: new page or appended, with the source', async () => {
-    f = await setup();
-    const deps = wikiDeps();
+    const f = await setup();
+    const deps = wikiDeps(f);
     const msg = await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
       body: "Decidimos usar Postgres como fila.",
     });
@@ -306,8 +301,8 @@ describe("pages", () => {
   });
 
   test("search includes the wiki", async () => {
-    f = await setup();
-    await createWikiPage(wikiDeps(), person(f.owner.id), f.org.id, {
+    const f = await setup();
+    await createWikiPage(wikiDeps(f), person(f.owner.id), f.org.id, {
       title: "Férias",
       body: "Pedidos de férias vão para o RH com 30 dias de antecedência.",
     });
@@ -324,8 +319,8 @@ describe("pages", () => {
   });
 
   test("organizations are isolated", async () => {
-    f = await setup();
-    const deps = wikiDeps();
+    const f = await setup();
+    const deps = wikiDeps(f);
     const zed = await addUser(f.db, "zed");
     const { organization: other } = await createOrganization(f.db, zed.id, { name: "Outra" });
     const mine = await createWikiPage(deps, person(f.owner.id), f.org.id, { title: "Segredo", body: "senha do cofre" });
@@ -356,7 +351,7 @@ describe("pages", () => {
 describe("agents", () => {
   test("reads by default; writes only when a person asks, as 'by Dev, at ana's request'", async () => {
     let step = 0;
-    f = await setup({
+    const f = await setup({
       wikiTools: true,
       reply: (req: ModelRequest) => {
         step++;
@@ -407,7 +402,7 @@ describe("agents", () => {
   });
 
   test("no request, no write: agents' own messages are refused; the scope can be turned off", async () => {
-    f = await setup({ wikiTools: true });
+    const f = await setup({ wikiTools: true });
     const source = createWikiToolSource({ pubsub: f.pubsub, search: f.context });
     const tools = await source.tools({} as ToolContext);
     const create = tools.find((t) => t.name === "create_wiki_page");
@@ -449,9 +444,9 @@ describe("agents", () => {
   });
 
   test("channel membership is not needed to read the wiki; it is org-wide", async () => {
-    f = await setup();
+    const f = await setup();
     const bia = await addMember(f.db, f.org.id, "member", "bia");
-    await createWikiPage(wikiDeps(), person(f.owner.id), f.org.id, { title: "Geral", body: "para todos" });
+    await createWikiPage(wikiDeps(f), person(f.owner.id), f.org.id, { title: "Geral", body: "para todos" });
     expect((await getWikiPage(f.db, person(bia.id), f.org.id, "geral")).body).toBe("para todos");
   });
 });

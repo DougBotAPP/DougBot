@@ -4,10 +4,9 @@ import { join, relative } from "node:path";
 import { resources } from "@dougbot/i18n";
 import { brandTree } from "@dougbot/i18n/brand";
 import { LOCALES } from "@dougbot/i18n/locale";
-import { checkLocale } from "@dougbot/i18n/testing";
+import { localeChecker } from "@dougbot/i18n/testing";
 import { uncodedCommands } from "../../../packages/i18n/test/command-code";
-import identical from "../../../packages/i18n/test/identical.json";
-import { leaves as entries } from "../../../packages/i18n/test/leaves";
+import { leaves as entries, leafKeys } from "../../../packages/i18n/test/leaves";
 import { filesNamingMakers } from "../../../packages/i18n/test/maker-words";
 import { unplainLeaves } from "../../../packages/i18n/test/plain-marks";
 import { misplaced, staleLines } from "../../../packages/i18n/test/setups";
@@ -21,27 +20,13 @@ import { mobileEn } from "../src/i18n/keys.en";
 import { mobilePtBR } from "../src/i18n/keys.pt-BR";
 import { MOBILE, pickLocale, withMobileKeys } from "../src/i18n/merge";
 
-/** Words a language writes as English does ("Online", "PDF"), by surface and language. */
-const same = (surface: "mobile-base" | "mobile-features", code: string) =>
-  (identical[surface] as Record<string, string[]>)[code] ?? [];
-
-function leaves(o: object, prefix = ""): string[] {
-  return Object.entries(o).flatMap(([k, v]) =>
-    typeof v === "string" ? [`${prefix}${k}`] : leaves(v as object, `${prefix}${k}.`),
-  );
-}
-
 test("every language against English: keys, plural forms, placeholders, tags (ADR 0122)", () => {
+  const base = localeChecker(mobileEn);
+  const features = localeChecker(featureKeysEn);
   for (const { code, ready } of LOCALES.filter((l) => l.code !== "en")) {
     const problems = [
-      ...checkLocale({ source: mobileEn, target: MOBILE[code], code, ready, identical: same("mobile-base", code) }),
-      ...checkLocale({
-        source: featureKeysEn,
-        target: FEATURES[code],
-        code,
-        ready,
-        identical: same("mobile-features", code),
-      }),
+      ...base({ target: MOBILE[code], code, ready, auditExemptions: true, surface: "mobile-base" }),
+      ...features({ target: FEATURES[code], code, ready, auditExemptions: true, surface: "mobile-features" }),
     ];
     expect({ code, problems }).toEqual({ code, problems: [] });
   }
@@ -68,7 +53,7 @@ test("the stores and the system list only ready languages, each with its iOS per
     | [string, { microphonePermission: string }]
     | undefined;
   expect(nativeEn.ios.NSMicrophoneUsageDescription).toBe(audio?.[1].microphonePermission ?? "");
-  const keys = (o: object) => leaves(o).sort();
+  const keys = (o: object) => leafKeys(o).sort();
   for (const code of ready)
     expect(keys(JSON.parse(readFileSync(join(import.meta.dir, `../assets/locales/${code}.json`), "utf8")))).toEqual(
       keys(nativeEn),
@@ -89,7 +74,7 @@ test("every key the phone reads by name exists in both languages, so a deleted l
   expect(read.length).toBeGreaterThan(500);
   const merged = withMobileKeys(resources, { "pt-BR": featureKeysPtBR, en: featureKeysEn });
   for (const lng of ["pt-BR", "en"]) {
-    const have = new Set(leaves(merged[lng]?.translation ?? {}));
+    const have = new Set(leafKeys(merged[lng]?.translation ?? {}));
     const exists = (key: string) => have.has(key) || have.has(`${key}_one`) || have.has(`${key}_other`);
     expect(read.filter(([, key]) => !exists(key))).toEqual([]);
   }

@@ -3,7 +3,15 @@ import { useIssueProjects, useTaskUnread } from "@dougbot/client";
 import { dueLabel, dueTone, joinNames } from "@dougbot/client/lib/format";
 import { githubLinkLabel } from "@dougbot/client/lib/github-link";
 import { pickableProjects } from "@dougbot/client/lib/issue-projects";
-import { type CardState, cardState, cardStateText, cardWaits, isOpen, taskAgentId } from "@dougbot/client/lib/issues";
+import {
+  type CardState,
+  cardState,
+  cardStateText,
+  cardWaits,
+  columnTitle,
+  isOpen,
+  taskAgentId,
+} from "@dougbot/client/lib/issues";
 import { stepPhrase } from "@dougbot/client/lib/work";
 import { bodyTones } from "@dougbot/ui/agent/engine";
 import { memo, type ReactNode, useCallback } from "react";
@@ -47,7 +55,10 @@ export function useStepText() {
 /** A column's name as people read it: its own, or the stage's when it has none ("A fazer"). */
 export function useColumnLabel() {
   const { t } = useTranslation();
-  return useCallback((c: Pick<IssueColumn, "name" | "stage">) => c.name ?? t(`issues.status.${c.stage}`), [t]);
+  return useCallback(
+    (c: Pick<IssueColumn, "name" | "stage">) => columnTitle(c, (stage) => t(`issues.status.${stage}`)),
+    [t],
+  );
 }
 
 /**

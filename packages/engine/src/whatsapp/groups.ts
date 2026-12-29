@@ -1,5 +1,6 @@
-import { bareJid, isGroupJid, jidPhone, type WhatsAppGroupInfo } from "@dougbot/adapters";
-import { and, type Database, desc, eq, inArray, isNotNull, isNull, ne, or, schema, sql } from "@dougbot/db";
+import { bareJid, jidPhone, type WhatsAppGroupInfo } from "@dougbot/adapters";
+import { and, type Database, eq, isNull, schema, sql } from "@dougbot/db";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { recordAudit } from "../audit";
 import { actingFor } from "../audit-chain";
 import { caches } from "../cache";
@@ -15,6 +16,7 @@ import {
   type WhatsAppAccountRow,
   type WhatsAppDeps,
 } from "./accounts";
+import { contactNames, groupMembers } from "./directory";
 import { isAccountAvailableToOrg, resolveSharedGroupOrg } from "./shared";
 
 /**
@@ -36,33 +38,10 @@ export const WHATSAPP_GROUP_INSTRUCTIONS_MAX = 4000;
 /** The longest quiet after a person writes from the number in a group: a day. */
 export const WHATSAPP_GROUP_QUIET_MAX = 24 * 60;
 
-export interface WhatsAppGroupConfigInput {
-  autopilotMode?: schema.WhatsAppGroupAutopilotMode;
-  triggerMode?: schema.WhatsAppGroupTriggerMode;
-  senderPolicy?: schema.WhatsAppGroupSenderPolicy;
-  allowedSenderJids?: string[];
-  agentId?: string | null;
-  instructions?: string | null;
-  quietMinutes?: number | null;
-}
+export type WhatsAppGroupConfigInput = AppApi.WhatsAppGroupConfigInput;
 
 /** The group's settings as the apps read them; `configured: false` is a group still on doug-0007's default. */
-export interface WhatsAppGroupConfigView {
-  chatId: string;
-  accountId: string;
-  configured: boolean;
-  autopilotMode: schema.WhatsAppGroupAutopilotMode;
-  triggerMode: schema.WhatsAppGroupTriggerMode;
-  senderPolicy: schema.WhatsAppGroupSenderPolicy;
-  allowedSenderJids: string[];
-  agentId: string | null;
-  linkedChannelId: string | null;
-  instructions: string;
-  quietMinutes: number | null;
-  updatedAt: string | null;
-  /** Whether the asker may change it (`manage_connectors`). */
-  canEdit: boolean;
-}
+export type WhatsAppGroupConfigView = AppApi.WhatsAppGroupConfig;
 
 export function groupConfigView(
   chat: Pick<ChatRow, "id" | "accountId">,
@@ -133,7 +112,7 @@ export function normalizeGroupSenderJid(raw: string): string | null {
  * The workspace member a group message's sender is, or null. Only a one-to-one conversation on any of the workspace's
  * numbers that a member linked to themselves (`whatsapp_chats.member_user_id`, set only by that member or someone who
  * manages members) says so, matched by the sender's number or hidden id; and only while they are still an active member
- * (`getMembership`, which reads a blocked account as none). The name a phone gives itself (`PushName`) never counts.
+ * (`accountInUse` excludes blocked accounts). The name a phone gives itself (`PushName`) never counts.
  * Two members linked to the same address: nobody (no guess).
  */
 export async function resolveGroupSenderMember(
@@ -142,27 +121,8 @@ export async function resolveGroupSenderMember(
   sender: { jid: string; lid?: string | null },
   accountId?: string,
 ): Promise<string | null> {
-  const addresses = [...new Set([sender.jid, sender.lid].filter((a): a is string => !!a).map(bareJid))].filter(
-    (a) => !isGroupJid(a),
-  );
-  if (addresses.length === 0) return null;
-  const chats = schema.whatsappChats;
-  const scope = accountId ? or(eq(chats.orgId, orgId), eq(chats.accountId, accountId)) : eq(chats.orgId, orgId);
-  const rows = await db
-    .selectDistinct({ userId: chats.memberUserId })
-    .from(chats)
-    .where(
-      and(
-        scope,
-        eq(chats.group, false),
-        isNotNull(chats.memberUserId),
-        or(inArray(chats.jid, addresses), inArray(chats.lid, addresses)),
-      ),
-    );
-  const users = [...new Set(rows.map((r) => r.userId).filter((u): u is string => !!u))];
-  if (users.length !== 1) return null;
-  const userId = users[0] as string;
-  return (await getMembership(db, userId, orgId)) ? userId : null;
+  const memberOf = await groupMembers(db, orgId, [sender], accountId);
+  return memberOf(sender)?.userId ?? null;
 }
 
 /** Whether a group message reaches the agent by the group's trigger: called, in a conversation it was called into, or always. */
@@ -505,17 +465,7 @@ export async function placeInGroupChannel(
   caches.channelMembers.delete(`${orgId}:${channelId}`);
 }
 
-export interface WhatsAppGroupParticipantView {
-  jid: string;
-  lid: string | null;
-  phone: string | null;
-  /** The contact's or profile's name as known on this number (linked member, 1:1 chat, or latest group message). */
-  name: string;
-  isAdmin: boolean;
-  isSuperAdmin: boolean;
-  /** The workspace member this address is linked to (`resolveGroupSenderMember`), or null. */
-  member: { userId: string; name: string } | null;
-}
+export type WhatsAppGroupParticipantView = Required<AppApi.WhatsAppGroupInfo["participants"][number]>;
 
 /**
  * `GET …/whatsapp/chats/{chatId}/group-info`: the group's subject, description and members as WhatsApp tells them now,
@@ -543,73 +493,20 @@ export async function readGroupInfo(
   const info: WhatsAppGroupInfo | null = await gateway.groupInfo(await accountToken(deps, account), chat.jid);
   if (!info) return { supported: true, subject: chat.name, description: "", participants: [] };
   const participants: WhatsAppGroupParticipantView[] = [];
-  const memberIds = new Map<string, string | null>();
-  for (const p of info.participants.slice(0, 1024)) {
-    const member = await resolveGroupSenderMember(deps.db, account.orgId, { jid: p.jid, lid: p.lid });
-    memberIds.set(p.jid, member);
-  }
-  const ids = [...new Set([...memberIds.values()].filter((u): u is string => !!u))];
-  const names = ids.length
-    ? new Map(
-        (
-          await deps.db
-            .select({ id: schema.users.id, name: schema.users.name })
-            .from(schema.users)
-            .where(inArray(schema.users.id, ids))
-        ).map((u) => [u.id, u.name]),
-      )
-    : new Map<string, string>();
   const slice = info.participants.slice(0, 1024);
-  const addresses = [
-    ...new Set(slice.flatMap((p) => [bareJid(p.jid), ...(p.lid ? [bareJid(p.lid)] : [])]).filter(Boolean)),
-  ];
-  const contactNameByJid = new Map<string, string>();
-  if (addresses.length > 0) {
-    // Prefer 1:1 contact names on this number, then latest non-empty pushName seen in messages.
-    const [chatNames, senderNames] = await Promise.all([
-      deps.db
-        .select({ jid: schema.whatsappChats.jid, lid: schema.whatsappChats.lid, name: schema.whatsappChats.name })
-        .from(schema.whatsappChats)
-        .where(
-          and(
-            eq(schema.whatsappChats.accountId, account.id),
-            eq(schema.whatsappChats.group, false),
-            ne(schema.whatsappChats.name, ""),
-            or(inArray(schema.whatsappChats.jid, addresses), inArray(schema.whatsappChats.lid, addresses)),
-          ),
-        ),
-      deps.db
-        .select({ senderJid: schema.whatsappMessages.senderJid, senderName: schema.whatsappMessages.senderName })
-        .from(schema.whatsappMessages)
-        .where(
-          and(
-            eq(schema.whatsappMessages.accountId, account.id),
-            ne(schema.whatsappMessages.senderName, ""),
-            inArray(schema.whatsappMessages.senderJid, addresses),
-          ),
-        )
-        .orderBy(desc(schema.whatsappMessages.at))
-        .limit(500),
-    ]);
-    for (const row of chatNames) {
-      if (row.jid && row.name) contactNameByJid.set(bareJid(row.jid), row.name);
-      if (row.lid && row.name) contactNameByJid.set(bareJid(row.lid), row.name);
-    }
-    for (const row of senderNames) {
-      const key = bareJid(row.senderJid);
-      if (key && row.senderName && !contactNameByJid.has(key)) contactNameByJid.set(key, row.senderName);
-    }
-  }
+  const [memberOf, contactNameByJid] = await Promise.all([
+    groupMembers(deps.db, account.orgId, slice),
+    contactNames(deps.db, account.id, slice),
+  ]);
   const ownAddresses = new Set([account.jid, account.lid].filter((j): j is string => !!j).map(bareJid));
   for (const p of slice) {
-    const member = memberIds.get(p.jid) ?? null;
-    const memberName = member ? (names.get(member) ?? "") : "";
+    const member = memberOf(p);
     const jidKey = bareJid(p.jid);
     const lidKey = p.lid ? bareJid(p.lid) : "";
     const ownName =
       ownAddresses.has(jidKey) || (lidKey && ownAddresses.has(lidKey)) ? account.pushName || account.label : "";
     const name =
-      memberName || contactNameByJid.get(jidKey) || (lidKey ? contactNameByJid.get(lidKey) : "") || ownName || "";
+      member?.name || contactNameByJid.get(jidKey) || (lidKey ? contactNameByJid.get(lidKey) : "") || ownName || "";
     participants.push({
       jid: p.jid,
       lid: p.lid,
@@ -617,7 +514,7 @@ export async function readGroupInfo(
       name,
       isAdmin: p.isAdmin,
       isSuperAdmin: p.isSuperAdmin,
-      member: member ? { userId: member, name: memberName } : null,
+      member,
     });
   }
   return { supported: true, subject: info.subject || chat.name, description: info.description, participants };

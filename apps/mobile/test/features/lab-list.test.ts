@@ -210,3 +210,16 @@ describe("Conversas as one list (the web's lab shape)", () => {
     );
   });
 });
+
+test("repeated pins keep their last saved position and appear once", () => {
+  const ids = ["1", "2", "3"];
+  const rows = ids.map((id) => dm("agent", id, null));
+  for (const a of ids)
+    for (const b of ids)
+      for (const c of ids) {
+        const agents = [a, b, c];
+        const expected = agents.filter((id, i) => agents.lastIndexOf(id) === i);
+        const home = labHome(rows, { ...NO_PINS, agents }, [], undefined, nameOf);
+        expect(home.pinned.map((r) => r.key)).toEqual(expected.map((id) => `a:${id}`));
+      }
+});

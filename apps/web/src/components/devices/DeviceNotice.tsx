@@ -114,17 +114,18 @@ export function DeviceNoticeActions({ n, inline = false }: { n: AppNotification;
   const { t } = useTranslation();
   const { org } = useOrg();
   const toast = useToast();
-  const devices = useDevices(org.id);
+  const d = deviceNoticeOf(n);
+  const joiningRequest = !n.doneAt && d?.kind === "device.join_request" && !!d.requestId;
+  const devices = useDevices(org.id, false, joiningRequest);
   const deny = useDenyRequest(org.id);
   const stop = useStopPhone(org.id);
   const decide = useDecideAccess(org.id);
   const update = useUpdateComputer(org.id);
   const [joining, setJoining] = useState(false);
-  const d = deviceNoticeOf(n);
   if (!d || n.doneAt) return null;
   const fail = (err: unknown) => toast.show(errorText(t, err), "error");
   const busy = deny.isPending || stop.isPending || decide.isPending || update.isPending;
-  const request = d.requestId ? devices.data?.requests.find((r) => r.id === d.requestId) : undefined;
+  const request = joiningRequest ? devices.data?.requests.find((r) => r.id === d.requestId) : undefined;
   const answer = (decision: "once" | "always" | "no") =>
     d.requestId &&
     decide.mutate(

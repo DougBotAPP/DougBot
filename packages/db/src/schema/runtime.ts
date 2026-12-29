@@ -14,12 +14,12 @@ import {
   real,
   smallint,
   text,
-  timestamp,
   unique,
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 import { agents, providerCredentials } from "./agents";
+import { cascadeUuid, timestampNow, timestamptz, uuidV7PrimaryKey } from "./columns";
 import { connectorConnections } from "./connectors";
 import type { GoogleDocImage, GoogleSlideChange } from "./google-docs";
 import { machines } from "./machines";
@@ -38,28 +38,28 @@ export const outboxStatusEnum = pgEnum("outbox_status", ["pending", "processing"
 export const outbox = pgTable(
   "outbox",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
+    id: uuidV7PrimaryKey(),
     /** Null for jobs that belong to no organization (e.g. a password-reset email). */
     orgId: uuid().references(() => organizations.id, { onDelete: "cascade" }),
     /** Handler name, e.g. `message.posted` or `agent_run.execute`. */
     kind: text().notNull(),
     payload: jsonb().$type<Record<string, unknown>>().notNull(),
     status: outboxStatusEnum().notNull().default("pending"),
+    /** Increases on every claim, even when shutdown returned the retry attempt. */
+    claimGeneration: integer().notNull().default(0),
     attempts: integer().notNull().default(0),
     maxAttempts: integer().notNull().default(8),
-    nextAttemptAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    nextAttemptAt: timestampNow(),
     /** While `processing`, other workers leave the row alone until this passes (crash recovery). */
-    lockedUntil: timestamp({ withTimezone: true }),
+    lockedUntil: timestamptz(),
     lockedBy: text(),
     lastError: text(),
     /** The HTTP status the error behind `lastError` carried (a provider's refusal), when it carried one. */
     lastErrorStatus: integer(),
     /** Optional idempotency key: enqueueing the same key twice is a no-op. */
     dedupeKey: text().unique(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    completedAt: timestamp({ withTimezone: true }),
+    createdAt: timestampNow(),
+    completedAt: timestamptz(),
   },
   (t) => [
     index("outbox_due_idx").on(t.nextAttemptAt).where(sql`${t.status} = 'pending'`),
@@ -99,9 +99,7 @@ export const agentRunTriggerEnum = pgEnum("agent_run_trigger", ["mention", "rout
 export const agentRuns = pgTable(
   "agent_runs",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
+    id: uuidV7PrimaryKey(),
     orgId: uuid().notNull(),
     agentId: uuid().notNull(),
     channelId: uuid().notNull(),
@@ -154,15 +152,15 @@ export const agentRuns = pgTable(
      */
     browserProfileId: uuid(),
     browserProfileOwn: boolean(),
-    browserProfileTurnAt: timestamp({ withTimezone: true }),
+    browserProfileTurnAt: timestamptz(),
     /** Bumped by the worker while it executes the run; a stale one means the worker died (recovered on boot). */
-    heartbeatAt: timestamp({ withTimezone: true }),
+    heartbeatAt: timestamptz(),
     /**
      * When the work it is doing now began, for the conversation's "thinking for …": set each time it goes back to
      * work (after waiting for a person, an approval or its computer) and each time it posts and goes on. Null until
      * then: its first stretch began when it was created. Never `startedAt`, which stays at its first start.
      */
-    workingSince: timestamp({ withTimezone: true }),
+    workingSince: timestamptz(),
     /**
      * The computer this run waits for (`waiting_input` with a computer brain
      * that can't answer now, ADR 0032 §5): queued again when it comes
@@ -193,10 +191,10 @@ export const agentRuns = pgTable(
      * work's thread and its end goes home; the newest run with this id is the work's current one.
      */
     workId: uuid().references((): AnyPgColumn => agentWorks.id, { onDelete: "set null" }),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    startedAt: timestamp({ withTimezone: true }),
-    finishedAt: timestamp({ withTimezone: true }),
-    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
+    startedAt: timestamptz(),
+    finishedAt: timestamptz(),
+    updatedAt: timestampNow(),
   },
   (t) => [
     foreignKey({ columns: [t.orgId, t.agentId], foreignColumns: [agents.orgId, agents.id] }).onDelete("cascade"),
@@ -243,9 +241,7 @@ export type WorkPlanItem = { id: string; text: string; state: "todo" | "doing" |
 export const agentWorks = pgTable(
   "agent_works",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
+    id: uuidV7PrimaryKey(),
     orgId: uuid().notNull(),
     agentId: uuid().notNull(),
     channelId: uuid().notNull(),
@@ -264,20 +260,20 @@ export const agentWorks = pgTable(
     /** The person behind it, for lists and notifications. */
     requestedByUserId: text(),
     updateSeq: integer().notNull().default(0),
-    lastUpdateAt: timestamp({ withTimezone: true }).notNull(),
+    lastUpdateAt: timestamptz().notNull(),
     lastUpdateText: text(),
     /** When the promised update is due; null while it waits on something (no check-in runs). */
-    nextUpdateAt: timestamp({ withTimezone: true }),
+    nextUpdateAt: timestamptz(),
     /**
      * When the agent expects to be done (`estimate_minutes`), for the line's "est. 5 min"; null: it didn't say. Made by
      * `EXTRA_COLUMNS` (docs/adr/doug-0066-background-line.md).
      */
-    estimateAt: timestamp({ withTimezone: true }),
+    estimateAt: timestamptz(),
     resultMessageId: uuid(),
-    startedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    finishedAt: timestamp({ withTimezone: true }),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    startedAt: timestampNow(),
+    finishedAt: timestamptz(),
+    createdAt: timestampNow(),
+    updatedAt: timestampNow(),
   },
   (t) => [
     foreignKey({ columns: [t.orgId, t.agentId], foreignColumns: [agents.orgId, agents.id] }).onDelete("cascade"),
@@ -296,9 +292,7 @@ export const agentWorks = pgTable(
 export const autonomySignals = pgTable(
   "autonomy_signals",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
+    id: uuidV7PrimaryKey(),
     orgId: uuid().notNull(),
     agentId: uuid().notNull(),
     kind: text().notNull(),
@@ -312,8 +306,8 @@ export const autonomySignals = pgTable(
     state: text(),
     decidedByUserId: text(),
     /** A digest item once posted in a digest; a proposal once decided. */
-    doneAt: timestamp({ withTimezone: true }),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    doneAt: timestamptz(),
+    createdAt: timestampNow(),
   },
   (t) => [
     foreignKey({ columns: [t.orgId, t.agentId], foreignColumns: [agents.orgId, agents.id] }).onDelete("cascade"),
@@ -337,17 +331,13 @@ export const agentRunStepKindEnum = pgEnum("agent_run_step_kind", [
 export const agentRunSteps = pgTable(
   "agent_run_steps",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
+    id: uuidV7PrimaryKey(),
     orgId: uuid().notNull(),
-    runId: uuid()
-      .notNull()
-      .references(() => agentRuns.id, { onDelete: "cascade" }),
+    runId: cascadeUuid(() => agentRuns.id),
     seq: integer().notNull(),
     kind: agentRunStepKindEnum().notNull(),
     data: jsonb().$type<Record<string, unknown>>().notNull(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
   },
   (t) => [
     unique().on(t.runId, t.seq),
@@ -370,9 +360,7 @@ export const usageKindEnum = pgEnum("usage_kind", ["agent", "router", "embedding
 export const usageRecords = pgTable(
   "usage_records",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
+    id: uuidV7PrimaryKey(),
     orgId: uuid().notNull(),
     agentId: uuid(),
     kind: usageKindEnum().notNull().default("agent"),
@@ -417,7 +405,7 @@ export const usageRecords = pgTable(
      * history outlives a member who left.
      */
     personId: text(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
   },
   (t) => [
     foreignKey({ columns: [t.orgId, t.agentId], foreignColumns: [agents.orgId, agents.id] }).onDelete("cascade"),
@@ -443,7 +431,7 @@ export const agentBudgetPeriods = pgTable(
     periodStart: date({ mode: "string" }).notNull(),
     spentNanoUsd: bigint({ mode: "number" }).notNull().default(0),
     reservedNanoUsd: bigint({ mode: "number" }).notNull().default(0),
-    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestampNow(),
   },
   (t) => [
     primaryKey({ columns: [t.agentId, t.periodStart] }),
@@ -466,10 +454,10 @@ export const personUsageMonths = pgTable(
     spentNanoUsd: bigint({ mode: "number" }).notNull().default(0),
     raisedLimitNanoUsd: bigint({ mode: "number" }),
     raisedByUserId: text(),
-    requestedAt: timestamp({ withTimezone: true }),
+    requestedAt: timestamptz(),
     /** When this month's use first reached the limit in force then (cleared by a raise). */
-    reachedAt: timestamp({ withTimezone: true }),
-    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    reachedAt: timestamptz(),
+    updatedAt: timestampNow(),
   },
   (t) => [
     primaryKey({ columns: [t.orgId, t.personId, t.periodStart] }),
@@ -484,15 +472,13 @@ export const personUsageMonths = pgTable(
 export const budgetReservations = pgTable(
   "budget_reservations",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
+    id: uuidV7PrimaryKey(),
     orgId: uuid().notNull(),
     agentId: uuid().notNull(),
     periodStart: date({ mode: "string" }).notNull(),
     amountNanoUsd: bigint({ mode: "number" }).notNull(),
-    expiresAt: timestamp({ withTimezone: true }).notNull(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamptz().notNull(),
+    createdAt: timestampNow(),
   },
   (t) => [
     foreignKey({ columns: [t.orgId, t.agentId], foreignColumns: [agents.orgId, agents.id] }).onDelete("cascade"),
@@ -509,9 +495,7 @@ export const budgetReservations = pgTable(
 export const routingDecisions = pgTable(
   "routing_decisions",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
+    id: uuidV7PrimaryKey(),
     orgId: uuid().notNull(),
     channelId: uuid().notNull(),
     messageId: uuid().notNull(),
@@ -534,8 +518,8 @@ export const routingDecisions = pgTable(
      * `kept`, `redirected`, `declined`, `quiet` or `missed`. Null until labeled. Added by `EXTRA_COLUMNS`.
      */
     outcome: text(),
-    outcomeAt: timestamp({ withTimezone: true }),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    outcomeAt: timestamptz(),
+    createdAt: timestampNow(),
   },
   (t) => [unique().on(t.messageId), index().on(t.orgId, t.createdAt)],
 );
@@ -628,9 +612,7 @@ export interface ApprovalPreview {
 export const approvals = pgTable(
   "approvals",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
+    id: uuidV7PrimaryKey(),
     orgId: uuid().notNull(),
     /** The run that asked; null for a mission's executor asking through the `agentes` MCP server (ADR 0029). */
     runId: uuid().references(() => agentRuns.id, { onDelete: "cascade" }),
@@ -662,14 +644,14 @@ export const approvals = pgTable(
     status: approvalStatusEnum().notNull().default("pending"),
     ownerUserId: text(),
     decidedByUserId: text(),
-    decidedAt: timestamp({ withTimezone: true }),
+    decidedAt: timestamptz(),
     /** Why it was refused (fed back to the model and to agent lessons). */
     reason: text(),
-    expiresAt: timestamp({ withTimezone: true }).notNull(),
+    expiresAt: timestamptz().notNull(),
     /** When approvers were last emailed about it (reminder digest). */
-    remindedAt: timestamp({ withTimezone: true }),
+    remindedAt: timestamptz(),
     /** Set once when the approved action runs: never twice. */
-    executedAt: timestamp({ withTimezone: true }),
+    executedAt: timestamptz(),
     result: jsonb().$type<Record<string, unknown>>(),
     /**
      * "Aprovar sempre", decided by the Tool Gateway when it asked: the kind a decider may approve for good (the
@@ -682,7 +664,7 @@ export const approvals = pgTable(
      * an action that runs as soon as it is approved.
      */
     routineId: uuid(),
-    runAt: timestamp({ withTimezone: true }),
+    runAt: timestamptz(),
     /**
      * Asked with `request_approval` (ADR 0126): who decides it, snapshot when it was asked. Null: the agent's owner
      * and whoever may approve actions, as for any other approval.
@@ -713,7 +695,7 @@ export const approvals = pgTable(
      * after the rule is gone. Made by `EXTRA_COLUMNS`, as `preview`.
      */
     ruleId: uuid(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
   },
   (t) => [
     foreignKey({ columns: [t.orgId, t.agentId], foreignColumns: [agents.orgId, agents.id] }).onDelete("cascade"),
@@ -739,8 +721,8 @@ export const approvalCovers = pgTable(
     toUserId: text().notNull(),
     mode: text().$type<"always" | "while_out">().notNull().default("while_out"),
     risky: boolean().notNull().default(false),
-    endsAt: timestamp({ withTimezone: true }),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    endsAt: timestamptz(),
+    createdAt: timestampNow(),
   },
   (t) => [
     foreignKey({
@@ -773,9 +755,9 @@ export const rightHandApprovals = pgTable(
     agentChanges: boolean().notNull().default(true),
     budgetCapNanoUsd: bigint({ mode: "number" }).notNull().default(20_000_000_000),
     guidance: text().notNull().default(""),
-    pausedAt: timestamp({ withTimezone: true }),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    pausedAt: timestamptz(),
+    createdAt: timestampNow(),
+    updatedAt: timestampNow(),
   },
   (t) => [
     foreignKey({
@@ -795,9 +777,7 @@ export const rightHandDecisions = pgTable(
   "right_hand_decisions",
   {
     id: uuid().primaryKey().defaultRandom(),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    orgId: cascadeUuid(() => organizations.id),
     forUserId: text().notNull(),
     rightHandId: uuid().notNull(),
     kind: text().$type<"agent_new" | "agent_settings">().notNull(),
@@ -812,9 +792,9 @@ export const rightHandDecisions = pgTable(
     budgetAddedNanoUsd: bigint({ mode: "number" }).notNull().default(0),
     /** The agent it created or changed. */
     targetAgentId: uuid(),
-    undoneAt: timestamp({ withTimezone: true }),
+    undoneAt: timestamptz(),
     undoneByUserId: text(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
   },
   (t) => [unique().on(t.orgId, t.messageId), index().on(t.orgId, t.forUserId, t.createdAt)],
 );
@@ -829,16 +809,14 @@ export const rightHandDecisions = pgTable(
 export const approvalRules = pgTable(
   "approval_rules",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
+    id: uuidV7PrimaryKey(),
     orgId: uuid().notNull(),
     agentId: uuid().notNull(),
     connectionId: uuid().references(() => connectorConnections.id, { onDelete: "cascade" }),
     tool: text().notNull(),
     action: text().notNull().default(""),
     createdByUserId: text(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
   },
   (t) => [
     foreignKey({ columns: [t.orgId, t.agentId], foreignColumns: [agents.orgId, agents.id] }).onDelete("cascade"),
@@ -857,9 +835,7 @@ export const approvalRules = pgTable(
 export const approvalGrants = pgTable(
   "approval_grants",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
+    id: uuidV7PrimaryKey(),
     orgId: uuid().notNull(),
     agentId: uuid().notNull(),
     channelId: uuid().notNull(),
@@ -868,8 +844,8 @@ export const approvalGrants = pgTable(
     action: text().notNull().default(""),
     grantedByUserId: text().notNull(),
     messageId: uuid(),
-    expiresAt: timestamp({ withTimezone: true }).notNull(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamptz().notNull(),
+    createdAt: timestampNow(),
   },
   (t) => [
     foreignKey({ columns: [t.orgId, t.agentId], foreignColumns: [agents.orgId, agents.id] }).onDelete("cascade"),
@@ -889,9 +865,7 @@ export const approvalGrants = pgTable(
 export const agentActions = pgTable(
   "agent_actions",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
+    id: uuidV7PrimaryKey(),
     orgId: uuid().notNull(),
     /** The run that made the change (no foreign key: receipts outlive pruned runs). */
     runId: uuid(),
@@ -911,11 +885,11 @@ export const agentActions = pgTable(
     after: jsonb().$type<Record<string, unknown>>(),
     /** Bookkeeping of undo/redo (e.g. the wiki version an undo wrote). */
     state: jsonb().$type<Record<string, unknown>>().notNull().default({}),
-    undoableUntil: timestamp({ withTimezone: true }).notNull(),
-    undoneAt: timestamp({ withTimezone: true }),
+    undoableUntil: timestamptz().notNull(),
+    undoneAt: timestamptz(),
     undoneByUserId: text(),
-    redoneAt: timestamp({ withTimezone: true }),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    redoneAt: timestamptz(),
+    createdAt: timestampNow(),
   },
   (t) => [
     foreignKey({ columns: [t.orgId, t.agentId], foreignColumns: [agents.orgId, agents.id] }).onDelete("cascade"),
@@ -935,15 +909,13 @@ export const agentActions = pgTable(
 export const agentScopes = pgTable(
   "agent_scopes",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
+    id: uuidV7PrimaryKey(),
     orgId: uuid().notNull(),
     agentId: uuid().notNull(),
     connectionId: uuid(),
     scope: text().notNull(),
     grantedByUserId: text(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
   },
   (t) => [
     foreignKey({ columns: [t.orgId, t.agentId], foreignColumns: [agents.orgId, agents.id] }).onDelete("cascade"),
@@ -960,14 +932,12 @@ export const agentScopes = pgTable(
 export const agentRepositories = pgTable(
   "agent_repositories",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
+    id: uuidV7PrimaryKey(),
     orgId: uuid().notNull(),
     agentId: uuid().notNull(),
     repo: text().notNull(),
     position: integer().notNull(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
   },
   (t) => [
     foreignKey({ columns: [t.orgId, t.agentId], foreignColumns: [agents.orgId, agents.id] }).onDelete("cascade"),
@@ -994,13 +964,9 @@ export const agentQuestionStatusEnum = pgEnum("agent_question_status", [
 export const agentQuestions = pgTable(
   "agent_questions",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
+    id: uuidV7PrimaryKey(),
     orgId: uuid().notNull(),
-    runId: uuid()
-      .notNull()
-      .references(() => agentRuns.id, { onDelete: "cascade" }),
+    runId: cascadeUuid(() => agentRuns.id),
     agentId: uuid().notNull(),
     channelId: uuid().notNull(),
     /** Thread it was asked in; null = the main timeline (flat DMs). */
@@ -1015,9 +981,9 @@ export const agentQuestions = pgTable(
     status: agentQuestionStatusEnum().notNull().default("open"),
     answer: text(),
     answeredByUserId: text(),
-    answeredAt: timestamp({ withTimezone: true }),
-    expiresAt: timestamp({ withTimezone: true }).notNull(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    answeredAt: timestamptz(),
+    expiresAt: timestamptz().notNull(),
+    createdAt: timestampNow(),
   },
   (t) => [
     foreignKey({ columns: [t.orgId, t.agentId], foreignColumns: [agents.orgId, agents.id] }).onDelete("cascade"),
@@ -1047,14 +1013,10 @@ export const agentConsultationKindEnum = pgEnum("agent_consultation_kind", ["que
 export const agentConsultations = pgTable(
   "agent_consultations",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
+    id: uuidV7PrimaryKey(),
     orgId: uuid().notNull(),
     /** The run that asked or handed it off. */
-    askerRunId: uuid()
-      .notNull()
-      .references(() => agentRuns.id, { onDelete: "cascade" }),
+    askerRunId: cascadeUuid(() => agentRuns.id),
     askerAgentId: uuid().notNull(),
     targetAgentId: uuid().notNull(),
     /** The private DM between the two agents. */
@@ -1070,9 +1032,9 @@ export const agentConsultations = pgTable(
     kind: agentConsultationKindEnum().notNull().default("question"),
     /** Once closed, what came of it; while open, what came back so far from agents its run handed part to. */
     answer: text(),
-    answeredAt: timestamp({ withTimezone: true }),
+    answeredAt: timestamptz(),
     /** The sender heard what came of it, or there was nothing worth telling it (a note's acknowledgement). */
-    reportedAt: timestamp({ withTimezone: true }),
+    reportedAt: timestamptz(),
     /** False for silent heads-up notes (`heads_up: true`): no reply is expected or joined (ADR doug-0090). */
     expectsReply: boolean().notNull().default(true),
     /** Origin conversation lane (`${channelId}:${threadRootId}`) isolating parallel delegated threads (ADR doug-0090). */
@@ -1082,9 +1044,9 @@ export const agentConsultations = pgTable(
     /** Requester run that finished consuming a real reply for this consultation (ADR doug-0090). */
     handledByRunId: uuid(),
     /** When a requester run finished consuming a real reply for this consultation (ADR doug-0090). */
-    handledAt: timestamp({ withTimezone: true }),
-    expiresAt: timestamp({ withTimezone: true }).notNull(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    handledAt: timestamptz(),
+    expiresAt: timestamptz().notNull(),
+    createdAt: timestampNow(),
   },
   (t) => [
     foreignKey({ columns: [t.orgId, t.askerAgentId], foreignColumns: [agents.orgId, agents.id] }).onDelete("cascade"),
@@ -1116,13 +1078,9 @@ export const secretRequestStatusEnum = pgEnum("secret_request_status", [
 export const secretRequests = pgTable(
   "secret_requests",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
+    id: uuidV7PrimaryKey(),
     orgId: uuid().notNull(),
-    runId: uuid()
-      .notNull()
-      .references(() => agentRuns.id, { onDelete: "cascade" }),
+    runId: cascadeUuid(() => agentRuns.id),
     agentId: uuid().notNull(),
     channelId: uuid().notNull(),
     /** Thread it was asked in; null = the main timeline (flat DMs). */
@@ -1157,18 +1115,18 @@ export const secretRequests = pgTable(
     /** The computer's public key for this request (raw P-256, base64). */
     publicKey: text().notNull(),
     status: secretRequestStatusEnum().notNull().default("pending"),
-    deliveredAt: timestamp({ withTimezone: true }),
+    deliveredAt: timestamptz(),
     deliveredSize: integer(),
     /** Removed from the computer (the row stays for the record). */
-    removedAt: timestamp({ withTimezone: true }),
+    removedAt: timestamptz(),
     /** When asked, the agent already held this name on this computer: a delivery replaces that value. */
     replaces: boolean().notNull().default(false),
     /** Why a `canceled` request closed; null on what closed before this was kept. */
     endReason: text().$type<"run_stopped" | "withdrawn" | "person_left" | "superseded" | "computer_changed">(),
     /** The newer request that took this one's place (`endReason: superseded`). */
     supersededBy: uuid(),
-    expiresAt: timestamp({ withTimezone: true }).notNull(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamptz().notNull(),
+    createdAt: timestampNow(),
   },
   (t) => [
     foreignKey({ columns: [t.orgId, t.agentId], foreignColumns: [agents.orgId, agents.id] }).onDelete("cascade"),
@@ -1200,16 +1158,12 @@ export const machineTasks = pgTable(
   "machine_tasks",
   {
     /** Also the runner's task id. */
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
+    id: uuidV7PrimaryKey(),
     orgId: uuid().notNull(),
     agentId: uuid().notNull(),
     /** The id its computer knows the agent by when it isn't the agent's own: a seat of the right hand (ADR 0175). */
     scopeId: uuid(),
-    machineId: uuid()
-      .notNull()
-      .references(() => machines.id, { onDelete: "cascade" }),
+    machineId: cascadeUuid(() => machines.id),
     channelId: uuid().notNull(),
     /** The thread it reports to; null = the main timeline (a flat DM). */
     threadRootId: uuid(),
@@ -1275,12 +1229,12 @@ export const machineTasks = pgTable(
      */
     startRequest: jsonb().$type<Record<string, unknown>>(),
     /** The conversation was woken for its end (the `machine.task_done` job ran). */
-    wokeAt: timestamp({ withTimezone: true }),
-    startedAt: timestamp({ withTimezone: true }),
-    endedAt: timestamp({ withTimezone: true }),
-    lastEventAt: timestamp({ withTimezone: true }),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    wokeAt: timestamptz(),
+    startedAt: timestamptz(),
+    endedAt: timestamptz(),
+    lastEventAt: timestamptz(),
+    createdAt: timestampNow(),
+    updatedAt: timestampNow(),
   },
   (t) => [
     foreignKey({ columns: [t.orgId, t.agentId], foreignColumns: [agents.orgId, agents.id] }).onDelete("cascade"),
@@ -1304,14 +1258,10 @@ export const machineHolds = pgTable(
   "machine_holds",
   {
     /** Also the runner's hold id. */
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
+    id: uuidV7PrimaryKey(),
     orgId: uuid().notNull(),
     agentId: uuid().notNull(),
-    machineId: uuid()
-      .notNull()
-      .references(() => machines.id, { onDelete: "cascade" }),
+    machineId: cascadeUuid(() => machines.id),
     /** The run whose `keep_running` took or last changed it. */
     runId: uuid().references(() => agentRuns.id, { onDelete: "set null" }),
     /** What is kept, as people read it ("Telegram bot for the support group"). */
@@ -1319,12 +1269,12 @@ export const machineHolds = pgTable(
     why: text().notNull(),
     pid: integer(),
     browser: boolean().notNull().default(false),
-    until: timestamp({ withTimezone: true }),
-    endedAt: timestamp({ withTimezone: true }),
+    until: timestamptz(),
+    endedAt: timestamptz(),
     endReason: text().$type<"exited" | "expired" | "stopped_by_person" | "ended_by_agent" | "restarted">(),
     endedByUserId: text(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
+    updatedAt: timestampNow(),
   },
   (t) => [
     foreignKey({ columns: [t.orgId, t.agentId], foreignColumns: [agents.orgId, agents.id] }).onDelete("cascade"),
@@ -1343,14 +1293,10 @@ export const machineAccessRequests = pgTable(
   "machine_access_requests",
   {
     /** Also the runner's request id. */
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
+    id: uuidV7PrimaryKey(),
     orgId: uuid().notNull(),
     agentId: uuid().notNull(),
-    machineId: uuid()
-      .notNull()
-      .references(() => machines.id, { onDelete: "cascade" }),
+    machineId: cascadeUuid(() => machines.id),
     /** Where the agent asked: the outcome is posted there and wakes it there. */
     channelId: uuid().notNull(),
     /** The thread; null = the main timeline (a flat DM). */
@@ -1365,11 +1311,11 @@ export const machineAccessRequests = pgTable(
     status: text().notNull().default("pending"),
     /** `agent` or `all` when granted. */
     scope: text(),
-    decidedAt: timestamp({ withTimezone: true }),
+    decidedAt: timestamptz(),
     /** The outcome was posted and the agent woken (the `machine.access_decided` job ran). */
-    wokeAt: timestamp({ withTimezone: true }),
-    expiresAt: timestamp({ withTimezone: true }).notNull(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    wokeAt: timestamptz(),
+    expiresAt: timestamptz().notNull(),
+    createdAt: timestampNow(),
   },
   (t) => [
     foreignKey({ columns: [t.orgId, t.agentId], foreignColumns: [agents.orgId, agents.id] }).onDelete("cascade"),
@@ -1388,25 +1334,19 @@ export const machineAccessRequests = pgTable(
 export const runToolTokens = pgTable(
   "run_tool_tokens",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    orgId: cascadeUuid(() => organizations.id),
     agentId: uuid().notNull(),
-    machineId: uuid()
-      .notNull()
-      .references(() => machines.id, { onDelete: "cascade" }),
+    machineId: cascadeUuid(() => machines.id),
     /** The run it acts for (a computer-brain turn); null for a mission task started by the server. */
     runId: uuid().references(() => agentRuns.id, { onDelete: "cascade" }),
     /** The mission task it acts for (its tools are the mission's); null for a run. */
     taskId: uuid().references(() => machineTasks.id, { onDelete: "cascade" }),
     /** SHA-256 (hex) of `agr_…`. */
     tokenHash: text().notNull().unique(),
-    expiresAt: timestamp({ withTimezone: true }).notNull(),
-    revokedAt: timestamp({ withTimezone: true }),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamptz().notNull(),
+    revokedAt: timestamptz(),
+    createdAt: timestampNow(),
   },
   (t) => [index().on(t.runId), index().on(t.taskId)],
 );

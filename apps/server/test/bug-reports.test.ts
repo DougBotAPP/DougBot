@@ -1,16 +1,11 @@
 import { afterEach, expect, test } from "bun:test";
 import { createBugInvites } from "@dougbot/engine";
-import { browser, createTestServer, seedOrg, signUp, type TestServer } from "./harness";
+import { browser, seedOrg, serverEach, signUp } from "./harness";
 
-let t: TestServer;
-afterEach(async () => {
-  const current = t;
-  t = undefined as unknown as TestServer;
-  await current?.close();
-});
+const createTestServer = serverEach(afterEach);
 
 test("bug reports: no desk, no route", async () => {
-  t = await createTestServer();
+  const t = await createTestServer();
   const ana = browser(t);
   expect((await ana("/api/app/bug-reports")).status).toBe(401);
   await signUp(ana, "ana@example.com");
@@ -19,7 +14,7 @@ test("bug reports: no desk, no route", async () => {
 });
 
 test("bug reports: someone from outside comes in through an invitation, then opens one and gets their DM with the agent", async () => {
-  t = await createTestServer({ env: { ALLOW_SIGNUP: "true" } });
+  const t = await createTestServer({ env: { ALLOW_SIGNUP: "true" } });
   const owner = browser(t);
   await signUp(owner, "owner@example.com");
   const { orgId, agentId } = await seedOrg(owner);
@@ -78,7 +73,7 @@ test("bug reports: someone from outside comes in through an invitation, then ope
 });
 
 test("bug reports: on a closed server, the invitation itself opens sign-up for whoever brings it", async () => {
-  t = await createTestServer();
+  const t = await createTestServer();
   const owner = browser(t);
   await signUp(owner, "owner@example.com");
   const { orgId, agentId } = await seedOrg(owner);
@@ -110,7 +105,7 @@ test("bug reports: on a closed server, the invitation itself opens sign-up for w
 });
 
 test("bug reports: open to anyone, a new Google or password account on a closed server comes in without an invitation", async () => {
-  t = await createTestServer();
+  const t = await createTestServer();
   const owner = browser(t);
   await signUp(owner, "owner@example.com");
   const { orgId, agentId } = await seedOrg(owner);

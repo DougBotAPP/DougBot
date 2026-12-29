@@ -27,7 +27,7 @@ import {
   type VaultRun,
 } from "../src";
 import { openRoutineRoom } from "../src/routine-room";
-import { addMember, type Fixture } from "./fixtures";
+import { addMember, type Fixture, mentionContext } from "./fixtures";
 import { imapAccount, type MailFixture, mailSetup } from "./mail-fixtures";
 import { type VaultFixture, vaultSetup } from "./vault-fixtures";
 
@@ -63,29 +63,7 @@ async function lodiRun(f: Fixture, userId: string, channelId?: string): Promise<
     author: { type: "person", userId },
     body: "o que você tem aí?",
   });
-  const [run] = await f.db
-    .insert(schema.agentRuns)
-    .values({
-      orgId: f.org.id,
-      agentId: lodi.id,
-      channelId: place,
-      threadRootId: trigger.id,
-      triggerMessageId: trigger.id,
-      trigger: "mention",
-      hop: 1,
-      status: "running",
-    })
-    .returning();
-  if (!run) throw new Error("no run");
-  return {
-    db: f.db,
-    orgId: f.org.id,
-    agentId: lodi.id,
-    runId: run.id,
-    channelId: place,
-    threadRootId: trigger.id,
-    triggerMessageId: trigger.id,
-  };
+  return mentionContext(f, trigger.id, { agentId: lodi.id, channelId: place, status: "running" });
 }
 
 /** A run of its routine that `creatorId` made, reporting in `channelId` (their own DM with it when left out). */
@@ -112,30 +90,7 @@ async function lodiRoutineRun(f: Fixture, creatorId: string, channelId?: string)
       },
     },
   });
-  const [run] = await f.db
-    .insert(schema.agentRuns)
-    .values({
-      orgId: f.org.id,
-      agentId: lodi.id,
-      channelId: place,
-      threadRootId: fired.id,
-      triggerMessageId: fired.id,
-      trigger: "mention",
-      hop: 1,
-      status: "running",
-      background: true,
-    })
-    .returning();
-  if (!run) throw new Error("no run");
-  return {
-    db: f.db,
-    orgId: f.org.id,
-    agentId: lodi.id,
-    runId: run.id,
-    channelId: place,
-    threadRootId: fired.id,
-    triggerMessageId: fired.id,
-  };
+  return mentionContext(f, fired.id, { agentId: lodi.id, channelId: place, status: "running", background: true });
 }
 
 /**
@@ -167,30 +122,7 @@ async function lodiRoutineRoomRun(f: Fixture, creatorId: string, deliverTo?: str
       },
     },
   });
-  const [run] = await f.db
-    .insert(schema.agentRuns)
-    .values({
-      orgId: f.org.id,
-      agentId: lodi.id,
-      channelId: room.id,
-      threadRootId: fired.id,
-      triggerMessageId: fired.id,
-      trigger: "mention",
-      hop: 1,
-      status: "running",
-      background: true,
-    })
-    .returning();
-  if (!run) throw new Error("no run");
-  return {
-    db: f.db,
-    orgId: f.org.id,
-    agentId: lodi.id,
-    runId: run.id,
-    channelId: room.id,
-    threadRootId: fired.id,
-    triggerMessageId: fired.id,
-  };
+  return mentionContext(f, fired.id, { agentId: lodi.id, channelId: room.id, status: "running", background: true });
 }
 
 describe("the Vault", () => {

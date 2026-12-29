@@ -1,16 +1,12 @@
 import { and, eq, schema, sql } from "@dougbot/db";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { getAgent } from "./agents";
 import { managesAgent } from "./audience";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
 import { caches } from "./cache";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
-import {
-  type MissionRuleView,
-  missionAllowRuleRows,
-  missionCommandStats,
-  removeMissionAllowRule,
-} from "./mission-command-rules";
+import { missionAllowRuleRows, missionCommandStats, removeMissionAllowRule } from "./mission-command-rules";
 import {
   agentMissionApproval,
   type CommandApproval,
@@ -44,21 +40,7 @@ async function mayManageAgent(deps: Pick<MissionDeps, "db">, userId: string, org
   return { agent, allowed: managesAgent(agent, userId, membership) || agent.ownerUserId === userId };
 }
 
-export interface MissionSettingsView {
-  missionId: string;
-  /** "O que já foi liberado": the rules in force, oldest first. */
-  rules: MissionRuleView[];
-  /** "Nesta missão: N liberados automaticamente · N perguntados · N bloqueados". */
-  stats: { auto: number; asked: number; blocked: number };
-  /** "Próximas missões do <agente>". */
-  agentDefault: {
-    commandApproval: CommandApproval;
-    /** The caller may change it (an admin or the agent's owner). */
-    canSet: boolean;
-    /** Who to ask otherwise. */
-    ownerId: string | null;
-  };
-}
+export type MissionSettingsView = AppApi.MissionSettings;
 
 /** The dialog's data, for whoever reads the mission's conversation. */
 export async function getMissionSettings(

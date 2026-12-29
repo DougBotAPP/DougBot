@@ -16,6 +16,7 @@ import { enqueue } from "../outbox";
 import { isRightHand } from "../right-hand";
 import { inChannelRun, mainTimelineSql } from "../run-scope";
 import { replyThreadOf } from "../runs";
+import { userNamesOf } from "../user-names";
 import { saveReviewedSkill } from "./learned-skills";
 import { applyMemoryReview, type MemoryReviewChange } from "./memory-review-apply";
 import {
@@ -47,7 +48,6 @@ const {
   organizationSettings,
   skillRevisions,
   skills,
-  users,
 } = schema;
 
 /**
@@ -601,13 +601,10 @@ async function loadConversationMessages(
     .limit(MEMORY_REVIEW_MAX_MESSAGES);
   rows.reverse();
 
-  const userIds = [...new Set(rows.flatMap((m) => (m.authorUserId ? [m.authorUserId] : [])))];
-  const userNames = new Map<string, string>();
-  if (userIds.length > 0) {
-    for (const u of await db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, userIds))) {
-      userNames.set(u.id, u.name);
-    }
-  }
+  const userNames = await userNamesOf(
+    db,
+    rows.map((m) => m.authorUserId),
+  );
 
   const chat: ReviewChatMessage[] = [];
   const runIds = new Set<string>();

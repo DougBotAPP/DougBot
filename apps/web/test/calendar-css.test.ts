@@ -25,6 +25,11 @@ describe("calendar items the Google Calendar way", () => {
     expect(css).not.toContain("text-overflow");
     expect(last(declarations(css, ".cal-chip"), "overflow-wrap")).toBe("anywhere");
     expect(last(declarations(css, ".cal-chip__title"), "white-space")).toBeUndefined();
+    // A week with the side panel open leaves 67px for a meeting at 1280.
+    const compact = atRule(css, "@container (max-width: 76px)");
+    expect(last(declarations(compact, ".cal-chip--block .cal-chip__name"), "font-size")).toBe(
+      last(declarations(css, ".cal-chip__time"), "font-size"),
+    );
     // Narrower than a long word, it breaks at a syllable with its hyphen, never between two letters.
     expect(last(declarations(atRule(css, "@container (max-width: 110px)"), ".cal-chip__title"), "hyphens")).toBe(
       "auto",

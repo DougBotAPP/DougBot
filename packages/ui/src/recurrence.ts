@@ -1,3 +1,4 @@
+import { utcMillis } from "./calendar-days";
 /**
  * Structured recurrence (the backend's `rule`): how often, on which days and
  * times, in which zone, from when and until when. Pure date math here; the
@@ -5,154 +6,94 @@
  * language.
  */
 
+import { type Freq, ruleTimes, type ScheduleRule, takeTimes } from "./schedule";
+import { dayClock, zonedParts } from "./zone-clock";
+
 export const WEEKDAYS = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"] as const;
 export type Weekday = (typeof WEEKDAYS)[number];
 export const BUSINESS_DAYS: Weekday[] = ["MO", "TU", "WE", "TH", "FR"];
 
-export type RecurrenceFreq = "once" | "hourly" | "daily" | "weekly" | "monthly" | "yearly";
+export type RecurrenceFreq = "once" | Freq;
 
-export interface RecurrenceRule {
+export interface RecurrenceRule extends Omit<ScheduleRule, "freq" | "time" | "byMonth" | "byWeekday" | "bySetPos"> {
   freq: RecurrenceFreq;
-  /** Every N units (days, weeks, months, years, hours). */
   interval: number;
-  /** Weekly: which days; daily: only these days (business days); monthly: with `bySetPos`. */
   byWeekday?: Weekday[];
-  /** Monthly: day numbers (`-1` = the last day). */
-  byMonthDay?: number[];
-  /** Monthly with `byWeekday`: the 2nd (2) or the last (-1) of those days in the month. */
   bySetPos?: number;
-  /** "HH:MM", local to `timezone`; hourly uses the first as the start. */
   times: string[];
-  /** IANA zone. */
-  timezone: string;
-  /** `YYYY-MM-DD`: the first day it can happen. */
   start: string;
-  /** `YYYY-MM-DD`, inclusive. */
-  until?: string | null;
-  /** Stop after this many occurrences. */
-  count?: number | null;
 }
 
 /** Monday = 0 … Sunday = 6. */
 export const weekdayIndex = (d: Date) => (d.getUTCDay() + 6) % 7;
 export const weekdayOf = (d: Date): Weekday => WEEKDAYS[weekdayIndex(d)] as Weekday;
 
-const pad = (n: number) => String(n).padStart(2, "0");
 /** Days as UTC midnights: no DST jumps while walking the calendar. */
 const day = (ymd: string) => {
   const [y, m, d] = ymd.split("-").map(Number);
-  return new Date(Date.UTC(y ?? 1970, (m ?? 1) - 1, d ?? 1));
+  return new Date(utcMillis(y ?? 1970, (m ?? 1) - 1, d ?? 1));
 };
-const ymdOf = (d: Date) => `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
 const plusDays = (d: Date, n: number) => new Date(d.getTime() + n * 86_400_000);
-const daysBetween = (a: Date, b: Date) => Math.round((b.getTime() - a.getTime()) / 86_400_000);
-const mondayOf = (d: Date) => plusDays(d, -weekdayIndex(d));
-const lastDayOfMonth = (d: Date) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
+const lastDayOfMonth = (d: Date) => new Date(utcMillis(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
 
-/** Offset (ms) of `timeZone` from UTC at `at`. */
-function zoneOffset(timeZone: string, at: number) {
+/** Older platforms can lack a selected zone. The picker has always used UTC in that case. */
+export function previewZone(zone: string, from: Date) {
   try {
-    const parts = new Intl.DateTimeFormat("en-US", {
-      timeZone,
-      hourCycle: "h23",
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-      second: "2-digit",
-    }).formatToParts(new Date(at));
-    const get = (type: string) => Number(parts.find((p) => p.type === type)?.value ?? 0);
-    const asUtc = Date.UTC(get("year"), get("month") - 1, get("day"), get("hour") % 24, get("minute"), get("second"));
-    return asUtc - Math.floor(at / 1000) * 1000;
+    if (zone !== "UTC" && zone !== "Etc/UTC") zonedParts(from, zone);
+    return zone;
   } catch {
-    return 0;
+    return "UTC";
   }
 }
 
-/** A wall-clock time in a zone → the instant. */
+function timeParts(hm: string) {
+  const [h = 0, m = 0] = hm.split(":").map(Number);
+  return [h, m] as const;
+}
+
+/** One-off reminders follow the same gap and fold rules as the preview. */
 export function zonedInstant(ymd: string, hm: string, timeZone: string): Date {
-  const [h, m] = hm.split(":").map(Number);
-  const guess = day(ymd).getTime() + ((h ?? 0) * 60 + (m ?? 0)) * 60_000;
-  const first = guess - zoneOffset(timeZone, guess);
-  return new Date(guess - zoneOffset(timeZone, first));
+  const d = day(ymd);
+  const [h, m] = timeParts(hm);
+  const zone = previewZone(timeZone, d);
+  return clockFor(d, zone)(h, m) ?? nextDayStart(d, zone);
 }
 
-/** Whether `d` (a day) is one of the rule's days, ignoring times, `until` and `count`. */
-function matches(rule: RecurrenceRule, d: Date, start: Date): boolean {
-  const every = Math.max(1, rule.interval || 1);
-  const wd = weekdayOf(d);
-  switch (rule.freq) {
-    case "once":
-      return daysBetween(start, d) === 0;
-    case "hourly":
-      // Every N hours runs every day (the hours are counted within the day).
-      return !rule.byWeekday?.length || rule.byWeekday.includes(wd);
-    case "daily":
-      return daysBetween(start, d) % every === 0 && (!rule.byWeekday?.length || rule.byWeekday.includes(wd));
-    case "weekly": {
-      const days = rule.byWeekday?.length ? rule.byWeekday : [weekdayOf(start)];
-      return days.includes(wd) && (daysBetween(mondayOf(start), mondayOf(d)) / 7) % every === 0;
-    }
-    case "monthly": {
-      const months = (d.getUTCFullYear() - start.getUTCFullYear()) * 12 + d.getUTCMonth() - start.getUTCMonth();
-      if (months % every !== 0) return false;
-      if (rule.byWeekday?.length && rule.bySetPos) {
-        const last = lastDayOfMonth(d);
-        const candidates: number[] = [];
-        for (let n = 1; n <= last; n++) {
-          const c = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), n));
-          if (rule.byWeekday.includes(weekdayOf(c))) candidates.push(n);
-        }
-        const pick = rule.bySetPos > 0 ? candidates[rule.bySetPos - 1] : candidates[candidates.length + rule.bySetPos];
-        return pick === d.getUTCDate();
-      }
-      const days = rule.byMonthDay?.length ? rule.byMonthDay : [start.getUTCDate()];
-      const last = lastDayOfMonth(d);
-      return days.some((n) => (n < 0 ? last + 1 + n : Math.min(n, last)) === d.getUTCDate());
-    }
-    case "yearly":
-      return (
-        (d.getUTCFullYear() - start.getUTCFullYear()) % every === 0 &&
-        d.getUTCMonth() === start.getUTCMonth() &&
-        d.getUTCDate() === Math.min(start.getUTCDate(), lastDayOfMonth(d))
-      );
-  }
-}
+const clockFor = (d: Date, zone: string) => dayClock(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate(), zone);
+// A one-off cannot skip to another occurrence. If the date itself was skipped, use the next day's start.
+const nextDayStart = (d: Date, zone: string) => clockFor(plusDays(d, 1), zone)(0, 0) ?? new Date(NaN);
 
-/** Hard bound on the walk (about 30 years of days). */
-const MAX_DAYS = 11_000;
-
-/** The next `n` occurrences at or after `from` (as instants). */
+/** Standalone picker dates clamp to the month end and restart the hourly step each morning. */
 export function nextOccurrences(rule: RecurrenceRule, from: Date, n = 3): Date[] {
-  const out: Date[] = [];
-  const start = day(rule.start);
-  const until = rule.until ? day(rule.until) : null;
-  const times = (rule.times.length ? [...rule.times] : ["09:00"]).sort();
-  let seen = 0;
-  for (let i = 0; i < MAX_DAYS && out.length < n; i++) {
-    const d = plusDays(start, i);
-    if (until && d > until) break;
-    if (!matches(rule, d, start)) continue;
-    const slots = rule.freq === "hourly" ? hourlySlots(times[0] ?? "00:00", Math.max(1, rule.interval || 1)) : times;
-    for (const hm of slots) {
-      seen++;
-      if (rule.count && seen > rule.count) return out;
-      const at = zonedInstant(ymdOf(d), hm, rule.timezone);
+  const timezone = previewZone(rule.timezone, from);
+  const times = rule.times.length ? rule.times : ["09:00"];
+  const { freq, byWeekday, byMonthDay, bySetPos } = rule;
+  if (freq === "once") {
+    if (n <= 0 || (rule.until && rule.until < rule.start)) return [];
+    const dayStart = day(rule.start);
+    const clock = clockFor(dayStart, timezone);
+    const out: Date[] = [];
+    const seen = new Set<number>();
+    for (const hm of [...times].sort()) {
+      const at = clock(...timeParts(hm)) ?? nextDayStart(dayStart, timezone);
+      if (seen.has(+at)) continue;
+      seen.add(+at);
       if (at >= from) out.push(at);
-      if (out.length >= n) break;
+      if (out.length >= n || (rule.count && seen.size >= rule.count)) break;
     }
-    if (rule.freq === "once") break;
+    return out;
   }
-  return out;
-}
-
-/** Every `every` hours from `startHm` until the end of the day. */
-function hourlySlots(startHm: string, every: number) {
-  const [h, m] = startHm.split(":").map(Number);
-  const slots: string[] = [];
-  for (let x = h ?? 0; x < 24; x += every) slots.push(`${pad(x)}:${pad(m ?? 0)}`);
-  return slots;
+  const monthly = freq === "monthly" && byWeekday?.length && bySetPos;
+  const schedule = {
+    ...rule,
+    freq,
+    timezone,
+    times,
+    byWeekday: !byWeekday?.length || freq === "yearly" || (freq === "monthly" && !monthly) ? undefined : byWeekday,
+    byMonthDay: !byMonthDay?.length || freq !== "monthly" || monthly ? undefined : byMonthDay,
+    bySetPos: monthly ? bySetPos : undefined,
+  };
+  return takeTimes(ruleTimes(schedule, from, undefined, "picker"), n);
 }
 
 /** A sensible rule for a new choice of frequency, keeping times, zone and period. */

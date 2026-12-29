@@ -3,14 +3,10 @@ import type { MachineDisk } from "@dougbot/adapters";
 import { eq, schema } from "@dougbot/db";
 import { machineAccessText, ownComputersLine } from "../src";
 import { disksLine, disksText, folderWords } from "../src/machine-disks";
-import { type Fixture, setup } from "./fixtures";
+import { setupEach } from "./fixtures";
 import { connectedComputer } from "./machine-fixtures";
 
-let f: Fixture;
-afterEach(async () => {
-  await f?.close();
-  f = undefined as never;
-});
+const setup = setupEach(afterEach);
 
 const disks: MachineDisk[] = [
   { name: "HD 2", path: "/Volumes/HD 2", sizeGb: 2000, freeGb: 340 },
@@ -36,7 +32,7 @@ test("the agent reads where the other disks are, and which one of its folders is
 });
 
 test("a computer's disks are kept from its hello and changed by a pong, whole", async () => {
-  f = await setup({ machines: true });
+  const f = await setup({ machines: true });
   const { paired, runner } = await connectedComputer(f, { hello: { os: "darwin", disks } });
   const stored = async () => {
     const [m] = await f.db

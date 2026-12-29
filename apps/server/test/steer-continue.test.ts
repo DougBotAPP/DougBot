@@ -1,17 +1,12 @@
 import { afterEach, expect, test } from "bun:test";
-import { browser, createTestServer, seedOrg, signUp, type TestServer } from "./harness";
+import { browser, seedOrg, serverEach, signUp } from "./harness";
 
 /** "Parar e mandar", what agents haven't read yet, and "Continuar" over HTTP. */
 
-let t: TestServer;
-afterEach(async () => {
-  const current = t;
-  t = undefined as unknown as TestServer;
-  await current?.close();
-});
+const createTestServer = serverEach(afterEach);
 
 test('steer "now" is accepted; active runs list what is unread; continue answers 404 / 409', async () => {
-  t = await createTestServer({ reply: () => ({ chunks: ["ok"] }) });
+  const t = await createTestServer({ reply: () => ({ chunks: ["ok"] }) });
   const owner = browser(t);
   await signUp(owner, "owner@example.com");
   const { orgId, channelId } = await seedOrg(owner);

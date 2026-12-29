@@ -20,7 +20,7 @@ export function useAlertActs(orgId: string, id: string, after?: () => void) {
         {
           onSuccess: () => {
             toast.show(t("notifications.toast.done"), "info", {
-              label: t("notifications.toast.undo"),
+              label: t("common.undo"),
               run: () => settle.mutate({ id, how: "undo" }),
             });
             after?.();

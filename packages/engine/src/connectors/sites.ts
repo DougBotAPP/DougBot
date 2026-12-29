@@ -1,3 +1,10 @@
+export const connectorSlug = (v: string) =>
+  v
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "");
+
 /**
  * What else names a connector (by id: a catalog connector's or a one-click preset's), and the sites where a person
  * uses that service by hand. An agent asked to sign in to one of those sites in its browser suggests the connector

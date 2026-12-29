@@ -29,12 +29,9 @@ import {
   undoAgentAction,
 } from "../src";
 import { toolKind } from "../src/tools/run-policy";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, type Fixture, mentionContext, setupEach } from "./fixtures";
 
-let f: Fixture;
-afterEach(async () => {
-  await f?.close();
-});
+const setup = setupEach(afterEach);
 
 /** A run of @dev on a message `userId` wrote in #general: the tools act for that person. */
 async function runFor(fx: Fixture, userId: string, body: string, channelId = fx.general.id): Promise<ToolContext> {
@@ -44,29 +41,7 @@ async function runFor(fx: Fixture, userId: string, body: string, channelId = fx.
     author: { type: "person", userId },
     body,
   });
-  const [run] = await fx.db
-    .insert(schema.agentRuns)
-    .values({
-      orgId: fx.org.id,
-      agentId: fx.agent.id,
-      channelId,
-      threadRootId: trigger.id,
-      triggerMessageId: trigger.id,
-      trigger: "mention",
-      hop: 1,
-      status: "running",
-    })
-    .returning();
-  if (!run) throw new Error("no run");
-  return {
-    db: fx.db,
-    orgId: fx.org.id,
-    agentId: fx.agent.id,
-    runId: run.id,
-    channelId,
-    threadRootId: trigger.id,
-    triggerMessageId: trigger.id,
-  };
+  return mentionContext(fx, trigger.id, { channelId, status: "running" });
 }
 
 /** Through the Tool Gateway, as a run calls them: scopes, the run policy and the input's schema apply. */
@@ -103,7 +78,7 @@ const channelNamed = async (fx: Fixture, name: string) =>
 
 describe("the setup group", () => {
   test("granted by default, its own group (loaded when the judge expects it), a card is a reply here and a channel goes elsewhere", async () => {
-    f = await setup();
+    const f = await setup();
     expect(DEFAULT_AGENT_SCOPES).toContain(SETUP_SCOPE);
     const ctx = await runFor(f, f.owner.id, "cria um canal pro lançamento");
     const granted = await gatewayOf(f).granted(ctx);
@@ -152,7 +127,7 @@ describe("the setup group", () => {
 
 describe("offer_connect_app", () => {
   test("an MCP server's address: a card whose button opens connecting by address with it; no address, the dialog asks", async () => {
-    f = await setup();
+    const f = await setup();
     const ctx = await runFor(f, f.owner.id, "conecta https://mcp.acme.example.com/mcp");
     const events = f.listen(f.general.id);
     const out = await call(f, ctx, "offer_connect_app", {
@@ -179,7 +154,7 @@ describe("offer_connect_app", () => {
   });
 
   test("`reason` goes on the card as `why` only when it is the one line the call has", async () => {
-    f = await setup();
+    const f = await setup();
     const ctx = await runFor(f, f.owner.id, "conecta um mcp");
     const out = await call(f, ctx, "offer_connect_app", { reason: "Para ler as issues." });
     expect(out.isError).toBeUndefined();
@@ -199,7 +174,7 @@ describe("offer_connect_app", () => {
   });
 
   test("a service by name, or a one-click server by its address, is the catalog's entry; unknown names and bad addresses are refused", async () => {
-    f = await setup();
+    const f = await setup();
     const ctx = await runFor(f, f.owner.id, "conecta o linear");
     const preset = MCP_PRESETS.find((p) => !p.composio && !p.soon);
     if (!preset) throw new Error("no preset");
@@ -220,7 +195,7 @@ describe("offer_connect_app", () => {
   });
 
   test("a member who may not connect for the team gets the card for their own; GitHub, the team's only, needs an admin who can open it", async () => {
-    f = await setup();
+    const f = await setup();
     const bia = await addMember(f.db, f.org.id, "member", "bia");
     const here = await runFor(f, bia.id, "conecta https://mcp.acme.example.com/mcp");
     const out = await call(f, here, "offer_connect_app", {
@@ -242,7 +217,7 @@ describe("offer_connect_app", () => {
 });
 
 test("offer_connect_app: a mailbox or a database says where it's connected; a service this server can't connect posts nothing", async () => {
-  f = await setup();
+  const f = await setup();
   const server = { oauthApps: {} };
   const gateway = createToolGateway({ sources: [createSetupToolSource({ pubsub: f.pubsub, catalog: server })] });
   const ctx = await runFor(f, f.owner.id, "conecta");
@@ -267,7 +242,7 @@ test("offer_connect_app: a mailbox or a database says where it's connected; a se
 
 describe("offer_invites", () => {
   test("a card with the addresses for the invite dialog; bad addresses refused; who can't invite reads who does", async () => {
-    f = await setup();
+    const f = await setup();
     const ctx = await runFor(f, f.owner.id, "convida a ana e a bia");
     const out = await call(f, ctx, "offer_invites", {
       emails: ["Ana@Example.com", "bia@example.com", "ana@example.com"],
@@ -297,7 +272,7 @@ describe("offer_invites", () => {
 
 describe("offer_connect_ai", () => {
   test("a card where the run replies: the step, the agents and the line the app's card shows", async () => {
-    f = await setup();
+    const f = await setup();
     const lia = await addLia(f, f.owner.id);
     const ctx = await runFor(f, f.owner.id, "quero usar meu plano do Claude na Lia");
     const events = f.listen(f.general.id);
@@ -326,7 +301,7 @@ describe("offer_connect_ai", () => {
   });
 
   test("defaults: a plan for the agent itself; a key for the organization, with its provider", async () => {
-    f = await setup();
+    const f = await setup();
     const ctx = await runFor(f, f.owner.id, "conecta");
     await call(f, ctx, "offer_connect_ai", { what: "chatgpt", why: "Para usar o seu plano do ChatGPT." });
     await call(f, ctx, "offer_connect_ai", { what: "api_key", provider: "openai", why: "Sua chave da OpenAI." });
@@ -339,7 +314,7 @@ describe("offer_connect_ai", () => {
   });
 
   test("its input is checked: an unknown step or provider, no line, unknown handles; Gemini only as a key", async () => {
-    f = await setup();
+    const f = await setup();
     const ctx = await runFor(f, f.owner.id, "conecta o gemini");
     for (const input of [
       { what: "gemini", why: "Conectar." },
@@ -362,7 +337,7 @@ describe("offer_connect_ai", () => {
   });
 
   test(`at most ${MAX_CARDS_PER_RUN} cards per run`, async () => {
-    f = await setup();
+    const f = await setup();
     const ctx = await runFor(f, f.owner.id, "conecta tudo");
     for (let i = 0; i < MAX_CARDS_PER_RUN; i++) {
       expect((await call(f, ctx, "offer_connect_ai", { why: `Card ${i}` })).isError).toBeUndefined();
@@ -381,7 +356,7 @@ describe("offer_connect_ai", () => {
 
 describe("create_channel", () => {
   test("the person's channel with people and agents; a receipt with Undo (archive) and Redo; a message there keeps it", async () => {
-    f = await setup();
+    const f = await setup();
     const lia = await addLia(f, f.owner.id);
     const bia = await addMember(f.db, f.org.id, "member", "bia");
     const ctx = await runFor(f, f.owner.id, "cria o #lancamento com a bia e a lia");
@@ -435,7 +410,7 @@ describe("create_channel", () => {
   });
 
   test("with the rights of the person who asked: a member can't bring an agent they don't own, and nothing is created", async () => {
-    f = await setup();
+    const f = await setup();
     const bia = await addMember(f.db, f.org.id, "member", "bia");
     const ctx = await runFor(f, bia.id, "cria o #pesquisa com o dev");
     const refused = await call(f, ctx, "create_channel", { name: "pesquisa", agents: ["@dev"] });
@@ -453,7 +428,7 @@ describe("create_channel", () => {
   });
 
   test("its input is checked: names, people and agents that aren't there", async () => {
-    f = await setup();
+    const f = await setup();
     const ctx = await runFor(f, f.owner.id, "cria canais");
     expect(await call(f, ctx, "create_channel", { name: "Lançamento Q4" })).toMatchObject({
       isError: true,
@@ -476,7 +451,7 @@ describe("create_channel", () => {
   });
 
   test(`at most ${MAX_CHANNELS_PER_RUN} channels per run`, async () => {
-    f = await setup();
+    const f = await setup();
     const ctx = await runFor(f, f.owner.id, "cria seis canais");
     for (let i = 0; i < MAX_CHANNELS_PER_RUN; i++) {
       expect((await call(f, ctx, "create_channel", { name: `canal-${i}` })).isError).toBeUndefined();
@@ -561,7 +536,7 @@ describe("a consulted agent's cards", () => {
   }
 
   test("go where the person asked, never into the agents' DM; with nobody behind it, nothing is posted", async () => {
-    f = await setup();
+    const f = await setup();
     const { ctx, dm, ask } = await consulted(f, f.owner.id);
     // A note that isn't a row (nobody to trace it to): the card would reach nobody.
     const lost = await call(f, ctx, "offer_connect_app", { app: "linear", why: "Para ler as tarefas." });
@@ -589,7 +564,7 @@ describe("a consulted agent's cards", () => {
   });
 
   test("who may act is read where the card goes: a member's request in a public channel reaches an admin there", async () => {
-    f = await setup();
+    const f = await setup();
     const bia = await addMember(f.db, f.org.id, "member", "bia");
     const { ctx, ask } = await consulted(f, bia.id);
     await ask();

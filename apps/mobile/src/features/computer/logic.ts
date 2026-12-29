@@ -1,5 +1,6 @@
 import { type AgentComputerFacts, type EntryState, entryButton, surfaceOf } from "@dougbot/client/lib/agent-computer";
 import { type EtaView, etaLine, type SetupView, setupNoticeStatusKey } from "@dougbot/client/lib/computer";
+import { editionAllowsSwitch } from "@dougbot/client/lib/outages";
 import { endSentence } from "@dougbot/client/lib/text";
 import type { TFunction } from "i18next";
 
@@ -42,7 +43,7 @@ export const phoneEntryButton = (s: EntryState): "help" | "open" => (entryButton
 
 /** "Trocar computador" on an offline computer: only on self-host (the Cloud has no other), for who manages it. */
 export const offersSwitch = (f: Pick<AgentComputerFacts, "edition">, manages: boolean, hasOutage: boolean) =>
-  f.edition === "selfhost" && manages && hasOutage;
+  editionAllowsSwitch(f.edition) && manages && hasOutage;
 
 /**
  * The wait notice's line under "Preparando o computador da Acme": the time left (`setupEta`), else where it is; in

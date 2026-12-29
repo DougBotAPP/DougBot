@@ -1,6 +1,7 @@
 import type { BlobStoreResolver, PubSub } from "@dougbot/adapters";
-import { and, type Database, eq, inArray, isNull, like, or, schema, sql } from "@dougbot/db";
+import { and, type Database, eq, inArray, isNull, like, notInArray, or, schema, sql } from "@dougbot/db";
 import { isCustomModel, isKnownModel, isOpenRouterModel } from "@dougbot/providers";
+import { IMPORT_KINDS, IMPORT_LIMITS, IMPORT_NOTE_CHARS, NOTE_KINDS } from "@dougbot/tokens/imports";
 import type * as AppApi from "@dougbot/ui/app-api";
 import { driveFolder, isIdHandle, isSecretFile } from "@dougbot/ui/names";
 import { createAgent, freeHandle, HANDLE_PATTERN, updateAgent } from "./agents";
@@ -18,34 +19,23 @@ import { ConflictError, NotFoundError, ValidationError } from "./errors";
 import { requirePermission } from "./organizations";
 import { createRoutine, type RoutineDeps, type RoutineTriggerInput, routineTimezone, updateRoutine } from "./routines";
 import { localDate, nextOccurrence, normalizeRule, type ScheduleRule } from "./rrule";
-import { type ParsedSkill, parseSkillMarkdown, saveSkill, setAgentSkills } from "./skills";
+import { type ParsedSkill, parseSkillMarkdown, saveSkill, writeAgentSkills } from "./skills";
 import { canonicalJson } from "./tools/json-schema";
 
 const { importItems, agents, skills, channels, channelMembers, routines, contextItems, organizationMembers } = schema;
 
-// The bundle (ADR 0055). Mirrors `MigrationBundle` in packages/client/src/api/types.ts; the route validates it.
-
-export interface MigrationBundle {
-  format: "agenteschat.bundle";
-  version: 1;
-  source: { app: string; ref: string; name: string; files: string[] };
-  agents: BundleAgent[];
-  skills: BundleSkill[];
-  channels: BundleChannel[];
-  routines: BundleRoutine[];
-  notes: BundleNote[];
-  todo: { kind: "connection" | "app" | "secret" | "model" | "file"; label: string; url?: string; agents: string[] }[];
-  leftOut: { kind: string; label: string }[];
-}
-
+export { IMPORT_KINDS, IMPORT_LIMITS, NOTE_KINDS };
+export type MigrationBundle = AppApi.MigrationBundle<BundleRule>;
 export type BundleAgent = AppApi.BundleAgent;
-
-export interface BundleSkill {
-  key: string;
-  markdown: string;
-}
-
+export type BundleSkill = AppApi.BundleSkill;
 export type BundleChannel = AppApi.BundleChannel;
+export type BundleRoutine = AppApi.BundleRoutine<BundleRule>;
+export type BundleNote = AppApi.BundleNote;
+export type ImportItemKind = AppApi.ImportItemKind;
+export type ImportSkipReason = AppApi.ImportSkipReason;
+export type ImportItemResult = AppApi.ImportItemResult;
+export type ImportInput = AppApi.ImportInput<BundleRule>;
+export type ImportPlan = AppApi.ImportPlan;
 
 /** Our schedule rule as the client's `ApiRule` (the picker's `once`, nulls, the zone left out); checked here. */
 export type BundleRule = Omit<ScheduleRule, "freq" | "timezone" | "start" | "bySetPos"> & {
@@ -55,66 +45,7 @@ export type BundleRule = Omit<ScheduleRule, "freq" | "timezone" | "start" | "byS
   bySetPos?: number | number[] | null;
 };
 
-export type BundleTrigger = { cron: string; timezone: string | null } | { rule: BundleRule } | { at: string };
-
-export interface BundleRoutine {
-  key: string;
-  name: string;
-  agent: string;
-  prompt: string;
-  channel: string | null;
-  trigger: BundleTrigger;
-}
-
-export const NOTE_KINDS = ["fact", "preference", "decision", "note", "lesson"] as const;
-
-export interface BundleNote {
-  key: string;
-  agent: string | null;
-  kind: (typeof NOTE_KINDS)[number];
-  title?: string;
-  content: string;
-}
-
-export const IMPORT_KINDS = ["agent", "skill", "channel", "routine", "note"] as const;
-export type ImportItemKind = (typeof IMPORT_KINDS)[number];
-
-export type ImportSkipReason = AppApi.ImportSkipReason;
-
-export interface ImportItemResult {
-  kind: ImportItemKind;
-  key: string;
-  label: string;
-  action: "create" | "update" | "unchanged" | "skip";
-  /** Why it is skipped; on a create or update, a note (`model_not_in_catalog`, or `exists` for a channel joined). */
-  reason?: ImportSkipReason;
-  trimmed?: string[];
-  renamedTo?: string;
-  targetId?: string;
-}
-
-export interface ImportInput {
-  bundle: MigrationBundle;
-  dryRun: boolean;
-  /** `kind:key` of the items to apply; default every item. Items left out aren't in the result. */
-  pick?: string[];
-}
-
-export interface ImportPlan {
-  items: ImportItemResult[];
-}
-
-/** How much one import carries (the route refuses more) and applies per call. */
-export const IMPORT_LIMITS = {
-  agents: 200,
-  skills: 300,
-  channels: 300,
-  routines: 1000,
-  notes: 5000,
-  bodyBytes: 32 * 1024 * 1024,
-  /** Items one apply may create or update: a big import is applied in chunks of `pick`, in the plan's order. */
-  perApply: 200,
-};
+export type BundleTrigger = BundleRoutine["trigger"];
 
 /** Our field limits (the create routes'): longer text is cut and reported in `trimmed`. */
 const FIELD = {
@@ -126,7 +57,7 @@ const FIELD = {
   routineName: 120,
   prompt: 10_000,
   noteTitle: 300,
-  note: 8000,
+  note: IMPORT_NOTE_CHARS,
 };
 
 // ── Planning ─────────────────────────────────────────────────────────────────
@@ -347,12 +278,13 @@ export function planImport(input: ImportInput, state: ImportState): { items: Pla
   // other app gave its agent is no handle, so that agent gets one from its name.
   const handles = new Set(state.handles);
   const newHandles = new Map<string, string>();
+  const nextSuffix = new Map<string, number>();
   for (const fromName of [false, true]) {
     for (const [key, r] of read) {
       if (!r.name || r.secretLike || made("agent", key)?.live || isIdHandle(r.wanted) !== fromName) continue;
       const base = fromName ? handleFromName(r.name, r.role, r.instructions) : fit(r.wanted, 32, "handle", r.trimmed);
       if (!HANDLE_PATTERN.test(base)) continue;
-      const handle = handles.has(base) ? freeHandle(base, handles) : base;
+      const handle = handles.has(base) ? freeHandle(base, handles, nextSuffix) : base;
       handles.add(handle);
       newHandles.set(key, handle);
     }
@@ -522,19 +454,34 @@ export async function loadImportState(
   orgId: string,
   source: { app: string; ref: string },
   now = new Date(),
+  pick?: readonly string[],
 ): Promise<ImportState> {
   // Another app's reply is one package per app ("grok-bot"). Replies imported before that were kept under the
   // model's own name for the export ("grok-bot:my-bots"): they are the same package, so asking again finds them.
   const reply = source.app === "agenteschat" && /^[a-z0-9-]+$/.test(source.ref);
   const twin = ownExportTwin(source.ref);
+  // Only notes and routines are leaves. Keep the full set of possible dependencies
+  // and handle reservations even when the caller sends a single chunk.
+  const leaves = pick
+    ?.filter((key) => key.startsWith("note:") || key.startsWith("routine:"))
+    .map((key) => key.slice(key.indexOf(":") + 1));
   const found = await db
-    .select()
+    .select({
+      sourceRef: importItems.sourceRef,
+      updatedAt: importItems.updatedAt,
+      kind: importItems.kind,
+      key: importItems.key,
+      targetId: importItems.targetId,
+      hash: importItems.hash,
+      adopted: importItems.adopted,
+    })
     .from(importItems)
     .where(
       and(
         eq(importItems.orgId, orgId),
         eq(importItems.createdByUserId, actorId),
         eq(importItems.sourceApp, source.app),
+        leaves && or(notInArray(importItems.kind, ["note", "routine"]), inArray(importItems.key, leaves)),
         reply
           ? or(eq(importItems.sourceRef, source.ref), like(importItems.sourceRef, `${source.ref}:%`))
           : twin
@@ -548,7 +495,12 @@ export async function loadImportState(
       Number(a.sourceRef === source.ref) - Number(b.sourceRef === source.ref) ||
       a.updatedAt.getTime() - b.updatedAt.getTime(),
   );
-  const targets = (kind: ImportItemKind) => rows.filter((r) => r.kind === kind).map((r) => r.targetId);
+  const routineIds: string[] = [];
+  const noteIds: string[] = [];
+  for (const row of rows) {
+    if (row.kind === "routine") routineIds.push(row.targetId);
+    if (row.kind === "note") noteIds.push(row.targetId);
+  }
   const [agentRows, skillRows, channelRows, routineRows, noteRows, people] = await Promise.all([
     db
       .select({
@@ -573,17 +525,17 @@ export async function loadImportState(
       })
       .from(channels)
       .where(eq(channels.orgId, orgId)),
-    targets("routine").length > 0
+    routineIds.length > 0
       ? db
-          .select({ id: routines.id, deletedAt: routines.deletedAt })
+          .select({ id: routines.id })
           .from(routines)
-          .where(and(eq(routines.orgId, orgId), inArray(routines.id, targets("routine"))))
+          .where(and(eq(routines.orgId, orgId), isNull(routines.deletedAt), inArray(routines.id, routineIds)))
       : [],
-    targets("note").length > 0
+    noteIds.length > 0
       ? db
           .select({ id: contextItems.id })
           .from(contextItems)
-          .where(and(eq(contextItems.orgId, orgId), inArray(contextItems.id, targets("note"))))
+          .where(and(eq(contextItems.orgId, orgId), inArray(contextItems.id, noteIds)))
       : [],
     db
       .select({ handle: organizationMembers.handle })
@@ -591,17 +543,16 @@ export async function loadImportState(
       .where(eq(organizationMembers.orgId, orgId)),
   ]);
   const agentById = new Map(agentRows.map((a) => [a.id, a]));
+  // Private or archived channels reserve their names but cannot receive an imported agent.
+  const open = (c: (typeof channelRows)[number]) =>
+    c.kind === "channel" && c.visibility === "public" && c.archivedAt === null;
   // A note merged or archived by memory upkeep still counts as there; only a deleted one is gone.
-  // A channel made private since is no longer the import's to put agents in.
-  const live: Record<ImportItemKind, (id: string) => boolean> = {
-    agent: (id) => agentById.get(id)?.archivedAt === null,
-    skill: (id) => skillRows.some((s) => s.id === id && s.deletedAt === null),
-    channel: (id) =>
-      channelRows.some(
-        (c) => c.id === id && c.archivedAt === null && c.kind === "channel" && c.visibility === "public",
-      ),
-    routine: (id) => routineRows.some((r) => r.id === id && r.deletedAt === null),
-    note: (id) => noteRows.some((n) => n.id === id),
+  const live: Record<ImportItemKind, Set<string>> = {
+    agent: new Set(agentRows.filter((a) => a.archivedAt === null).map((a) => a.id)),
+    skill: new Set(skillRows.filter((s) => s.deletedAt === null).map((s) => s.id)),
+    channel: new Set(channelRows.filter(open).map((c) => c.id)),
+    routine: new Set(routineRows.map((r) => r.id)),
+    note: new Set(noteRows.map((n) => n.id)),
   };
   return {
     made: new Map(
@@ -615,7 +566,7 @@ export async function loadImportState(
             targetId: r.targetId,
             hash: r.hash,
             adopted: r.adopted,
-            live: live[kind]?.(r.targetId) ?? false,
+            live: live[kind]?.has(r.targetId) ?? false,
             handle: kind === "agent" ? agentById.get(r.targetId)?.handle : undefined,
           },
         ];
@@ -627,12 +578,7 @@ export async function loadImportState(
     ]),
     skills: new Map(skillRows.map((s) => [s.slug, s.id])),
     // Agents never join a private channel through an import: it would show them what's said there.
-    channels: new Map(
-      channelRows.map((c) => [
-        c.name,
-        { id: c.id, open: c.kind === "channel" && c.visibility === "public" && c.archivedAt === null },
-      ]),
-    ),
+    channels: new Map(channelRows.map((c) => [c.name, { id: c.id, open: open(c) }])),
     now,
   };
 }
@@ -677,10 +623,9 @@ export async function applyImport(
   const { db, pubsub } = deps;
   await requirePermission(db, actorId, orgId, "create_agents");
   const { source } = input.bundle;
-  const state = await loadImportState(db, actorId, orgId, source);
+  const state = await loadImportState(db, actorId, orgId, source, new Date(), input.pick);
   const plan = planImport(input, state);
   if (input.dryRun) return { items: plan.items.map(publicItem) };
-  await renameLegacyExportRows(db, actorId, orgId, source);
   const writes = plan.items.filter((i) => i.action === "create" || i.action === "update").length;
   if (writes > IMPORT_LIMITS.perApply) {
     throw new ValidationError(
@@ -690,6 +635,7 @@ export async function applyImport(
     );
   }
 
+  await renameLegacyExportRows(db, actorId, orgId, source);
   const routineDeps: RoutineDeps = { db, pubsub, connectors: deps.connectors };
   const ids: Record<ImportItemKind, Map<string, string>> = {
     agent: new Map(),
@@ -866,10 +812,17 @@ export async function applyImport(
           eq(schema.agentSkills.enabled, true),
         ),
       );
+    const enabled = new Map<string, Set<string>>();
+    for (const { agentId, skillId } of on) {
+      const bucket = enabled.get(agentId);
+      if (bucket) bucket.add(skillId);
+      else enabled.set(agentId, new Set([skillId]));
+    }
     for (const [agentId, skillIds] of wanted) {
-      const off = skillIds.filter((id) => !on.some((r) => r.agentId === agentId && r.skillId === id));
+      const current = enabled.get(agentId);
+      const off = skillIds.filter((id) => !current?.has(id));
       if (off.length > 0) {
-        await setAgentSkills(
+        await writeAgentSkills(
           db,
           actorId,
           orgId,

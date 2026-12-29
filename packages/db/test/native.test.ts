@@ -28,7 +28,6 @@ import {
   pgliteFolder,
   pgliteUrl,
   restorePglite,
-  syncFolder,
 } from "../src/pglite";
 import { users } from "../src/schema";
 
@@ -190,39 +189,6 @@ test("commits reach the disk: Postgres syncs, and its syncs reach the system", a
     sync.mockRestore();
     await pg.close();
   }
-});
-
-test("a folder sync skips Windows and lets a refusing system through, but not a real failure", () => {
-  const calls: string[] = [];
-  const fail = (code: string) => Object.assign(new Error(code), { code });
-  const opens = () => 3;
-  const syncs = () => undefined;
-  const refuse = (code: string) => (): never => {
-    throw fail(code);
-  };
-  const io = (open: () => number, sync: () => void) => ({
-    openSync: ((path: string) => {
-      calls.push(`open ${path}`);
-      return open();
-    }) as unknown as typeof fs.openSync,
-    fsyncSync: (() => {
-      calls.push("fsync");
-      sync();
-    }) as typeof fs.fsyncSync,
-    closeSync: (() => {
-      calls.push("close");
-    }) as typeof fs.closeSync,
-  });
-  // Windows can't open a folder for reading: nothing is tried.
-  syncFolder("C:\\data", "win32", io(opens, syncs));
-  expect(calls).toEqual([]);
-  syncFolder("/data", "linux", io(opens, syncs));
-  expect(calls).toEqual(["open /data", "fsync", "close"]);
-  calls.length = 0;
-  syncFolder("/data", "linux", io(refuse("EISDIR"), syncs));
-  syncFolder("/data", "linux", io(opens, refuse("EINVAL")));
-  expect(calls).toEqual(["open /data", "open /data", "fsync", "close"]);
-  expect(() => syncFolder("/data", "linux", io(opens, refuse("EIO")))).toThrow("EIO");
 });
 
 test("a folder that can't be opened for reading (Windows) still reopens, writes and closes", async () => {

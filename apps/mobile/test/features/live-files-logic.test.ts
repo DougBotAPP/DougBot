@@ -2,10 +2,14 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Artifact, ArtifactDetail, LiveFileStatus } from "@dougbot/client";
+import { applyUserEvent, type ChannelEvent, liveKeys } from "@dougbot/client";
 import { initLiveDoc, LOCAL } from "@dougbot/live";
 import type { Peer, PeerState } from "@dougbot/live/awareness";
 import { addSheet, colIds, rowIds, sheetIds } from "@dougbot/live/spreadsheet";
+import { exhaust } from "@dougbot/ui/testing/property";
+import { QueryClient } from "@tanstack/react-query";
 import * as Y from "yjs";
+import { applyToCache } from "../../src/features/chat/live-cache";
 import { cardPreview, cardShape, DRIVE_TYPES, kindKey, matchesType } from "../../src/features/drive/logic";
 import { fileInfo, shareSource } from "../../src/features/files/logic";
 import {
@@ -22,6 +26,7 @@ import {
   peerWhere,
   sheetRangeLabel,
 } from "../../src/features/live-files/logic";
+import { fileRedirect, LIVE_KINDS_MADE } from "../../src/features/live-files/routes";
 import { createItems, mayCreate } from "../../src/features/new/logic";
 import { ICONS } from "../../src/ui/icons.data";
 import { APP, screenOptionsOf } from "../app-stack";
@@ -155,8 +160,17 @@ describe("the Drive and messages know the three kinds", () => {
   });
 
   test("who is in a file reaches the cards from the conversation's and the workspace's events", () => {
-    expect(src("features/chat/live.ts")).toContain("if (applyLiveEvent(qc, orgId, event)) return;");
-    expect(src("features/shared/userEvents.ts")).toContain("applyLiveEvent(qc, orgId, event);");
+    const qc = new QueryClient();
+    const key = liveKeys.presence("o", ["f"]);
+    qc.setQueryData(key, {});
+    applyToCache(qc, "o", "c", { type: "live.presence", artifactId: "f" } as unknown as ChannelEvent);
+    expect(qc.getQueryState(key)?.isInvalidated).toBe(true);
+    qc.clear();
+    qc.setQueryData(key, {});
+    const event = { type: "live.presence", artifactId: "f" };
+    applyUserEvent(qc, "o", event);
+    expect(qc.getQueryState(key)?.isInvalidated).toBe(true);
+    qc.clear();
   });
 
   test("New makes the three kinds for whoever may add files", () => {
@@ -309,5 +323,27 @@ describe("the phone's connection to a live file (ADR 0196 §3)", () => {
     expect(readFileSync(join(import.meta.dir, "../../src/lib/webcrypto.ts"), "utf8")).toContain(
       'import { getRandomValues as fill } from "expo-crypto";',
     );
+  });
+});
+
+test("links to a different editor retain their conversation and resolve without redirect loops", () => {
+  exhaust(LIVE_KINDS_MADE, (expected) => {
+    for (const focus of [null, "message"]) {
+      for (const actual of LIVE_KINDS_MADE) {
+        const target = fileRedirect(expected, actual, "file", focus);
+        if (expected === actual) expect(target).toBeNull();
+        else
+          expect(target).toEqual({
+            pathname: LIVE_SCREENS[actual],
+            params: focus ? { id: "file", m: focus } : { id: "file" },
+          });
+        expect(fileRedirect(actual, actual, "file", focus)).toBeNull();
+      }
+      expect(fileRedirect(expected, null, "file", focus)).toBeNull();
+      expect(fileRedirect(expected, "image", "file", focus)).toEqual({
+        pathname: "/file/[id]",
+        params: { id: "file" },
+      });
+    }
   });
 });

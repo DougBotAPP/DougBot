@@ -1,3 +1,4 @@
+import type { NoticeKind } from "@dougbot/ui/message-notices";
 import type { TFunction } from "i18next";
 import type { ConsultationStatus, MessageConsultation } from "../api/types";
 import { agentGrammar } from "./grammar";
@@ -6,33 +7,12 @@ import { routineReplyOf } from "./routines";
 
 type Meta = Record<string, unknown> | undefined;
 
-/** What reached the agent's conversation (packages/engine/src/notices.ts; a test keeps the two lists equal). */
-export const NOTICE_KINDS = [
-  "routine_handoff",
-  "consult_reply",
-  "agent_note",
-  "wait_result",
-  "talker_reply",
-  "proposal_result",
-  "poll_result",
-  "follow_up",
-  "wake_skipped",
-  "work_check_in",
-  "run_stopped",
-  "github_event",
-  "work_follow_up",
-  "instinct_check_in",
-  "context_compaction_ineffective",
-  "context_compaction_stopped",
-  "provider_retrying",
-  "run_retried",
-  "agent_interrupted",
-  "team_incident",
-  "review_decision",
-  "portal_watch",
-  "meeting_request",
-] as const;
-export type NoticeKind = (typeof NOTICE_KINDS)[number];
+export {
+  agentOnlyKinds as AGENT_ONLY_NOTICES,
+  isAgentOnlyNotice,
+  NOTICE_KINDS,
+  type NoticeKind,
+} from "@dougbot/ui/message-notices";
 
 /**
  * An event an agent's conversation got (`meta.notice`): its routine's report,
@@ -47,32 +27,6 @@ export interface MessageNotice {
   from: string | null;
   refs: Record<string, string>;
 }
-
-/**
- * Notices only for the agent they are for (packages/engine/src/notices.ts): another agent's note, the late result of a
- * wait, what a person decided on its proposal (its card already says it). People never see them: what matters to
- * them, the agent says in its reply.
- */
-export const AGENT_ONLY_NOTICES: ReadonlySet<string> = new Set<NoticeKind>([
-  "agent_note",
-  "wait_result",
-  "proposal_result",
-  "poll_result",
-  "work_check_in",
-  "work_follow_up",
-  "instinct_check_in",
-  "agent_interrupted",
-  "team_incident",
-  "review_decision",
-  "portal_watch",
-  "meeting_request",
-]);
-
-/** A message that is a notice only its agent reads: left out of the conversation. */
-export const isAgentOnlyNotice = (meta: Meta) => {
-  const kind = (meta?.notice as { kind?: unknown } | undefined)?.kind;
-  return typeof kind === "string" && AGENT_ONLY_NOTICES.has(kind);
-};
 
 /** The notice card of a message, or null (none, or a fast reply that shows as a normal message). */
 export function noticeOf(meta: Meta): MessageNotice | null {
@@ -280,12 +234,13 @@ export function noticeView(
  */
 export function settledNotices(messages: readonly { id: string; meta?: Meta | null }[]): Set<string> {
   const out = new Set<string>();
-  const byId = new Map(messages.map((m) => [m.id, m]));
+  let byId: Map<string, (typeof messages)[number]> | undefined;
   for (const m of messages) {
     const notice = noticeOf(m.meta ?? undefined);
     if (!notice) continue;
     if (notice.kind === "follow_up") out.add(m.id);
     else if (notice.kind === "wake_skipped") {
+      byId ??= new Map(messages.map((m) => [m.id, m]));
       const named = byId.get(notice.refs.messageId ?? "");
       const told = new Set(reachOf(named?.meta).map((e) => e.handle.toLowerCase()));
       const handles = skippedHandles(notice);

@@ -76,7 +76,7 @@ import {
   useScrollSides,
 } from "@dougbot/ui";
 import { Link, Navigate, useNavigate, useRouterState } from "@tanstack/react-router";
-import { type ComponentProps, lazy, type ReactNode, Suspense, useEffect, useRef, useState } from "react";
+import { type ComponentProps, type ReactNode, Suspense, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { WorkspaceApprovalsRow } from "@/components/ApprovalsLevelDialog";
 import { AutoModelsRow } from "@/components/AutoModels";
@@ -120,68 +120,44 @@ import { usePersonalView } from "@/hooks/usePersonalView";
 import { useRightHandLook } from "@/hooks/useRightHandLook";
 import { useTextLimit } from "@/hooks/useTextLimit";
 import { useOpenParam } from "@/lib/open-param";
+import { lazyNamed } from "@/lib/ready-lazy";
 import { lastNonSettings } from "@/lib/settings-return";
 import { useToast } from "@/lib/toast";
 import { settingAnchor } from "./settings-index";
 
 // Lazy-load standalone settings tabs so opening one section doesn't parse/execute all 30+ sections up front.
-const AboutSection = lazy(() => import("@/components/AboutSettings").then((m) => ({ default: m.AboutSection })));
-const AccessMatrixSection = lazy(() =>
-  import("@/components/AccessLevels").then((m) => ({ default: m.AccessMatrixSection })),
+const AboutSection = lazyNamed(() => import("@/components/AboutSettings"), "AboutSection");
+const AccessMatrixSection = lazyNamed(() => import("@/components/AccessLevels"), "AccessMatrixSection");
+const AccountSection = lazyNamed(() => import("@/components/AccountSettings"), "AccountSection");
+const AiAppsSection = lazyNamed(() => import("@/components/AiApps"), "AiAppsSection");
+const ApprovalsSection = lazyNamed(() => import("@/components/ApprovalCover"), "ApprovalsSection");
+const AppsDownloadSection = lazyNamed(() => import("@/components/AppsDownload"), "AppsDownloadSection");
+const AuditSection = lazyNamed(() => import("@/components/Audit"), "AuditSection");
+const CompanyRequestsSection = lazyNamed(() => import("@/components/CompanyRequests"), "CompanyRequestsSection");
+const ConnectorsSection = lazyNamed(() => import("@/components/Connectors"), "ConnectorsSection");
+const CliMcpsSection = lazyNamed(() => import("@/components/cli-mcps/CliMcpsSection"), "CliMcpsSection");
+const DevicePage = lazyNamed(() => import("@/components/devices/DevicePage"), "DevicePage");
+const DevicesSection = lazyNamed(() => import("@/components/devices/DevicesSection"), "DevicesSection");
+const GovernanceSection = lazyNamed(() => import("@/components/governance/GovernanceSection"), "GovernanceSection");
+const ImportExportSection = lazyNamed(() => import("@/components/ImportFlow"), "ImportExportSection");
+const IntegrationAppsSection = lazyNamed(() => import("@/components/IntegrationApps"), "IntegrationAppsSection");
+const MediaSettingsSection = lazyNamed(() => import("@/components/MediaSettings"), "MediaSettingsSection");
+const NoticePrefsSection = lazyNamed(() => import("@/components/NoticePrefs"), "NoticePrefsSection");
+const UsageTabs = lazyNamed(() => import("@/components/PeopleUsage"), "UsageTabs");
+const ProactivitySection = lazyNamed(() => import("@/components/ProactivitySection"), "ProactivitySection");
+const PortalClientsSection = lazyNamed(
+  () => import("@/components/portal/PortalClientsSection"),
+  "PortalClientsSection",
 );
-const AccountSection = lazy(() => import("@/components/AccountSettings").then((m) => ({ default: m.AccountSection })));
-const AiAppsSection = lazy(() => import("@/components/AiApps").then((m) => ({ default: m.AiAppsSection })));
-const ApprovalsSection = lazy(() =>
-  import("@/components/ApprovalCover").then((m) => ({ default: m.ApprovalsSection })),
-);
-const AppsDownloadSection = lazy(() =>
-  import("@/components/AppsDownload").then((m) => ({ default: m.AppsDownloadSection })),
-);
-const AuditSection = lazy(() => import("@/components/Audit").then((m) => ({ default: m.AuditSection })));
-const CompanyRequestsSection = lazy(() =>
-  import("@/components/CompanyRequests").then((m) => ({ default: m.CompanyRequestsSection })),
-);
-const ConnectorsSection = lazy(() => import("@/components/Connectors").then((m) => ({ default: m.ConnectorsSection })));
-const CliMcpsSection = lazy(() =>
-  import("@/components/cli-mcps/CliMcpsSection").then((m) => ({ default: m.CliMcpsSection })),
-);
-const DevicePage = lazy(() => import("@/components/devices/DevicePage").then((m) => ({ default: m.DevicePage })));
-const DevicesSection = lazy(() =>
-  import("@/components/devices/DevicesSection").then((m) => ({ default: m.DevicesSection })),
-);
-const GovernanceSection = lazy(() =>
-  import("@/components/governance/GovernanceSection").then((m) => ({ default: m.GovernanceSection })),
-);
-const ImportExportSection = lazy(() =>
-  import("@/components/ImportFlow").then((m) => ({ default: m.ImportExportSection })),
-);
-const IntegrationAppsSection = lazy(() =>
-  import("@/components/IntegrationApps").then((m) => ({ default: m.IntegrationAppsSection })),
-);
-const MediaSettingsSection = lazy(() =>
-  import("@/components/MediaSettings").then((m) => ({ default: m.MediaSettingsSection })),
-);
-const NoticePrefsSection = lazy(() =>
-  import("@/components/NoticePrefs").then((m) => ({ default: m.NoticePrefsSection })),
-);
-const UsageTabs = lazy(() => import("@/components/PeopleUsage").then((m) => ({ default: m.UsageTabs })));
-const ProactivitySection = lazy(() =>
-  import("@/components/ProactivitySection").then((m) => ({ default: m.ProactivitySection })),
-);
-const PortalClientsSection = lazy(() =>
-  import("@/components/portal/PortalClientsSection").then((m) => ({ default: m.PortalClientsSection })),
-);
-const RolesSection = lazy(() => import("@/components/roles/RolesSection").then((m) => ({ default: m.RolesSection })));
-const SkillsSection = lazy(() => import("@/components/Skills").then((m) => ({ default: m.SkillsSection })));
-const StorageSection = lazy(() => import("@/components/StorageSettings").then((m) => ({ default: m.StorageSection })));
-const SupportSection = lazy(() => import("@/components/SupportSettings").then((m) => ({ default: m.SupportSection })));
-const VoiceSettingsSection = lazy(() =>
-  import("@/components/VoiceSettings").then((m) => ({ default: m.VoiceSettingsSection })),
-);
-const VaultSection = lazy(() => import("@/components/vault/VaultSection").then((m) => ({ default: m.VaultSection })));
-const LiveVoiceCard = lazy(() => import("@/live-voice/LiveVoiceSettings").then((m) => ({ default: m.LiveVoiceCard })));
-const InvitesPage = lazy(() => import("./InvitesPage").then((m) => ({ default: m.InvitesPage })));
-const MembersPage = lazy(() => import("./MembersPage").then((m) => ({ default: m.MembersPage })));
+const RolesSection = lazyNamed(() => import("@/components/roles/RolesSection"), "RolesSection");
+const SkillsSection = lazyNamed(() => import("@/components/Skills"), "SkillsSection");
+const StorageSection = lazyNamed(() => import("@/components/StorageSettings"), "StorageSection");
+const SupportSection = lazyNamed(() => import("@/components/SupportSettings"), "SupportSection");
+const VoiceSettingsSection = lazyNamed(() => import("@/components/VoiceSettings"), "VoiceSettingsSection");
+const VaultSection = lazyNamed(() => import("@/components/vault/VaultSection"), "VaultSection");
+const LiveVoiceCard = lazyNamed(() => import("@/live-voice/LiveVoiceSettings"), "LiveVoiceCard");
+const InvitesPage = lazyNamed(() => import("./InvitesPage"), "InvitesPage");
+const MembersPage = lazyNamed(() => import("./MembersPage"), "MembersPage");
 
 import {
   isSettingsSection,

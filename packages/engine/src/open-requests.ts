@@ -1,7 +1,8 @@
 import { and, type Executor, eq, gt, rowsOf, schema, sql } from "@dougbot/db";
 import { UUID } from "./authority";
-import { cachesEnabled, hasOrgResource, memoizedRunRead } from "./cache";
+import { memoizedRunRead } from "./cache";
 import { cutText } from "./format";
+import { mayHaveRows } from "./org-rows";
 
 const { agentQuestions, browserHandoffs, channels, messages, secretRequests } = schema;
 
@@ -93,32 +94,10 @@ function openRequestQueries(db: Executor, orgId: string, agentId: string, channe
 
 /** Which of the three open-request tables have any row for `orgId` (skips empty-table scans on warm caches). */
 async function openRequestTablesPresent(db: Executor, orgId: string) {
-  if (!cachesEnabled() || "rollback" in db) return { handoffs: true, secrets: true, questions: true };
   const [handoffs, secrets, questions] = await Promise.all([
-    hasOrgResource(orgId, "browserHandoffs", async () => {
-      const [row] = await db
-        .select({ id: browserHandoffs.id })
-        .from(browserHandoffs)
-        .where(eq(browserHandoffs.orgId, orgId))
-        .limit(1);
-      return Boolean(row);
-    }),
-    hasOrgResource(orgId, "secretRequests", async () => {
-      const [row] = await db
-        .select({ id: secretRequests.id })
-        .from(secretRequests)
-        .where(eq(secretRequests.orgId, orgId))
-        .limit(1);
-      return Boolean(row);
-    }),
-    hasOrgResource(orgId, "agentQuestions", async () => {
-      const [row] = await db
-        .select({ id: agentQuestions.id })
-        .from(agentQuestions)
-        .where(eq(agentQuestions.orgId, orgId))
-        .limit(1);
-      return Boolean(row);
-    }),
+    mayHaveRows(db, orgId, "browserHandoffs"),
+    mayHaveRows(db, orgId, "secretRequests"),
+    mayHaveRows(db, orgId, "agentQuestions"),
   ]);
   return { handoffs, secrets, questions };
 }

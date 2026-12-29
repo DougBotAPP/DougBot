@@ -1,6 +1,8 @@
+import { cutWhole } from "@dougbot/ui/clip";
 import type { BlockChange, BlockState, Poll } from "../api/types";
 import { BLOCK_KIT_CSS, BLOCK_KIT_JS, blockBoot } from "./block-kit";
 import { isolatedPage } from "./isolated-page";
+import { createSignal } from "./keyed-listeners";
 
 /**
  * Live blocks in the apps (ADR 0113): the page a block runs as, and what the apps accept from it. A page is not to be
@@ -63,7 +65,7 @@ const TEXT_CHARS = 2000;
 const HINT_CHARS = 200;
 const MAX_HEIGHT = 20_000;
 
-const text = (v: unknown, max: number) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max) : "");
+const text = (v: unknown, max: number) => (typeof v === "string" ? cutWhole(v.replace(/\s+/g, " ").trim(), max) : "");
 
 /** What a frame said, or null for anything that isn't one of ours. */
 export function blockEvent(raw: unknown): BlockEvent | null {
@@ -90,10 +92,14 @@ export function blockEvent(raw: unknown): BlockEvent | null {
         ? { type: "state", state: e.state as Record<string, unknown>, used: e.used === true }
         : null;
     case "draw": {
-      const options = Array.isArray(e.options) ? e.options.map((o) => String(o).slice(0, DRAW_OPTION_CHARS)) : [];
       // A page drawing as it opens would draw again for everyone who opens it.
       if (e.used !== true || typeof e.name !== "string" || !STATE_KEY.test(e.name)) return null;
-      if (options.length < 2 || options.length > DRAW_OPTIONS) return null;
+      if (!Array.isArray(e.options) || e.options.length < 2 || e.options.length > DRAW_OPTIONS) return null;
+      const options: string[] = [];
+      for (const value of e.options) {
+        if (typeof value !== "string" && !Number.isFinite(value)) return null;
+        options.push(cutWhole(String(value), DRAW_OPTION_CHARS));
+      }
       return { type: "draw", name: e.name, options };
     }
     case "draft": {
@@ -128,10 +134,10 @@ export interface PollOptionTally {
 
 /** A poll's options with who marked each. */
 export function pollTally(options: string[], poll: Poll): PollOptionTally[] {
-  return options.map((label, option) => {
-    const voters = poll.votes.filter((v) => v.option === option).map((v) => v.userId);
-    return { option, label, voters, share: poll.people > 0 ? voters.length / poll.people : 0 };
-  });
+  const tally = options.map((label, option) => ({ option, label, voters: [] as string[], share: 0 }));
+  for (const { option, userId } of poll.votes) tally[option]?.voters.push(userId);
+  if (poll.people > 0) for (const row of tally) row.share = row.voters.length / poll.people;
+  return tally;
 }
 
 export const pollAnswered = (poll: Poll) => new Set(poll.votes.map((v) => v.userId)).size;
@@ -151,13 +157,62 @@ export function pollToggle(poll: Poll, userId: string, option: number, multiple:
 export function stateChanges(
   local: Record<string, unknown>,
   shared: Record<string, unknown>,
+  pending?: Record<string, unknown>,
 ): Record<string, unknown> | null {
   const out: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(local)) {
     if (!STATE_KEY.test(key) || value === undefined) continue;
-    if (JSON.stringify(value) !== JSON.stringify(shared[key])) out[key] = value;
+    const previous = pending && Object.hasOwn(pending, key) ? pending[key] : shared[key];
+    if (previous !== value && JSON.stringify(value) !== JSON.stringify(previous)) out[key] = value;
   }
   return Object.keys(out).length > 0 ? out : null;
+}
+
+/** One block version's pending writes. A response only retires keys still owned by that batch,
+ * even when a slider has returned to the very same value while the request was in flight. */
+export function blockEdits(send: (patch: Record<string, unknown>) => Promise<void>) {
+  type Patch = Record<string, unknown>;
+  let queued: Patch = {},
+    pending: Patch = {};
+  const owners = new Map<string, Patch>();
+  const listeners = createSignal();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const publish = (next: Patch) => {
+    pending = next;
+    listeners.notify();
+  };
+  const flush = () => {
+    clearTimeout(timer);
+    timer = undefined;
+    const batch = queued;
+    const keys = Object.keys(batch);
+    if (!keys.length) return;
+    queued = {};
+    const done = () => {
+      let next: Patch | undefined;
+      for (const key of keys)
+        if (owners.get(key) === batch) {
+          owners.delete(key);
+          next ??= { ...pending };
+          delete next[key];
+        }
+      if (next) publish(next);
+    };
+    void send(batch).then(done, done);
+  };
+  return {
+    flush,
+    subscribe: listeners.subscribe,
+    snapshot: () => pending,
+    edit(local: Patch, base: Patch) {
+      const changes = stateChanges(local, base, pending);
+      if (!changes) return;
+      for (const key of Object.keys(changes)) owners.set(key, queued);
+      Object.assign(queued, changes);
+      timer ??= setTimeout(flush, 250);
+      publish({ ...pending, ...changes });
+    },
+  };
 }
 
 /**

@@ -2,18 +2,15 @@ import { afterEach, expect, test } from "bun:test";
 import { eq, schema } from "@dougbot/db";
 import { adminIds, approverIds, createRole, getMembership, notifyComposioLimit, setMemberRoles } from "../src";
 import { maySql, memberKeysSql, memberRankSql, ROLE_PERMISSIONS } from "../src/permissions";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, setupEach } from "./fixtures";
 
-let f: Fixture;
-afterEach(async () => {
-  await f?.close();
-});
+const setup = setupEach(afterEach);
 
 const om = schema.organizationMembers;
 
 // a425e0b141. Each correlated subquery must evaluate the member of its outer row, even next to an owner.
 test("a column passed to maySql keeps its table name in a single-table select, so a plain member doesn't hold the key", async () => {
-  f = await setup();
+  const f = await setup();
   const caio = await addMember(f.db, f.org.id, "member", "caio");
   await addMember(f.db, f.org.id, "admin", "bia");
   const driver = await addMember(f.db, f.org.id, "member", "dora");
@@ -44,7 +41,7 @@ test("a column passed to maySql keeps its table name in a single-table select, s
 });
 
 test("a plain member is not a billing manager, not an approver, and doesn't hear admin-only notices", async () => {
-  f = await setup();
+  const f = await setup();
   const bia = await addMember(f.db, f.org.id, "admin", "bia");
   const caio = await addMember(f.db, f.org.id, "member", "caio");
   expect((await adminIds(f.db, f.org.id, "manage_billing")).sort()).toEqual([f.owner.id, bia.id].sort());

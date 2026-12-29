@@ -1,17 +1,24 @@
-import { afterEach, describe, expect, test } from "bun:test";
-import { setupDom } from "@dougbot/ui/testing/dom";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { domWindow, setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
 
 import { previewBody } from "@dougbot/client/lib/message-body";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
-import { createI18n } from "@/i18n";
 import { fromPlus } from "./composer-plus";
 import { ADA_ID, createFakeApi, ENG_ID, type FakeState, NOW, ORG_ID, seedState } from "./fake-api";
 import { notification } from "./fakes/notifications";
+import { createI18n } from "./i18n";
 import { openMoreMenu, renderApp, screen, settle } from "./render";
 
+const device = domWindow().happyDOM.settings.device;
+let motion = device.prefersReducedMotion;
+beforeEach(() => {
+  motion = device.prefersReducedMotion;
+  device.prefersReducedMotion = "reduce";
+});
 afterEach(() => {
+  device.prefersReducedMotion = motion;
   cleanup();
   try {
     localStorage.clear();
@@ -188,18 +195,28 @@ describe("GIFs and stickers in the conversation", () => {
     return state;
   };
 
-  test("a GIF: no words, its mark, still until hovered (reduced motion), then it plays", async () => {
-    await open(withMedia());
-    const gif = within(row("m-gif")).getByRole("img", { name: "GIF: party cat" });
-    expect(row("m-gif").querySelector(".ac-msg__text")).toBeNull();
-    expect(gif.getAttribute("src")).toBe(mediaPath("gif-party", "still"));
-    expect([gif.getAttribute("width"), gif.getAttribute("height")]).toEqual(["480", "360"]);
-    const frame = gif.closest(".ac-gif") as HTMLElement;
-    await act(async () => fireEvent.mouseEnter(frame));
-    expect(within(row("m-gif")).getByRole("img", { name: "GIF: party cat" }).getAttribute("src")).toBe(
-      mediaPath("gif-party", "full"),
-    );
-  });
+  test.each(["reduce", "no-preference"] as const)(
+    "GIF playback follows motion preference %s, hover and keyboard focus",
+    async (preference) => {
+      device.prefersReducedMotion = preference;
+      await open(withMedia());
+      const gif = within(row("m-gif")).getByRole("img", { name: "GIF: party cat" });
+      expect(row("m-gif").querySelector(".ac-msg__text")).toBeNull();
+      const resting = mediaPath("gif-party", preference === "reduce" ? "still" : "full");
+      expect(gif.getAttribute("src")).toBe(resting);
+      expect([gif.getAttribute("width"), gif.getAttribute("height")]).toEqual(["480", "360"]);
+      const frame = gif.closest(".ac-gif") as HTMLElement;
+      for (const [start, stop] of [
+        [fireEvent.mouseEnter, fireEvent.mouseLeave],
+        [fireEvent.focus, fireEvent.blur],
+      ] as const) {
+        await act(async () => start(frame));
+        expect(gif.getAttribute("src")).toBe(mediaPath("gif-party", "full"));
+        await act(async () => stop(frame));
+        expect(gif.getAttribute("src")).toBe(resting);
+      }
+    },
+  );
 
   test("a GIF the server no longer serves leaves its title and the mark, no broken picture", async () => {
     await open(withMedia());

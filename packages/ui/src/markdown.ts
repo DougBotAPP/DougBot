@@ -1,7 +1,8 @@
-import { EVERYONE_WORDS } from "@dougbot/i18n/everyone";
+import { EVERYONE_WORDS, mentionPattern } from "@dougbot/i18n/everyone";
 import { type AnswerDirective, parseAnswerDirective, withoutStrayDirectives } from "./answer/cards";
+import { clipWhole } from "./clip";
 import { codeAndBoldParts } from "./code-words-parts";
-import { withoutQuotes } from "./quote";
+import { referenceProse } from "./quote";
 
 export { codeAndBoldParts };
 
@@ -307,27 +308,60 @@ const OTHER_SCRIPT_EVERYONE = EVERYONE_WORDS.filter((w) => !/^[a-z0-9_-]+$/.test
  * Same rule as the backend (`parseMentionHandles`): emails are not mentions. Also the mention of everyone in any
  * script (`@全員`), as the backend reads it (`mentionsEveryone`).
  */
-export const MENTION = new RegExp(
-  `(^|[^\\w@.])@([a-zA-Z0-9][a-zA-Z0-9_-]{1,31}(?![\\w@-])|(?:${OTHER_SCRIPT_EVERYONE.join("|")})(?![\\p{L}\\p{N}_@-]))`,
-  "giu",
-);
+const HANDLE = /[a-zA-Z0-9][a-zA-Z0-9_-]{1,31}/;
+export const HANDLE_MENTION = mentionPattern(HANDLE.source, "gu");
+export const MENTION = mentionPattern(`${HANDLE.source}|${OTHER_SCRIPT_EVERYONE.join("|")}`, "giu");
 
-/** The first of `agents` a text @mentions, as the backend reads it (any case, never in a quote); undefined for none. */
+/** Lowercase and unique, in the order written. */
+export function parseMentionHandles(body: string): string[] {
+  if (!body.includes("@")) return [];
+  const found = new Set<string>();
+  for (const match of referenceProse(body).matchAll(HANDLE_MENTION)) if (match[2]) found.add(match[2].toLowerCase());
+  return [...found];
+}
+
+/** First agent addressed in the text, with directory order breaking a tie. */
 export function firstMentioned<A extends { handle: string }>(text: string, agents: readonly A[]): A | undefined {
-  for (const m of withoutQuotes(text).matchAll(MENTION)) {
-    const handle = m[2]?.toLowerCase();
-    const agent = agents.find((a) => a.handle.toLowerCase() === handle);
+  if (!agents.length || !text.includes("@")) return;
+  const matches = referenceProse(text).matchAll(MENTION);
+  const first = matches.next().value?.[2]?.toLowerCase();
+  if (!first) return;
+  const direct = agents.find((a) => a.handle.toLowerCase() === first);
+  if (direct) return direct;
+  let byHandle: Map<string, A> | undefined;
+  for (const m of matches) {
+    if (!byHandle) {
+      byHandle = new Map();
+      for (const a of agents) {
+        const key = a.handle.toLowerCase();
+        if (!byHandle.has(key)) byHandle.set(key, a);
+      }
+    }
+    const agent = byHandle.get(m[2]?.toLowerCase() ?? "");
     if (agent) return agent;
   }
-  return undefined;
 }
 
-/** Whether a text @mentions `handle`, as the backend reads it (any case, never in a quote). */
 export function mentionsHandle(text: string, handle: string): boolean {
+  if (!text.includes("@")) return false;
   const wanted = handle.toLowerCase();
-  for (const m of withoutQuotes(text).matchAll(MENTION)) if (m[2]?.toLowerCase() === wanted) return true;
+  for (const m of referenceProse(text).matchAll(MENTION)) if (m[2]?.toLowerCase() === wanted) return true;
   return false;
 }
+
+/** Same title and slug in a chat link, a wiki page and its backlinks. Folders are paths, not part of a slug. */
+export const leafTitle = (title: string) => title.split("/").pop()?.trim() || title;
+export const foldWiki = (s: string) =>
+  s
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+export const wikiSlug = (title: string) =>
+  foldWiki(leafTitle(title))
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "")
+    .slice(0, 80)
+    .replace(/-$/, "");
 
 /** `[[Processos/Onboarding|o onboarding]]` → { title: "Processos/Onboarding", label: "o onboarding" }. */
 export function parseWikiToken(token: string) {
@@ -346,12 +380,12 @@ export const readsAsPageTitle = (title: string) => title.length <= 80 && !/[.!?�
 
 /** Every `[[link]]` title in a text, in order, without repeats. */
 export function wikiLinksIn(text: string): string[] {
-  const out: string[] = [];
+  const out = new Set<string>();
   for (const m of text.matchAll(/(?<!!)\[\[([^[\]\n]+)\]\]/g)) {
     const { title } = parseWikiToken(m[0]);
-    if (title && !out.includes(title)) out.push(title);
+    if (title) out.add(title);
   }
-  return out;
+  return [...out];
 }
 
 /** An internal id in a text, after the word naming its kind when one does ("artifact 0193…", "id=0193…"). */
@@ -434,14 +468,30 @@ export const plainInline = (text: string): string =>
  * and quotes, without their marks. Headings, rules, code, tables and embeds are left out: they frame what it
  * says rather than say it.
  */
-export function plainLines(source: string): string[] {
-  return parseMarkdown(source, { breaks: true })
-    .flatMap((b) =>
-      b.type === "paragraph" ? [b.text] : b.type === "list" ? b.items : b.type === "quote" ? b.lines : [],
-    )
-    .flatMap((text) => text.split("\n"))
-    .map((line) => looseMarks(plainInline(line)).replace(/\s+/g, " ").trim())
-    .filter(Boolean);
+export function plainLines(source: string | readonly MdBlock[], limit = Number.POSITIVE_INFINITY): string[] {
+  if (limit <= 0) return [];
+  // A blank line ends every prose block. Inside a fence, neither the unfinished
+  // fence nor its continuation contributes prose. Slice the same normalized sample.
+  if (typeof source === "string" && Number.isFinite(limit) && source.length > 256) {
+    const sample = source.slice(0, 256).replace(/\r\n?/g, "\n");
+    const end = sample.lastIndexOf("\n\n");
+    if (end > 0) {
+      const prefix = plainLines(sample.slice(0, end), limit);
+      if (prefix.length === limit) return prefix;
+    }
+  }
+  const out: string[] = [];
+  for (const b of typeof source === "string" ? parseMarkdown(source, { breaks: true }) : source) {
+    const lines = b.type === "paragraph" ? [b.text] : b.type === "list" ? b.items : b.type === "quote" ? b.lines : [];
+    for (const text of lines) {
+      for (const line of text.includes("\n") ? text.split("\n") : [text]) {
+        const words = looseMarks(plainInline(line)).replace(/\s+/g, " ").trim();
+        if (words) out.push(words);
+        if (out.length >= limit) return out;
+      }
+    }
+  }
+  return out;
 }
 
 /** A table row that lost its table (a cut text): its cells, without the separator's. */
@@ -482,6 +532,42 @@ export function plainLine(source: string, shown = Number.POSITIVE_INFINITY): str
     .join(" ")
     .replace(/\s+/g, " ")
     .trim();
+}
+
+export const REPLY_EXCERPT_LENGTH = 200;
+
+// A conservative subset with no open inline marks. Each alternative consumes
+// a complete word, bold span or link. Other syntax needs the ordinary parser.
+const CLOSED_PROSE = /^(?:[\p{L}\p{M} .,?\n]+|\*\*[^*\r\n]+\*\*|\[[^\]\r\n]+\]\([^)\s]+\))*/u;
+
+/** Clip rendered words. A blank line ends a paragraph, and within fenced code
+ * it only adds whitespace. A later marked id can change even earlier punctuation. */
+export function plainExcerpt(source: string, max = REPLY_EXCERPT_LENGTH): string {
+  if (!source || max <= 0) return "";
+  const sample = source.slice(0, max * 8);
+  const hyphen = source.includes("-");
+  if (
+    !/^\s*(?:\d|[-+])/.test(sample) &&
+    !/[\r\n#|>*_~`[<]/.test(sample) &&
+    (!hyphen || (!/[*_~`[]/.test(source) && !/[a-f0-9]{4}-/i.test(source)))
+  ) {
+    // Ordinary single spaces already have the format used by plainLine.
+    const words = (/\s\s|[^\S ]/.test(sample) ? sample.replace(/\s+/g, " ") : sample).trim();
+    if (source.length === sample.length || words.length > max) return clipWhole(words, max);
+  } else if (source.length > sample.length) {
+    const split = sample.lastIndexOf("\n\n");
+    const complete =
+      split >= 0
+        ? sample.slice(0, split)
+        : !hyphen && !source.includes("|")
+          ? CLOSED_PROSE.exec(sample.slice(0, max * 4))?.[0]
+          : "";
+    if (complete && complete.length > max) {
+      const prefix = plainLine(complete);
+      if (prefix.length > max) return clipWhole(prefix, max);
+    }
+  }
+  return clipWhole(plainLine(source), max);
 }
 
 const WIDE_BLOCK_CACHE = new Map<string, boolean>();

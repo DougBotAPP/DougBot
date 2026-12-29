@@ -23,7 +23,7 @@ import {
   teamStatus,
   updateAgent,
 } from "../src";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, type Fixture, mentionContext, setup } from "./fixtures";
 
 let f: Fixture;
 afterEach(async () => {
@@ -208,29 +208,7 @@ describe("team_status for a supervisor", () => {
       author: author ?? { type: "agent", agentId: f.agent.id, runId: null, hop: 1, stretchId: null },
       body: "como está a equipe?",
     });
-    const [run] = await f.db
-      .insert(schema.agentRuns)
-      .values({
-        orgId: f.org.id,
-        agentId,
-        channelId: dm.id,
-        threadRootId: trigger.id,
-        triggerMessageId: trigger.id,
-        trigger: "mention",
-        hop: 1,
-        status: "running",
-      })
-      .returning();
-    if (!run) throw new Error("no run");
-    return {
-      db: f.db,
-      orgId: f.org.id,
-      agentId,
-      runId: run.id,
-      channelId: dm.id,
-      threadRootId: trigger.id,
-      triggerMessageId: trigger.id,
-    };
+    return mentionContext(f, trigger.id, { agentId, channelId: dm.id, status: "running" });
   }
   const gateway = () => createToolGateway({ sources: [createTeamStatusToolSource()] });
 

@@ -13,7 +13,7 @@ import { getGuardrailsConfig } from "./guardrails";
 import { scanDlpText } from "./guardrails-dlp";
 import { requirePermission } from "./organizations";
 import { rightHandId } from "./right-hand";
-import { type SkillDeps, saveSkill, setAgentSkills } from "./skills";
+import { type SkillDeps, saveSkill, writeAgentSkills } from "./skills";
 import { redactCredentials, scrubSignIns } from "./tool-detail";
 import { cleanOutside } from "./untrusted";
 
@@ -151,7 +151,7 @@ export async function saveTaughtSkill(
     if (input.enable) {
       const agentId = await rightHandId(db, orgId);
       if (!agentId) throw new NotFoundError("Right hand not found");
-      await setAgentSkills(db, actorId, orgId, agentId, [{ skillId: skill.id, enabled: true }]);
+      await writeAgentSkills(db, actorId, orgId, agentId, [{ skillId: skill.id, enabled: true }]);
     }
     return skill;
   });

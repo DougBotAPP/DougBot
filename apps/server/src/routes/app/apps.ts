@@ -15,13 +15,15 @@ import { signedInLately } from "../../auth";
 import { apiError, errorResponse } from "../../http/errors";
 import {
   type AppDeps,
-  body,
   createAppRouter,
+  described,
   errors,
   json,
-  noContent,
   OrgParams,
+  objectBody,
   requireSession,
+  returns,
+  scalar,
   sessionRoutes,
 } from "./context";
 
@@ -32,69 +34,63 @@ const Access = z.enum(APP_SCOPES).openapi({
     "`read`: reads. `write`: also sends tasks. `manage`: also creates and edits agents, routines and skills.",
 });
 const DisplayKind = z.enum(["verified", "https", "loopback", "app_scheme"]);
-const Person = z.object({ id: z.string(), name: z.string() });
+const Person = z.object({ id: scalar.text, name: scalar.text });
 
 const ConsentView = z.object({
   request: z.object({
-    id: z.string(),
-    expiresAt: z.string(),
+    id: scalar.text,
+    expiresAt: scalar.text,
     access: z.object({ requested: z.array(z.enum(APP_SCOPES)) }),
     client: z.object({
       displayKind: DisplayKind,
-      name: z.string().openapi({
-        description: "As the app calls itself (unverified unless `verified`): show as text, never markup.",
-      }),
-      host: z.string().nullable(),
-      brand: z
-        .string()
-        .nullable()
-        .openapi({ description: "`claude`, `openai`, `cursor`, `vscode`: from a verified address only." }),
-      returnsTo: z.string(),
-      reservedNameWarning: z.boolean(),
+      name: described.text("As the app calls itself (unverified unless `verified`): show as text, never markup."),
+      host: scalar.nullableText,
+      brand: described.nullableText("`claude`, `openai`, `cursor`, `vscode`: from a verified address only."),
+      returnsTo: scalar.text,
+      reservedNameWarning: scalar.boolean,
     }),
   }),
-  account: z.object({ name: z.string(), email: z.string() }),
+  account: z.object({ name: scalar.text, email: scalar.text }),
   workspaces: z.array(
     z.object({
-      id: z.string(),
-      name: z.string(),
-      logo: z.string().nullable(),
-      paused: z.boolean(),
-      createdAt: z.string().optional(),
-      deletion: z.object({ dueAt: z.string() }).optional(),
-      current: z.boolean(),
+      id: scalar.text,
+      name: scalar.text,
+      logo: scalar.nullableText,
+      paused: scalar.boolean,
+      createdAt: scalar.optionalText,
+      deletion: z.object({ dueAt: scalar.text }).optional(),
+      current: scalar.boolean,
     }),
   ),
 });
 
 const AppsList = z.object({
-  serverUrl: z.string().openapi({ description: "What people paste into their app: this server's `/mcp`." }),
-  serverPublic: z.boolean().openapi({
-    description:
-      "Whether apps that call from their own servers (claude.ai, ChatGPT) can reach it: https on a public name. False on a self-hosted server on a private host.",
-  }),
+  serverUrl: described.text("What people paste into their app: this server's `/mcp`."),
+  serverPublic: described.boolean(
+    "Whether apps that call from their own servers (claude.ai, ChatGPT) can reach it: https on a public name. False on a self-hosted server on a private host.",
+  ),
   apps: z.array(
     z.object({
-      id: z.string(),
+      id: scalar.text,
       kind: z.literal("oauth"),
-      displayKind: z.string(),
-      name: z.string(),
-      host: z.string().nullable(),
-      brand: z.string().nullable(),
+      displayKind: scalar.text,
+      name: scalar.text,
+      host: scalar.nullableText,
+      brand: scalar.nullableText,
       access: Access,
       person: Person.optional(),
-      connectedAt: z.string(),
-      lastUsedAt: z.string().nullable(),
+      connectedAt: scalar.text,
+      lastUsedAt: scalar.nullableText,
     }),
   ),
   tokens: z.array(
     z.object({
-      id: z.string(),
-      name: z.string(),
+      id: scalar.text,
+      name: scalar.text,
       access: Access,
-      createdAt: z.string(),
-      expiresAt: z.string().nullable(),
-      lastUsedAt: z.string().nullable(),
+      createdAt: scalar.text,
+      expiresAt: scalar.nullableText,
+      lastUsedAt: scalar.nullableText,
       person: Person.optional(),
     }),
   ),
@@ -152,11 +148,13 @@ export function appRoutes(deps: AppDeps) {
         "Answers once. `allow` needs `orgId` (a workspace of yours that isn't paused) and `access` (`write` by default: reads and sends tasks; `read`: only reads; `manage`: also creates and edits agents, routines and skills, when the app asked for it). Either way `redirectTo` is where the browser goes, back in the app (with `error=access_denied` on deny); go there once. 403 `not_member`, 409 `workspace_paused` or `request_used`, 410 `request_expired`.",
       request: {
         params: RequestParams,
-        body: body(
-          z.object({ decision: z.enum(["allow", "deny"]), orgId: z.uuid().optional(), access: Access.optional() }),
-        ),
+        body: objectBody({
+          decision: z.enum(["allow", "deny"]),
+          orgId: scalar.optionalUuid,
+          access: Access.optional(),
+        }),
       },
-      responses: { 200: json(z.object({ redirectTo: z.string() })), 410: errorResponse("Expired"), ...errors },
+      responses: { 200: json(z.object({ redirectTo: scalar.text })), 410: errorResponse("Expired"), ...errors },
     },
     async (c) => {
       try {
@@ -182,7 +180,7 @@ export function appRoutes(deps: AppDeps) {
       description:
         "Yours in this workspace; `all=1` everyone's, with `person` on each (needs `manage_members`). Expired personal tokens are left out.",
       request: { params: OrgParams, query: z.object({ all: z.enum(["1", "0"]).optional() }) },
-      responses: { 200: json(AppsList), ...errors },
+      responses: returns.ok(AppsList),
     },
     async (c) => {
       const { orgId } = c.req.valid("param");
@@ -203,8 +201,8 @@ export function appRoutes(deps: AppDeps) {
     {
       summary: "Disconnect an app",
       description: "It loses access now. Yours, or anyone's with `manage_members` (they aren't told).",
-      request: { params: OrgParams.extend({ grantId: z.uuid() }) },
-      responses: { ...noContent, ...errors },
+      request: { params: OrgParams.extend({ grantId: scalar.uuid }) },
+      responses: returns.done,
     },
     async (c) => {
       const { orgId, grantId } = c.req.valid("param");
@@ -221,30 +219,20 @@ export function appRoutes(deps: AppDeps) {
         "For scripts and apps without OAuth sign-in: `Authorization: Bearer agp_…` on `/mcp`, in this workspace only. `secret` is returned here once. At most 10 live per person and workspace (409 `token_limit`). One with no expiry (`expiresInDays: null`) needs a sign-in in the last 10 minutes (403 `reauth.sign_in`): only a password reset or a revoke would end it, so a session alone can't make one.",
       request: {
         params: OrgParams,
-        body: body(
-          z.object({
-            name: z.string().trim().min(1).max(60),
-            access: Access,
-            expiresInDays: z
-              .union([
-                z.literal(TOKEN_EXPIRY_DAYS[0]),
-                z.literal(TOKEN_EXPIRY_DAYS[1]),
-                z.literal(TOKEN_EXPIRY_DAYS[2]),
-              ])
-              .nullable(),
-          }),
-        ),
+        body: objectBody({
+          name: z.string().trim().min(1).max(60),
+          access: Access,
+          expiresInDays: z
+            .union([z.literal(TOKEN_EXPIRY_DAYS[0]), z.literal(TOKEN_EXPIRY_DAYS[1]), z.literal(TOKEN_EXPIRY_DAYS[2])])
+            .nullable(),
+        }),
       },
-      responses: {
-        201: json(
-          z.object({
-            token: z.object({ id: z.string(), name: z.string(), access: Access, expiresAt: z.string().nullable() }),
-            secret: z.string(),
-          }),
-          "Created",
-        ),
-        ...errors,
-      },
+      responses: returns.created(
+        z.object({
+          token: z.object({ id: scalar.text, name: scalar.text, access: Access, expiresAt: scalar.nullableText }),
+          secret: scalar.text,
+        }),
+      ),
     },
     async (c) => {
       const { orgId } = c.req.valid("param");
@@ -270,8 +258,8 @@ export function appRoutes(deps: AppDeps) {
     {
       summary: "Revoke a personal token",
       description: "It stops working now. Yours, or anyone's with `manage_members`.",
-      request: { params: OrgParams.extend({ grantId: z.uuid() }) },
-      responses: { ...noContent, ...errors },
+      request: { params: OrgParams.extend({ grantId: scalar.uuid }) },
+      responses: returns.done,
     },
     async (c) => {
       const { orgId, grantId } = c.req.valid("param");

@@ -8,23 +8,16 @@ import { type Drawing, drawWithMermaid, mermaidDrawable, mermaidRunsApart, svgDr
 /** Source → SVG markup in the page's theme. Swappable for tests (the real one needs a browser layout engine). */
 export type MermaidRenderer = (id: string, source: string, dark: boolean) => Promise<string>;
 
-let renderer: MermaidRenderer = drawWithMermaid;
-let runsApart = mermaidRunsApart;
 let counter = 0;
-/** One drawing at a time: mermaid keeps its settings (the theme) in one global, read while it draws. */
-let queue: Promise<void> = Promise.resolve();
+// Mermaid reads global theme settings while drawing. Serialize work per renderer and cache both successes and failures.
+function drawingSession(renderer: MermaidRenderer, runsApart: typeof mermaidRunsApart) {
+  return { renderer, runsApart, queue: Promise.resolve(), drawn: new Map<string, Drawing | null>() };
+}
+let session = drawingSession(drawWithMermaid, mermaidRunsApart);
 
-/**
- * Diagrams already drawn, by theme and source, and those mermaid couldn't draw (null): shown again (the streamed answer
- * giving way to the message, a page opened again) they show at once, and mermaid isn't asked again.
- */
-const drawn = new Map<string, Drawing | null>();
-
-/** Tests: a renderer in mermaid's place (null for mermaid), and whether it draws unasked (see `mermaidRunsApart`). */
+/** A previous test's slow drawing must neither block the new renderer nor populate its cache. */
 export function setMermaidRenderer(next: MermaidRenderer | null, apart = true) {
-  renderer = next ?? drawWithMermaid;
-  runsApart = next ? async () => apart : mermaidRunsApart;
-  drawn.clear();
+  session = next ? drawingSession(next, async () => apart) : drawingSession(drawWithMermaid, mermaidRunsApart);
 }
 
 /**
@@ -34,6 +27,8 @@ export function setMermaidRenderer(next: MermaidRenderer | null, apart = true) {
  * (`mermaidRunsApart`) a diagram waits for the viewer: `asked`, or `draw` while it's set.
  */
 function useMermaid(source: string, asked = false): { drawing: Drawing | null | undefined; draw?: () => void } {
+  const current = session;
+  const { drawn, renderer, runsApart } = current;
   const dark = useDarkTheme();
   const key = `${dark ? "dark" : "light"}\n${source}`;
   const drawable = mermaidDrawable(source);
@@ -54,7 +49,7 @@ function useMermaid(source: string, asked = false): { drawing: Drawing | null | 
     }
     let live = true;
     const timer = setTimeout(() => {
-      queue = queue.then(async () => {
+      current.queue = current.queue.then(async () => {
         // Checked when its turn comes: the block may be gone, another one may have drawn the same diagram, or one
         // before it may have timed out.
         if (!live) return;

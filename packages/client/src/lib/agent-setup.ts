@@ -15,7 +15,7 @@ import { isContextLimit } from "./context-limits";
 import { firstName } from "./format";
 import { planLabel, planOfAccount } from "./no-ai";
 import { planModel, planOf } from "./plans";
-import { isAuto } from "./providers";
+import { isAuto, modelById } from "./providers";
 
 /*
  * One agent's "Quem pensa" and its Autonomia on others (ADR 0094), the same on the web (a dialog over "Quem pensa")
@@ -188,7 +188,7 @@ export function newAgentStartText(
   if (start.brain === "model") {
     const model = isAuto(start.model)
       ? t("brain.auto.label")
-      : (o.models.find((m) => m.id === start.model)?.label ?? start.model);
+      : (modelById(o.models, start.model)?.label ?? start.model);
     return [model, ...autonomy].join(" · ");
   }
   const option = o.machines.find((m) => m.machineId === start.machineId)?.options.find((x) => x.kind === start.brain);

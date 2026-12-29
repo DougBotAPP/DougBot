@@ -5,9 +5,8 @@ import {
   computerLine,
   type DeviceFilter,
   type DeviceRow,
-  deviceCounts,
+  deviceDirectory,
   deviceName,
-  deviceRows,
   iosOf,
   iphoneOverWifi,
   joinFacts,
@@ -30,7 +29,7 @@ import {
   Toolbar,
 } from "@dougbot/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { memo, useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentComputersCard } from "@/components/AgentComputer";
 import { AccountComputersCard } from "@/components/computer/CrossMachine";
@@ -74,11 +73,15 @@ export function DevicesSection({ start }: { start?: ConnectStart | null }) {
   const [renaming, setRenaming] = useState<Target | null>(null);
   const [removing, setRemoving] = useState<Target | null>(null);
   const canConnect = can(org, "pair_computers");
-  const list = devices.data?.devices ?? [];
-  const counts = deviceCounts(list);
-  const rows = deviceRows(list, filter, query);
-  const fix = (phone: PhoneDevice, host: ComputerDevice | null) =>
-    setConnect({ step: phone.platform === "ios" ? "iphone" : "android", hostId: host?.id ?? null });
+  const list = devices.data?.devices;
+  const directory = useMemo(() => deviceDirectory(list), [list]);
+  const { counts } = directory;
+  const rows = directory.rows(filter, query);
+  const fix = useCallback(
+    (phone: PhoneDevice, host: ComputerDevice | null) =>
+      setConnect({ step: phone.platform === "ios" ? "iphone" : "android", hostId: host?.id ?? null }),
+    [],
+  );
 
   return (
     <>
@@ -130,10 +133,10 @@ export function DevicesSection({ start }: { start?: ConnectStart | null }) {
             {rows.map((row) => (
               <DeviceRowView
                 key={`${row.kind}-${row.device.id}`}
-                row={row}
+                {...row}
                 onFix={fix}
-                onRename={(target) => setRenaming(target)}
-                onRemove={(target) => setRemoving(target)}
+                onRename={setRenaming}
+                onRemove={setRemoving}
               />
             ))}
           </List>
@@ -166,7 +169,7 @@ export function DevicesSection({ start }: { start?: ConnectStart | null }) {
         ))}
       {edition === "selfhost" && <HostComputerCard onlyOff />}
       {(edition === "selfhost" ||
-        (edition === "cloud" && list.some((device) => device.machineKind === "connected"))) && <AgentComputersCard />}
+        (edition === "cloud" && list?.some((device) => device.machineKind === "connected"))) && <AgentComputersCard />}
       <AccountComputersCard onUse={(existing) => setConnect({ step: "computer", existing })} />
       <p className="page__note">
         <HelpLink slug="computers">{t("devices.how")}</HelpLink>
@@ -221,20 +224,16 @@ function JoinRow({ request: r, onLetJoin }: { request: DeviceJoinRequest; onLetJ
  * One row: portrait, name over what it is, the state over its detail, whose it is over who can use it, and its menu.
  * A phone under its host is indented and drawn from it.
  */
-export function DeviceRowView({
-  row,
-  onFix,
-  onRename,
-  onRemove,
-  onHostPage = false,
-}: {
-  row: DeviceRow;
-  /** On its computer's page: the line doesn't name the computer again. */
-  onHostPage?: boolean;
-  onFix: (phone: PhoneDevice, host: ComputerDevice | null) => void;
-  onRename: (target: Target) => void;
-  onRemove: (target: Target) => void;
-}) {
+export const DeviceRowView = memo(function DeviceRowView(
+  row: DeviceRow & {
+    /** On its computer's page: the line doesn't name the computer again. */
+    onHostPage?: boolean;
+    onFix: (phone: PhoneDevice, host: ComputerDevice | null) => void;
+    onRename: (target: Target) => void;
+    onRemove: (target: Target) => void;
+  },
+) {
+  const { onFix, onRename, onRemove, onHostPage = false } = row;
   const { t, i18n } = useTranslation();
   const { org, me } = useOrg();
   const stop = useStopPhone(org.id);
@@ -362,7 +361,7 @@ export function DeviceRowView({
       </span>
     </div>
   );
-}
+});
 
 /** Rename from a row's menu or a device's page. */
 export function DeviceRenameDialog({ target, onClose }: { target: Target | null; onClose: () => void }) {

@@ -1,39 +1,32 @@
+import { keys, type Message, type MessageConsultation, type RunConsultation, useConsultations } from "@dougbot/client";
 import {
-  keys,
-  type Message,
-  type MessageConsultation,
-  type RunConsultation,
-  useConsultationConversation,
-  useConsultations,
-} from "@dougbot/client";
-import {
-  asExchanges,
-  buildConsultationTree,
   type ConsultationTreeNode,
-  type ConsultLineState,
   type ConsultNoticeFold,
   type ConsultPairItem,
   consultAskedKey,
+  consultationIndex,
   consultBlocksNearEnd,
-  consultLineKey,
+  consultLineLabel,
   consultLineState,
   consultNoticeFolds,
   consultPair,
+  consultPairSummary,
+  consultTreeDetails,
+  consultTreeSummary,
   formatDurationMs,
   formatTokenCount,
-  groupsByRun,
   openableConsultation,
-  pairItemOf,
   type RelayedAnswer,
   relayedAnswers,
+  replyConsultItems,
   subtreeConsultations,
+  visibleHandoffs,
 } from "@dougbot/client/lib/consult-group";
 import { consultSubject, consultTimeText, previewOf, withoutRelayLine } from "@dougbot/client/lib/consultations";
 import { joinNames, namesText } from "@dougbot/client/lib/format";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { cx, Icon, Tip } from "@dougbot/ui";
-import { useQueryClient } from "@tanstack/react-query";
-import type { TFunction } from "i18next";
+import { replaceEqualDeep, useQueryClient } from "@tanstack/react-query";
 import {
   createContext,
   type ReactNode,
@@ -63,6 +56,7 @@ export interface ConsultGroups {
   byRun: Map<string, RunConsultation[]>;
   /** Every question the list has: a reply's `meta.consulted` adds only those it doesn't. */
   listed: ReadonlySet<string>;
+  handoffs: ReadonlySet<string>;
   /** How each answer's notice draws: hidden under a reply close by, one line to a reply farther up, its card. */
   folds: ReadonlyMap<string, ConsultNoticeFold>;
   /** Runs whose reply shows their questions near the end: the working line doesn't say them again. */
@@ -85,6 +79,7 @@ const EMPTY: ConsultGroups = {
   all: [],
   byRun: new Map(),
   listed: new Set(),
+  handoffs: new Set(),
   folds: new Map(),
   nearEnd: new Set(),
   live: new Set(),
@@ -203,17 +198,10 @@ export function useConsultGroups(
     void qc.invalidateQueries({ queryKey: keys.consultations(org.id, channelId) });
     void qc.invalidateQueries({ queryKey: keys.channelThreads(org.id, channelId, "all") });
   });
-  // Its own memo: opening a question doesn't hand every row a new map.
-  const helping = useMemo(() => {
-    const out = new Map<string, RunConsultation>();
-    // Latest first: a run answering two questions says the latest.
-    for (const c of list.data ?? []) if (c.consultedRunId && !out.has(c.consultedRunId)) out.set(c.consultedRunId, c);
-    return out;
-  }, [list.data]);
+  const relayed = useMemo(() => relayedAnswers(rows, list.data ?? []), [rows, list.data]);
   return useMemo(() => {
     const raw = list.data ?? [];
-    const all = asExchanges(raw);
-    const relayed = relayedAnswers(rows, raw);
+    const { exchanges: all, byRun, topIds: listed, helping } = consultationIndex(list.data);
     // A reply's `meta.consulted` row still shows pressed while its question is open beside the conversation.
     if (all.length === 0) {
       if (open === null && live.size === 0 && relayed.relayed.size === 0) return EMPTY;
@@ -221,8 +209,9 @@ export function useConsultGroups(
     }
     return {
       all: raw,
-      byRun: groupsByRun(all),
-      listed: new Set(all.map((c) => c.id)),
+      byRun,
+      listed,
+      handoffs: visibleHandoffs(rows, all),
       folds: consultNoticeFolds(rows, all, live),
       nearEnd: new Set([...consultBlocksNearEnd(rows, all)].filter((runId) => !live.has(runId))),
       live,
@@ -230,16 +219,10 @@ export function useConsultGroups(
       helping,
       ...relayed,
     };
-  }, [list.data, rows, live, open, helping]);
+  }, [list.data, rows, live, open, relayed]);
 }
 
-/** A question's state in words, in the dialog and in place ("A Iris espera uma aprovação"). */
-export const consultLineLabel = (
-  t: TFunction,
-  state: ConsultLineState,
-  c: Pick<RunConsultation, "waiting" | "kind">,
-  to: ReturnType<typeof agentGrammar>,
-) => t(consultLineKey(state, c), { name: to.name, context: to.context });
+export { consultLineLabel } from "@dougbot/client/lib/consult-group";
 
 const NO_ITEMS: ConsultPairItem[] = [];
 
@@ -249,20 +232,6 @@ const NO_ITEMS: ConsultPairItem[] = [];
  * for the run's reply (the working line says them meanwhile).
  * `reached`: hand-offs the message's reach lines show (`reachHandoffs`), left out here.
  */
-function computeReplyConsults(
-  groups: ConsultGroups,
-  runId: string | null | undefined,
-  consulted: readonly MessageConsultation[],
-  saved: boolean,
-  reached: ReadonlySet<string>,
-): ConsultPairItem[] {
-  if (saved && runId && groups.live.has(runId)) return NO_ITEMS;
-  const all = (runId && groups.byRun.get(runId)) || NO_ITEMS;
-  const run = reached.size === 0 ? all : all.filter((c) => !reached.has(c.id));
-  const extra = consulted.filter((c) => !groups.listed.has(c.consultationId)).map(pairItemOf);
-  return extra.length === 0 ? run : [...run, ...extra];
-}
-
 export function useReplyConsults(
   runId: string | null | undefined,
   consulted: readonly MessageConsultation[],
@@ -272,41 +241,22 @@ export function useReplyConsults(
   const store = useContext(ConsultGroupsContext);
   const prevRef = useRef<ConsultPairItem[]>(NO_ITEMS);
   const getSnapshot = () => {
-    const next = computeReplyConsults(store.get(), runId, consulted, saved, reached);
-    const prev = prevRef.current;
-    if (
-      prev.length === next.length &&
-      prev.every((item, idx) => {
-        const other = next[idx];
-        return (
-          item === other ||
-          (other !== undefined &&
-            item.id === other.id &&
-            item.status === other.status &&
-            item.question === other.question &&
-            item.answer === other.answer &&
-            item.waiting === other.waiting)
-        );
-      })
-    ) {
-      return prev;
-    }
-    prevRef.current = next;
-    return next;
+    const groups = store.get();
+    const next =
+      saved && runId && groups.live.has(runId)
+        ? NO_ITEMS
+        : replyConsultItems(
+            runId ? groups.byRun.get(runId) : undefined,
+            groups.listed,
+            consulted,
+            reached,
+            groups.handoffs,
+          );
+    // Waiting clocks, participants and usage can change even when the words stay the same.
+    prevRef.current = replaceEqualDeep(prevRef.current, next);
+    return prevRef.current;
   };
   return useSyncExternalStore(store.subscribe, getSnapshot, getSnapshot);
-}
-
-/**
- * The conversation's question with this id (a hand-off a reach line shows): from its list, or, older than the list
- * goes back, on its own.
- */
-export function useConsultById(channelId: string, id: string | undefined): RunConsultation | null {
-  const { org } = useOrg();
-  const list = useConsultations(org.id, channelId, Boolean(id));
-  const listed = useMemo(() => (id && list.data?.find((c) => c.id === id)) || null, [list.data, id]);
-  const alone = useConsultationConversation(org.id, channelId, id && list.isSuccess && !listed ? id : null);
-  return listed ?? alone.data?.consultation ?? null;
 }
 
 /**
@@ -328,15 +278,10 @@ export function ConsultPairRow({ askerId, items }: { askerId: string; items: rea
   const allConsultations = useAllConsultations();
   const [open, setOpen] = useState(false);
   const [treeOpen, setTreeOpen] = useState(false);
-  const subtree = useMemo(() => {
-    const raw = items.filter((c): c is RunConsultation => "createdAt" in c && Boolean(openableConsultation(c.id)));
-    if (raw.length === 0) return [];
-    return allConsultations.length > 0 ? subtreeConsultations(raw, allConsultations) : raw;
-  }, [items, allConsultations]);
-  const treeNodes = useMemo(() => buildConsultationTree(subtree), [subtree]);
-  const nestedCount = Math.max(0, subtree.length - items.length);
-  const totalTokens = useMemo(() => treeNodes.reduce((sum, n) => sum + n.totalTokens, 0), [treeNodes]);
-  const live = items.some((c) => c.status === "open") || treeNodes.some((n) => n.anyOpen);
+  const { subtree, nestedCount, totalTokens, live } = useMemo(
+    () => consultPairSummary(items, allConsultations),
+    [items, allConsultations],
+  );
   const now = useNow(live);
   // The consulted agent's card here waits on me: the row says so (amber) before the list hears the run park, and a
   // click goes to the card (ADR 0095 addendum).
@@ -423,7 +368,7 @@ export function ConsultPairRow({ askerId, items }: { askerId: string; items: rea
           <Icon name={openConsultation ? "chevronRight" : "chevronDown"} size={14} className="consult-pair__chev" />
         </button>
       </Tip>
-      {openConsultation && treeNodes.length > 0 && (
+      {openConsultation && subtree.length > 0 && (
         <button
           type="button"
           className="consult-pair__tree-btn"
@@ -441,7 +386,7 @@ export function ConsultPairRow({ askerId, items }: { askerId: string; items: rea
           </span>
         </button>
       )}
-      {treeOpen && openConsultation && treeNodes.length > 0 && (
+      {treeOpen && openConsultation && subtree.length > 0 && (
         <div className="consult-pair__tree-wrap">
           <ConsultExecutionTree items={subtree} onOpen={(id) => openConsultation(id, subtree)} compact />
         </div>
@@ -539,27 +484,6 @@ export function LiveConsultTree() {
   );
 }
 
-function statusPillInfo(
-  t: TFunction,
-  state: ConsultLineState,
-): { label: string; tone: "live" | "wait" | "bad" | "done" } {
-  switch (state) {
-    case "answered":
-      return { label: t("chat.consultTree.statusDone"), tone: "done" };
-    case "failed":
-      return { label: t("chat.consultTree.statusFailed"), tone: "bad" };
-    case "expired":
-      return { label: t("chat.consultTree.statusExpired"), tone: "bad" };
-    case "waiting":
-    case "offline":
-    case "handedOn":
-    case "queued":
-      return { label: t("chat.consultTree.statusWaiting"), tone: "wait" };
-    default:
-      return { label: t("chat.consultTree.statusRunning"), tone: "live" };
-  }
-}
-
 /**
  * Expandable visual execution tree for agent-to-agent handoffs: shows initiating → receiving agents,
  * parallel & nested branches, status, execution duration, token consumption, purpose, and returned result.
@@ -580,12 +504,9 @@ export function ConsultExecutionTree({
   compact?: boolean;
 }) {
   const { t } = useTranslation();
-  const nodes = useMemo(() => buildConsultationTree(items), [items]);
-  const anyOpen = nodes.some((n) => n.anyOpen);
+  const { nodes, anyOpen, totalCount, totalTokens } = useMemo(() => consultTreeSummary(items), [items]);
   const now = useNow(anyOpen);
   if (nodes.length === 0) return null;
-  const totalCount = nodes.reduce((sum, n) => sum + n.totalCount, 0);
-  const totalTokens = nodes.reduce((sum, n) => sum + n.totalTokens, 0);
   return (
     <section className={cx("ctree", compact && "ctree--compact")} aria-label={title ?? t("chat.consultTree.title")}>
       <div className="ctree__head">
@@ -638,18 +559,7 @@ function ConsultTreeBranch({
   const c = node.item;
   const fromName = dir.agentById.get(c.agentId)?.name ?? t("channel.unknownAgent");
   const toName = dir.agentById.get(c.consultedAgentId)?.name ?? t("channel.unknownAgent");
-  const state = consultLineState(c, now);
-  const pill = statusPillInfo(t, state);
-  const durationMs =
-    c.durationMs ??
-    (c.status === "open"
-      ? Math.max(0, now - Date.parse(c.createdAt))
-      : c.answeredAt
-        ? Math.max(0, Date.parse(c.answeredAt) - Date.parse(c.createdAt))
-        : null);
-  const purpose = withoutRelayLine(c.question).trim();
-  const result = c.answer?.trim() || null;
-  const progress = c.status === "open" ? c.progress : null;
+  const { label, tone, durationMs, purpose, result, progress } = consultTreeDetails(c, now);
   const selected = selectedId === c.id;
   return (
     <li>
@@ -674,7 +584,7 @@ function ConsultTreeBranch({
             </span>
           </span>
           <span className="ctree__meta">
-            <span className={cx("ctree__pill", `ctree__pill--${pill.tone}`)}>{pill.label}</span>
+            <span className={cx("ctree__pill", `ctree__pill--${tone}`)}>{t(label)}</span>
             {durationMs !== null && <span className="ctree__stat">{formatDurationMs(durationMs)}</span>}
             {c.usage && c.usage.tokens > 0 && (
               <span className="ctree__stat">

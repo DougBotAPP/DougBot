@@ -5,11 +5,11 @@ import { actingFor } from "./audit-chain";
 import { stopRun } from "./cancel";
 import { endChannelWork, markChannelDeleted } from "./channel-deletion";
 import { ForbiddenError } from "./errors";
-import { canSee, findVisible, publishToTaskReaders, taskAudienceOf, tiedPeople } from "./issues";
+import { findVisible, publishToTaskReaders, stepsOf, taskAudienceOf, tiedPeople } from "./issues";
 import { clearIssueNotifications } from "./notifications";
 import { can, requireActiveMembership } from "./organizations";
 import { ACTIVE_RUN_STATUSES } from "./run-inbox";
-import { enqueueIndex } from "./search";
+import { enqueueIndexes } from "./search";
 
 const { agentRuns, agentWorks, calendarEvents, channels, issues, wikiLinks } = schema;
 
@@ -26,25 +26,6 @@ function mayDelete(membership: Parameters<typeof can>[0], issue: IssueRow, userI
   return can(membership, "administrator");
 }
 
-/** Its steps, all the way down, that `userId` can see; a step they can't see stays, as a task of its own. */
-async function visibleSteps(deps: AgentDeletionDeps, userId: string, root: IssueRow) {
-  const found: IssueRow[] = [];
-  let parents = [root.id];
-  while (parents.length > 0) {
-    const rows = await deps.db
-      .select()
-      .from(issues)
-      .where(and(eq(issues.orgId, root.orgId), inArray(issues.parentIssueId, parents)));
-    const seen = new Set([root.id, ...found.map((r) => r.id)]);
-    const next: IssueRow[] = [];
-    for (const r of rows)
-      if (!seen.has(r.id) && (await canSee(deps.db, { type: "person", userId }, r.orgId, r))) next.push(r);
-    found.push(...next);
-    parents = next.map((r) => r.id);
-  }
-  return found;
-}
-
 /**
  * Deletes a task for good, with its steps and its conversation (`channel.delete` takes what that held). What an agent
  * is doing on it stops first, as if the person pressed stop, so the work's end still reaches where it was asked. Its
@@ -56,7 +37,7 @@ export async function deleteIssue(deps: AgentDeletionDeps, userId: string, orgId
   const issue = await findVisible(db, { type: "person", userId }, orgId, { id: issueId });
   if (!mayDelete(membership, issue, userId))
     throw new ForbiddenError("Only who created this task or an administrator can delete it", "issue.delete_forbidden");
-  const gone = [issue, ...(await visibleSteps(deps, userId, issue))];
+  const gone = [issue, ...(await stepsOf(db, issue, userId))];
   const ids = gone.map((r) => r.id);
   const rooms = gone.flatMap((r) => (r.conversationChannelId ? [r.conversationChannelId] : []));
 
@@ -99,7 +80,7 @@ export async function deleteIssue(deps: AgentDeletionDeps, userId: string, orgId
       .delete(wikiLinks)
       .where(and(eq(wikiLinks.orgId, orgId), eq(wikiLinks.fromType, "issue"), inArray(wikiLinks.fromId, ids)));
     await tx.delete(issues).where(and(eq(issues.orgId, orgId), inArray(issues.id, ids)));
-    for (const id of ids) await enqueueIndex(tx, { orgId, kind: "issue", sourceId: id });
+    await enqueueIndexes(tx, orgId, "issue", ids);
     await recordAudit(tx, {
       orgId,
       ...actingFor(userId),
@@ -112,10 +93,9 @@ export async function deleteIssue(deps: AgentDeletionDeps, userId: string, orgId
   await clearIssueNotifications(deps, orgId, ids);
   const tied = await tiedPeople(db, gone);
   for (const r of gone)
-    await publishToTaskReaders(
-      deps,
-      orgId,
-      { channelId: r.channelId, audience: taskAudienceOf(r, tied) },
-      { type: "issue.deleted", issueId: r.id, number: r.number },
-    );
+    await publishToTaskReaders(deps, orgId, taskAudienceOf(r, tied), {
+      type: "issue.deleted",
+      issueId: r.id,
+      number: r.number,
+    });
 }

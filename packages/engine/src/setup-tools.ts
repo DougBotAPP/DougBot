@@ -19,13 +19,12 @@ import { matchAiAccount } from "./ai-account-match";
 import type { AiStatusDeps } from "./ai-status";
 import { LOOK_INPUT_SCHEMA } from "./appearance";
 import { listApprovals } from "./approvals";
-import { addChannelMember, createChannel, listChannels } from "./channels";
+import { addChannelMember, createChannel, listChannelSummaries } from "./channels";
 import { findMember } from "./chat-tools";
-import { connectsViaComposio, unavailableWhy } from "./connectors/apps-catalog";
-import { CONNECTOR_CATALOG } from "./connectors/catalog";
-import { connectorListing, type ServerCatalog } from "./connectors/listing";
-import { MCP_PRESETS, presetForServer } from "./connectors/presets";
-import { CONNECTOR_NAMES } from "./connectors/sites";
+import { catalogConnector, connectsViaComposio, unavailableWhy } from "./connectors/apps-catalog";
+import type { ServerCatalog } from "./connectors/listing";
+import { presetForServer } from "./connectors/presets";
+import { connectorSlug as slug } from "./connectors/sites";
 import { cardPlace, NO_PERSON_READS } from "./consultations";
 import { ownWords } from "./context/learn";
 import { decideProposal, proposeSettings, type SettingsProposalCard } from "./context/proposals";
@@ -50,6 +49,7 @@ import { OFFER_ANSWERS_TOOL, PROPOSE_TEAM_SCHEMA_PERSONAL, PROPOSE_TEAM_TOOL, te
 import { SET_TEAM_WEEK_TOOL } from "./team-week";
 import { OFFER_CONNECT_APP_TOOL } from "./tools/connector-first";
 import { APPROVAL_TTL_MS } from "./tools/gateway";
+import { failed, str, withToolErrors } from "./tools/output";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
 import {
   actNow,
@@ -241,37 +241,9 @@ export interface OpenPageCard {
   params: { page: AppPage; agentId?: string; channelId?: string; why: string };
 }
 
-const str = (v: unknown) => (typeof v === "string" ? v : "");
-const slug = (v: string) =>
-  v
-    .normalize("NFD")
-    .replace(/\p{M}/gu, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "");
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-/**
- * A catalog connector or one-click MCP server by its id, its name ("GitHub", "google-drive") or what it does when a
- * preset answers to that (`McpPreset.aliases`: "geração de mídia"). With `server`, as this
- * server's "Conectar um app" lists it, whether it connects here (`soon`: its vendor hasn't approved DougBot).
- */
-export function catalogConnector(
-  name: string,
-  server?: ServerCatalog,
-): { id: string; label: string; available: boolean; soon: boolean } | null {
-  const key = slug(name);
-  if (!key) return null;
-  const all = server
-    ? connectorListing(server)
-    : [...Object.values(CONNECTOR_CATALOG), ...MCP_PRESETS].map((c) => ({ ...c, available: true, soon: false }));
-  const byAlias = MCP_PRESETS.find((p) => p.aliases?.some((a) => slug(a) === key))?.id;
-  const hit =
-    all.find((c) => slug(c.id) === key) ??
-    all.find((c) => slug(c.label) === key) ??
-    (byAlias ? all.find((c) => c.id === byAlias) : undefined) ??
-    all.find((c) => CONNECTOR_NAMES[c.id]?.some((n) => slug(n) === key));
-  return hit ? { id: hit.id, label: hit.label, available: hit.available, soon: hit.soon } : null;
-}
+export { catalogConnector };
 
 /** Names of what "Conectar um app" connects outside the catalog list: a mailbox (Email) or a database. */
 const MAILBOX_NAMES = new Set([
@@ -310,10 +282,6 @@ export async function whoActs(ctx: ToolContext, userId: string | null, permissio
 
 /** A card with no place (`cardPlace`): nobody would see it. */
 export const NOBODY_READS: ToolOutput = { content: NO_PERSON_READS, isError: true };
-const failed = (error: unknown): ToolOutput => ({
-  content: `Failed: ${error instanceof Error ? error.message : String(error)}`,
-  isError: true,
-});
 const noAgents = async (ctx: ToolContext, missing: string[]): Promise<ToolOutput> => ({
   content: await noAgentText(ctx, missing),
   isError: true,
@@ -1377,8 +1345,9 @@ function rightHandCards(deps: { pubsub?: PubSub }): ToolDefinition[] {
           if (page === "channel") {
             const forUserId = await personBehindCall(ctx);
             const name = str(input.channel).trim().replace(/^#/, "").toLowerCase();
-            const seen = forUserId ? await listChannels(ctx.db, forUserId, ctx.orgId) : [];
-            const channel = seen.find((c) => c.name === name);
+            const [channel] = forUserId
+              ? await listChannelSummaries(ctx.db, forUserId, ctx.orgId, { name, limit: 1 })
+              : [];
             if (!channel) return { content: `They see no channel #${name}.`, isError: true };
             params.channelId = channel.id;
           }
@@ -1428,49 +1397,45 @@ function rightHandCards(deps: { pubsub?: PubSub }): ToolDefinition[] {
         },
         additionalProperties: false,
       },
-      async execute(input, ctx) {
-        try {
-          const forUserId = await personBehindCall(ctx);
-          if (!forUserId) return { content: "Only a person's request changes their card.", isError: true };
-          const admin = can(await getMembership(ctx.db, forUserId, ctx.orgId), "administrator");
-          // Only the day's card comes to someone who administers nothing.
-          const card = input.card === "day" || input.card === "week" ? input.card : admin ? null : "day";
-          if (card === "week" && !admin)
-            return { content: "The weekly card is for admins. They get the daily one: use card: day.", isError: true };
-          if (typeof input.hour === "number" && !card)
-            return { content: "Say which card the hour is for: card: day or card: week.", isError: true };
-          const day = WEEK_DAYS.indexOf(str(input.day) as (typeof WEEK_DAYS)[number]);
-          const patch: LodiPrefsPatch = {
-            ...(typeof input.off === "boolean" && card !== "day" ? { weekOff: input.off } : {}),
-            ...(typeof input.off === "boolean" && card !== "week" ? { dayOff: input.off } : {}),
-            ...(day >= 0 ? { day } : {}),
-            ...(typeof input.hour === "number" ? { [card === "day" ? "dayHour" : "weekHour"]: input.hour } : {}),
-            ...Object.fromEntries(
-              ownSwitches.flatMap((o) => (typeof input[o.input] === "boolean" ? [[o.pref, !input[o.input]]] : [])),
-            ),
-          };
-          const next = await setLodiPrefs(ctx.db, ctx.orgId, forUserId, patch);
-          return {
-            content: [
-              "Saved, for them only.",
-              next.dayOff
-                ? "Daily summary: off."
-                : `Daily summary: every day at ${next.dayHour}:00 (${next.dayTimezone}), on days with something to say.`,
-              !admin
-                ? ""
-                : next.weekOff
-                  ? "Weekly card: off."
-                  : `Weekly card: every ${WEEK_DAYS[next.day]} at ${next.weekHour}:00 (${next.timezone}), when there is something to say.`,
-              ...ownSwitches.map((o) => `${o.name}: ${next[o.pref] ? "off" : "on"}.`),
-              "They can change each in Settings › Lodi.",
-            ]
-              .filter(Boolean)
-              .join(" "),
-          };
-        } catch (error) {
-          return failed(error);
-        }
-      },
+      execute: withToolErrors(async (input, ctx) => {
+        const forUserId = await personBehindCall(ctx);
+        if (!forUserId) return { content: "Only a person's request changes their card.", isError: true };
+        const admin = can(await getMembership(ctx.db, forUserId, ctx.orgId), "administrator");
+        // Only the day's card comes to someone who administers nothing.
+        const card = input.card === "day" || input.card === "week" ? input.card : admin ? null : "day";
+        if (card === "week" && !admin)
+          return { content: "The weekly card is for admins. They get the daily one: use card: day.", isError: true };
+        if (typeof input.hour === "number" && !card)
+          return { content: "Say which card the hour is for: card: day or card: week.", isError: true };
+        const day = WEEK_DAYS.indexOf(str(input.day) as (typeof WEEK_DAYS)[number]);
+        const patch: LodiPrefsPatch = {
+          ...(typeof input.off === "boolean" && card !== "day" ? { weekOff: input.off } : {}),
+          ...(typeof input.off === "boolean" && card !== "week" ? { dayOff: input.off } : {}),
+          ...(day >= 0 ? { day } : {}),
+          ...(typeof input.hour === "number" ? { [card === "day" ? "dayHour" : "weekHour"]: input.hour } : {}),
+          ...Object.fromEntries(
+            ownSwitches.flatMap((o) => (typeof input[o.input] === "boolean" ? [[o.pref, !input[o.input]]] : [])),
+          ),
+        };
+        const next = await setLodiPrefs(ctx.db, ctx.orgId, forUserId, patch);
+        return {
+          content: [
+            "Saved, for them only.",
+            next.dayOff
+              ? "Daily summary: off."
+              : `Daily summary: every day at ${next.dayHour}:00 (${next.dayTimezone}), on days with something to say.`,
+            !admin
+              ? ""
+              : next.weekOff
+                ? "Weekly card: off."
+                : `Weekly card: every ${WEEK_DAYS[next.day]} at ${next.weekHour}:00 (${next.timezone}), when there is something to say.`,
+            ...ownSwitches.map((o) => `${o.name}: ${next[o.pref] ? "off" : "on"}.`),
+            "They can change each in Settings › Lodi.",
+          ]
+            .filter(Boolean)
+            .join(" "),
+        };
+      }),
     },
   ];
 }

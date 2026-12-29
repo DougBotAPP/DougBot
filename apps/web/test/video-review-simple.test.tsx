@@ -72,12 +72,12 @@ const review = (over: Partial<VideoReview> = {}): VideoReview => ({
   ...over,
 });
 
-const go = async (r: VideoReview, advanced = false, studio = false) => {
+const go = async (r: VideoReview, advanced = false, studio = false, get = () => structuredClone(r)) => {
   const api = createFakeApi(withChatPrefs(seedState(), advanced ? { advanced: true } : {})) as ApiClient;
   const calls: string[] = [];
   api.videoReviews = {
     list: async () => ({ reviews: [r] }),
-    get: async () => structuredClone(r),
+    get: async () => get(),
     updateScenes: async (_o, _r, input) => {
       const row = r.versions.find((v) => v.version === input.version);
       if (!row) throw new Error("Missing version");
@@ -174,8 +174,8 @@ test("a tap on the picture opens the box at that second, the microphone ready bu
 });
 
 // A square frame in a wide player. Its visible edges on the page are (200, 50) and (400, 250).
-async function squareFrame(r = review()) {
-  const { main, api } = await go(r, false, true);
+async function squareFrame(r = review(), get?: () => VideoReview) {
+  const { main, api } = await go(r, false, true, get);
   const picture = main.querySelector(".vr-picture") as HTMLElement;
   const video = picture.querySelector("video") as HTMLVideoElement;
   place(picture, box(100, 50, 400, 200));
@@ -735,4 +735,65 @@ test("the classic review URL keeps its original decisions even when the file has
   expect(within(main).getByRole("button", { name: "Pedir mudanças" })).toBeTruthy();
   expect(main.querySelector(".vr-story, .vr-current, [data-plus]")).toBeNull();
   expect(main.querySelector(".ac-back")?.getAttribute("href")).toBe(`/org/${ORG_ID}/review`);
+});
+
+test("frame highlights survive forward and reverse seeks across exact point and range edges", async () => {
+  const notes = [
+    note({ atMs: 1000, body: "point" }),
+    note({ atMs: 300, endMs: 1700, body: "range" }),
+    note({ atMs: 1700, body: "next" }),
+    note({ atMs: null, body: "whole" }),
+  ];
+  const { main } = await go(review({ notes }));
+  const video = main.querySelector("video") as HTMLVideoElement;
+  const track = main.querySelector(".vr-scrub") as HTMLElement;
+  const marks = [...track.querySelectorAll(".vr-scrub__tick,.vr-scrub__band")];
+  expect(marks.length).toBe(3);
+  for (const t of [0, 299, 300, 301, 999, 1000, 1001, 1699, 1700, 1701, 2399, 2400, 1700, 1699, 300, 0]) {
+    video.currentTime = t / 1000;
+    await act(async () => fireEvent.seeked(video));
+    const exact = notes.find((n) => n.atMs === t);
+    const wanted = exact
+      ? [exact]
+      : notes.filter(
+          (n) => n.atMs !== null && (n.endMs === null ? Math.abs(n.atMs - t) < 700 : t >= n.atMs && t <= n.endMs),
+        );
+    const active = [...main.querySelectorAll('.vr-note[data-active="true"] .vr-note__body')];
+    expect(active.map((x) => x.textContent)).toEqual(wanted.map((n) => n.body));
+    expect(track.getAttribute("aria-valuenow")).toBe(String(t));
+    expect(marks.every((el) => el.isConnected)).toBe(true);
+  }
+});
+
+test("playback reuses unchanged marks but repositions them on resize and removes them after the last frame", async () => {
+  let reads = 0;
+  const notes = Array.from({ length: 16 }, (_, i) => {
+    const n = note({ atMs: 1000, endMs: 5000, x: i / 16, y: 0.5 });
+    return Object.defineProperty(n, "x", {
+      get() {
+        reads++;
+        return i / 16;
+      },
+    });
+  });
+  const row = review({ notes });
+  const { picture, video } = await squareFrame(row, () => row);
+  const seek = async (ms: number) => {
+    video.currentTime = ms / 1000;
+    await act(async () => fireEvent.seeked(video));
+    return Array.from(picture.querySelectorAll<HTMLElement>(".vr-ring"), (mark) => mark.style.left);
+  };
+  expect(await seek(999)).toEqual([]);
+  const active = await seek(1001);
+  expect(active).toHaveLength(notes.length);
+  expect(active[0]).toBe("25%");
+  reads = 0;
+  for (const ms of [1018, 4910, 2500, 4999]) expect(await seek(ms)).toEqual(active);
+  expect(reads).toBe(0);
+  place(picture, box(100, 50, 200, 200));
+  place(video, box(100, 50, 200, 200));
+  await act(async () => fireEvent.loadedMetadata(video));
+  expect((await seek(5000))[0]).toBe("0%");
+  expect(reads).toBeGreaterThan(0);
+  expect(await seek(5001)).toEqual([]);
 });

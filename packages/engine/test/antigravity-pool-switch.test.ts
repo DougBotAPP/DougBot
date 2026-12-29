@@ -1,5 +1,4 @@
 import { afterEach, expect, test } from "bun:test";
-import { MACHINE_PROTOCOL_VERSION } from "@dougbot/adapters";
 import { eq, schema } from "@dougbot/db";
 import {
   type Brain,
@@ -7,12 +6,11 @@ import {
   clearPlanLimits,
   createJobHandlers,
   drainOutbox,
-  type MachineStatus,
   postPersonMessage,
   wakeAgentsBrainWaits,
 } from "../src";
 import { type Fixture, setup } from "./fixtures";
-import { pairMachine } from "./machine-fixtures";
+import { pairMachine, LINUX_RUNNER as RUNNER, antigravityStatus as statusOf } from "./machine-fixtures";
 
 let f: Fixture;
 afterEach(() => {
@@ -20,25 +18,6 @@ afterEach(() => {
   const fx: Fixture | undefined = f;
   f = undefined as unknown as Fixture;
   return fx?.close();
-});
-
-const RUNNER = {
-  hostname: "box",
-  os: "linux" as const,
-  arch: "x64",
-  version: "0.8.0",
-  protocol: MACHINE_PROTOCOL_VERSION,
-  workspace: "/home/agentes/agentes",
-};
-const statusOf = (machineId: string): MachineStatus => ({
-  id: machineId,
-  orgId: "org",
-  name: "Box",
-  online: true,
-  execAllowed: true,
-  os: "linux",
-  protocol: MACHINE_PROTOCOL_VERSION,
-  executors: { antigravity: { version: "1.5.9" }, detectedAt: new Date().toISOString() },
 });
 
 /**

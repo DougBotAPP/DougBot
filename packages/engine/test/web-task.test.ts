@@ -19,7 +19,7 @@ import {
 import { browserSurface } from "../src/browser/surface";
 import { MissingCredentialError } from "../src/errors";
 import { observeSnapshot } from "../src/screen";
-import { type Fixture, setup } from "./fixtures";
+import { type Fixture, mentionContext, setup } from "./fixtures";
 
 /** The Doug's `web_task` (docs/adr/doug-0062-doug-server-browser.md): a navigator plans, the screen layer runs. */
 
@@ -107,29 +107,7 @@ async function runOf(agentId: string): Promise<ToolContext> {
     author: { type: "person", userId: f.owner.id },
     body: "find the mug's price",
   });
-  const [run] = await f.db
-    .insert(schema.agentRuns)
-    .values({
-      orgId: f.org.id,
-      agentId,
-      channelId: dm.id,
-      threadRootId: trigger.id,
-      triggerMessageId: trigger.id,
-      trigger: "mention",
-      hop: 1,
-      status: "running",
-    })
-    .returning();
-  if (!run) throw new Error("no run");
-  return {
-    db: f.db,
-    orgId: f.org.id,
-    agentId,
-    runId: run.id,
-    channelId: dm.id,
-    threadRootId: trigger.id,
-    triggerMessageId: trigger.id,
-  };
+  return mentionContext(f, trigger.id, { agentId, channelId: dm.id, status: "running" });
 }
 
 function source(deps: Partial<WebTaskDeps> & Pick<WebTaskDeps, "gateway">) {

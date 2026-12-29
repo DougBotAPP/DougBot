@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { eq, schema } from "@dougbot/db";
 import { closeRoutineRun, reapRoutineRuns, routineFailureCode, setRoutineActive } from "../src";
-import { type Fixture, setup } from "./fixtures";
+import { type Fixture, setupEach } from "./fixtures";
 import {
   agentRunRow,
   channelRoutine,
@@ -13,21 +13,17 @@ import {
   routineRunRow,
 } from "./routine-fixtures";
 
-let f: Fixture;
-afterEach(async () => {
-  await f?.close();
-  f = undefined as unknown as Fixture;
-});
+const setup = setupEach(afterEach);
 
-const ledger = () => ({ db: f.db, pubsub: f.pubsub });
+const ledger = (f: Fixture) => ({ db: f.db, pubsub: f.pubsub });
 
 test("fatigue: the first failure after a good run notifies once, the fifth in a row pauses; a good run resets", async () => {
-  f = await setup();
+  const f = await setup();
   const routine = await channelRoutine(f);
   const failOnce = async (minutesAgo: number) => {
     const rr = await fire(f, routine.id, minutesFromNow(-minutesAgo));
     const run = await agentRunRow(f, rr.agentRunId);
-    await closeRoutineRun(ledger(), run, { status: "failed", code: "provider_error", detail: "provider_error: 529" });
+    await closeRoutineRun(ledger(f), run, { status: "failed", code: "provider_error", detail: "provider_error: 529" });
     await f.db.update(schema.agentRuns).set({ status: "failed" }).where(eq(schema.agentRuns.id, run.id));
     return routineRunRow(f, rr.id);
   };
@@ -66,24 +62,24 @@ test("fatigue: the first failure after a good run notifies once, the fifth in a 
 
   // A good run ends the streak's notification.
   const good = await fire(f, routine.id, minutesFromNow(-10));
-  await closeRoutineRun(ledger(), await agentRunRow(f, good.agentRunId), { status: "done", text: "Tudo certo." });
+  await closeRoutineRun(ledger(f), await agentRunRow(f, good.agentRunId), { status: "done", text: "Tudo certo." });
   expect(await routineRunRow(f, good.id)).toMatchObject({ status: "silent", summary: "Tudo certo." });
   expect((await notificationsOf(f, "routine_failed"))[0]?.doneAt).not.toBeNull();
   expect(await routineRow(f, routine.id)).toMatchObject({ failuresInRow: 0 });
 });
 
 test("every ending closes the ledger once; a run that reported stays reported", async () => {
-  f = await setup();
+  const f = await setup();
   const routine = await channelRoutine(f);
   const rr = await fire(f, routine.id, minutesFromNow(-30));
   const run = await agentRunRow(f, rr.agentRunId);
-  expect(await closeRoutineRun(ledger(), run, { status: "canceled", code: "stopped", byUserId: f.owner.id })).toEqual({
+  expect(await closeRoutineRun(ledger(f), run, { status: "canceled", code: "stopped", byUserId: f.owner.id })).toEqual({
     routineId: routine.id,
     routineRunId: rr.id,
     status: "canceled",
   });
   // Ended already: a second ending changes nothing.
-  expect(await closeRoutineRun(ledger(), run, { status: "failed", code: "provider_error" })).toBeNull();
+  expect(await closeRoutineRun(ledger(f), run, { status: "failed", code: "provider_error" })).toBeNull();
   expect(await routineRunRow(f, rr.id)).toMatchObject({ status: "canceled", code: "stopped", summary: f.owner.id });
   await f.db.update(schema.agentRuns).set({ status: "canceled" }).where(eq(schema.agentRuns.id, run.id));
 
@@ -94,15 +90,15 @@ test("every ending closes the ledger once; a run that reported stays reported", 
     .set({ status: "reported", summary: "Relatório" })
     .where(eq(schema.routineRuns.id, reported.id));
   const reportedRun = await agentRunRow(f, reported.agentRunId);
-  expect(await closeRoutineRun(ledger(), reportedRun, { status: "failed", code: "too_many_tool_calls" })).toMatchObject(
-    { status: "reported" },
-  );
+  expect(
+    await closeRoutineRun(ledger(f), reportedRun, { status: "failed", code: "too_many_tool_calls" }),
+  ).toMatchObject({ status: "reported" });
   expect(await routineRunRow(f, reported.id)).toMatchObject({ status: "reported", code: null, summary: "Relatório" });
   expect(await routineRow(f, routine.id)).toMatchObject({ failuresInRow: 0 });
 
   // A run that isn't a routine's has no ledger.
   expect(
-    await closeRoutineRun(ledger(), { ...reportedRun, background: false }, { status: "done", text: "" }),
+    await closeRoutineRun(ledger(f), { ...reportedRun, background: false }, { status: "done", text: "" }),
   ).toBeNull();
 });
 
@@ -116,7 +112,7 @@ test("run errors become coded reasons", () => {
 });
 
 test("the reaper closes rows whose run ended, fails rows whose job died, and starts a gathered run", async () => {
-  f = await setup();
+  const f = await setup();
   const routine = await channelRoutine(f);
   const old = minutesFromNow(-10);
 
@@ -157,7 +153,7 @@ test("the reaper closes rows whose run ended, fails rows whose job died, and sta
     })
     .returning();
 
-  expect(await reapRoutineRuns(ledger())).toBe(2);
+  expect(await reapRoutineRuns(ledger(f))).toBe(2);
   expect(await routineRunRow(f, ended.id)).toMatchObject({
     status: "failed",
     code: "provider_error",
@@ -173,7 +169,7 @@ test("the reaper closes rows whose run ended, fails rows whose job died, and sta
     .update(schema.routineRuns)
     .set({ status: "skipped", code: "previous_running" })
     .where(eq(schema.routineRuns.id, alive?.id ?? ""));
-  await reapRoutineRuns(ledger());
+  await reapRoutineRuns(ledger(f));
   expect((await routineRunRow(f, gathered?.id ?? "")).event).not.toHaveProperty("gathered");
   const jobs = await f.db
     .select()
@@ -181,5 +177,5 @@ test("the reaper closes rows whose run ended, fails rows whose job died, and sta
     .where(eq(schema.outbox.dedupeKey, `routine.run:${gathered?.id}`));
   expect(jobs).toHaveLength(1);
   // Closed rows stay closed: the next tick finds nothing.
-  expect(await reapRoutineRuns(ledger())).toBe(0);
+  expect(await reapRoutineRuns(ledger(f))).toBe(0);
 });

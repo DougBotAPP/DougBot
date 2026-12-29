@@ -14,8 +14,9 @@ import {
   makeFirst,
   mergeChoices,
   type RepoChoice,
-  repoExists,
+  repoCoverage,
   repoListOf,
+  repoLookup,
   repoName,
   toggleRepo,
 } from "@dougbot/client/lib/repos";
@@ -33,7 +34,7 @@ import {
   Menu,
   MenuItem,
 } from "@dougbot/ui";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { LoadingLine } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
@@ -107,10 +108,10 @@ export function ReposBlock() {
   const { org } = useOrg();
   const { g, draft, set, can, changeOf, errors, pickRepos } = useAgentEdit();
   const listing = useGitHubRepos(org.id);
+  const exists = useMemo(() => repoLookup(listing.data), [listing.data]);
   const r = draft.repos;
   if (!r) return <LoadingLine width={180} />;
   const editable = can("repos");
-  const exists = (e: string) => repoExists(listing.data, e);
   const start = r.list.find(exists);
   return (
     <div className="agp-repos">
@@ -220,10 +221,13 @@ function MergeRepoDialog({ chosen, onClose }: { chosen: string[]; onClose: () =>
   const [pick, setPick] = useState(chosen);
   const [q, setQ] = useState("");
   const query = q.trim().toLowerCase();
-  const shown = mergeChoices(listing.data, saved.repos ? repoListOf(saved.repos) : []).filter(
-    (name) => !query || name.toLowerCase().includes(query),
+  const selected = useMemo(() => new Set(pick), [pick]);
+  const choices = useMemo(
+    () => mergeChoices(listing.data, saved.repos ? repoListOf(saved.repos) : []),
+    [listing.data, saved.repos],
   );
-  const id = (s: string) => `merge-repo-${s.replace(/[^a-zA-Z0-9]/g, "-")}`;
+  const shown = choices.filter((name) => !query || name.toLowerCase().includes(query));
+  const id = (s: string) => `merge-repo-${s}`;
   return (
     <Dialog
       open
@@ -254,7 +258,7 @@ function MergeRepoDialog({ chosen, onClose }: { chosen: string[]; onClose: () =>
               <label key={name} htmlFor={id(name)} className="scope-row">
                 <Checkbox
                   id={id(name)}
-                  checked={pick.includes(name)}
+                  checked={selected.has(name)}
                   onCheckedChange={(on) => setPick((p) => (on ? [...p, name] : p.filter((r) => r !== name)))}
                 />
                 <Icon name="repo" size={16} />
@@ -283,29 +287,30 @@ function MergeRepoDialog({ chosen, onClose }: { chosen: string[]; onClose: () =>
 function AccountRows({
   account,
   query,
-  list,
+  selected,
+  first,
   all,
   onToggle,
 }: {
   account: GitHubRepositories["accounts"][number];
   query: string;
-  list: string[];
+  selected: (name: string) => boolean;
+  first: string | undefined;
   all: boolean;
   onToggle: (entry: string, on: boolean) => void;
 }) {
   const { t } = useTranslation();
   const whole = `${account.login}/*`;
-  const same = (a: string | undefined, b: string) => a?.toLowerCase() === b.toLowerCase();
-  const wholeOn = list.some((e) => same(e, whole));
+  const wholeOn = selected(whole);
   const startsHere = (entry: string) =>
-    !all && same(list[0], entry) ? (
+    !all && first === entry.toLowerCase() ? (
       <Chip icon="pin" className="agp-repodialog__first">
         {t("repos.startsHere")}
       </Chip>
     ) : null;
   const repos = account.repositories.filter((r) => !query || r.fullName.toLowerCase().includes(query));
   if (repos.length === 0 && query) return null;
-  const id = (s: string) => `repo-${s.replace(/[^a-zA-Z0-9]/g, "-")}`;
+  const id = (s: string) => `repo-${s}`;
   return (
     <section className="agp-repogroup" aria-label={account.login}>
       <p className="ac-eyebrow">{account.login}</p>
@@ -329,7 +334,7 @@ function AccountRows({
         <label key={r.fullName} htmlFor={id(r.fullName)} className="scope-row" data-off={all || wholeOn || undefined}>
           <Checkbox
             id={id(r.fullName)}
-            checked={all || covers(list, r.fullName)}
+            checked={all || selected(r.fullName)}
             disabled={all || wholeOn}
             onCheckedChange={(on) => onToggle(r.fullName, on)}
           />
@@ -375,7 +380,8 @@ export function RepoDialog({
   const accounts = listing.data?.accounts ?? [];
   const matches = accounts.some((a) => a.repositories.some((r) => !query || r.fullName.toLowerCase().includes(query)));
   const canInstall = orgCan(org, "manage_connectors") && app.data?.installable === true;
-  const exists = (e: string) => repoExists(listing.data, e);
+  const exists = useMemo(() => repoLookup(listing.data), [listing.data]);
+  const selected = useMemo(() => repoCoverage(pick.list), [pick.list]);
   const all = pick.mode === "all";
   const total = accounts.reduce((n, a) => n + a.repositories.length, 0);
   const chosen = pick.list.filter(exists);
@@ -449,7 +455,8 @@ export function RepoDialog({
               key={a.login}
               account={a}
               query={query}
-              list={pick.list}
+              selected={selected}
+              first={pick.list[0]?.toLowerCase()}
               all={all}
               onToggle={(entry, on) => setPick((p) => ({ mode: "some", list: toggleRepo(p.list, entry, on) }))}
             />

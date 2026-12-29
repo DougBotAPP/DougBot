@@ -1,13 +1,14 @@
 import * as Y from "yjs";
 import type { Box } from "../canvas/geometry";
+import { applyDrawingPatch, arrangeDrawing, richOf, topKey } from "../drawing";
 import { LiveEditError } from "../errors";
-import { isOrderKey, keyBetween, keysBetween, restack, type StackMove } from "../fractional";
+import { isOrderKey, keyBetween, keysBetween, type StackMove } from "../fractional";
 import { newId } from "../ids";
 import { LIVE_LIMITS } from "../limits";
 import { cloneValue, overwriteText } from "../restore";
-import { richFromText, richLength } from "../rich/text";
+import { richLength } from "../rich/text";
 import type { RichDoc } from "../rich/types";
-import { writeRich } from "../rich/yjs";
+import { richFragment } from "../rich/yjs";
 import { FALLBACK_SLOTS, LAYOUTS, type LayoutSlot, roleFamily, slotFor } from "./layouts";
 import {
   cleanBackground,
@@ -66,10 +67,6 @@ function needSlide(doc: Y.Doc, id: string): Y.Map<unknown> {
   return slide;
 }
 
-function richOf(text: string | RichDoc): RichDoc {
-  return typeof text === "string" ? richFromText(text) : text;
-}
-
 function checkText(rich: RichDoc, what: string): void {
   if (richLength(rich) > limits.textChars) {
     throw new LiveEditError("too_large", `${what} is over ${limits.textChars} characters`);
@@ -90,16 +87,6 @@ function sameBox(a: Box, b: Box): boolean {
   return a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
 }
 
-/** The key that puts a new element on top of the slide's others. */
-function topKey(elements: Y.Map<Y.Map<unknown>> | null): string {
-  let top: string | null = null;
-  elements?.forEach((value) => {
-    const z = value instanceof Y.Map ? value.get("z") : undefined;
-    if (isOrderKey(z) && (top === null || z > top)) top = z;
-  });
-  return keyBetween(top, null);
-}
-
 function setBox(map: Y.Map<unknown>, box: Box): void {
   map.set("x", box.x);
   map.set("y", box.y);
@@ -117,9 +104,7 @@ function textElement(
   map.set("type", "text");
   setBox(map, box);
   if (role) map.set("role", role);
-  const fragment = new Y.XmlFragment();
-  writeRich(fragment, text);
-  map.set("text", fragment);
+  map.set("text", richFragment(text));
   if (style) map.set("style", { ...style });
   return map;
 }
@@ -485,11 +470,7 @@ export function addElement(doc: Y.Doc, slideId: string, el: NewElement, origin: 
     }
     const element = new Y.Map<unknown>();
     for (const [key, value] of Object.entries(values)) {
-      if (key === "text") {
-        const fragment = new Y.XmlFragment();
-        writeRich(fragment, value as RichDoc);
-        element.set("text", fragment);
-      } else element.set(key, value);
+      element.set(key, key === "text" ? richFragment(value as RichDoc) : value);
     }
     element.set("z", topKey(map));
     map.set(id, element);
@@ -580,20 +561,7 @@ export function updateElement(doc: Y.Doc, slideId: string, elId: string, patch: 
       sets.push(["table", table]);
     }
   }
-  if (!sets.length && !deletes.length && text === undefined) return;
-  doc.transact(() => {
-    for (const [key, value] of sets) map.set(key, value);
-    for (const key of deletes) if (map.has(key)) map.delete(key);
-    if (text !== undefined) {
-      const fragment = map.get("text");
-      if (fragment instanceof Y.XmlFragment) writeRich(fragment, text);
-      else {
-        const fresh = new Y.XmlFragment();
-        writeRich(fresh, text);
-        map.set("text", fresh);
-      }
-    }
-  }, origin);
+  applyDrawingPatch(doc, map, sets, deletes, text, origin);
 }
 
 /** Deletes elements from a slide (ids that aren't there are skipped). */
@@ -611,12 +579,7 @@ export function deleteElements(doc: Y.Doc, slideId: string, ids: readonly string
 /** Brings elements to the front or the back, or one step forward or backward. */
 export function arrange(doc: Y.Doc, slideId: string, ids: readonly string[], how: StackMove, origin: unknown): void {
   const slide = needSlide(doc, slideId);
-  const items = readElements(slide).map((el) => ({ id: el.id, z: el.z }));
-  const keys = restack(items, ids, how);
-  if (!keys.size) return;
-  doc.transact(() => {
-    for (const [id, z] of keys) elementMapOf(slide, id)?.set("z", z);
-  }, origin);
+  arrangeDrawing(doc, elementsMapOf(slide), ids, how, isElementType, origin);
 }
 
 /** An element's rich text, to bind an editor to it (ProseMirror on the web), or null. */

@@ -12,6 +12,7 @@ import {
 import { eq, schema } from "@dougbot/db";
 import { MODEL_CATALOG } from "@dougbot/providers";
 import { CODING_PLANS, learnPlanModels, planOf } from "@dougbot/providers/plans";
+import { exhaust, product } from "@dougbot/ui/testing/property";
 import {
   ConflictError,
   canTalkTo,
@@ -295,17 +296,12 @@ describe("brain settings", () => {
     expect(brainOptions(uninstalledOff).find((o) => o.kind === "opencode")?.reason).toBe("not_installed");
     expect(brainOptions(uninstalledOff).find((o) => o.kind === "cursor")?.reason).toBe("not_installed");
     expect(reasons(mac({ access: { tools: { claude: true } } }))[1]).toEqual(["claude_code", true, null]);
-    // Commands off (the app's default for a new workspace) with Claude Code on: the plan still thinks there, as the
-    // runner runs it; "no permission to run programs" is only for a runner that reports no tools.
-    const commandsOff = mac({
-      ...both,
-      execAllowed: false,
-      access: { tools: { claude: true, codex: true, commands: false } },
+    // f98f64a260 — each CLI has its own switch, independent of shell access.
+    const flags = [false, true];
+    exhaust(product(flags, flags, flags, flags), ([execAllowed, commands, claude, codex]) => {
+      const options = brainOptions(mac({ ...both, execAllowed, access: { tools: { claude, codex, commands } } }));
+      expect(options.slice(1, 3).map((o) => o.available)).toEqual([claude, codex]);
     });
-    expect(reasons(commandsOff).slice(1, 3)).toEqual([
-      ["claude_code", true, null],
-      ["codex", true, null],
-    ]);
   });
 });
 

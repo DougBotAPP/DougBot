@@ -16,7 +16,7 @@ import {
 import type { Config } from "@dougbot/config";
 import { and, type Database, eq, inArray, isNotNull, isNull, or, schema, sql } from "@dougbot/db";
 import {
-  activityAudience,
+  activityViewers,
   adminChannelSql,
   announcePresence,
   type BrowserFrameMessage,
@@ -92,6 +92,7 @@ import type { StreamSocketData, StreamSockets } from "./streams";
  *   `approval.*`) wrapped as `{"type":"event","channelId":…,"event":{…}}`.
  *   Events for this person only (approvals waiting for them, DMs) arrive as
  *   `{"type":"event","scope":"user","event":{…}}`.
+ *   Opted-in inboxes can also receive `notifications.removed` (ADR 0010).
  * - Membership changes normally take effect through pub/sub at once. A
  *   periodic database check also drops subscriptions or closes the socket if
  *   that notification was lost.
@@ -134,6 +135,8 @@ export interface BrowserSocketData {
   sessionTimer: ReturnType<typeof setInterval> | null;
   orgId: string;
   subscriptions: Map<string, Unsubscribe>;
+  /** Opt-in only. A socket owns its queue, including the timer for a trailing removal. */
+  removals?: { ids: string[]; timer?: ReturnType<typeof setTimeout> };
   /** Org and user topic listeners. */
   system: Unsubscribe[];
   /** Channels being authorized right now; a revocation during the check marks them. */
@@ -396,10 +399,29 @@ export async function currentSubscriptions(
 
 export function createRealtime(deps: RealtimeDeps) {
   const origins = allowedOrigins(deps.config);
-  const sendText = (ws: BrowserSocket, text: string): void => {
+  const writeText = (ws: BrowserSocket, text: string): void => {
     // 0: Bun dropped it, past its backpressure limit (a frozen tab that stopped reading). The app would never learn
     // what it missed; closed, it reconnects and reads it.
     if (ws.send(text) === 0 && ws.readyState === 1) ws.close(1013, "too far behind");
+  };
+  // Combine consecutive removals only. Nothing else (especially an undo or counts) can overtake them.
+  const flushRemovals = (ws: BrowserSocket) => {
+    const queue = ws.data.removals;
+    if (!queue?.ids.length) return;
+    clearTimeout(queue.timer);
+    delete queue.timer;
+    const ids = queue.ids;
+    queue.ids = [];
+    if (ws.readyState !== 1) return;
+    const frame =
+      ids.length === 1
+        ? { type: "event", scope: "user", event: { type: "notification.removed", id: ids[0] } }
+        : { type: "notifications.removed", ids };
+    writeText(ws, JSON.stringify(frame));
+  };
+  const sendText = (ws: BrowserSocket, text: string) => {
+    if (ws.data.removals?.ids.length) flushRemovals(ws);
+    if (ws.readyState === 1) writeText(ws, text);
   };
   const send = (ws: BrowserSocket, frame: unknown): void => sendText(ws, JSON.stringify(frame));
   /**
@@ -482,14 +504,14 @@ export function createRealtime(deps: RealtimeDeps) {
     const mentioned = Array.isArray(mentionedUserIds)
       ? mentionedUserIds.filter((id): id is string => typeof id === "string")
       : [];
-    void activityAudience(deps.db, channelId, thread, mentioned, hintOrgId)
-      .then(({ orgId, dm, userIds }) => {
+    void activityViewers(deps.db, channelId, thread, mentioned, hintOrgId)
+      .then(({ orgId, dm, includes }) => {
         if (!orgId) return;
         const orgBrowsers = browsersByOrg.get(orgId);
         if (!orgBrowsers || orgBrowsers.size === 0) return;
         const event = { type: "channel.activity", channelId, threadId: thread, dm };
         for (const ws of orgBrowsers)
-          if (ws.readyState === 1 && ws.data.user.id !== authorUserId && userIds.has(ws.data.user.id))
+          if (ws.readyState === 1 && ws.data.user.id !== authorUserId && includes(ws.data.user.id))
             sendEvent(ws, event, { scope: "user" });
       })
       .catch(() => {});
@@ -855,7 +877,8 @@ export function createRealtime(deps: RealtimeDeps) {
       // This socket takes it as base64, never with the bytes; `ack`: answer it once drawn.
       const { bytes: _bytes, jpeg: _jpeg, data: _data, ...rest } = picture;
       const json = { ...rest, data: browserFrameBase64(picture), ...(paced ? { ack: true } : {}) };
-      return ws.send(JSON.stringify(json)) !== 0;
+      if (ws.data.removals?.ids.length) flushRemovals(ws);
+      return ws.readyState === 1 && ws.send(JSON.stringify(json)) !== 0;
     };
     // Before the watch: it sends the status and the newest frame at once. Apps that answer no frames get what they
     // always got: the newest frame once a second while watching, the stream's own rate while this person drives it.
@@ -977,7 +1000,8 @@ export function createRealtime(deps: RealtimeDeps) {
     },
 
     async upgrade(req: Request, server: Bun.Server<SocketData>): Promise<Response | undefined> {
-      const orgId = new URL(req.url).searchParams.get("orgId") ?? "";
+      const params = new URL(req.url).searchParams;
+      const orgId = params.get("orgId") ?? "";
       const user = await personUpgrade(deps, origins, req, orgId);
       if (user instanceof Response) return user;
       const { sessionToken, ...person } = user;
@@ -991,6 +1015,7 @@ export function createRealtime(deps: RealtimeDeps) {
         sessionCheckInFlight: null,
         sessionTimer: null,
         orgId,
+        ...(params.get("batchRemovals") === "1" ? { removals: { ids: [] } } : {}),
         subscriptions: new Map(),
         system: [],
         pending: new Map(),
@@ -1089,7 +1114,12 @@ export function createRealtime(deps: RealtimeDeps) {
             }
           }),
           deps.pubsub.subscribe(userTopic(orgId, user.id), (event) => {
-            if (ws.readyState === 1) sendEvent(ws, event, { scope: "user" });
+            if (ws.readyState !== 1) return;
+            const queue = ws.data.removals;
+            if (queue && event.type === "notification.removed" && typeof event.id === "string") {
+              if (queue.ids.push(event.id) === 1) queue.timer = setTimeout(() => flushRemovals(ws), 0);
+              if (queue.ids.length === 512) flushRemovals(ws);
+            } else sendEvent(ws, event, { scope: "user" });
           }),
         );
         const wasConnected = await isConnected(deps.presence, orgId, user.id);
@@ -1170,6 +1200,7 @@ export function createRealtime(deps: RealtimeDeps) {
           return;
         }
         if (frame.type === "unsubscribe") {
+          ws.data.pending.delete(channelId);
           ws.data.subscriptions.get(channelId)?.();
           ws.data.subscriptions.delete(channelId);
           return send(ws, { type: "unsubscribed", channelId });
@@ -1178,7 +1209,7 @@ export function createRealtime(deps: RealtimeDeps) {
         // One check per channel at a time: a second would take the first's place in `pending`, and a removal that
         // lands meanwhile would mark only one of them. The check in flight answers for both.
         if (ws.data.pending.has(channelId)) return;
-        if (ws.data.subscriptions.size >= MAX_SUBSCRIPTIONS)
+        if (ws.data.subscriptions.size + ws.data.pending.size >= MAX_SUBSCRIPTIONS)
           return send(ws, { type: "error", code: "too_many_subscriptions", channelId });
         const check = { revoked: false };
         ws.data.pending.set(channelId, check);
@@ -1186,22 +1217,20 @@ export function createRealtime(deps: RealtimeDeps) {
         try {
           denied = await authorizeSubscription(deps.db, ws.data.user.id, ws.data.orgId, channelId);
         } catch (error) {
+          if (ws.data.pending.get(channelId) !== check) return;
           // The check couldn't run (the database is away): the tab reconnects, which subscribes again and
           // catches up on what it missed.
           deps.log.warn("channel subscription check failed", { error: String(error) });
+          ws.data.pending.delete(channelId);
           send(ws, { type: "error", code: "unavailable", channelId });
           ws.close(1011, "try again");
           return;
-        } finally {
-          if (ws.data.pending.get(channelId) === check) ws.data.pending.delete(channelId);
         }
-        // A revocation that arrived while we were checking wins over a stale "allowed".
-        if (!denied && check.revoked) denied = "forbidden";
-        if (denied) return send(ws, { type: "error", code: denied, channelId });
-        // Closed while it was checked: `close` already let go of its subscriptions, so one made now would hold the
-        // socket and its listener for the life of the process.
+        // A cancellation (possibly followed by another subscribe) supersedes this result.
+        if (ws.data.pending.get(channelId) !== check) return;
+        ws.data.pending.delete(channelId);
         if (ws.readyState !== 1) return;
-        if (ws.data.subscriptions.has(channelId)) return send(ws, { type: "subscribed", channelId });
+        if (denied || check.revoked) return send(ws, { type: "error", code: denied ?? "forbidden", channelId });
         const off = deps.pubsub.subscribe(channelTopic(channelId), (event) => {
           if (ws.readyState === 1) sendEvent(ws, event, { channelId });
         });
@@ -1218,9 +1247,11 @@ export function createRealtime(deps: RealtimeDeps) {
         if (isWalletVoice(socket)) return deps.walletRelayVoice?.close(socket);
         const ws = socket as BrowserSocket;
         removeBrowser(ws);
+        clearTimeout(ws.data.removals?.timer);
         if (ws.data.sessionTimer) clearInterval(ws.data.sessionTimer);
         ws.data.sessionTimer = null;
         for (const off of ws.data.subscriptions.values()) off();
+        ws.data.pending.clear();
         ws.data.subscriptions.clear();
         for (const stop of ws.data.browsers.values()) stop();
         ws.data.browsers.clear();

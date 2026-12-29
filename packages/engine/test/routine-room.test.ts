@@ -13,7 +13,7 @@ import {
   routineRoomKey,
   runRoutineNow,
 } from "../src";
-import { type Fixture, setup } from "./fixtures";
+import { setupEach } from "./fixtures";
 import {
   agentRunRow,
   briefs,
@@ -26,18 +26,14 @@ import {
   routineRunRow,
 } from "./routine-fixtures";
 
-let f: Fixture;
-afterEach(async () => {
-  await f?.close();
-  f = undefined as unknown as Fixture;
-});
+const setup = setupEach(afterEach);
 
 /** A routine's background run is the one offered `hand_off`. */
 const isRoutine = (req: ModelRequest) => (req.tools ?? []).some((t) => t.name === "hand_off");
 const seen = (req: ModelRequest) => JSON.stringify(req.messages);
 
 test("a routine fires in its own room: the brief by its creator, the agent alone, nothing in the conversation", async () => {
-  f = await setup({ reply: () => ({ chunks: ["Nada novo: 0 avaliações."] }) });
+  const f = await setup({ reply: () => ({ chunks: ["Nada novo: 0 avaliações."] }) });
   const routine = await channelRoutine(f);
   await runRoutineNow(routineDeps(f), f.owner.id, f.org.id, routine.id);
   await drainOutbox(f.db, f.handlers);
@@ -93,7 +89,7 @@ test("a routine fires in its own room: the brief by its creator, the agent alone
 });
 
 test("a routine's room is read only by its own runs: other runs' searches never reach it", async () => {
-  f = await setup();
+  const f = await setup();
   const routine = await channelRoutine(f);
   await fire(f, routine.id, new Date());
   const [brief] = await briefs(f);
@@ -103,7 +99,7 @@ test("a routine's room is read only by its own runs: other runs' searches never 
 });
 
 test("a routine's run reads the private conversation it reports to while its creator is in it, never another", async () => {
-  f = await setup();
+  const f = await setup();
   const privateRoom = async (name: string) => {
     const room = await createChannel(f.db, f.owner.id, f.org.id, { name, visibility: "private" });
     await addChannelMember(f.db, f.owner.id, f.org.id, room.id, { agentId: f.agent.id });
@@ -127,7 +123,7 @@ test("a routine's run reads the private conversation it reports to while its cre
 });
 
 test("a DM routine's run reads its creator's DM with the agent", async () => {
-  f = await setup();
+  const f = await setup();
   const routine = await channelRoutine(f, { target: { type: "dm" } });
   await fire(f, routine.id, new Date());
   const dm = await openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id });
@@ -136,7 +132,7 @@ test("a DM routine's run reads its creator's DM with the agent", async () => {
 });
 
 test("a DM routine reports to its creator's DM with the agent", async () => {
-  f = await setup();
+  const f = await setup();
   const routine = await channelRoutine(f, { target: { type: "dm" } });
   await fire(f, routine.id, new Date());
   const dm = await openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id });
@@ -147,7 +143,7 @@ test("a DM routine reports to its creator's DM with the agent", async () => {
 });
 
 test("an event stays in the routine run, never in the brief; an issue's event carries its id, not its title", async () => {
-  f = await setup();
+  const f = await setup();
   const routine = await createRoutine(routineDeps(f), f.owner.id, f.org.id, {
     agentId: f.agent.id,
     prompt: "Faça a triagem da issue nova.",
@@ -171,7 +167,7 @@ test("an event stays in the routine run, never in the brief; an issue's event ca
 });
 
 test("hand_off with wake_me delivers to the conversation the routine reports to, never its room; the agent tells people there", async () => {
-  f = await setup({
+  const f = await setup({
     handOff: true,
     reply: (req) => {
       if (!isRoutine(req)) return { chunks: ["Chegaram 3 avaliações novas; 2 negativas sobre o PDF."] };
@@ -220,7 +216,7 @@ test("hand_off with wake_me delivers to the conversation the routine reports to,
 
 test("hand_off re-checks the routine: paused, deleted or a creator who can't post there blocks it", async () => {
   const blocked: string[] = [];
-  f = await setup({
+  const f = await setup({
     handOff: true,
     reply: (req) => {
       const said = seen(req);
@@ -266,7 +262,7 @@ test("hand_off re-checks the routine: paused, deleted or a creator who can't pos
 });
 
 test("a manual run of a paused routine is live: its report is delivered", async () => {
-  f = await setup({
+  const f = await setup({
     handOff: true,
     reply: (req) => {
       if (!isRoutine(req)) return { chunks: ["Aviso dado."] };
@@ -283,7 +279,7 @@ test("a manual run of a paused routine is live: its report is delivered", async 
 });
 
 test("report every time: a final text without hand_off is the report (auto_report); no text fails (no_report)", async () => {
-  f = await setup();
+  const f = await setup();
   const routine = await channelRoutine(f);
   await f.db.update(schema.routines).set({ report: "always" }).where(eq(schema.routines.id, routine.id));
   const deps = { db: f.db, pubsub: f.pubsub };

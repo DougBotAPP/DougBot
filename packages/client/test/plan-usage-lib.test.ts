@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { array, bool, forAll, int, pick, tuple } from "@dougbot/ui/testing/property";
 import type { TFunction } from "i18next";
 import type { AgentBrainLine, AiAccounts, AiComputer, AiStatus, PlanAccountUsage, PlanUsage } from "../src/api/types";
 import {
@@ -13,6 +14,7 @@ import {
   ownPlanLines,
   planMeterText,
   planModelUsage,
+  planWord,
   SHARES_SHOWN,
   servesText,
   shareFacts,
@@ -84,6 +86,14 @@ describe("the workspace's budget only where it uses the API (ADR 0063 §5)", () 
   });
   const onApi = { kind: "model" as const, model: null };
 
+  test("fd18814f62: spending or a ready API agent is necessary and sufficient for the budget", () => {
+    forAll(tuple(array(tuple(bool, bool)), bool), ([states, spent]) => {
+      const agents = states.map(([api], i) => ({ id: String(i), brain: api ? onApi : onPlan() }));
+      const status = ready(...agents.filter((_, i) => states[i]?.[1]).map((a) => a.id));
+      expect(workspaceUsesApi(agents, status, Number(spent))).toBe(spent || states.some(([api, key]) => api && key));
+    });
+  });
+
   test("on plans alone, nothing spent through the API: no budget", () => {
     expect(workspaceUsesApi([{ id: "a1", brain: onPlan() }], ready("a1"), 0)).toBe(false);
   });
@@ -151,6 +161,21 @@ describe("your plans with their limits (Sua conta, the profile menu near a limit
     computer: "MacBook",
     ...over,
   });
+  test("d56d61ff0d: only visible namesakes on the same computer require an email", () => {
+    forAll(array(tuple(int(1, 5), bool)), (rows) => {
+      const accounts = rows.map(([m, shown], i) =>
+        account(String(i), { machineId: String(m), computer: `Mac${m}`, usage: shown ? HOURS : null }),
+      );
+      const visible = accounts.filter((a) => a.usage);
+      const lines = ownPlanLines(t, { computers: [], accounts }, [], ME);
+      expect(lines.map((l) => l.key)).toEqual(visible.map((a) => a.id));
+      for (const [i, a] of visible.entries()) {
+        const here = visible.some((b) => b !== a && b.computer === a.computer);
+        expect(lines[i]?.name.endsWith(here ? ` · ${a.email}` : ` on ${a.computer}`)).toBe(visible.length > 1);
+      }
+    });
+  });
+
   /** One of Ana's agents on her MacBook's own sign-in (no account, no coding plan). */
   const onOwn = (name = "Ada", over: Partial<AgentBrainLine> = {}, ownerUserId: string | null = ME) => ({
     name,
@@ -296,6 +321,63 @@ describe("a plan account's agents in one list, its bar split by agent (Contas do
     ...over,
   });
 
+  test("954e417059, dd4fade86e: fold only past six, preserve weekly-only agents, totals and order", () => {
+    forAll(array(tuple(int(1, 100), int(0, 10000), bool)), (parts) => {
+      const agents = parts.map(([percent], i) => ({ agentId: String(i), name: String(i), percent }));
+      const monthly = agents.flatMap(({ agentId, name }, i) =>
+        parts[i]?.[2] ? [{ agentId, name, tokens: parts[i]?.[1] ?? 0, now: true }] : [],
+      );
+      const result = accountShares(
+        {
+          agents: monthly,
+          usage: {
+            source: "turn",
+            at: new Date(NOW).toISOString(),
+            windows: [{ kind: "seven_day", usedPercent: 100, agents }],
+          },
+        },
+        NOW,
+      );
+      const all = [...result.shown, ...result.rest];
+      expect(result.shown.length).toBe(parts.length > 6 ? 5 : parts.length);
+      expect(all.map((a) => a.agentId).sort()).toEqual(agents.map((a) => a.agentId).sort());
+      expect(all.map((a) => [a.share, a.tokens])).toEqual(
+        parts.map(([p, t, m]) => [p, m ? t : 0] as [number, number]).sort(([a, x], [b, y]) => b - a || y - x),
+      );
+      expect(result.shown.reduce((n, a) => n + a.tokens, result.restTokens)).toBe(
+        monthly.reduce((n, a) => n + a.tokens, 0),
+      );
+      expect(result.shown.reduce((n, a) => n + a.share, result.restShare)).toBe(parts.reduce((n, [p]) => n + p, 0));
+    });
+  });
+
+  test("a split bar never extends beyond the reading, even with multiple logins' estimates", () => {
+    forAll(tuple(int(1, 100), array(int(1, 100), { min: 2 })), ([usedPercent, weights]) => {
+      const agents = weights.map((p, i) => ({
+        agentId: String(i),
+        name: String(i),
+        percent: Math.min(p, usedPercent),
+      }));
+      const split = splitUsage(
+        { source: "turn", at: new Date(NOW).toISOString(), windows: [{ kind: "seven_day", usedPercent, agents }] },
+        () => ["a", "b"],
+      );
+      const segments = split.windows[0]?.segments ?? [];
+      expect(segments.map((s) => s.key)).toEqual(
+        [...agents]
+          .sort((a, b) => b.percent - a.percent)
+          .slice(0, agents.length > 6 ? 5 : 6)
+          .map((a) => a.agentId),
+      );
+      const total = agents.reduce((sum, a) => sum + a.percent, 0);
+      for (const segment of segments) {
+        const part = agents[Number(segment.key)]?.percent ?? 0;
+        expect(segment.value).toBeCloseTo((part * usedPercent) / Math.max(total, usedPercent), 10);
+      }
+      expect(segments.reduce((n, s) => n + s.value, 0)).toBeLessThanOrEqual(usedPercent + 1e-10);
+    });
+  });
+
   test("the week's shares, biggest first; past five the rest fold with their share and tokens", () => {
     const shares = accountShares(account(), NOW);
     expect(shares.window?.kind).toBe("seven_day");
@@ -423,6 +505,62 @@ describe("the viewer's own logins of one account are one row (IA e uso › Conta
     source: "turn",
     at,
     windows: [{ kind: "seven_day", usedPercent: percent, agents: [{ agentId, name: agentId, percent: 5 }] }],
+  });
+
+  test("44db6cab19: one seat keeps the first owned login, newest windows and every monthly token", () => {
+    forAll(array(tuple(bool, int(0, 6), int(1, 100), bool), { min: 2 }), (entries) => {
+      const rows = entries.map(([mine, id, tokens, signedOut], i) =>
+        row(String(i), {
+          seat: "seat",
+          mine,
+          signedOut,
+          monthTokens: tokens,
+          agents: [{ agentId: String(id), name: String(id), tokens, now: !signedOut }],
+          usage: week(new Date(i).toISOString(), 100, String(id)),
+          kinds: [{ kind: i % 2 ? "people" : "routines", tokens, percent: 100 }],
+        }),
+      );
+      const original = structuredClone(rows);
+      const grouped = groupUsageAccounts(rows, undefined);
+      expect(rows).toEqual(original);
+      expect(grouped).toHaveLength(1);
+      const a = grouped[0];
+      expect(a?.accountId).toBe((rows.find((r) => r.mine) ?? rows[0])?.accountId);
+      expect(a?.usage?.at).toBe(rows.at(-1)?.usage?.at);
+      expect(a?.signedOut).toBe(rows.every((r) => r.signedOut));
+      expect(a).not.toHaveProperty("equivalentUsd");
+      expect(a?.monthTokens).toBe(entries.reduce((n, [, , t]) => n + t, 0));
+      const ids = new Set(entries.map(([, id]) => String(id)));
+      expect(a?.agents.length).toBe(ids.size);
+      expect(a?.usage?.windows[0]?.agents?.map((x) => x.agentId).sort()).toEqual([...ids].sort());
+      for (const agent of a?.agents ?? []) {
+        const contributions = entries.filter(([, id]) => String(id) === agent.agentId);
+        expect(agent.tokens).toBe(contributions.reduce((n, [, , t]) => n + t, 0));
+        expect(agent.now).toBe(contributions.some(([, , , out]) => !out));
+      }
+      for (const kind of ["people", "routines"]) {
+        expect(a?.kinds?.find((k) => k.kind === kind)?.tokens).toBe(
+          rows.reduce((n, r) => n + (r.kinds?.[0]?.kind === kind ? r.monthTokens : 0), 0),
+        );
+      }
+    });
+  });
+
+  test("only a sole source can give a kind's percentage, and another login cannot supply the lead's hint", () => {
+    forAll(tuple(bool, bool, int(30, 100)), ([own, other, percent]) => {
+      const report = (mine: boolean, known: boolean) =>
+        row(String(mine), {
+          mine,
+          seat: "s",
+          monthTokens: 1,
+          kinds: [{ kind: "handoffs", tokens: 1, percent: known ? percent : null }],
+          hint: known ? { kind: "handoffs", agentId: String(mine) } : null,
+        });
+      const lead = report(true, own);
+      const [group] = groupUsageAccounts([report(false, other), lead], undefined);
+      expect(group?.kinds).toEqual([{ kind: "handoffs", tokens: 2, percent: own !== other ? percent : null }]);
+      expect(group?.hint).toEqual(own && !other ? lead.hint : null);
+    });
   });
 
   test("a login per agent: one row where the first was, the newest windows with every agent, the months summed", () => {
@@ -555,6 +693,17 @@ describe("the quota per model of a plan whose models have limits of their own", 
     expect(rows.map((r) => r.text).join(" ")).not.toContain("%");
   });
 
+  test("7b26d7cf99, 9af9742f67: maker availability and inactive subscriptions are independent of model names", () => {
+    forAll(tuple(pick(["opencode", "minimax", null]), int(1, 10000)), ([provider, n]) => {
+      expect(notSharedText(t, provider)).toBe(provider === "minimax" ? "MiniMax doesn't share usage here." : null);
+      const model = `custom-${n}`;
+      const reading = withModels({ [model]: { at: NOW.toISOString(), inactive: true, off: true } });
+      expect(planModelUsage(t, "en", reading, provider, NOW).map((m) => m.text)).toEqual(
+        provider === "opencode" ? ["No active subscription"] : [],
+      );
+    });
+  });
+
   test("a plan with no usage source names its maker; another plan or no plan invents nothing", () => {
     // MiniMax publishes no usage endpoint (`plans.ts`): nothing to list, and the line says whose usage it is.
     expect(notSharedText(t, "minimax")).toBe("MiniMax doesn't share usage here.");
@@ -590,6 +739,15 @@ describe("an account's use by kind", () => {
     expect(kindFacts(t, "en", "week", { percent: 37, tokens: 0 })).toBe(" · week\u00a037%");
   });
 
+  test("an unknown kind share omits the window while an explicit zero still shows", () => {
+    forAll(int(1, 100000), (tokens) => {
+      expect(kindFacts(t, "en", "week", { percent: null, tokens })).toBe(
+        kindFacts(t, "en", null, { percent: null, tokens }),
+      );
+      expect(kindFacts(t, "en", "week", { percent: 0, tokens })).toContain("week");
+    });
+  });
+
   test("each fact stays whole: no breaking space inside one, a plain space around the dots", () => {
     const facts = kindFacts(t, "en", "week", { percent: 37, tokens: 6_900_000 });
     expect(facts.startsWith(" · week\u00a037")).toBe(true);
@@ -598,4 +756,36 @@ describe("an account's use by kind", () => {
     expect(tokens).not.toContain(" ");
     expect(kindFacts(t, "en", null, { percent: null, tokens: 0 })).toBe("");
   });
+});
+
+test("ca2032d3ef, a2fee127c4 — the typed meter translates only known labels for both lengths", () => {
+  const t = ((k: string) => k) as unknown as TFunction;
+  const words = planMeterText(t, "en");
+  const known = new Map([
+    ["Extra usage", "extraUsage"],
+    ["OAuth apps", "oauthApps"],
+  ]);
+  for (const key of ["short", "window"] as const)
+    for (const label of [...known.keys(), ...Object.getOwnPropertyNames(Object.prototype), "Fable", "Extra usage "])
+      expect(words[key]({ kind: "other", label })).toBe(
+        known.has(label) ? `aiAccounts.usage.${key}.${known.get(label)}` : label,
+      );
+});
+
+test("a2cf840ffc — plan wording follows the supplied state without loading the UI kit", () => {
+  const t = ((k: string) => k) as unknown as TFunction;
+  for (const lang of ["en", "pt-BR", "es"])
+    for (const until of [null, "2029-01-01T12:00:00Z"])
+      for (const state of ["ok", "almost", "limited"] as const) {
+        const word = planWord(t, lang, { state, until }, new Date("2029-01-01T11:00:00Z"));
+        expect(word).toBe(
+          state === "ok"
+            ? null
+            : state === "almost"
+              ? "aiAccounts.usage.almost"
+              : until
+                ? "aiAccounts.usage.limitedUntil"
+                : "aiAccounts.usage.limited",
+        );
+      }
 });

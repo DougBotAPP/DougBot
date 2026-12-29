@@ -18,13 +18,14 @@ import {
 import { timedScenes } from "@dougbot/client/lib/film-review";
 import { useCommentSteps } from "@dougbot/client/lib/review-comments";
 import { Button, Chip, Icon, Segmented, Textarea } from "@dougbot/ui";
-import { memo, type PointerEvent as ReactPointerEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { groupBy } from "@dougbot/ui/groups";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useApi } from "@/api/context";
 import { useOrg } from "@/components/org-context";
 import { useToast } from "@/lib/toast";
 import { CommentSteps } from "./CommentSteps";
 import { CurvePreview } from "./CurvePreview";
-import { usePlaybackPosition, watchedAt } from "./playback";
+import { scrubEvents, usePlaybackPosition, useVideoClock, watchedAt } from "./playback";
 import { WaveformCanvas } from "./WaveformCanvas";
 import "./timeline-studio.css";
 
@@ -146,25 +147,11 @@ const RulerMarks = memo(function RulerMarks({ totalMs, pps, fps, markers, notes,
 });
 
 function Ruler({ nowMs, onSeek, ...marks }: MarksProps & { nowMs: number; onSeek: (ms: number) => void }) {
-  const track = useRef<HTMLDivElement>(null);
   const { totalMs, pps, w } = marks;
-  const msAt = (clientX: number) => {
-    const box = track.current?.getBoundingClientRect();
-    if (!box || box.width === 0) return 0;
-    return Math.round(Math.min(1, Math.max(0, (clientX - box.left) / box.width)) * totalMs);
-  };
-  const down = (e: ReactPointerEvent<HTMLDivElement>) => {
-    e.currentTarget.setPointerCapture?.(e.pointerId);
-    onSeek(msAt(e.clientX));
-  };
-  const move = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (e.currentTarget.hasPointerCapture?.(e.pointerId)) onSeek(msAt(e.clientX));
-  };
   return (
     <div className="vr-tl-row vr-tl-row--ruler">
       <div className="vr-tl-head vr-tl-head--ruler" aria-hidden="true" />
       <div
-        ref={track}
         className="vr-tl-ruler"
         style={{ width: (totalMs / 1000) * pps }}
         role="slider"
@@ -174,8 +161,7 @@ function Ruler({ nowMs, onSeek, ...marks }: MarksProps & { nowMs: number; onSeek
         aria-valuemax={Math.round(totalMs)}
         aria-valuenow={Math.round(nowMs)}
         aria-valuetext={`${timecode(nowMs)} / ${timecode(totalMs)}`}
-        onPointerDown={down}
-        onPointerMove={move}
+        {...scrubEvents(totalMs, onSeek)}
         onKeyDown={(e) => {
           const by = e.shiftKey ? 5000 : 1000;
           const next =
@@ -296,11 +282,12 @@ const Lanes = memo(function Lanes({
   onHide,
   w,
 }: LanesProps) {
+  const byTrack = useMemo(() => groupBy(project.clips, (c) => c.trackId), [project.clips]);
   const width = (totalMs / 1000) * pps;
   return (
     <>
       {project.tracks.map((track) => {
-        const clips = project.clips.filter((c) => c.trackId === track.id);
+        const clips = byTrack.get(track.id) ?? [];
         const audio = AUDIO_KINDS.has(track.kind);
         const off = muted.has(track.id);
         const gone = hidden.has(track.id);
@@ -574,7 +561,18 @@ function ClipInspector({
   );
 }
 
-function Summary({
+function audioLabel(master: VideoTimelineProject["audioMaster"]) {
+  return master
+    ? [
+        master.integratedLufs !== undefined ? lufsText(master.integratedLufs) : "",
+        master.truePeakDbtp !== undefined ? `${master.truePeakDbtp.toFixed(1)} dBTP` : "",
+      ]
+        .filter(Boolean)
+        .join(" · ")
+    : "";
+}
+
+const Summary = memo(function Summary({
   project,
   notes,
   activeNote,
@@ -598,20 +596,13 @@ function Summary({
   w: ReviewWords;
 }) {
   const t = w.timeline;
-  const kindOf = (c: VideoTimelineClip) => project.tracks.find((tr) => tr.id === c.trackId)?.kind;
+  const kinds = new Map(project.tracks.map((track) => [track.id, track.kind]));
+  const kindOf = (c: VideoTimelineClip) => kinds.get(c.trackId);
   const effects = project.clips.reduce((n, c) => n + (c.effects?.length ?? 0), 0);
   const letterings = project.clips.filter((c) => kindOf(c) === "text" || c.kind === "lettering").length;
   const sfx = project.clips.filter((c) => kindOf(c) === "sfx" || c.kind === "sfx").length;
   const music = project.clips.filter((c) => kindOf(c) === "music" || c.kind === "music").length;
-  const master = project.audioMaster;
-  const masterText = master
-    ? [
-        master.integratedLufs !== undefined ? lufsText(master.integratedLufs) : "",
-        master.truePeakDbtp !== undefined ? `${master.truePeakDbtp.toFixed(1)} dBTP` : "",
-      ]
-        .filter(Boolean)
-        .join(" · ")
-    : "";
+  const masterText = audioLabel(project.audioMaster);
   return (
     <div className="vr-tl-insp">
       <h2 className="vr-tl-insp__title">{t.summary}</h2>
@@ -678,7 +669,7 @@ function Summary({
       )}
     </div>
   );
-}
+});
 
 // ---------- the studio ----------
 
@@ -787,24 +778,22 @@ export function TimelineStudio({ review, w, studio }: { review: VideoReview; w: 
     setZoom(next ? Math.min(maxPps, next) : pps);
   };
 
-  // Playing, the playhead follows each frame; paused, the video's own events say where it is.
-  useEffect(() => {
-    if (!playing || !videoEl) return;
-    let frame = 0;
-    const tick = () => {
-      setNowMs(Math.round(videoEl.currentTime * 1000));
-      frame = requestAnimationFrame(tick);
-    };
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
-  }, [playing, videoEl]);
+  useVideoClock(video, playing, setNowMs);
 
   // A track muted on the timeline: the sound goes quiet while only its clips play.
   const trackOf = useCallback((id: string) => project.tracks.find((t) => t.id === id), [project.tracks]);
-  const soundingNow = project.clips.filter(
-    (c) => nowMs >= c.startMs && nowMs < c.endMs && AUDIO_KINDS.has(trackOf(c.trackId)?.kind ?? "video"),
-  );
-  const quietByTracks = soundingNow.length > 0 && soundingNow.every((c) => mutedTracks.has(c.trackId));
+  const sounds = useMemo(() => {
+    if (!mutedTracks.size) return [];
+    const audio = new Set(project.tracks.filter((t) => AUDIO_KINDS.has(t.kind)).map((t) => t.id));
+    return project.clips.filter((c) => audio.has(c.trackId));
+  }, [project.tracks, project.clips, mutedTracks.size]);
+  let quietByTracks = false;
+  for (const clip of sounds) {
+    if (nowMs >= clip.startMs && nowMs < clip.endMs) {
+      quietByTracks = mutedTracks.has(clip.trackId);
+      if (!quietByTracks) break;
+    }
+  }
   useEffect(() => {
     if (!videoEl) return;
     videoEl.volume = volume;
@@ -828,18 +817,28 @@ export function TimelineStudio({ review, w, studio }: { review: VideoReview; w: 
     },
     [totalMs],
   );
-  const comments = useCommentSteps(
-    review.notes,
-    version,
-    nowMs,
-    (ms) => {
+  const jump = useCallback(
+    (ms: number) => {
       video.current?.pause();
       setSelected(null);
       setActiveNote(null);
       seek(ms);
     },
-    w,
+    [seek],
   );
+  const comments = useCommentSteps(review.notes, version, nowMs, jump, w);
+  const { go } = comments;
+  const onNote = useCallback(
+    (n: VideoReviewNote) => {
+      if (n.atMs !== null) go(n);
+      else {
+        video.current?.pause();
+        setActiveNote(n.id);
+      }
+    },
+    [go],
+  );
+  const unsent = useMemo(() => notes.some((n) => !n.sent), [notes]);
   const changeVersion = useCallback((v: number) => {
     setVersion(v);
     setNowMs(0);
@@ -935,7 +934,10 @@ export function TimelineStudio({ review, w, studio }: { review: VideoReview; w: 
     return () => window.removeEventListener("keydown", onKey);
   }, [fps]);
 
-  const selectedClip = selected ? (project.clips.find((c) => c.id === selected) ?? null) : null;
+  const selectedClip = useMemo(
+    () => (selected ? project.clips.find((c) => c.id === selected) : null),
+    [project.clips, selected],
+  );
   const comment = (body: string) => {
     if (!selectedClip) return;
     addNote.mutate(
@@ -949,22 +951,16 @@ export function TimelineStudio({ review, w, studio }: { review: VideoReview; w: 
       { onSuccess: () => setSelected(null), onError: () => toast.show(w.failed, "error") },
     );
   };
-  const decideAs = (decision: "approve" | "changes") =>
-    decide.mutate({ decision }, { onError: () => toast.show(w.failed, "error") });
+  const { mutate } = decide;
+  const decideAs = useCallback(
+    (decision: "approve" | "changes") => mutate({ decision }, { onError: () => toast.show(w.failed, "error") }),
+    [mutate, toast, w.failed],
+  );
 
   const resolution =
     project.resolution ?? (videoEl?.videoWidth ? { width: videoEl.videoWidth, height: videoEl.videoHeight } : null);
   const frameAspect = aspect ?? (project.resolution ? project.resolution.width / project.resolution.height : 9 / 16);
-  const master = project.audioMaster;
-  const masterText =
-    master && (master.integratedLufs !== undefined || master.truePeakDbtp !== undefined)
-      ? [
-          master.integratedLufs !== undefined ? lufsText(master.integratedLufs) : "",
-          master.truePeakDbtp !== undefined ? `${master.truePeakDbtp.toFixed(1)} dBTP` : "",
-        ]
-          .filter(Boolean)
-          .join(" · ")
-      : null;
+  const masterText = audioLabel(project.audioMaster);
   const engine = renderEngineLabel(w, project.renderEngine);
   const playheadX = (Math.min(nowMs, totalMs) / 1000) * pps;
   const t = w.timeline;
@@ -1164,18 +1160,12 @@ export function TimelineStudio({ review, w, studio }: { review: VideoReview; w: 
               project={project}
               notes={notes}
               activeNote={activeNote ?? comments.current?.id ?? null}
-              onNote={(n) => {
-                if (n.atMs !== null) comments.go(n);
-                else {
-                  video.current?.pause();
-                  setActiveNote(n.id);
-                }
-              }}
+              onNote={onNote}
               open={open}
               canDecide={!!maker}
               deciding={decide.isPending ? (decide.variables?.decision ?? null) : null}
               onDecide={decideAs}
-              unsent={notes.some((n) => !n.sent)}
+              unsent={unsent}
               w={w}
             />
           )}

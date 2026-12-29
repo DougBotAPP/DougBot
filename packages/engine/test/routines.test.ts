@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { eq, schema } from "@dougbot/db";
 import { type ModelRequest, systemText } from "@dougbot/providers";
+import { exhaust } from "@dougbot/ui/testing/property";
 import {
   createFakeScheduleReader,
   createIssue,
@@ -26,7 +27,7 @@ import {
 } from "../src";
 import { isNoReply } from "../src/context";
 import { BRAIN_IDLE_TIMEOUT_MS } from "../src/machine-hub";
-import { ROUTINE_STALL_MS } from "../src/routine-firing";
+import { makeWayForRun, missStaleRoutineRun, ROUTINE_STALL_MS, releaseStalledRoutineRuns } from "../src/routine-firing";
 import { type Fixture, setup } from "./fixtures";
 
 let f: Fixture;
@@ -331,12 +332,16 @@ describe("routines", () => {
       ]);
     });
 
-    test("a one-off that missed its time ends without running, and who scheduled it hears so", async () => {
-      const id = await daily(SLOT, { triggerType: "once", cron: null, onceAt: SLOT });
+    test.each([
+      ["without", null],
+      ["with", "0 8 * * *"],
+    ])("a missed one-off reports once %s a leftover cron", async (_, cron) => {
+      const id = await daily(SLOT, { triggerType: "once", cron, onceAt: SLOT });
       expect(await fireDueRoutines(routineDeps(), new Date("2027-03-03T10:00:00Z"))).toBe(0);
       expect(await slots()).toEqual([[SLOT.toISOString(), "missed", "stale"]]);
       const [row] = await f.db.select().from(schema.routines).where(eq(schema.routines.id, id));
       expect(row).toMatchObject({ active: false, nextRunAt: null });
+      expect(await fireDueRoutines(routineDeps(), new Date("2027-03-04T10:00:00Z"))).toBe(0);
       const told = (await f.db.select().from(schema.notifications)).filter((n) => n.kind === "routine_failed");
       expect(told.map((n) => [n.userId, n.latest.reason])).toEqual([[f.owner.id, "stale"]]);
     });
@@ -834,4 +839,58 @@ test("the sweep lets a quiet run go even when no new slot wants its place", asyn
   // A run still moving is left alone: the rule is silence, not age.
   await leave("started");
   expect(await reapRoutineRuns(deps)).toBe(0);
+});
+
+test("e021bbc31a: sweep and next slot use the same inclusive 20 minutes since the last work", async () => {
+  f = await setup();
+  const { deps, row, leave, ledger } = await routineWithRun();
+  const now = new Date("2027-01-02T12:00:00Z");
+  const cutoff = +now - 20 * 60000;
+  const [ar] = await f.db.select().from(schema.agentRuns);
+  if (!ar) throw Error("missing agent run");
+  const next = await queueRoutineRun(deps, row, now, "schedule");
+  if (!next) throw Error("missing next slot");
+  await leave("started", new Date(cutoff - 1));
+  const step = {
+    orgId: f.org.id,
+    runId: ar.id,
+    seq: 1000,
+    kind: "tool_call" as const,
+    data: { name: "Read" },
+    createdAt: new Date(cutoff + 1),
+  };
+  await f.db.insert(schema.agentRunSteps).values(step);
+  const waiting = [];
+  for (const age of [0, BRAIN_IDLE_TIMEOUT_MS, 20 * 60000 - 1]) {
+    const at = new Date(+step.createdAt + age);
+    waiting.push({
+      age,
+      sweep: await releaseStalledRoutineRuns(deps, at),
+      next: await makeWayForRun(deps, row, next, at),
+    });
+  }
+  exhaust(waiting, ({ sweep, next }) => {
+    expect(sweep).toBe(0);
+    expect(next).toBe("previous_running");
+  });
+  expect(await releaseStalledRoutineRuns(deps, new Date(+now + 1))).toBe(1);
+  expect(await releaseStalledRoutineRuns(deps, new Date(+now + 2))).toBe(0);
+  expect(await ledger()).toContainEqual(["canceled", "stalled"]);
+});
+
+test("b2725bdf8a: recovery accepts exactly twelve hours, measured from execution for a gathered event", async () => {
+  f = await setup();
+  const { deps, id } = await routineWithRun();
+  const [ar] = await f.db.select().from(schema.agentRuns);
+  if (!ar) throw Error("missing agent run");
+  const window = 12 * 3600000;
+  const slot = new Date(+ar.createdAt - 86400000);
+  for (const trigger of ["event", "schedule"]) {
+    await f.db.update(schema.routineRuns).set({ trigger, at: slot }).where(eq(schema.routineRuns.id, id));
+    const start = trigger === "event" ? ar.createdAt : slot;
+    for (const age of [window - 1, window])
+      expect(await missStaleRoutineRun(deps, ar.id, new Date(+start + age))).toBe(false);
+  }
+  expect(await missStaleRoutineRun(deps, ar.id, new Date(+slot + window + 1))).toBe(true);
+  expect(await missStaleRoutineRun(deps, ar.id, new Date(+slot + window + 2))).toBe(false);
 });

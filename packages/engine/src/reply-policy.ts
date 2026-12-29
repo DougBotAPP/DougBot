@@ -1,4 +1,5 @@
 import { and, asc, type Executor, eq, gte, isNull, ne, schema, sql } from "@dougbot/db";
+import { type ModelMessage, textOf } from "@dougbot/providers";
 import { memoizedRunRead } from "./cache";
 import { cutText } from "./format";
 import { messagePosition, messagePositionOf } from "./message-place";
@@ -165,6 +166,22 @@ export function replyPolicyFor(
 const followUpSql = sql<boolean>`exists (select 1 from ${routingDecisions} d
   where d.message_id = ${agentRuns.triggerMessageId} and d.reason like 'follow-up%')`;
 
+/** A withdrawn request may let a run pass, but replaying its thinking requires
+ * the original tools. A person can also require a reply while pass stays listed. */
+export function policyWithPass(
+  run: Parameters<typeof replyPolicyFor>[0],
+  trigger: Parameters<typeof replyPolicyFor>[1],
+  state: { followUp?: boolean; answerOwed?: boolean; catchUp?: boolean; moot?: boolean; passListed?: boolean },
+) {
+  const { followUp, answerOwed, catchUp, moot, passListed } = state;
+  const policy = replyPolicyFor(run, trigger, { followUp, answerOwed, catchUp });
+  return {
+    ...policy,
+    mayPass: policy.mayPass || Boolean(moot && !answerOwed && !run.background),
+    listsPass: policy.mayPass || passListed === true,
+  };
+}
+
 /**
  * `replyPolicyFor` from the database (the run, its trigger, the router's decision): one read. `listsPass`:
  * `pass` is in its tools, also once it may no longer pass (`Transcript.passListed`). A moot request lets it pass but
@@ -199,13 +216,7 @@ export async function loadReplyPolicy(
     const trigger = row.authorType
       ? { authorType: row.authorType, authorAgentId: row.authorAgentId, meta: row.meta ?? {} }
       : null;
-    const options = {
-      followUp: row.followUp === true,
-      answerOwed: row.answerOwed === true,
-      catchUp: row.catchUp === true,
-    };
-    const policy = replyPolicyFor(row, trigger, { ...options, moot: row.moot === true });
-    return { ...policy, listsPass: replyPolicyFor(row, trigger, options).mayPass || row.passListed === true };
+    return policyWithPass(row, trigger, row);
   };
   if ("rollback" in db) return load();
   return memoizedRunRead(`replyPolicy:${orgId}:${runId}`, load);
@@ -220,31 +231,43 @@ export async function routedAsFollowUp(db: Executor, run: Pick<AgentRun, "id" | 
 
 // ── The sentinel ─────────────────────────────────────────────────────────────
 
-/** Marks and punctuation a model wraps the word in: `NO_REPLY`, **NO_REPLY**, "NO_REPLY.", [NO_REPLY]. */
-const EDGE = /^[\s`*_~"'“”‘’()[\]{}<>.,!?:;#|-]+|[\s`*_~"'“”‘’()[\]{}<>.,!?:;#|-]+$/g;
-const core = (s: string) => s.replace(EDGE, "");
-/** The word alone, in any case and spelling the models use (not "No reply.", which is a real answer). */
-const WORD = /^no[_-]?reply$/i;
+// Anchor both sides. Searching for an unanchored run of trailing marks retries
+// every offset of a long Markdown rule when the rule is followed by more text.
 const MARKS = "`*_~\"'“”‘’()\\[\\]<>";
-/** The exact word glued to real text at the start of a line ("NO_REPLY Sure…"); not part of an identifier. */
-const GLUED_START = new RegExp(`^(\\s*)[${MARKS}]*${NO_REPLY}(?!_[A-Za-z0-9]|[0-9])[${MARKS}.!:;,-]*\\s*`);
-/** …or at its end ("…done. NO_REPLY", "…done.NO_REPLY"). */
-const GLUED_END = new RegExp(`(?<![_0-9])[${MARKS}]*${NO_REPLY}[${MARKS}.!]*\\s*$`);
-/** A line still being written that could end as the glued word ("…done. NO_RE"): held while it could. */
-const PARTIAL_END = new RegExp(`(?<![_0-9a-z])[${MARKS}]*N(?:O(?:_(?:R(?:E(?:P(?:L(?:Y)?)?)?)?)?)?)?[${MARKS}.!]*$`);
+const EDGE = `[\\s${MARKS}{}.,!?:;#|-]*`;
+const WORD = new RegExp(`^${EDGE}(?:[Nn][Oo][_-]?[Rr][Ee][Pp][Ll][Yy]|NO REPLY)${EDGE}$`);
+const PREFIX = "NO(?:_(?:R(?:E(?:P(?:L(?:Y)?)?)?)?)?)?";
+const TRUNCATED = new RegExp(`^${EDGE}${PREFIX}${EDGE}$`);
+const GLUED_START = new RegExp(
+  `^(\\s*)(?:[${MARKS}]*${NO_REPLY}(?!_+[\\p{L}\\p{M}\\p{N}]|[0-9])[${MARKS}.!:;,-]*\\s*)+`,
+  "u",
+);
+const GLUED_END = new RegExp(`^${NO_REPLY}[${MARKS}.!]*\\s*$`);
+const PARTIAL_END = new RegExp(`^(?:${PREFIX}|N)[${MARKS}.!]*\\s*$`);
+const MARK = new RegExp(`[${MARKS}]`);
 const SPELLINGS = ["no_reply", "no-reply", "noreply"];
 
-/** A line that is only the word (with marks, spacing, punctuation). */
-export const isSentinelLine = (line: string) => {
-  const c = core(line);
-  return WORD.test(c) || c === "NO REPLY";
-};
+/** A whole marker may be in any case. A truncated marker must start with uppercase NO. */
+const possibleMarker = (text: string) => text.includes("NO") || /no[_-]?reply/i.test(text);
+export const isSentinelLine = (line: string) => WORD.test(line);
 
-/** The whole text is the word cut short ("NO", "NO_RE"): a model stopped mid-word. */
-const isTruncatedSentinel = (text: string) => {
-  const c = core(text);
-  return c.length >= 2 && NO_REPLY.startsWith(c);
-};
+/** Find the literal before walking back through its formatting once. An underscore
+ * attached to a word belongs to its identifier (SEND_NO_REPLY), even at a line end. */
+function suffixAt(line: string, partial = false) {
+  // Only the last N can start the suffix. Repeated markers must not rescan the entire line.
+  const at = line.lastIndexOf("N");
+  if (at < 0 || !(partial ? PARTIAL_END : GLUED_END).test(line.slice(at))) return -1;
+  let start = at;
+  while (start && MARK.test(line.charAt(start - 1))) start--;
+  const prev = line.charAt(start - 1);
+  if (/^_+$/.test(line.slice(start, at)) && /[\p{L}\p{M}\p{N}]$/u.test(line.slice(0, start))) return -1;
+  if (/[0-9]/.test(prev) || (partial && /[a-z]/.test(prev) && !line.startsWith(NO_REPLY, at))) {
+    do start++;
+    while (line.charAt(start - 1) === "_");
+    if (start > at) return -1;
+  }
+  return start;
+}
 
 /** A line being streamed that may still turn into the word on its own. */
 function couldBeSentinelLine(open: string) {
@@ -254,24 +277,30 @@ function couldBeSentinelLine(open: string) {
   return SPELLINGS.some((s) => s.startsWith(r.toLowerCase())) || "NO REPLY".startsWith(r);
 }
 
-const stripGlued = (line: string) => line.replace(GLUED_START, "$1").replace(GLUED_END, "");
+function stripGlued(line: string, partial = false) {
+  let body = line.replace(GLUED_START, "$1");
+  for (let at = suffixAt(body, partial); at >= 0; at = suffixAt(body)) body = body.slice(0, at);
+  return body;
+}
 
-/**
- * What of `text` may be shown. Lines that are only the word go, and the word
- * glued to the start or end of a line is cut. While streaming (`final` false)
- * the line being written is held while it could still become the word, and so
- * is a trailing piece that could be the glued word: streamed text never shows
- * it. What was shown stays a prefix of what is shown later.
- */
+/** Remove marker lines and glued markers. Hold a possible suffix of the unfinished line while streaming. */
 export function visibleText(text: string, final: boolean): string {
-  if (final && isTruncatedSentinel(text)) return "";
+  if (final && !possibleMarker(text)) return text;
+  if (final && TRUNCATED.test(text)) return "";
   const lines = text.split("\n");
-  const open = final ? null : (lines.pop() ?? "");
-  const kept = lines.filter((l) => !isSentinelLine(l)).map(stripGlued);
-  if (final) return kept.join("\n");
-  const tail =
-    open === null || couldBeSentinelLine(open) ? "" : open.replace(GLUED_START, "$1").replace(PARTIAL_END, "");
-  return kept.map((l) => `${l}\n`).join("") + tail;
+  const limit = final ? lines.length : lines.length - 1;
+  let kept = 0;
+  for (let i = 0; i < limit; i++) {
+    const line = lines[i] as string;
+    if (!possibleMarker(line)) lines[kept++] = line;
+    else if (!isSentinelLine(line)) lines[kept++] = stripGlued(line);
+  }
+  if (!final) {
+    const open = lines[limit] as string;
+    lines[kept++] = couldBeSentinelLine(open) ? "" : stripGlued(open, true);
+  }
+  lines.length = kept;
+  return lines.join("\n");
 }
 
 /**
@@ -289,14 +318,38 @@ export const stripSentinel = (text: string) => visibleText(text, true).trim();
 /** Nothing but the sentinel (any variant, or the word cut short): there is nothing to post. */
 export const isSentinelOnly = (text: string) => text.trim() !== "" && stripSentinel(text) === "";
 
-/**
- * The model meant to stay quiet: only the word, or a note that closes with it
- * ("Nada novo desde ontem.\n\nNO_REPLY"). For runs that may stay quiet.
- */
-export function endsWithSentinel(text: string) {
-  if (isSentinelOnly(text)) return true;
-  const last = text.trim().split("\n").at(-1) ?? "";
-  return isSentinelLine(last) || GLUED_END.test(last);
+/** The same answer can be posted on a direct request and withheld on a routine.
+ * Decide from the original last line before removing anything the agent already said. */
+export function finalReplyText(raw: string) {
+  const input = raw.trim();
+  if (!possibleMarker(input)) return { text: input, sentinelOnly: false, wantsQuiet: false };
+  const text = stripSentinel(raw);
+  const sentinelOnly = !text;
+  const last = input.slice(input.lastIndexOf("\n") + 1);
+  return { text, sentinelOnly, wantsQuiet: sentinelOnly || isSentinelLine(last) || suffixAt(last) >= 0 };
+}
+
+export const endsWithSentinel = (text: string) => finalReplyText(text).wantsQuiet;
+
+/** A restart keeps the held answer instead of a partial rewrite. A person stopping
+ * the run also gets its live answer. Tool narration stays in the transcript. */
+export function interruptedReply(
+  {
+    messages = [],
+    postedUpTo = 0,
+    heldWording,
+  }: { messages?: ModelMessage[]; postedUpTo?: number; heldWording?: string },
+  live?: string,
+) {
+  const held = stripSentinel(heldWording ?? "");
+  if (live === undefined && heldWording) return held;
+  const answers = [held];
+  for (const { role, content } of messages.slice(postedUpTo)) {
+    if (role !== "assistant" || (typeof content !== "string" && content.some((b) => b.type === "tool_use"))) continue;
+    answers.push(stripSentinel(textOf(content)));
+  }
+  if (live) answers.push(stripSentinel(live));
+  return answers.filter(Boolean).join("\n\n");
 }
 
 // ── The `pass` tool ──────────────────────────────────────────────────────────

@@ -12,7 +12,7 @@ import {
   rulesForRun,
   type ToolContext,
 } from "../src";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, type Fixture, mentionContext, mentionRun, setup } from "./fixtures";
 
 let f: Fixture;
 afterEach(async () => {
@@ -41,28 +41,7 @@ async function runOn(userId: string, body: string): Promise<ToolContext> {
     author: { type: "person", userId },
     body,
   });
-  const [run] = await f.db
-    .insert(schema.agentRuns)
-    .values({
-      orgId: f.org.id,
-      agentId: f.agent.id,
-      channelId: f.general.id,
-      threadRootId: trigger.id,
-      triggerMessageId: trigger.id,
-      trigger: "mention",
-      hop: 1,
-    })
-    .returning();
-  if (!run) throw new Error("no run");
-  return {
-    db: f.db,
-    orgId: f.org.id,
-    agentId: f.agent.id,
-    runId: run.id,
-    channelId: f.general.id,
-    threadRootId: trigger.id,
-    triggerMessageId: trigger.id,
-  };
+  return mentionContext(f, trigger.id);
 }
 
 async function call(ctx: ToolContext, name: string, input: Record<string, unknown>) {
@@ -402,20 +381,7 @@ describe("the trust backfill (ADR 0167)", () => {
     );
     const asked = await message("regra: nunca mande relatório sem revisão");
     const refusedRule = await low("preference", "Bia: never send a report without a review.", asked);
-    const [run] = await f.db
-      .insert(schema.agentRuns)
-      .values({
-        orgId: f.org.id,
-        agentId: f.agent.id,
-        channelId: f.general.id,
-        threadRootId: asked.id,
-        triggerMessageId: asked.id,
-        trigger: "mention",
-        hop: 1,
-        status: "done",
-      })
-      .returning();
-    if (!run) throw new Error("no run");
+    const run = await mentionRun(f, asked.id, { status: "done" });
     await addRunStep(f.db, run, "tool_result", {
       toolUseId: "tu_1",
       name: "remember",

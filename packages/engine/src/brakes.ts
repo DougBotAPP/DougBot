@@ -10,6 +10,7 @@ import {
   autonomySettings,
   COST_KINDS,
   type CostKind,
+  callsFrom,
   inLine,
   LONG_STEPS,
   mayCall,
@@ -27,6 +28,15 @@ import { ACTIVE_RUN_STATUSES } from "./run-inbox";
 import { deliverNoticeToRun } from "./run-resume";
 import { type AgentRun, replyThreadOf } from "./runs";
 
+import { LATER_MAX_LOOKS, laterDelay, unrequestedAtCap } from "./wake-capacity";
+
+export {
+  LATER_LOOK_MS,
+  LATER_LOOKS,
+  LATER_MAX_LOOKS,
+  LATER_SLOW_LOOK_MS,
+  UNREQUESTED_OPEN_PER_SLOT,
+} from "./wake-capacity";
 export { AUTONOMY_DEFAULTS, type AutonomySettings, autonomySettings, COST_KINDS, type CostKind, LONG_STEPS, mayCall };
 
 const { agents, agentRuns, autonomySignals, messages, organizationMembers } = schema;
@@ -138,11 +148,27 @@ export async function costlyGate(
   neverAsks = false,
 ): Promise<GateRefusal | null> {
   if (!unrequested(authority)) return null;
-  const { db } = deps;
+  const result = await deps.db.transaction((tx) => reserveCost(tx, run, authority, cost, what, neverAsks));
+  if (!result || "code" in result) return result;
+  if (deps.pubsub) await publishMessageCreated(deps.pubsub, messageView(result));
+  return waitingRefusal(cost);
+}
+
+async function reserveCost(
+  db: Executor,
+  run: GateRun,
+  authority: RunAuthority | null,
+  cost: CostKind,
+  what: string,
+  neverAsks: boolean,
+): Promise<GateRefusal | Message | null> {
+  // One agent's hourly allowance and first proposal per run and kind share this lock.
+  // Read signals only after waiting. Publishing and the actual tool call happen after commit.
   const [agent] = await db
     .select({ autonomy: agents.autonomyBrakes, ownerUserId: agents.ownerUserId })
     .from(agents)
-    .where(and(eq(agents.orgId, run.orgId), eq(agents.id, run.agentId)));
+    .where(and(eq(agents.orgId, run.orgId), eq(agents.id, run.agentId)))
+    .for("no key update");
   const settings = autonomySettings(agent?.autonomy);
   const own = selfStarted(authority);
   if (own && settings.never.includes(cost))
@@ -151,11 +177,12 @@ export async function costlyGate(
       message: `A person said never to ${COST_WORDS[cost]} for work nobody asked for. Don't do it; say in one line what you would have done, and stop.`,
     };
   const signals = await db
-    .select({ id: autonomySignals.id, kind: autonomySignals.kind, state: autonomySignals.state })
+    .select({ state: autonomySignals.state })
     .from(autonomySignals)
     .where(
       and(
         eq(autonomySignals.orgId, run.orgId),
+        eq(autonomySignals.agentId, run.agentId),
         eq(autonomySignals.runId, run.runId),
         eq(autonomySignals.kind, "proposal"),
         eq(autonomySignals.signature, cost),
@@ -191,6 +218,7 @@ export async function costlyGate(
       orgId: run.orgId,
       agentId: run.agentId,
       kind: "pr",
+      createdAt: new Date(),
       runId: run.runId,
       channelId: run.channelId,
       title: cutText(what, 200),
@@ -198,14 +226,13 @@ export async function costlyGate(
     return null;
   }
   if (signals.some((s) => s.state === "open")) return waitingRefusal(cost);
-  await proposeCostly(
-    deps,
+  return proposeCostly(
+    db,
     run,
     (authority ? accountablePerson(authority) : null) ?? agent?.ownerUserId ?? null,
     cost,
     what,
   );
-  return waitingRefusal(cost);
 }
 
 const COST_WORDS: Record<CostKind, string> = {
@@ -220,62 +247,58 @@ const waitingRefusal = (cost: CostKind): GateRefusal => ({
 });
 
 /** Posts the proposal card where the run answers, for `forUserId` (notified as the card's person). */
-async function proposeCostly(
-  deps: { db: Database; pubsub?: PubSub },
-  run: GateRun,
-  forUserId: string | null,
-  cost: CostKind,
-  what: string,
-) {
-  const message = await deps.db.transaction(async (tx) => {
-    const [row] = await tx
-      .select()
-      .from(agentRuns)
-      .where(and(eq(agentRuns.orgId, run.orgId), eq(agentRuns.id, run.runId)));
-    if (!row) return null;
-    const [signal] = await tx
-      .insert(autonomySignals)
-      .values({
-        orgId: run.orgId,
-        agentId: run.agentId,
-        kind: "proposal",
-        signature: cost,
-        title: cutText(what, 300),
-        channelId: run.channelId,
-        runId: run.runId,
-        state: "open",
-      })
-      .returning();
-    if (!signal) return null;
-    const card: ProposalCard = {
-      kind: "autonomy_proposal",
-      signalId: signal.id,
+async function proposeCostly(tx: Executor, run: GateRun, forUserId: string | null, cost: CostKind, what: string) {
+  const [row] = await tx
+    .select({
+      hop: agentRuns.hop,
+      threadRootId: agentRuns.threadRootId,
+      triggerMessageId: agentRuns.triggerMessageId,
+      replyInThread: agentRuns.replyInThread,
+    })
+    .from(agentRuns)
+    .where(and(eq(agentRuns.orgId, run.orgId), eq(agentRuns.id, run.runId), eq(agentRuns.agentId, run.agentId)));
+  if (!row) return waitingRefusal(cost);
+  const [signal] = await tx
+    .insert(autonomySignals)
+    .values({
+      orgId: run.orgId,
       agentId: run.agentId,
-      cost,
-      what: signal.title,
-      forUserId,
-      state: "open",
-      decidedByUserId: null,
-    };
-    const posted = await insertMessage(tx, {
-      orgId: run.orgId,
+      kind: "proposal",
+      signature: cost,
+      title: cutText(what, 300),
       channelId: run.channelId,
-      threadId: replyThreadOf(row),
-      author: { type: "agent", agentId: run.agentId, runId: run.runId, hop: row.hop },
-      body: `Nobody asked for this directly: may I go ahead with ${COST_WORDS[cost]}? ${signal.title}`,
-      meta: { actionCard: card, bodyCode: "autonomy_proposal", bodyParams: { cost } },
-    });
-    await tx.update(autonomySignals).set({ messageId: posted.id }).where(eq(autonomySignals.id, signal.id));
-    await enqueue(tx, {
-      orgId: run.orgId,
-      kind: "notifications.message",
-      payload: { messageId: posted.id },
-      dedupeKey: `notifications.message:${posted.id}`,
-      maxAttempts: 4,
-    });
-    return posted;
+      runId: run.runId,
+      state: "open",
+    })
+    .returning();
+  if (!signal) return waitingRefusal(cost);
+  const card: ProposalCard = {
+    kind: "autonomy_proposal",
+    signalId: signal.id,
+    agentId: run.agentId,
+    cost,
+    what: signal.title,
+    forUserId,
+    state: "open",
+    decidedByUserId: null,
+  };
+  const posted = await insertMessage(tx, {
+    orgId: run.orgId,
+    channelId: run.channelId,
+    threadId: replyThreadOf(row),
+    author: { type: "agent", agentId: run.agentId, runId: run.runId, hop: row.hop },
+    body: `Nobody asked for this directly: may I go ahead with ${COST_WORDS[cost]}? ${signal.title}`,
+    meta: { actionCard: card, bodyCode: "autonomy_proposal", bodyParams: { cost } },
   });
-  if (message && deps.pubsub) await publishMessageCreated(deps.pubsub, messageView(message));
+  await tx.update(autonomySignals).set({ messageId: posted.id }).where(eq(autonomySignals.id, signal.id));
+  await enqueue(tx, {
+    orgId: run.orgId,
+    kind: "notifications.message",
+    payload: { messageId: posted.id },
+    dedupeKey: `notifications.message:${posted.id}`,
+    maxAttempts: 4,
+  });
+  return posted;
 }
 
 /** A message's proposal card, or null. */
@@ -313,24 +336,26 @@ export async function decideCostlyProposal(
     .from(messages)
     .where(and(eq(messages.orgId, orgId), eq(messages.id, signal.messageId)));
   const card = proposalCardOf(message?.meta);
-  const [agent] = await db
-    .select({ autonomy: agents.autonomyBrakes, handle: agents.handle, ...REACH_COLUMNS })
-    .from(agents)
-    .where(and(eq(agents.orgId, orgId), eq(agents.id, signal.agentId)));
   const membership = await requireActiveMembership(db, actorId, orgId);
   const [member] = await db
     .select({ handle: organizationMembers.handle })
     .from(organizationMembers)
     .where(and(eq(organizationMembers.orgId, orgId), eq(organizationMembers.userId, actorId)));
-  if (!card || !agent || !member) throw new NotFoundError("Proposal not found");
-  // Its owner, or who manages it (`managesAgent`, ADR 0085 addendum of 2026-11-17).
-  const manages = actorId === agent.ownerUserId || managesAgent(agent, actorId, membership);
-  if (actorId !== card.forUserId && !manages) throw new NotFoundError("Proposal not found");
-  // "Always" and "never" change the agent for everyone's work: only who may change the agent.
-  if ((decision === "always" || decision === "never") && !manages)
-    throw new ForbiddenError("Only the agent's owner or an admin can decide this for every time");
   const cost = signal.signature as CostKind;
   const out = await db.transaction(async (tx) => {
+    // Merge a remembered choice with the latest settings, including decisions for other costs.
+    const [agent] = await tx
+      .select({ autonomy: agents.autonomyBrakes, ...REACH_COLUMNS })
+      .from(agents)
+      .where(and(eq(agents.orgId, orgId), eq(agents.id, signal.agentId)))
+      .for("no key update");
+    if (!card || !agent || !member) throw new NotFoundError("Proposal not found");
+    // Its owner, or who manages it (`managesAgent`, ADR 0085 addendum of 2026-11-17).
+    const manages = actorId === agent.ownerUserId || managesAgent(agent, actorId, membership);
+    if (actorId !== card.forUserId && !manages) throw new NotFoundError("Proposal not found");
+    // "Always" and "never" change the agent for everyone's work: only who may change the agent.
+    if ((decision === "always" || decision === "never") && !manages)
+      throw new ForbiddenError("Only the agent's owner or an admin can decide this for every time");
     const [decided] = await tx
       .update(autonomySignals)
       .set({ state: decision, decidedByUserId: actorId, doneAt: new Date() })
@@ -407,7 +432,8 @@ export async function decideCostlyProposal(
 const FAILURE_LINE =
   /error|exception|traceback|panic|fatal|crash|timeout|timed out|\bANR\b|freeze|\bfail|\bfalh|\berro\b|travou/i;
 /** A link to one item (an issue, an event, a run, a PR): some segment of its path carries a number. */
-const ITEM_PATH = /\/[^/]*\d[^/]*(?:\/|$)/;
+const ITEM_PATH = /^https?:\/\/[^/?#]*\/[^?#]*\d/i;
+const linkKey = (url: string) => url.split(/[?#]/, 1)[0]?.replace(/\/+$/, "").toLowerCase();
 
 /**
  * The item a message is about, as a stable fingerprint: its first link to one item (an issue's or an error's page,
@@ -416,35 +442,46 @@ const ITEM_PATH = /\/[^/]*\d[^/]*(?:\/|$)/;
  * recurring report with a dashboard's link is not one. Null when there is nothing to key on.
  */
 export function signatureOf(body: string): { key: string; title: string; alert: boolean } | null {
-  const text = body.replace(/```[\s\S]*?```/g, " ");
-  const url = /https?:\/\/[^\s)>\]]+/i.exec(text)?.[0];
-  const first =
-    text
-      .split("\n")
-      .map((l) =>
-        l
-          .replace(/https?:\/\/\S+/g, "")
-          .replace(/@[\w-]+/g, "")
-          .replace(/[*_`#>]/g, "")
-          .trim(),
-      )
-      .find((l) => l.length >= 4) ?? "";
-  const normalized = first
-    .toLowerCase()
-    .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/g, "#")
-    .replace(/\b[0-9a-f]{7,}\b/g, "#")
-    .replace(/\d+/g, "#")
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, 160);
-  const link = url?.split(/[?#]/)[0]?.replace(/\/+$/, "").toLowerCase();
-  const item = link ? ITEM_PATH.test(link.replace(/^https?:\/\/[^/]+/, "")) : false;
-  const basis = item ? link : normalized || link;
+  const text = body.includes("`") ? body.replace(/```[\s\S]*?```/g, " ") : body;
+  let url: string | undefined, item: string | undefined;
+  if (text.includes("://")) {
+    const links = /https?:\/\/[^\s)>\]]+/gi;
+    for (let match = links.exec(text); match; match = links.exec(text)) {
+      url ??= match[0];
+      if (ITEM_PATH.test(match[0])) {
+        item = linkKey(match[0]);
+        break;
+      }
+    }
+  }
+  let first = "";
+  for (const [line] of text.matchAll(/[^\n]+/g)) {
+    const title = line
+      .replace(/https?:\/\/\S+/gi, "")
+      .replace(/@[\w-]+/g, "")
+      .replace(/[*_`#>]/g, "")
+      .trim();
+    if (title.length >= 4) {
+      first = title;
+      break;
+    }
+  }
+  const normalized =
+    item ??
+    first
+      .toLowerCase()
+      .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/g, "#")
+      .replace(/\b[0-9a-f]{7,}\b/g, "#")
+      .replace(/\d+/g, "#")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 160);
+  const basis = normalized || (url && linkKey(url));
   if (!basis) return null;
   return {
     key: createHash("sha256").update(basis).digest("hex").slice(0, 32),
     title: cutText(unmention(first || url || ""), 200),
-    alert: item || FAILURE_LINE.test(first),
+    alert: !!item || FAILURE_LINE.test(first),
   };
 }
 
@@ -454,15 +491,6 @@ const unmention = (text: string) => text.replace(/@(?=[\w-])/g, "");
 /** Runs of an agent on one item within this window are attempts at it; past `LOOP_MAX` it stops and asks. */
 export const LOOP_WINDOW_MS = 24 * 3600_000;
 export const LOOP_MAX = 3;
-/**
- * A deferred wake looks again this often for an hour (`LATER_LOOKS`), then every `LATER_SLOW_LOOK_MS`; after a day
- * (`LATER_MAX_LOOKS`) it starts anyway. Work held only for room is never dropped, nor told apart as noise; a note
- * another agent waits on ends sooner, with why (`CONSULTATION_HUNG_MS`).
- */
-export const LATER_LOOK_MS = 2 * 60_000;
-export const LATER_LOOKS = 30;
-export const LATER_SLOW_LOOK_MS = 15 * 60_000;
-export const LATER_MAX_LOOKS = LATER_LOOKS + 23 * 4;
 export const LATER_JOB = "autonomy.later";
 
 export type BrakeOutcome = "linked" | "digest" | "loop" | "later";
@@ -681,49 +709,13 @@ async function brakeOne(
       kind: LATER_JOB,
       payload: { messageId: message.id, agentId, look: look + 1, reportIn: at },
       dedupeKey: `${LATER_JOB}:${message.id}:${agentId}:${look + 1}`,
-      runAt: new Date(Date.now() + (look < LATER_LOOKS ? LATER_LOOK_MS : LATER_SLOW_LOOK_MS)),
+      runAt: new Date(Date.now() + laterDelay(look)),
     });
     if (look === 0) await record(db, "later", { doneAt: new Date() });
     return "later";
   }
   if (!claim) await record(db, "wake");
   return null;
-}
-
-/** Unrequested runs an agent may hold open at once, parked ones included, per slot of its cap (`maxUnrequested`). */
-export const UNREQUESTED_OPEN_PER_SLOT = 5;
-
-/**
- * Whether an agent already has as many unrequested runs going as its settings allow. The cap bounds runs at work
- * (queued or running): one parked on a person, an approval, its plan or its computer doesn't block the next item. Parked
- * ones still count toward a looser ceiling (`UNREQUESTED_OPEN_PER_SLOT`), so a burst of distinct items can't open a card
- * for a person each. Separate items each root their own stretch, so the stretch limits don't bound this.
- */
-async function unrequestedAtCap(db: Executor, orgId: string, agentId: string) {
-  const [agent] = await db
-    .select({ autonomy: agents.autonomyBrakes })
-    .from(agents)
-    .where(and(eq(agents.orgId, orgId), eq(agents.id, agentId)));
-  const max = autonomySettings(agent?.autonomy).maxUnrequested;
-  const [row] = await db
-    .select({
-      working: sql<number>`count(distinct ${agentRuns.id}) filter (where ${agentRuns.status} in ('queued', 'running'))::int`,
-      open: sql<number>`count(distinct ${agentRuns.id})::int`,
-    })
-    .from(autonomySignals)
-    .innerJoin(
-      agentRuns,
-      and(eq(agentRuns.triggerMessageId, autonomySignals.messageId), eq(agentRuns.agentId, autonomySignals.agentId)),
-    )
-    .where(
-      and(
-        eq(autonomySignals.orgId, orgId),
-        eq(autonomySignals.agentId, agentId),
-        eq(autonomySignals.kind, "wake"),
-        inArray(agentRuns.status, [...ACTIVE_RUN_STATUSES]),
-      ),
-    );
-  return Number(row?.working ?? 0) >= max || Number(row?.open ?? 0) >= max * UNREQUESTED_OPEN_PER_SLOT;
 }
 
 /** The person who hears about an agent's unrequested work: its owner. */
@@ -871,11 +863,13 @@ export async function callableAgents(
     .select({ id: agents.id, autonomy: agents.autonomyBrakes, reportsToAgentId: agents.reportsToAgentId })
     .from(agents)
     .where(and(eq(agents.orgId, orgId), inArray(agents.id, [...new Set([fromAgentId, ...targetIds])])));
-  const from = rows.find((r) => r.id === fromAgentId);
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  const from = byId.get(fromAgentId);
+  const allowed = callsFrom(from?.autonomy);
   return new Set(
     targetIds.filter((id) => {
-      const to = rows.find((r) => r.id === id);
-      return (!!from && !!to && inLine(from, to)) || mayCall(from?.autonomy, { id, autonomy: to?.autonomy });
+      const to = byId.get(id);
+      return (!!from && !!to && inLine(from, to)) || allowed(id, to?.autonomy);
     }),
   );
 }

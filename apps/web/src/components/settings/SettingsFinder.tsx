@@ -16,7 +16,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { usePersonalView } from "@/hooks/usePersonalView";
-import { findSettings, type SettingsFacts, type SettingsPlace, settingsIndex } from "@/pages/settings-index";
+import { type SettingsFacts, type SettingsPlace, settingsIndex, settingsSearch } from "@/pages/settings-index";
 import { useOrg } from "../org-context";
 import "./settings-finder.css";
 
@@ -27,7 +27,7 @@ import "./settings-finder.css";
  * one and Escape clears.
  */
 export function SettingsFinder({ children }: { children: ReactNode }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { org, me } = useOrg();
   const server = useAuthConfig().data;
   const { others } = usePersonalView();
@@ -37,11 +37,14 @@ export function SettingsFinder({ children }: { children: ReactNode }) {
   const [active, setActive] = useState(0);
   const [facts, setFacts] = useState<SettingsFacts>({});
   const searching = query.trim() !== "";
-  const index = useMemo(
-    () => (searching ? settingsIndex({ t, org, server, others, hasPassword: me.user.hasPassword, facts }) : []),
-    [searching, t, org, server, others, me.user.hasPassword, facts],
+  const search = useMemo(
+    () =>
+      settingsSearch(
+        searching ? settingsIndex({ t, i18n, org, server, others, hasPassword: me.user.hasPassword, facts }) : [],
+      ),
+    [searching, t, i18n, org, server, others, me.user.hasPassword, facts],
   );
-  const found = useMemo(() => findSettings(index, query), [index, query]);
+  const found = useMemo(() => search(query), [search, query]);
   const at = Math.min(active, found.length - 1);
   const current = found[at];
   const optionId = (place: SettingsPlace) => `${id}-${place.key}`;

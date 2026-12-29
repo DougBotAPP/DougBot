@@ -9,14 +9,9 @@ import {
   mentionsByName,
   postPersonMessage,
 } from "../src";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, type Fixture, setupEach } from "./fixtures";
 
-let f: Fixture;
-afterEach(async () => {
-  const current = f;
-  f = undefined as unknown as Fixture;
-  await current?.close();
-});
+const setup = setupEach(afterEach);
 
 const person = (name: string, handle: string) => ({ name, handle, person: true });
 const agent = (name: string, handle: string) => ({ name, handle, person: false });
@@ -80,7 +75,7 @@ test("a bare address, a package and a domain aren't a one-word name", () => {
   expect(mentionsByName("Fala, @Lia. Depois, @Lia!", lia)).toBe("Fala, @lia-m. Depois, @lia-m!");
 });
 
-const agentMessage = (body: string) =>
+const agentMessage = (f: Fixture, body: string) =>
   insertMessage(f.db, {
     orgId: f.org.id,
     channelId: f.general.id,
@@ -89,12 +84,12 @@ const agentMessage = (body: string) =>
   });
 
 test("an agent's message with a member's full name is that person's mention, stored with the handle, and notifies them", async () => {
-  f = await setup();
+  const f = await setup();
   const bia = await addMember(f.db, f.org.id, "member", "Beatriz Araújo");
   await addMember(f.db, f.org.id, "member", "Cláudia Reis");
   await listMembers(f.db, f.org.id);
   await addChannelMember(f.db, f.owner.id, f.org.id, f.general.id, { userId: bia.id });
-  const message = await agentMessage("O @Beatriz Araújo pode colar. A @Cláudia Reis não está aqui.");
+  const message = await agentMessage(f, "O @Beatriz Araújo pode colar. A @Cláudia Reis não está aqui.");
   expect(message.body).toBe("O @beatriz pode colar. A Cláudia Reis não está aqui.");
   expect(message.mentionedUserIds).toEqual([bia.id]);
   await drainOutbox(f.db, f.handlers);
@@ -103,7 +98,7 @@ test("an agent's message with a member's full name is that person's mention, sto
 });
 
 test("a member's name an archived agent also had still mentions them", async () => {
-  f = await setup();
+  const f = await setup();
   const bia = await addMember(f.db, f.org.id, "member", "Beatriz Araújo");
   await listMembers(f.db, f.org.id);
   await addChannelMember(f.db, f.owner.id, f.org.id, f.general.id, { userId: bia.id });
@@ -111,11 +106,11 @@ test("a member's name an archived agent also had still mentions them", async () 
     .update(schema.agents)
     .set({ name: "Beatriz Araújo", archivedAt: new Date() })
     .where(eq(schema.agents.id, f.agent.id));
-  expect((await agentMessage("@Beatriz Araújo olha")).mentionedUserIds).toEqual([bia.id]);
+  expect((await agentMessage(f, "@Beatriz Araújo olha")).mentionedUserIds).toEqual([bia.id]);
 });
 
 test("a person's own message keeps today's reading", async () => {
-  f = await setup();
+  const f = await setup();
   const bia = await addMember(f.db, f.org.id, "member", "Beatriz Araújo");
   await listMembers(f.db, f.org.id);
   await addChannelMember(f.db, f.owner.id, f.org.id, f.general.id, { userId: bia.id });

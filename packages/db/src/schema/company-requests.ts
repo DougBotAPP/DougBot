@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
-import { index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { index, integer, jsonb, pgTable, text, uniqueIndex } from "drizzle-orm/pg-core";
 import { users } from "./auth";
+import { timestampNow, timestamptz, uuidV7PrimaryKey } from "./columns";
 
 /** What a form sent again after a confirmation carries, kept until its own link is opened. */
 export interface CompanyResend {
@@ -24,9 +25,7 @@ export interface CompanyResend {
 export const companyRequests = pgTable(
   "company_requests",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
+    id: uuidV7PrimaryKey(),
     /** Who filled the form. */
     name: text().notNull(),
     /** Lowercase and trimmed; one request per address, sending the form again updates it. */
@@ -49,17 +48,17 @@ export const companyRequests = pgTable(
      * Without it the row is never written. Both stay as the first form gave them, so a later form never rewrites the
      * consent the row was made under.
      */
-    consentAt: timestamp({ withTimezone: true }).notNull(),
+    consentAt: timestamptz().notNull(),
     consentVersion: text().notNull(),
     /**
      * Double opt-in: the request counts as confirmed once the link in the confirmation email is opened, and the
      * installation's owner hears of it only then. Null until then.
      */
-    confirmedAt: timestamp({ withTimezone: true }),
+    confirmedAt: timestamptz(),
     /** sha256 of the token in the latest confirmation link (the token itself is only in the email). */
     confirmTokenHash: text(),
     /** When the latest confirmation email was queued (its link expires `COMPANY_CONFIRM_TTL_MS` after). */
-    confirmSentAt: timestamp({ withTimezone: true }),
+    confirmSentAt: timestamptz(),
     /** How many confirmation emails went out, capped so the form can't flood an inbox. */
     confirmSends: integer().notNull().default(0),
     /**
@@ -67,18 +66,18 @@ export const companyRequests = pgTable(
      * its confirmation link. The row keeps the confirmed data until the person opens that link, and the consent taken
      * the first time (`consentAt`, `consentVersion`) is never rewritten.
      */
-    resendAt: timestamp({ withTimezone: true }),
+    resendAt: timestamptz(),
     resendTokenHash: text(),
     resendData: jsonb().$type<CompanyResend | null>(),
     /** When the data standing now was confirmed: the first form's, or a resend's. */
-    confirmedUpdatedAt: timestamp({ withTimezone: true }),
+    confirmedUpdatedAt: timestamptz(),
     /**
      * The delete link its confirmation email carries: sha256 of the token (the token itself only ever in the email),
      * and when it was made. Its own token, apart from the confirmation's: the two links do different things, and this
      * one works for longer. The person who filled the form erases their own request with it, once.
      */
     deleteTokenHash: text(),
-    deleteTokenAt: timestamp({ withTimezone: true }),
+    deleteTokenAt: timestamptz(),
     /** `new`, `talking`, `invited`, `deployed` (a client) or `discarded`, the team's own step (`REQUEST_STATUSES`). */
     status: text().notNull().default("new"),
     /**
@@ -89,10 +88,10 @@ export const companyRequests = pgTable(
     /** What the team wrote about this company, for itself. */
     notes: text().notNull().default(""),
     /** When the invitation went out, and by whom. */
-    invitedAt: timestamp({ withTimezone: true }),
+    invitedAt: timestamptz(),
     invitedByUserId: text().references(() => users.id, { onDelete: "set null" }),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestampNow(),
+    updatedAt: timestampNow(),
   },
   (t) => [
     uniqueIndex("company_requests_email").on(t.email),

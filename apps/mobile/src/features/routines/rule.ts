@@ -1,6 +1,6 @@
 import { toYmd } from "@dougbot/client/lib/format";
 import { isBusiness } from "@dougbot/client/lib/recurrence";
-import { BUSINESS_DAYS, type RecurrenceRule, weekdayOfYmd, zonedInstant } from "@dougbot/ui/recurrence";
+import { BUSINESS_DAYS, type RecurrenceRule, weekdayOfYmd } from "@dougbot/ui/recurrence";
 
 export { nextLabel, routineZone } from "@dougbot/client/lib/format";
 export {
@@ -16,30 +16,7 @@ export type { RecurrenceRule };
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
-/** A one-off's moment as a rule ("Uma vez", that day and time in its zone). */
-export function onceRule(at: string, timezone: string): RecurrenceRule {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: timezone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-  }).formatToParts(new Date(at));
-  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "00";
-  return {
-    freq: "once",
-    interval: 1,
-    times: [`${get("hour")}:${get("minute")}`],
-    timezone,
-    start: `${get("year")}-${get("month")}-${get("day")}`,
-  };
-}
-
-/** A one-off rule's instant, as the API takes it. */
-export const onceAt = (rule: RecurrenceRule) =>
-  zonedInstant(rule.start, rule.times[0] ?? "09:00", rule.timezone).toISOString();
+export { onceAt, onceRule } from "@dougbot/client/lib/routine-form";
 
 /**
  * The common "when"s the form offers as rows (Repetição, Dia, Horário), each picked from the system's list: the rule

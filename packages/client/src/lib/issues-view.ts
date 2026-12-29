@@ -1,44 +1,23 @@
-import type { IssueCardField, IssueListColumn, IssuePriority, IssuesView } from "../api/types";
+import {
+  clampColumnWidth,
+  ISSUE_CARD_FIELDS,
+  ISSUE_COLUMN_WIDTHS,
+  ISSUES_VIEW_DEFAULT,
+} from "@dougbot/tokens/issues-view";
+import type { IssueListColumn, IssuePriority, IssuesView } from "../api/types";
 
-/** What a card can show besides its number and title, in the order the screen offers them. */
-export const ISSUE_CARD_FIELDS: readonly IssueCardField[] = [
-  "project",
-  "assignee",
-  "priority",
-  "due",
-  "criteria",
-  "pullRequest",
-  "label",
-];
+export {
+  clampColumnWidth,
+  ISSUE_CARD_FIELDS,
+  ISSUE_COLUMN_WIDTHS,
+  ISSUES_DONE,
+  ISSUES_GROUPS,
+  ISSUES_SORTS,
+  ISSUES_VIEW_DEFAULT,
+  ISSUES_VIEW_PRIORITIES as PRIORITY_ORDER,
+} from "@dougbot/tokens/issues-view";
 
-/** The groups a board or list can be split into, and the orders inside each group. */
-export const ISSUES_GROUPS: readonly IssuesView["group"][] = ["stage", "assignee", "priority"];
-export const ISSUES_SORTS: readonly IssuesView["sort"][] = ["manual", "priority", "due", "updated"];
-/** Which finished tasks show, and how many days back "recent" goes. */
-export const ISSUES_DONE: readonly IssuesView["done"][] = ["all", "recent", "hidden"];
 export const DONE_RECENT_DAYS = 7;
-
-/**
- * The list's columns a person can give a width, in pixels: the task's title and one per card field. `base` is the
- * width a column has until someone drags it (the title's is the least it keeps while it takes the room left over);
- * `min` and `max` are how far a drag goes (mirrors `ISSUE_COLUMN_WIDTHS`, packages/engine/src/issues-view.ts).
- */
-export const ISSUE_COLUMN_WIDTHS: Readonly<Record<IssueListColumn, { base: number; min: number; max: number }>> = {
-  title: { base: 240, min: 200, max: 960 },
-  project: { base: 120, min: 80, max: 320 },
-  label: { base: 128, min: 96, max: 320 },
-  priority: { base: 104, min: 72, max: 220 },
-  due: { base: 104, min: 80, max: 220 },
-  criteria: { base: 88, min: 72, max: 220 },
-  pullRequest: { base: 116, min: 80, max: 320 },
-  assignee: { base: 160, min: 120, max: 360 },
-};
-
-/** A column's width held between its least and most, a whole number of pixels. */
-export function clampColumnWidth(column: IssueListColumn, width: number) {
-  const { min, max } = ISSUE_COLUMN_WIDTHS[column];
-  return Math.min(max, Math.max(min, Math.round(width)));
-}
 
 /**
  * The view's widths with `column` at `width` (held between its least and most), or back at its own with `null`. Only
@@ -55,28 +34,6 @@ export function withColumnWidth(
   // The title has no width of its own to go back to: it takes the room left over until it is given one.
   return column !== "title" && next === ISSUE_COLUMN_WIDTHS[column].base ? rest : { ...rest, [column]: next };
 }
-
-/** Priorities from the most to the least urgent: the priority groups and the priority order. */
-export const PRIORITY_ORDER: readonly IssuePriority[] = ["high", "normal", "low"];
-
-/**
- * What someone who never changed Tarefas sees: the board by stage, every field, no filter (mirrors
- * `ISSUES_VIEW_DEFAULT`, packages/engine/src/issues-view.ts).
- */
-export const ISSUES_VIEW_DEFAULT: IssuesView = {
-  layout: "board",
-  group: "stage",
-  sort: "manual",
-  fields: { project: true, assignee: true, priority: true, due: true, criteria: true, pullRequest: true, label: true },
-  assignees: [],
-  priorities: [],
-  labels: [],
-  done: "all",
-  showCanceled: false,
-  hideEmpty: false,
-  collapsed: [],
-  widths: {},
-};
 
 /** A change to a view: any of its parts, the fields one by one. */
 export type IssuesViewChange = Partial<Omit<IssuesView, "fields">> & { fields?: Partial<IssuesView["fields"]> };
@@ -109,8 +66,6 @@ export function isDefaultIssuesView(view: IssuesView) {
 }
 
 const PRIORITY_RANK: Record<IssuePriority, number> = { high: 0, normal: 1, low: 2 };
-/** Without a due date: after every dated one. */
-const NO_DUE = "9999-12-31";
 
 /**
  * A group's cards in the view's order: as they are (`manual`, the board's own order), most urgent first, soonest
@@ -122,13 +77,33 @@ export function sortIssues<T extends { priority: IssuePriority; dueDate: string 
 ): T[] {
   if (sort === "updated") return [...list].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   if (sort === "priority") return [...list].sort((a, b) => PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority]);
-  if (sort === "due") return [...list].sort((a, b) => (a.dueDate ?? NO_DUE).localeCompare(b.dueDate ?? NO_DUE));
+  if (sort === "due")
+    return [...list].sort((a, b) => {
+      if (a.dueDate === b.dueDate) return 0;
+      if (a.dueDate === null) return 1;
+      if (b.dueDate === null) return -1;
+      return a.dueDate.localeCompare(b.dueDate);
+    });
   return list;
 }
 
 /** A task's assignees as the view's filter and its groups name them: `agent:<id>`, `person:<id>`, or `none` alone. */
 export const issueAssigneeKeys = (issue: { assignees: readonly { type: string; id: string }[] }): string[] =>
   issue.assignees.length === 0 ? ["none"] : issue.assignees.map((a) => `${a.type}:${a.id}`);
+
+/** Build every lane in one pass. Each task appears once per distinct assignee, in input order. */
+export function issuesByAssignee<T extends Parameters<typeof issueAssigneeKeys>[0]>(issues: readonly T[]) {
+  const lanes = new Map<string, T[]>();
+  for (const issue of issues) {
+    const keys = issueAssigneeKeys(issue);
+    for (const key of keys.length > 1 ? new Set(keys) : keys) {
+      const lane = lanes.get(key);
+      if (lane) lane.push(issue);
+      else lanes.set(key, [issue]);
+    }
+  }
+  return lanes;
+}
 
 /**
  * Whether the view shows this task, by its filters and by what it hides: an assignee, a priority or a label filter

@@ -1,8 +1,6 @@
 import { useLinkCheck, usePromiseCheck } from "@dougbot/client";
-import { capitalize } from "@dougbot/client/lib/format";
-import { type LinkCheck, linkLabel, linkTrouble } from "@dougbot/client/lib/link-check";
-import { promisePhrase, rewritePromise } from "@dougbot/client/lib/promise-check";
-import type { TFunction } from "i18next";
+import { linkNotice } from "@dougbot/client/lib/link-check";
+import { promiseConflict, promisePhrase, rewritePromise } from "@dougbot/client/lib/promise-check";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, View } from "react-native";
@@ -10,26 +8,6 @@ import { useServer } from "@/lib/server";
 import { Icon, Text } from "@/ui";
 import { ACT_LINE } from "@/ui/ActLine";
 import { useColors } from "../shared/hooks";
-
-function dayName(day: string, locale: string) {
-  const today = new Date();
-  const start = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-  const d = new Date(`${day}T12:00:00`);
-  const diff = Math.round((d.getTime() - start.getTime()) / 86_400_000);
-  const said =
-    diff >= 0 && diff <= 1
-      ? new Intl.RelativeTimeFormat(locale, { numeric: "auto" }).format(diff, "day")
-      : new Intl.DateTimeFormat(locale, diff < 7 ? { weekday: "long" } : { weekday: "long", day: "numeric" }).format(d);
-  return capitalize(said, locale);
-}
-
-function linkLine(t: TFunction, c: LinkCheck) {
-  const site = linkLabel(c.url);
-  if (c.verdict === "asks_access" && c.blocked) return t("promiseCheck.links.blocked", { count: c.blocked });
-  if (c.verdict === "asks_access") return t("promiseCheck.links.asksAccess", { site });
-  if (c.verdict === "broken") return t("promiseCheck.links.broken", { site });
-  return t("promiseCheck.links.unchecked", { site });
-}
 
 function Action({
   label,
@@ -107,12 +85,10 @@ export function useSendChecks({
   const server = useServer();
   const promise = usePromiseCheck(orgId, draft);
   const links = useLinkCheck(orgId, channelId, draft, server ?? null, linksOn);
-  const trouble = linkTrouble(links.results);
-  const asked = links.results.length > 0 && links.pending.length === 0;
-  const showLinks = linksOn && links.links.length > 0 && (trouble.length > 0 || links.pending.length > 0 || asked);
+  const notice = linkNotice(t, links);
   const { found, verdict } = promise;
   const conflict = verdict?.conflict;
-  if (!(found && conflict) && !showLinks) return null;
+  if (!(found && conflict) && !notice) return null;
   const alt = verdict?.alternative ?? null;
 
   return (
@@ -120,16 +96,7 @@ export function useSendChecks({
       {found && conflict ? (
         <Line
           icon="calendar"
-          words={`${
-            conflict.kind === "busy_day"
-              ? t("promiseCheck.busy", {
-                  day: dayName(conflict.day, i18n.language),
-                  count: conflict.tasks + conflict.cards + conflict.meetings,
-                })
-              : conflict.title
-                ? t("promiseCheck.meeting", { title: conflict.title, until: conflict.until })
-                : t("promiseCheck.meetingPrivate", { until: conflict.until })
-          }${alt ? "" : ` ${t("promiseCheck.noOffer")}`}`}
+          words={`${promiseConflict(t, i18n.language, conflict)}${alt ? "" : ` ${t("promiseCheck.noOffer")}`}`}
         >
           {alt ? (
             <Action
@@ -142,32 +109,10 @@ export function useSendChecks({
           <Action label={t("promiseCheck.dismiss")} onPress={promise.dismiss} />
         </Line>
       ) : null}
-      {showLinks ? (
-        <Line
-          icon={trouble.length > 0 ? "info" : asked ? "check" : "link"}
-          words={
-            trouble.length > 0
-              ? linkLine(t, trouble[0] as LinkCheck)
-              : links.checking
-                ? t("promiseCheck.links.checking")
-                : links.failed
-                  ? t("promiseCheck.links.failed")
-                  : asked
-                    ? t("promiseCheck.links.allOpen", { count: links.results.length })
-                    : null
-          }
-        >
-          {links.pending.length > 0 && !links.checking ? (
-            <Action
-              strong
-              label={
-                links.failed
-                  ? t("promiseCheck.links.retry")
-                  : t("promiseCheck.links.test", { count: links.pending.length })
-              }
-              hint={t("promiseCheck.links.testHint")}
-              onPress={links.checkAll}
-            />
+      {notice ? (
+        <Line icon={notice.issue ? "info" : notice.open ? "check" : "link"} words={notice.words}>
+          {notice.action ? (
+            <Action strong label={notice.action} hint={t("promiseCheck.links.testHint")} onPress={links.checkAll} />
           ) : null}
         </Line>
       ) : null}

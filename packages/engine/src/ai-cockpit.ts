@@ -1,15 +1,5 @@
-import { type BrainEffort, type BrainSpeed, isBrainSpeed, type PlanUsage, type PubSub } from "@dougbot/adapters";
-import {
-  type AccountRunOrigin,
-  type AgentBrainChain,
-  and,
-  asc,
-  type Database,
-  eq,
-  isNull,
-  schema,
-  sql,
-} from "@dougbot/db";
+import { type BrainEffort, isBrainSpeed, type PlanUsage, type PubSub } from "@dougbot/adapters";
+import { type AccountRunOrigin, and, asc, type Database, eq, isNull, schema, sql } from "@dougbot/db";
 import {
   type ContextLimit,
   isAutoModel,
@@ -23,7 +13,6 @@ import type * as AppApi from "@dougbot/ui/app-api";
 import {
   accountRoleOf,
   policyViolation,
-  type RoutineBrainSetting,
   readAccountPolicy,
   readAgentBrainChain,
   routineBrainOf,
@@ -32,17 +21,14 @@ import {
 import { updateAgent } from "./agents";
 import { listsAgentTo, managesAgent } from "./audience";
 import {
-  type AiComputer,
-  type BrainComputer,
-  type BrainEffortSetting,
-  type BrainMachineOptions,
-  type BrainOption,
+  type AiAccountsView,
+  accountMachines,
+  aiAccountsView,
   brainOf,
   brainOptions,
-  candidateMachines,
+  candidatesFrom,
   defaultBrainModel,
   isBrainEffortSetting,
-  listAiAccounts,
   setAgentBrain,
 } from "./brain-settings";
 import { effectiveFallbackMode, loadAgentFallbacks, resolveApiSlotTarget } from "./brains/fallback-chain";
@@ -55,7 +41,6 @@ import {
   limitKey,
   locksForRightHand,
   ownSignInProven,
-  pickOwnSignInStandIn,
   planLimitOf,
   planThinksFor,
   primaryQueueAccount,
@@ -77,53 +62,25 @@ import {
   isFreeComputerBrain,
 } from "./guardrails";
 import { HOUSE_AI_CREDENTIAL, HOUSE_AI_LABEL, HOUSE_AI_MODEL, onHouseAi } from "./house-ai";
-import type { MachineAccountView } from "./machine-accounts";
+import { viewerAccounts } from "./machine-accounts";
 import type { MachineStatus } from "./machine-hub";
 import { machineOnline, machinePause, publishMachineAgentsChanged } from "./machines";
 import { lackedModelsOf, modelSpent } from "./model-quota";
 import { can, requirePermission } from "./organizations";
-import { accountServes, ownSignInServes } from "./plan-access";
+import { ownSignInServes, planAccounts } from "./plan-access";
 import { isRightHand, servingPlans, thinkingAgent } from "./right-hand";
 import { routineThinkerResolved } from "./routine-brain";
 
-export interface AiCockpitAgent {
-  agentId: string;
-  name: string;
-  handle: string;
-  role: string;
-  rightHand: boolean;
-  canEdit: boolean;
-  canUsePlans: boolean;
-  /** The caller may give it an account of theirs that serves the workspace (`plan-access.ts`). */
+export interface AiCockpitAgent extends AppApi.AiCockpitAgent {
   canConnectPlans: boolean;
-  ownSignIn: boolean;
   onlyOwner: boolean;
-  brain: BrainKind;
-  model: string | null;
-  effectiveModel: string | null;
-  apiModel: string;
-  credentialId: string | null;
-  computer: BrainComputer | null;
-  options: BrainOption[];
-  account: string | null;
-  accountPinned: boolean;
-  effort: BrainEffortSetting | null;
-  speed: BrainSpeed;
   contextTokens: ContextLimit | null;
-  routineBrain: RoutineBrainSetting | null;
-  handoffBrain: RoutineBrainSetting | null;
-  brainChain: AgentBrainChain | null;
-  routineCount: number;
-  routineOverrideCount: number;
 }
 
-export interface AiCockpitView {
-  accounts: (MachineAccountView & { machineId: string; computer: string })[];
-  computers: AiComputer[];
-  keys: { id: string; provider: string; label: string }[];
-  lackedModels: string[];
+export interface AiCockpitView extends AppApi.AiCockpit {
+  accounts: AiAccountsView["accounts"];
+  computers: AiAccountsView["computers"];
   agents: AiCockpitAgent[];
-  machines: BrainMachineOptions[];
 }
 
 export interface AiCockpitBatchInput {
@@ -155,17 +112,13 @@ export interface AiCockpitBatchInput {
 export async function getAiCockpit(deps: { db: Database }, userId: string, orgId: string): Promise<AiCockpitView> {
   const membership = await requirePermission(deps.db, userId, orgId, "read");
   const isAdmin = can(membership, "manage_agents") || can(membership, "configure");
-  const [aiAccounts, agentRows, machineRows, keyRows, routineStats, machines] = await Promise.all([
-    listAiAccounts(deps, userId, orgId),
+  const [agentRows, machineRows, keyRows, routineStats] = await Promise.all([
     deps.db
       .select()
       .from(schema.agents)
       .where(and(eq(schema.agents.orgId, orgId), isNull(schema.agents.archivedAt)))
       .orderBy(asc(schema.agents.createdAt), asc(schema.agents.name)),
-    deps.db
-      .select()
-      .from(schema.machines)
-      .where(and(eq(schema.machines.orgId, orgId), isNull(schema.machines.deletedAt))),
+    accountMachines(deps.db, orgId),
     deps.db
       .select({
         id: schema.providerCredentials.id,
@@ -184,9 +137,20 @@ export async function getAiCockpit(deps: { db: Database }, userId: string, orgId
       .from(schema.routines)
       .where(and(eq(schema.routines.orgId, orgId), isNull(schema.routines.deletedAt)))
       .groupBy(schema.routines.agentId),
-    candidateMachines(deps.db, userId, orgId, isAdmin, null),
   ]);
 
+  // Keep the installed CLIs and tool switches consistent across this response only.
+  const options = new Map(machineRows.map((m) => [m, brainOptions(m)]));
+  const unassigned = brainOptions(null);
+  const optionsOf = (machine: (typeof machineRows)[number] | null) =>
+    machine ? (options.get(machine) ?? brainOptions(machine)) : unassigned;
+  const aiAccounts = aiAccountsView(
+    machineRows,
+    userId,
+    await viewerAccounts(deps.db, orgId, userId, machineRows),
+    optionsOf,
+  );
+  const machines = candidatesFrom(machineRows, userId, isAdmin, null, optionsOf);
   const machineById = new Map(machineRows.map((m) => [m.id, m]));
   const accountMachineById = new Map(aiAccounts.accounts.map((a) => [a.id, a.machineId]));
   const statsByAgent = new Map(routineStats.map((r) => [r.agentId, r]));
@@ -236,7 +200,7 @@ export async function getAiCockpit(deps: { db: Database }, userId: string, orgId
             paused: machinePause(machine) !== null,
           }
         : null,
-      options: brainOptions(machine),
+      options: optionsOf(machine),
       account: a.brainAccountId,
       accountPinned: a.brainAccountPinned,
       effort: isBrainEffortSetting(a.brainEffort) ? a.brainEffort : null,
@@ -371,42 +335,13 @@ export async function batchSetAiCockpit(
 // ── Stand-in Queue Simulator (dry-run, 0 tokens) ─────────────────────────────
 
 export type SimulationContext = AccountRunOrigin;
-export type SimulationOutcome = "ready" | "stand_in" | "waiting" | "blocked";
-export type SimulationSource = "subscription" | "free_model" | "paid_api" | "house_ai" | "none";
+export type SimulationOutcome = AppApi.SimulationOutcome;
+export type SimulationSource = AppApi.SimulationSource;
 export type SimulationStepStatus = AppApi.SimulationStepStatus;
 
-export interface SimulationChainStep {
-  slotIndex: number;
-  kind: "account" | "own_signin" | "api" | "house_ai";
-  accountId: string | null;
-  accountLabel: string;
-  accountKind: BrainKind | "house_ai";
-  machineName: string | null;
-  provider: string | null;
-  model: string | null;
-  effort: string | null;
-  usedPercent: number | null;
-  ceilingPercent: number | null;
-  status: SimulationStepStatus;
-  reason?: string;
-}
+export type SimulationChainStep = AppApi.SimulationChainStep;
 
-export interface SimulateAgentBrainResult {
-  agentId: string;
-  agentName: string;
-  context: SimulationContext;
-  outcome: SimulationOutcome;
-  source: SimulationSource;
-  accountId: string | null;
-  accountLabel: string | null;
-  accountKind: BrainKind | "house_ai" | null;
-  machineName: string | null;
-  provider: string | null;
-  model: string | null;
-  effort: string | null;
-  chainSteps: SimulationChainStep[];
-  reason: string;
-}
+export type SimulateAgentBrainResult = AppApi.AiCockpitSimulateResult;
 
 export interface SimulateAgentBrainDeps {
   db: Database;
@@ -509,7 +444,7 @@ export async function simulateAgentBrain(
   const primaryKind = brainOf(effectiveAgent.brain);
 
   // Pre-load machines, credentials, org settings, and accounts for zero-N+1 read-only evaluation.
-  const [machineRows, keyRows, [orgSettingsRow], allAccountRows] = await Promise.all([
+  const [machineRows, keyRows, [orgSettingsRow], { accounts, standIn }] = await Promise.all([
     db
       .select()
       .from(schema.machines)
@@ -527,18 +462,11 @@ export async function simulateAgentBrain(
       .select({ houseAi: schema.organizationSettings.houseAi })
       .from(schema.organizationSettings)
       .where(eq(schema.organizationSettings.orgId, input.orgId)),
-    db
-      .select()
-      .from(schema.machineAccounts)
-      .where(eq(schema.machineAccounts.orgId, input.orgId))
-      .orderBy(
-        sql`${schema.machineAccounts.useOrder} asc nulls last`,
-        schema.machineAccounts.createdAt,
-        schema.machineAccounts.id,
-      ),
+    planAccounts(db, input.orgId),
   ]);
 
   const machineById = new Map(machineRows.map((m) => [m.id, m]));
+  const allAccountRows = accounts.map((a) => a.row);
   const accountById = new Map(allAccountRows.map((a) => [a.id, a]));
   const usableKeys = keyRows.filter((k) => !k.refusedAt);
   const statusCache = new Map<string, MachineStatus | null>();
@@ -878,22 +806,15 @@ export async function simulateAgentBrain(
       primaryAccountRow = accountById.get(effectiveAgent.brainAccountId);
     }
 
-    // Check own-sign-in stand-in when no explicit account is set and computer hasn't proven its own sign-in.
     if (!primaryAccountRow && targetMachineId) {
       const m = machineById.get(targetMachineId);
-      if (m && m.executors?.mode !== "system" && !ownSignInProven(m.executors, primaryKind)) {
-        const owner = effectiveAgent.ownerUserId ?? null;
-        const ownStandInRows = allAccountRows
-          .filter(
-            (r) =>
-              r.machineId === targetMachineId &&
-              r.kind === primaryKind &&
-              r.status === "active" &&
-              accountServes(r, owner),
-          )
-          .map((r) => ({ ...r, rank: r.useOrder }));
-        const picked = pickOwnSignInStandIn(ownStandInRows, owner);
-        if (picked) primaryAccountRow = accountById.get(picked.id);
+      const owner = effectiveAgent.ownerUserId ?? null;
+      if (
+        m &&
+        m.executors?.mode !== "system" &&
+        !(ownSignInServes(m, owner) && ownSignInProven(m.executors, primaryKind))
+      ) {
+        primaryAccountRow = standIn(targetMachineId, primaryKind, owner);
       }
     }
 

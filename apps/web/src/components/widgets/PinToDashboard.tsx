@@ -76,7 +76,7 @@ export function PinToDashboard({
               : t("widgets.pin.done", { where }),
             "success",
             {
-              label: t("widgets.pin.open"),
+              label: t("common.open"),
               run: () =>
                 void (target.kind === "home"
                   ? navigate({ to: "/org/$orgId/home", params: { orgId }, search: { widget: widget.id } })

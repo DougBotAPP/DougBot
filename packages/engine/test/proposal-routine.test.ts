@@ -9,7 +9,7 @@ import {
   proposeChange,
   type ToolContext,
 } from "../src";
-import { type Fixture, setup } from "./fixtures";
+import { type Fixture, mentionRun, setup } from "./fixtures";
 
 let f: Fixture;
 afterEach(async () => {
@@ -122,20 +122,7 @@ describe("the agent's own idea with a routine (propose_instruction_change's `rou
       author: { type: "person", userId: f.owner.id },
       body: "toda sexta você monta o relatório na mão, né?",
     });
-    const [r] = await f.db
-      .insert(schema.agentRuns)
-      .values({
-        orgId: f.org.id,
-        agentId: f.agent.id,
-        channelId: f.general.id,
-        threadRootId: trigger.id,
-        triggerMessageId: trigger.id,
-        trigger: "mention",
-        hop: 1,
-        status: "done",
-      })
-      .returning();
-    if (!r) throw new Error("no run");
+    const r = await mentionRun(f, trigger.id, { status: "done" });
     return {
       db: f.db,
       orgId: f.org.id,

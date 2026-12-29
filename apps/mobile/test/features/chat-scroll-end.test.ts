@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
+import { exhaust, product } from "@dougbot/ui/testing/property";
 import { atConversationStart, olderStep } from "../../src/features/chat/older-pages";
 import { SUBSCRIBED_WAIT_MS, watchActiveRuns } from "../../src/features/chat/runs-check";
 import {
@@ -11,11 +12,20 @@ import {
   keepRowData,
   LANDED_PX,
   LANDING_MS,
-  unmeasuredAfter,
 } from "../../src/features/chat/scroll-end";
 
 const screen = readFileSync(new URL("../../src/features/chat/ChatScreen.tsx", import.meta.url), "utf8");
 const live = readFileSync(new URL("../../src/features/chat/live.ts", import.meta.url), "utf8");
+
+function metrics(distanceFromEnd: number, guessed = false): EndMetrics {
+  return {
+    distanceFromEnd,
+    scrollLength: 700,
+    end: 0,
+    data: [{ key: "a" }, { key: "b" }],
+    sizes: new Map(guessed ? [] : [["b", 100]]),
+  };
+}
 
 /**
  * A list with tall rows it hasn't measured: each scroll to the end lands on the guessed end, then the rows it passed
@@ -31,7 +41,7 @@ function tallList(start: EndMetrics, growth = 900, grows = 2) {
     metrics: () => m,
     scrollToEnd: (animated) => {
       scrolls.push(animated);
-      m = { ...m, distanceFromEnd: 0, unmeasuredAhead: false };
+      m = { ...m, distanceFromEnd: 0, end: m.data.length - 1 };
     },
     landed: () => landed++,
     now: () => t,
@@ -60,15 +70,13 @@ function tallList(start: EndMetrics, growth = 900, grows = 2) {
 
 describe("going to the latest message", () => {
   test("far from the end, or over rows not measured, the trip goes at once; close, it animates", () => {
-    expect(animatesToEnd({ distanceFromEnd: 300, scrollLength: 700, unmeasuredAhead: false })).toBe(true);
-    expect(animatesToEnd({ distanceFromEnd: JUMP_SCREENS * 700 + 1, scrollLength: 700, unmeasuredAhead: false })).toBe(
-      false,
-    );
-    expect(animatesToEnd({ distanceFromEnd: 300, scrollLength: 700, unmeasuredAhead: true })).toBe(false);
+    expect(animatesToEnd(metrics(300))).toBe(true);
+    expect(animatesToEnd(metrics(JUMP_SCREENS * 700 + 1))).toBe(false);
+    expect(animatesToEnd(metrics(300, true))).toBe(false);
   });
 
   test("rows measured on the way take the list back to the end until it rests there: one tap is enough", () => {
-    const list = tallList({ distanceFromEnd: 5000, scrollLength: 700, unmeasuredAhead: true });
+    const list = tallList(metrics(5000, true));
     list.landing.start();
     // Nothing moves before the frame that has the hold cleared.
     expect(list.scrolls).toEqual([]);
@@ -88,7 +96,7 @@ describe("going to the latest message", () => {
   });
 
   test("the button stays until the list lands: an animated trip says it only once the scroll gets there", () => {
-    let m: EndMetrics = { distanceFromEnd: 400, scrollLength: 700, unmeasuredAhead: false };
+    let m: EndMetrics = metrics(400);
     let landed = 0;
     const frames: (() => void)[] = [];
     const landing = createEndLanding({
@@ -110,12 +118,12 @@ describe("going to the latest message", () => {
   });
 
   test("the person dragging the list ends the trip where it is", () => {
-    const list = tallList({ distanceFromEnd: 5000, scrollLength: 700, unmeasuredAhead: true });
+    const list = tallList(metrics(5000, true));
     list.landing.start();
     list.landing.cancel();
     list.runFrame();
     expect(list.scrolls).toEqual([]);
-    const again = tallList({ distanceFromEnd: 5000, scrollLength: 700, unmeasuredAhead: true });
+    const again = tallList(metrics(5000, true));
     again.landing.start();
     again.runFrame();
     again.landing.cancel();
@@ -125,7 +133,7 @@ describe("going to the latest message", () => {
   });
 
   test("a second tap starts its own trip: the first one's frame does nothing", () => {
-    const list = tallList({ distanceFromEnd: 5000, scrollLength: 700, unmeasuredAhead: true });
+    const list = tallList(metrics(5000, true));
     list.landing.start();
     list.landing.start();
     list.runFrame();
@@ -137,8 +145,10 @@ describe("going to the latest message", () => {
       ["a", 100],
       ["b", 100],
     ]);
-    expect(unmeasuredAfter(["a", "b", "c"], 1, sizes)).toBe(true);
-    expect(unmeasuredAfter(["a", "b"], 0, sizes)).toBe(false);
+    expect(animatesToEnd({ ...metrics(300), data: [{ key: "a" }, { key: "b" }, { key: "c" }], end: 1, sizes })).toBe(
+      false,
+    );
+    expect(animatesToEnd({ ...metrics(300), sizes })).toBe(true);
   });
 
   test("the composer's first measure takes a following list to its end, as its growing does", () => {
@@ -275,5 +285,60 @@ describe("opening a conversation", () => {
     expect(screen).toMatch(
       /if \(peeking \|\| !focused \|\| !inFront \|\| !member \|\| !postedNow \|\| firstReadOn\) return;/,
     );
+  });
+});
+
+test("baf9b4d769: identical row data requires the same own keys, including undefined values", () => {
+  const keys = ["a", "b", "constructor", "__proto__"];
+  exhaust(product(keys, keys, [undefined, false, NaN, 0, -0], [undefined, false, NaN, 0, -0]), ([a, b, x, y]) => {
+    const before = { [a]: x };
+    const after = { [b]: y };
+    expect(keepRowData(before, after)).toBe(a === b && Object.is(x, y) ? before : after);
+  });
+});
+
+test("c1dcc2b297, f180650bf6: only a following conversation repins on first measure or dock growth", () => {
+  const heights = [0, 0.25, 44, 44.5, 44.51, 96, 320];
+  exhaust(product(heights, heights, [true, false]), ([old, next, following]) => {
+    const grew = old === 0 ? next > 0 : next - old > 0.5;
+    expect(composerRepins(old, next, following)).toBe(following && grew);
+  });
+});
+
+test("baf9b4d769: a landing only visits the unrendered suffix on a nearby trip, stopping at its first unknown height", () => {
+  const keys = ["a", "b", "c", "d", "e"];
+  const masks = Array.from({ length: 1 << keys.length }, (_, i) => i);
+  exhaust(product(masks, [-1, 0, 1, 2, 3, 4, 5], [0, 24, 25, 1400, 1401, 12000]), ([mask, end, distance]) => {
+    const sizes = new Map(keys.flatMap((k, i) => (mask & (1 << i) ? [[k, 40] as const] : [])));
+    const tail = keys.slice(end + 1);
+    const missing = tail.findIndex((k) => !sizes.has(k));
+    const visited: string[] = [];
+    const data = keys.map((key) => ({
+      get key() {
+        visited.push(key);
+        return key;
+      },
+    }));
+    const m = { ...metrics(distance), end, sizes, data };
+    const moves: boolean[] = [];
+    let landed = 0;
+    const landing = createEndLanding({
+      metrics: () => m,
+      frame: (fn) => fn(),
+      now: () => 0,
+      scrollToEnd: (animated) => {
+        moves.push(animated);
+        m.distanceFromEnd = 0;
+      },
+      landed: () => landed++,
+    });
+    landing.start();
+    landing.scrolled();
+    m.distanceFromEnd = 80;
+    landing.grew();
+    const near = distance > 24 && distance <= 1400;
+    expect(moves).toEqual(distance <= 24 ? [false] : [near && missing === -1, false]);
+    expect(landed).toBe(1);
+    expect(visited).toEqual(near ? tail.slice(0, missing === -1 ? tail.length : missing + 1) : []);
   });
 });

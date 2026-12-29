@@ -19,13 +19,9 @@ import {
   resolveLimit,
   setPersonLimits,
 } from "../src";
-import { addMember, adminRoleId, type Fixture, setup } from "./fixtures";
+import { addMember, adminRoleId, type Fixture, setupEach } from "./fixtures";
 
-let f: Fixture | undefined;
-afterEach(async () => {
-  await f?.close();
-  f = undefined;
-});
+const setup = setupEach(afterEach);
 
 const usage = { inputTokens: 1000, outputTokens: 100 };
 const callCost = costNanoUsd("claude-sonnet-5-5", { ...usage, cacheReadTokens: 0, cacheWriteTokens: 0 });
@@ -70,7 +66,7 @@ test("the limit rule: owners none, a raise, the person's own, the highest role's
 });
 
 test("the gateway records the person and counts their month; at the limit the next call never reaches the model", async () => {
-  f = await setup({ reply: () => ({ chunks: ["ok"], usage }) });
+  const f = await setup({ reply: () => ({ chunks: ["ok"], usage }) });
   const member = await addMember(f.db, f.org.id, "member", "Mateus");
   // No limit anywhere: calls go through and still count.
   await call(f, member.id);
@@ -105,7 +101,7 @@ test("the gateway records the person and counts their month; at the limit the ne
 });
 
 test("a member removed while the call settles: the call's usage is still recorded, their month is not", async () => {
-  f = await setup({ reply: () => ({ chunks: ["ok"], usage }) });
+  const f = await setup({ reply: () => ({ chunks: ["ok"], usage }) });
   const member = await addMember(f.db, f.org.id, "member", "Mateus");
   // The removal lands inside the settle statement, after its snapshot still showed the member.
   await f.db.execute(
@@ -123,7 +119,7 @@ test("a member removed while the call settles: the call's usage is still recorde
 });
 
 test("a plan's turn counts for the person at what it would cost through the API", async () => {
-  f = await setup();
+  const f = await setup();
   const member = await addMember(f.db, f.org.id, "member");
   await recordPlanUsage(f.db, {
     orgId: f.org.id,
@@ -145,7 +141,7 @@ test("a plan's turn counts for the person at what it would cost through the API"
 });
 
 test("at the limit the agent posts the card instead of answering, and a raise turns it into go on", async () => {
-  f = await setup({ reply: () => ({ chunks: ["ok"], usage }) });
+  const f = await setup({ reply: () => ({ chunks: ["ok"], usage }) });
   const member = await addMember(f.db, f.org.id, "member", "Mateus");
   await addChannelMember(f.db, f.owner.id, f.org.id, f.general.id, { userId: member.id });
   await setPersonLimits(f.db, f.owner.id, f.org.id, { ...noLimits, default: 1 });
@@ -194,7 +190,7 @@ test("at the limit the agent posts the card instead of answering, and a raise tu
 });
 
 test("admins see counts and cost of a DM, never its title; members see only their own, in percentages", async () => {
-  f = await setup({ reply: () => ({ chunks: ["ok"], usage }) });
+  const f = await setup({ reply: () => ({ chunks: ["ok"], usage }) });
   // A name a spreadsheet would run as a formula stays text in the CSV.
   const member = await addMember(f.db, f.org.id, "member", "=Mateus");
   // The admin isn't in #general: a public channel's work is still named for them.
@@ -237,7 +233,7 @@ test("admins see counts and cost of a DM, never its title; members see only thei
 });
 
 test("limits name only roles and people of the workspace, and only who configures saves them", async () => {
-  f = await setup();
+  const f = await setup();
   const member = await addMember(f.db, f.org.id, "member");
   const role = await adminRoleId(f.db, f.org.id);
   const saved = await setPersonLimits(f.db, f.owner.id, f.org.id, {

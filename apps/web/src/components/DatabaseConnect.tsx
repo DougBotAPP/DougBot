@@ -1,10 +1,4 @@
-import type {
-  Agent,
-  DatabaseConnectError,
-  DatabaseConnection,
-  DatabasePolicy,
-  DatabaseProvider,
-} from "@dougbot/client";
+import type { DatabaseConnectError, DatabaseConnection, DatabasePolicy, DatabaseProvider } from "@dougbot/client";
 import { keys, useAgentDatabases, useAgents, useDatabaseAction, useServerDatabases } from "@dougbot/client";
 import type { Level } from "@dougbot/client/lib/access-levels";
 import {
@@ -21,8 +15,6 @@ import {
   readOnlyRoleSql,
   widensDatabaseScope,
 } from "@dougbot/client/lib/databases";
-import { relativeTime } from "@dougbot/client/lib/format";
-import { shownName } from "@dougbot/client/lib/shown-name";
 import {
   Alert,
   Button,
@@ -40,18 +32,26 @@ import {
   Select,
   useUnsavedInDialog,
 } from "@dougbot/ui";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
-import { AgentAvatar } from "@/components/AgentAvatar";
-import { ConnectedRow } from "@/components/ConnectedRow";
+import { type AccountControls, AccountRow } from "@/components/ConnectedRow";
+import {
+  AccountFlow,
+  AccountTools,
+  type AgentRulesProps,
+  AgentRulesStep,
+  DisconnectDialog,
+  GrantStep,
+  ReconnectDialog,
+  type RulesProps,
+  useGrantDraft,
+  type WhoProps,
+} from "@/components/ConnectorSteps";
 import { DatabaseRulesPanel } from "@/components/DatabaseRules";
-import { FlowTitle } from "@/components/FlowTitle";
 import { LoadingList, useStepText } from "@/components/Loading";
 import { CommandBlock } from "@/components/machine-bits";
 import { useOrg } from "@/components/org-context";
-import { reviewNote, ToolReview, type ToolReviewState } from "@/components/ToolReview";
 import { useEdited } from "@/hooks/useEdited";
 import { useToast } from "@/lib/toast";
 
@@ -94,30 +94,8 @@ export function DatabaseConnectFlow({
   const { t } = useTranslation();
   if (!flow) return null;
   const name = flow.step === 0 ? t("database.name") : flow.connection.label;
-  const title =
-    flow.step === 0
-      ? t("connectFlow.connectTitle", { name })
-      : flow.step === 1
-        ? t("connectFlow.toolsTitle", { name })
-        : flow.step === 2
-          ? t("connectFlow.whoTitle", { name })
-          : t("database.rulesTitle", { name });
   return (
-    <Dialog
-      open
-      onOpenChange={(o) => !o && onClose()}
-      title={<FlowTitle tile={<DatabaseIcon size="lg" />}>{title}</FlowTitle>}
-      closeLabel={t("common.close")}
-      width={620}
-      className="cflow"
-    >
-      <ol className="cflow__steps" aria-label={t("connectFlow.steps")}>
-        {([0, 1, 2, 3] as const).map((i) => (
-          <li key={i} data-on={i <= flow.step || undefined} aria-current={i === flow.step ? "step" : undefined}>
-            <span className="ac-visually-hidden">{i === 3 ? t("database.rulesStep") : t(`connectFlow.step.${i}`)}</span>
-          </li>
-        ))}
-      </ol>
+    <AccountFlow step={flow.step} name={name} onClose={onClose} kind="database" tile={<DatabaseIcon size="lg" />}>
       {flow.step === 0 && (
         <ConnectStep onConnected={(connection) => onChange({ step: 1, connection })} onClose={onClose} />
       )}
@@ -145,7 +123,7 @@ export function DatabaseConnectFlow({
           onClose={onClose}
         />
       )}
-    </Dialog>
+    </AccountFlow>
   );
 }
 
@@ -385,7 +363,7 @@ function ConnectStep({
           {t("common.cancel")}
         </Button>
         <Button type="submit" variant="primary" disabled={connect.isPending} loading={connect.isPending}>
-          {t("database.connect")}
+          {t("common.connect")}
         </Button>
       </DialogFooter>
     </form>
@@ -458,152 +436,60 @@ function ActionsStep({
 }) {
   const { t } = useTranslation();
   const { org } = useOrg();
-  const toast = useToast();
   const { update } = useDatabaseAction(org.id);
   const tools = databaseReviewTools(t, connection);
-  const [state, setState] = useState<ToolReviewState>({ levels: {}, decided: new Set() });
-  const next = () => {
-    const off = databaseOffActions(tools, state.levels);
-    const same = off.length === connection.offActions.length && off.every((a) => connection.offActions.includes(a));
-    if (same) return onNext();
-    update.mutate({ connectionId: connection.id, offActions: off }, { onSuccess: onNext });
-  };
   return (
-    <>
-      <Locked when={update.isPending}>
-        <DialogBody className="cflow__body tr-body">
-          {connection.canWrite && <Alert tone="neutral">{t("database.canWrite")}</Alert>}
-          <p className="muted cflow__text">{t("database.toolsLead", { name: connection.label })}</p>
-          <ToolReview
-            name={connection.label}
-            tools={tools}
-            state={state}
-            onChange={setState}
-            onMoved={(m) => toast.show(m)}
-          />
-          {update.isError && <Alert>{t("mail.actionsError")}</Alert>}
-        </DialogBody>
-      </Locked>
-      <DialogFooter bar note={reviewNote(t, tools, state)}>
-        <Button onClick={onClose}>{t("common.cancel")}</Button>
-        <Button variant="primary" disabled={update.isPending} loading={update.isPending} onClick={next}>
-          {t("connectFlow.next")}
-        </Button>
-      </DialogFooter>
-    </>
+    <AccountTools
+      name={connection.label}
+      tools={tools}
+      pending={update.isPending}
+      error={update.isError && t("mail.actionsError")}
+      onClose={onClose}
+      onNext={(levels) => {
+        const off = databaseOffActions(tools, levels);
+        if (off.length === connection.offActions.length && off.every((a) => connection.offActions.includes(a)))
+          return onNext();
+        update.mutate({ connectionId: connection.id, offActions: off }, { onSuccess: onNext });
+      }}
+    >
+      {connection.canWrite && <Alert tone="neutral">{t("database.canWrite")}</Alert>}
+      <p className="muted cflow__text">{t("database.toolsLead", { name: connection.label })}</p>
+    </AccountTools>
   );
 }
 
 /** Step 3: "Sem acesso" or "Ler" per agent; each keeps its rules for this database. Then the rules. */
-function WhoStep({
-  connection,
-  onBack,
-  onRules,
-  onClose,
-}: {
-  connection: DatabaseConnection;
-  onBack: () => void;
-  onRules: (agentIds: string[]) => void;
-  onClose: () => void;
-}) {
+function WhoStep({ connection, onRules, onBack, onClose }: WhoProps & { connection: DatabaseConnection }) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const api = useApi();
-  const qc = useQueryClient();
-  const toast = useToast();
-  const agents = useAgents(org.id);
-  const list = agents.data ?? [];
-  const current = (agentId: string): Level => (connection.agents.some((a) => a.agentId === agentId) ? "read" : "none");
-  const [who, setWho] = useState<Record<string, Level>>({});
-  const levelOf = (agentId: string) => who[agentId] ?? current(agentId);
-  const levelLabel = (l: Level) => t(`access.level.${l}`);
-  const granted = list.filter((a) => levelOf(a.id) !== "none");
-
-  const grant = useMutation({
-    mutationFn: async () => {
-      const changed = list.filter((a) => levelOf(a.id) !== current(a.id));
-      for (const a of changed) {
-        // Keep the agent's rules for this database; only the access changes here.
-        const saved = (await api.databases.agent(org.id, a.id)).find((d) => d.connectionId === connection.id);
-        await api.databases.setAgent(org.id, a.id, connection.id, {
-          level: levelOf(a.id) === "none" ? "none" : "read",
-          policy: saved?.policy ?? defaultDatabasePolicy(connection),
-        });
-      }
-    },
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: keys.databases(org.id) });
-      toast.show(t("connectFlow.saved", { count: granted.length, name: connection.label }));
-      if (granted.length > 0) onRules(granted.map((a) => a.id));
-      else onClose();
-    },
-  });
+  const ids = new Set(connection.agents.map((a) => a.agentId));
+  const current = (id: string): Level => (ids.has(id) ? "read" : "none");
+  const draft = useGrantDraft(current);
 
   return (
-    <>
-      <Locked when={grant.isPending}>
-        <DialogBody className="cflow__body">
-          {agents.isLoading ? (
-            <LoadingList count={3} />
-          ) : list.length === 0 ? (
-            <p className="muted">{t("connectFlow.noAgents")}</p>
-          ) : (
-            <>
-              <div className="cflow__all">
-                <span className="small muted">{t("connectFlow.all")}</span>
-                {DB_LEVELS.map((l) => (
-                  <Button
-                    key={l}
-                    size="sm"
-                    variant="ghost"
-                    aria-label={t("connectFlow.allLevel", { level: levelLabel(l) })}
-                    onClick={() => setWho(Object.fromEntries(list.map((a) => [a.id, l])))}
-                  >
-                    {levelLabel(l)}
-                  </Button>
-                ))}
-              </div>
-              <ul className="cflow-agents">
-                {list.map((a) => (
-                  <li key={a.id} className="cflow-agent">
-                    <AgentAvatar agentId={a.id} name={a.name} size="sm" />
-                    <span className="cflow-agent__name">
-                      <span>{a.name}</span>
-                      {a.role && <span className="small muted">{a.role}</span>}
-                    </span>
-                    <Segmented
-                      size="sm"
-                      label={t("connectFlow.levelOf", { name: a.name })}
-                      value={levelOf(a.id)}
-                      onValueChange={(l) => setWho((w) => ({ ...w, [a.id]: l }))}
-                      options={DB_LEVELS.map((l) => ({ value: l, label: levelLabel(l) }))}
-                    />
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-          <p className="small muted cflow__asks ac-iconline">
-            <Icon name="lock" />
-            {t("database.readOnly")}
-          </p>
-          <p className="small muted cflow__text">{t("database.whoLead")}</p>
-        </DialogBody>
-      </Locked>
-      <DialogFooter bar>
-        <Button disabled={grant.isPending} onClick={onBack}>
-          {t("connectFlow.back")}
-        </Button>
-        <Button
-          variant="primary"
-          disabled={!agents.isSuccess || grant.isPending}
-          loading={grant.isPending}
-          onClick={() => grant.mutate()}
-        >
-          {granted.length > 0 ? t("connectFlow.next") : t("connectFlow.grant")}
-        </Button>
-      </DialogFooter>
-    </>
+    <GrantStep
+      draft={draft}
+      levels={DB_LEVELS}
+      label={connection.label}
+      queryKey={keys.databases(org.id)}
+      saveLevel={async (id, level) => {
+        // Only change access, preserving any rules saved for this database.
+        const saved = (await api.databases.agent(org.id, id)).find((d) => d.connectionId === connection.id);
+        return api.databases.setAgent(org.id, id, connection.id, {
+          level: level === "none" ? "none" : "read",
+          policy: saved?.policy ?? defaultDatabasePolicy(connection),
+        });
+      }}
+      onSaved={(ids) => (ids.length ? onRules(ids) : onClose())}
+      onBack={onBack}
+    >
+      <p className="small muted cflow__asks ac-iconline">
+        <Icon name="lock" />
+        {t("database.readOnly")}
+      </p>
+      <p className="small muted cflow__text">{t("database.whoLead")}</p>
+    </GrantStep>
   );
 }
 
@@ -612,88 +498,21 @@ function WhoStep({
  * limits), one agent at a time. Optional: without rules an agent reads every
  * table except the columns found sensitive.
  */
-function RulesStep({
-  connection,
-  agentIds,
-  onBack,
-  onClose,
-}: {
-  connection: DatabaseConnection;
-  agentIds: string[];
-  onBack: () => void;
-  onClose: () => void;
-}) {
+function RulesStep({ connection, agentIds, onBack, onClose }: RulesProps & { connection: DatabaseConnection }) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const api = useApi();
-  const qc = useQueryClient();
-  const toast = useToast();
-  const agents = (useAgents(org.id).data ?? []).filter((a) => agentIds.includes(a.id));
-  const [agentId, setAgentId] = useState(agentIds[0] ?? "");
-  const [edits, setEdits] = useState<Record<string, DatabasePolicy>>({});
-  const save = useMutation({
-    mutationFn: async () => {
-      for (const [id, policy] of Object.entries(edits)) {
-        await api.databases.setAgent(org.id, id, connection.id, { level: "read", policy });
-      }
-    },
-    onSuccess: () => {
-      for (const id of Object.keys(edits)) void qc.invalidateQueries({ queryKey: keys.agentDatabases(org.id, id) });
-      if (Object.keys(edits).length > 0) toast.show(t("mail.rulesSaved"));
-      onClose();
-    },
-  });
-  const agent = agents.find((a) => a.id === agentId);
   return (
-    <>
-      <Locked when={save.isPending}>
-        <DialogBody className="cflow__body">
-          <p className="muted cflow__text">{t("database.rulesLead", { name: connection.label })}</p>
-          {agents.length > 1 && (
-            <Segmented
-              size="sm"
-              label={t("mail.rulesAgent")}
-              value={agentId}
-              onValueChange={setAgentId}
-              options={agents.map((a) => ({ value: a.id, label: shownName(a.name) }))}
-            />
-          )}
-          {agent && (
-            <AgentRules
-              key={agent.id}
-              agent={agent}
-              connection={connection}
-              policy={edits[agent.id]}
-              onChange={(policy) => setEdits((e) => ({ ...e, [agent.id]: policy }))}
-              others={agents.filter((a) => a.id !== agent.id)}
-              onCopy={(ids, policy) => {
-                const before = edits;
-                setEdits((e) => ({ ...e, ...Object.fromEntries(ids.map((id) => [id, policy])) }));
-                return () =>
-                  setEdits((e) => {
-                    const next = { ...e };
-                    for (const id of ids) {
-                      const was = before[id];
-                      if (was) next[id] = was;
-                      else delete next[id];
-                    }
-                    return next;
-                  });
-              }}
-            />
-          )}
-          {save.isError && <Alert>{t("mail.agent.saveError.unknown")}</Alert>}
-        </DialogBody>
-      </Locked>
-      <DialogFooter bar note={t("mail.rulesLater")}>
-        <Button disabled={save.isPending} onClick={onBack}>
-          {t("connectFlow.back")}
-        </Button>
-        <Button variant="primary" disabled={save.isPending} loading={save.isPending} onClick={() => save.mutate()}>
-          {Object.keys(edits).length > 0 ? t("mail.rulesSave") : t("mail.rulesSkip")}
-        </Button>
-      </DialogFooter>
-    </>
+    <AgentRulesStep<DatabasePolicy>
+      agentIds={agentIds}
+      lead={t("database.rulesLead", { name: connection.label })}
+      onBack={onBack}
+      onClose={onClose}
+      queryKey={(id) => keys.agentDatabases(org.id, id)}
+      savePolicy={(id, policy) => api.databases.setAgent(org.id, id, connection.id, { level: "read", policy })}
+    >
+      {(props) => <AgentRules connection={connection} {...props} />}
+    </AgentRulesStep>
   );
 }
 
@@ -709,15 +528,7 @@ function AgentRules({
   onChange,
   others,
   onCopy,
-}: {
-  agent: Agent;
-  connection: DatabaseConnection;
-  policy: DatabasePolicy | undefined;
-  onChange: (policy: DatabasePolicy) => void;
-  others: Agent[];
-  /** Returns the undo: the targets' entries as they were before the copy. */
-  onCopy: (agentIds: string[], policy: DatabasePolicy) => () => void;
-}) {
+}: AgentRulesProps<DatabasePolicy> & { connection: DatabaseConnection }) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const saved = useAgentDatabases(org.id, agent.id);
@@ -727,11 +538,7 @@ function AgentRules({
   const mine = saved.data?.find((d) => d.connectionId === connection.id);
   const shown = policy ?? mine?.policy ?? defaultDatabasePolicy(connection);
   return (
-    <div className="mail-rules-step">
-      <span className="mail-rules-step__who">
-        <AgentAvatar agentId={agent.id} name={agent.name} size="sm" />
-        <b>{agent.name}</b>
-      </span>
+    <>
       <DatabaseRulesPanel
         connection={connection}
         policy={shown}
@@ -794,103 +601,50 @@ function AgentRules({
           </fieldset>
         </div>
       )}
-    </div>
+    </>
   );
 }
 
 /** One connected database in "Conectados": the same row as the other connectors. */
 export function DatabaseRow({
   connection,
-  agents,
-  admin,
-  onTools,
-  onWho,
-  onReconnect,
   onScope,
-  onDisconnect,
-}: {
-  connection: DatabaseConnection;
-  agents: Agent[];
-  admin: boolean;
-  onTools: () => void;
-  onWho: () => void;
-  onReconnect: () => void;
-  onScope: () => void;
-  onDisconnect: () => void;
-}) {
-  const { t, i18n } = useTranslation();
+  ...controls
+}: AccountControls & { connection: DatabaseConnection; onScope: () => void }) {
+  const { t } = useTranslation();
   const { org } = useOrg();
   const servers = useServerDatabases(org.id, connection.id, connection.wholeServer);
-  const using = agents.filter((a) => connection.agents.some((x) => x.agentId === a.id));
-  const name = connection.label;
+  const { label: name, username, host, wholeServer, database, databasePrefix } = connection;
   const count = servers.data?.length ?? connection.databaseCount;
-  const meta = connection.wholeServer
-    ? [
-        t("connectors.connectedAs", { account: `${connection.username}@${connection.host}` }),
-        ...(count !== null ? [t("database.count", { count })] : []),
-        ...(connection.databasePrefix ? [t("database.prefixRow", { prefix: connection.databasePrefix })] : []),
-        relativeTime(t, i18n.language, connection.createdAt),
-      ]
-    : [
-        t("connectors.connectedAs", { account: `${connection.username}@${connection.host}/${connection.database}` }),
-        relativeTime(t, i18n.language, connection.createdAt),
-      ];
+  const account = `${username}@${host}${wholeServer ? "" : `/${database}`}`;
+  const details = [t("connectors.connectedAs", { account })];
+  if (wholeServer && count !== null) details.push(t("database.count", { count }));
+  if (wholeServer && databasePrefix) details.push(t("database.prefixRow", { prefix: databasePrefix }));
   return (
-    <ConnectedRow
+    <AccountRow
+      {...controls}
       icon={<DatabaseIcon />}
+      title={name}
       name={name}
-      chips={
-        <>
-          {connection.status === "needs_reconnect" ? (
-            <Chip icon="alert" tone="waiting">
-              {t("mail.status.needs_reconnect")}
-            </Chip>
-          ) : (
-            <Chip icon="check" tone="done">
-              {t("mail.status.active")}
-            </Chip>
-          )}
-          <Chip icon="eyeOff">{t("database.readOnlyChip")}</Chip>
-        </>
-      }
-      using={using}
-      total={agents.length}
-      details={[meta.join(" · ")]}
-      actions={
-        admin && (
-          <>
-            {connection.status === "needs_reconnect" && (
-              <Button size="sm" variant="primary" aria-label={t("mail.reconnectName", { name })} onClick={onReconnect}>
-                {t("mail.reconnect")}
-              </Button>
-            )}
-            <Button variant="link" aria-label={t("connectors.whoName", { name })} onClick={onWho}>
-              {t("connectors.who")}
-            </Button>
-            <Button variant="link" aria-label={t("connectors.toolsName", { name })} onClick={onTools}>
-              {t("connectors.tools")}
-            </Button>
-            <Button variant="link" aria-label={t("database.scopeEditName", { name })} onClick={onScope}>
-              {t("database.scopeEdit")}
-            </Button>
-            {connection.wholeServer && (
-              <Button
-                variant="link"
-                aria-label={t("database.refreshName", { name })}
-                disabled={servers.refresh.isPending}
-                loading={servers.refresh.isPending}
-                onClick={() => servers.refresh.mutate()}
-              >
-                {t("database.refresh")}
-              </Button>
-            )}
-            <Button variant="link" aria-label={t("connectors.disconnectName", { name })} onClick={onDisconnect}>
-              {t("connectors.disconnect")}
-            </Button>
-          </>
-        )
-      }
-    />
+      account={connection}
+      chip={<Chip icon="eyeOff">{t("database.readOnlyChip")}</Chip>}
+      details={details}
+    >
+      <Button variant="link" aria-label={t("database.scopeEditName", { name })} onClick={onScope}>
+        {t("database.scopeEdit")}
+      </Button>
+      {wholeServer && (
+        <Button
+          variant="link"
+          aria-label={t("database.refreshName", { name })}
+          disabled={servers.refresh.isPending}
+          loading={servers.refresh.isPending}
+          onClick={() => servers.refresh.mutate()}
+        >
+          {t("database.refresh")}
+        </Button>
+      )}
+    </AccountRow>
   );
 }
 
@@ -1023,76 +777,26 @@ export function DatabaseReconnectDialog({
 }) {
   const { t } = useTranslation();
   const { org } = useOrg();
-  const toast = useToast();
   const { update } = useDatabaseAction(org.id);
-  const [password, setPassword] = useState("");
-  const [touched, setTouched] = useState(false);
-  const [error, setError] = useState<DatabaseConnectError | null>(null);
-  const close = () => {
-    setPassword("");
-    setTouched(false);
-    setError(null);
-    onClose();
-  };
-  const submit = () => {
-    setTouched(true);
-    setError(null);
-    if (!connection || !password) return;
-    update.mutate(
-      { connectionId: connection.id, password },
-      {
-        onSuccess: (saved) => {
-          toast.show(t("database.reconnected", { name: saved.label }));
-          close();
-        },
-        onError: (e) => setError(databaseErrorOf(e)),
-      },
-    );
-  };
+  if (!connection) return null;
   return (
-    <Dialog
-      open={connection !== null}
-      onOpenChange={(o) => !o && close()}
-      title={t("database.reconnectTitle", { name: connection?.label ?? "" })}
-      description={t("database.reconnectText", { user: connection?.username ?? "" })}
-      closeLabel={t("common.close")}
-      width={480}
-    >
-      <form
-        style={{ display: "contents" }}
-        onSubmit={(e) => {
-          e.preventDefault();
-          submit();
-        }}
-      >
-        <Locked when={update.isPending}>
-          <DialogBody className="cflow__body">
-            <Field
-              label={t("database.password")}
-              id="db-reconnect-password"
-              hint={{ name: t("common.about", { label: t("database.password") }), text: t("mail.passwordHelp") }}
-              error={touched && !password ? t("database.passwordInvalid") : undefined}
-            >
-              <Input
-                type="password"
-                autoComplete="new-password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-              />
-            </Field>
-            {error && <Alert>{codeAndBold(t(`database.error.${error}`))}</Alert>}
-          </DialogBody>
-        </Locked>
-        <DialogFooter>
-          <Button type="button" onClick={close}>
-            {t("common.cancel")}
-          </Button>
-          <Button type="submit" variant="primary" disabled={update.isPending} loading={update.isPending}>
-            {t("mail.reconnect")}
-          </Button>
-        </DialogFooter>
-      </form>
-    </Dialog>
+    <ReconnectDialog
+      key={connection.id}
+      kind="database"
+      title={t("database.reconnectTitle", { name: connection.label })}
+      description={t("database.reconnectText", { user: connection.username })}
+      pending={update.isPending}
+      onClose={onClose}
+      save={(password, done, failed) =>
+        update.mutate(
+          { connectionId: connection.id, password },
+          {
+            onSuccess: (saved) => done(t("database.reconnected", { name: saved.label })),
+            onError: (e) => failed(codeAndBold(t(`database.error.${databaseErrorOf(e)}`))),
+          },
+        )
+      }
+    />
   );
 }
 
@@ -1104,40 +808,18 @@ export function DatabaseDisconnectDialog({
   connection: DatabaseConnection | null;
   onClose: () => void;
 }) {
-  const { t } = useTranslation();
   const { org } = useOrg();
-  const toast = useToast();
   const { disconnect } = useDatabaseAction(org.id);
   const name = connection?.label ?? "";
   const using = activeGrantCount(connection, useAgents(org.id).data);
   return (
-    <Dialog
-      open={connection !== null}
-      onOpenChange={(o) => !o && onClose()}
-      title={t("connectors.disconnectTitle", { name })}
-      description={using > 0 ? t("connectors.disconnectText", { count: using }) : t("connectors.disconnectTextNone")}
-      closeLabel={t("common.close")}
-      width={440}
-    >
-      <DialogFooter>
-        <Button onClick={onClose}>{t("common.cancel")}</Button>
-        <Button
-          variant="danger"
-          disabled={disconnect.isPending}
-          loading={disconnect.isPending}
-          onClick={() =>
-            connection &&
-            disconnect.mutate(connection.id, {
-              onSuccess: () => {
-                toast.show(t("connectors.disconnected", { name }));
-                onClose();
-              },
-            })
-          }
-        >
-          {t("connectors.disconnect")}
-        </Button>
-      </DialogFooter>
-    </Dialog>
+    <DisconnectDialog
+      id={connection?.id}
+      name={name}
+      using={using}
+      pending={disconnect.isPending}
+      disconnect={disconnect.mutate}
+      onClose={onClose}
+    />
   );
 }

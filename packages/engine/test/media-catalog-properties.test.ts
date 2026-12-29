@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { createFakeZimMedia, type ZimMedia } from "@dougbot/adapters";
-import { schema } from "@dougbot/db";
+import { createFakeZimMedia, type MediaModel, type ZimMedia } from "@dougbot/adapters";
+import { eq, schema } from "@dougbot/db";
 import {
   ANSWER_TOOLS,
   createMediaGenerationToolSource,
@@ -17,6 +17,7 @@ import {
   type ToolListing,
   toolDenyScope,
 } from "../src";
+import { agentMonthSpent, estimateCredits, inputsRefusal, modelModes, reserveAllowance } from "../src/media-generation";
 import { type Fixture, setup } from "./fixtures";
 import { runContext } from "./mail-fixtures";
 
@@ -222,5 +223,107 @@ test("ec329979b9: parallel catalog reads share one request only within the same 
     expect((await mediaCatalog(empty, f.db)).models).toHaveLength(0);
     forgetMediaCatalog();
     expect((await mediaCatalog(offline, f.db)).models).toEqual(kept.models);
+  }
+});
+
+test("ec329979b9: missing or empty v2 qualities never revive old service modes", () => {
+  const model: MediaModel = {
+    id: "test",
+    label: "Test",
+    kind: "video",
+    description: "",
+    qualities: ["q"],
+    defaultQuality: "q",
+    prices: { q: 20 },
+    aspects: ["16:9"],
+    modesByQuality: { q: ["edit"] },
+    inputs: {
+      images: 4,
+      videos: 2,
+      audios: 3,
+      firstFrame: true,
+      lastFrame: true,
+    },
+  };
+  const catalogs: NonNullable<MediaModel["modes"]>[] = [{}, { q: [] }];
+  for (const modes of catalogs) {
+    const m = { ...model, modes };
+    for (const quality of ["q", "__proto__", "constructor", "toString"]) {
+      expect(modelModes(m, quality)).toEqual([]);
+      expect(
+        inputsRefusal(m, quality, { images: 0, videos: 1, audios: 0, firstFrame: false, lastFrame: false }, "edit"),
+      ).toContain("has no edit");
+      if (quality !== "q") expect(estimateCredits([m], { model: m.id, quality })).toBeNull();
+    }
+  }
+});
+
+test("dddec53995: even a model offering both paths never mixes frames with references", () => {
+  const model: MediaModel = {
+    id: "test",
+    label: "Test",
+    kind: "video",
+    description: "",
+    qualities: ["q"],
+    defaultQuality: "q",
+    prices: { q: 20 },
+    aspects: [],
+    inputs: { images: 1, videos: 1, audios: 1, firstFrame: true, lastFrame: true },
+  };
+  for (let mask = 0; mask < 32; mask++) {
+    const files = {
+      images: mask & 1,
+      videos: (mask >> 1) & 1,
+      audios: (mask >> 2) & 1,
+      firstFrame: Boolean(mask & 8),
+      lastFrame: Boolean(mask & 16),
+    };
+    const valid = files.firstFrame ? !(mask & 7) : !files.lastFrame;
+    expect(inputsRefusal(model, undefined, files) === null).toBe(valid);
+  }
+});
+
+// 4ebb581a55. Each batch must admit exactly the number of fixed-price requests that fit, in any lock order.
+test("parallel credit reservations agree with integer division at every boundary", async () => {
+  for (const price of [10, 64, 101]) {
+    for (const delta of [-1, 0, 1]) {
+      const limit = 2 * price + delta;
+      const agentId = f.agent.id;
+      const orgId = f.org.id;
+      const requests = Array.from({ length: 4 }, (_, i) =>
+        reserveAllowance(f.db, { orgId, agentId, limit, credits: price, model: "m", kind: "video", prompt: String(i) }),
+      );
+      const holds = await Promise.all(requests);
+      const accepted = Math.floor(limit / price);
+      expect(holds.filter((h) => !h.refused)).toHaveLength(accepted);
+      expect(holds.map((h) => h.spent).sort((a, b) => a - b)).toEqual(
+        holds.map((_, i) => Math.min(i, accepted) * price),
+      );
+      expect(await agentMonthSpent(f.db, orgId, agentId)).toBe(accepted * price);
+      for (const h of holds) {
+        expect(Boolean(h.reservationId)).toBe(!h.refused);
+        if (h.reservationId)
+          await f.db.delete(schema.mediaGenerations).where(eq(schema.mediaGenerations.id, h.reservationId));
+      }
+    }
+  }
+});
+
+test("an invalid price cannot lower spending or start a reservation", async () => {
+  const agentId = f.agent.id;
+  const orgId = f.org.id;
+  const spent = await agentMonthSpent(f.db, orgId, agentId);
+  for (const credits of [-1, 0.5, Number.NaN, Number.POSITIVE_INFINITY, Number.MAX_SAFE_INTEGER + 1]) {
+    const hold = reserveAllowance(f.db, {
+      orgId,
+      agentId,
+      limit: 100,
+      credits,
+      model: "m",
+      kind: "video",
+      prompt: "x",
+    });
+    await expect(hold).rejects.toThrow("credit price");
+    expect(await agentMonthSpent(f.db, orgId, agentId)).toBe(spent);
   }
 });

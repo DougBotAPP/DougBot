@@ -10,7 +10,7 @@ import { SPOKEN_ELSEWHERE, spokenActions } from "@/ui/a11y";
 import { useOpenMotion } from "@/ui/motion/light";
 import { Face } from "../shared/Face";
 import { useDirectory, useMeId, useOrgId } from "../shared/hooks";
-import { type MentionOption, mentionOptions, splitMatch } from "./mentions";
+import { createMentionSearch, type MentionOption, splitMatch } from "./mentions";
 
 /**
  * Who the conversation's members are, for the "@" picker (`type:id` keys); null = no list (a DM, or not
@@ -55,7 +55,11 @@ export function MentionPicker({
   const toast = useToast();
   const add = useAddChannelMember(orgId);
   const people = useMemo(() => [...dir.memberById.values()], [dir.memberById]);
-  const options = mentionOptions({ query, agents: dir.agents, people, meId, members });
+  const search = useMemo(
+    () => createMentionSearch({ agents: dir.agents, people, meId, members }),
+    [dir.agents, people, meId, members],
+  );
+  const options = search(query);
   const all = everyone ? everyoneSuggestion(query, i18n.language) : null;
   if (options.length === 0 && !all) return null;
 

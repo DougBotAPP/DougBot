@@ -26,11 +26,23 @@ export const REAUTH_SIGN_IN = "reauth.sign_in";
 /** No password, or a wrong one, where it proves it's the person (deleting on a server that sends no email). */
 export const REAUTH_PASSWORD = "reauth.password";
 
+const OAUTH_API = {
+  "oauth.link_expired": "oauthReturn.expired",
+  "oauth.link_used": "oauthReturn.used",
+  "oauth.other_account": "oauthReturn.otherAccount",
+  "github_app.not_visible": "githubApp.notVisible",
+  "github_app.other_workspace": "githubApp.otherWorkspace",
+  "github_app.installed_outside": "githubApp.installedOutside",
+  "github_app.owner_required": "githubApp.requested",
+  "github_app.owner_unknown": "githubApp.ownerUnknown",
+  "github_app.misconfigured": "githubApp.misconfigured",
+} as const;
+
 /**
  * Server error codes the app says in the person's language (the server's own message is English). Anything else
  * takes `untranslatedText`; a guard test (`error-words.test.ts`) fails on a new code that isn't here or on its list.
  */
-const KNOWN = {
+export const KNOWN = {
   "artifact.too_many_files": "channel.tooManyFiles",
   "scroll_test.full": "scrollTest.page.full",
   "scroll_test.not_media": "scrollTest.errors.notMedia",
@@ -981,15 +993,7 @@ const KNOWN = {
   "upload.sha_mismatch": "errors.said.sendAgain",
   gif_key_env: "errors.said.serverKey",
   jev_key_env: "errors.said.serverKey",
-  "oauth.link_expired": "oauthReturn.expired",
-  "oauth.link_used": "oauthReturn.used",
-  "oauth.other_account": "oauthReturn.otherAccount",
-  "github_app.not_visible": "githubApp.notVisible",
-  "github_app.other_workspace": "githubApp.otherWorkspace",
-  "github_app.installed_outside": "githubApp.installedOutside",
-  "github_app.owner_required": "githubApp.requested",
-  "github_app.owner_unknown": "githubApp.ownerUnknown",
-  "github_app.misconfigured": "githubApp.misconfigured",
+  ...OAUTH_API,
   github_app_env: "githubApp.server.line.env",
 } as const;
 
@@ -1150,19 +1154,19 @@ export const sendNeedsEdit = (failure: SendFailure | undefined) => failure?.code
  * writes the sizes a limit's refusal names.
  */
 export function knownErrorText(t: TFunction, error: unknown, locale = "en"): string | null {
-  if (!(error instanceof ApiError)) return null;
+  return error instanceof ApiError ? refusalText(t, error, locale) : null;
+}
+
+function refusalText(t: TFunction, error: Pick<ApiError, "status" | "code" | "params">, locale = "en"): string | null {
   const restriction = restrictionLine(t, error.code, error.params);
   if (restriction) return restriction;
   const limit = limitRefusalText(t, locale, error.code, error.params);
   if (limit) return limit;
-  // The person who connected the mailbox is gone or unnamed: no blank name in the sentence.
-  if (error.code === "mail.owner_only" && !error.params?.ownerName)
-    return t("errors.mail.ownerOnlyUnknown", error.params);
   if (error.code === "browser_profile.unavailable")
     return t("browser.profiles.notOpened", { machine: error.params?.machineName ?? "" });
   // `provider`: the provider whose key is missing, when the server could name it.
   if (error.code === "missing_credential" && typeof error.params?.provider === "string")
-    return t("agentPage.activity.errors.missing_credential", error.params);
+    return t("agentPage.activity.errors.missing_credential", { provider: error.params.provider });
   // A widget's run waits (Update now, Resolve): what for, and when it picks up, on the reader's clock.
   if (error.code === "widget.waiting") {
     const wait = widgetWaitOf(error.params);
@@ -1171,20 +1175,27 @@ export function knownErrorText(t: TFunction, error: unknown, locale = "en"): str
   }
   // Own keys only: a code from an address (`/login?error=toString`) names no line of Object's.
   const key = Object.hasOwn(KNOWN, error.code) ? KNOWN[error.code as keyof typeof KNOWN] : undefined;
-  // Never leak raw `{{name}}` when a computer error arrives without its name (e.g. an older server or runner refusal).
-  if ((error.code === "machine.paused" || error.code === "machine.offline") && key) {
-    const name =
-      typeof error.params?.name === "string" && error.params.name.trim()
-        ? error.params.name
-        : t("errors.machine.thisComputer");
-    return t(key, { ...error.params, name });
+  if (key) {
+    const params = error.params ?? {};
+    if (error.code === "machine.paused" || error.code === "machine.offline")
+      return t(key, {
+        name: typeof params.name === "string" && params.name.trim() ? params.name : t("errors.machine.thisComputer"),
+      });
+    if (error.code === "github.limited" && typeof params.count !== "number") return t("common.tooMany");
+    // Interpolation data from a server must not select a language or change the translator's return type.
+    // Only an upload can fall back to the file size limit. Other limits may be characters, files or people.
+    const replace =
+      error.code === "artifact.file_too_large"
+        ? { max: typeof params.maxMb === "number" ? params.maxMb : MAX_UPLOAD_MB, ...params }
+        : params;
+    const unnamed =
+      error.code === "mail.owner_only" && !(typeof params.ownerName === "string" && params.ownerName.trim());
+    const words = translatedReason(t, unnamed ? "errors.mail.ownerOnlyUnknown" : key, replace);
+    if (words !== null) return words;
+    return t(
+      error.status === 403 ? "common.notAllowed" : error.status === 429 ? "common.tooMany" : "common.unknownError",
+    );
   }
-  // The limit the server said (`maxMb`: an import's file keeps 50 MB), else a conversation's file's.
-  if (key)
-    return t(key, {
-      max: typeof error.params?.maxMb === "number" ? error.params.maxMb : MAX_UPLOAD_MB,
-      ...error.params,
-    });
   // The server's validator refused a field: its English is for developers, never shown in any language.
   const issue = error.code === "invalid_request" ? error.params?.issue : undefined;
   if (typeof issue === "string")
@@ -1192,6 +1203,23 @@ export function knownErrorText(t: TFunction, error: unknown, locale = "en"): str
       Object.hasOwn(FIELD_ISSUES, issue) ? FIELD_ISSUES[issue as keyof typeof FIELD_ISSUES] : "errors.said.input",
     );
   return error.status === 429 || error.code === "rate_limited" ? t("common.tooMany") : null;
+}
+
+// A server can omit details. Braces in the result can belong to a real name,
+// so let the translator distinguish missing fields from literal input.
+function translatedReason(t: TFunction, key: string, replace: Record<string, unknown>, defaultValue?: string) {
+  let missing = false;
+  const say = t as unknown as (key: string, options: Record<string, unknown>) => string;
+  const words = say(key, {
+    ...(defaultValue === undefined ? {} : { defaultValue }),
+    replace,
+    count: typeof replace.count === "number" ? replace.count : undefined,
+    missingInterpolationHandler: () => {
+      missing = true;
+      return "";
+    },
+  });
+  return missing ? null : words;
 }
 
 /** The kind of field a validation failure names (`params.issue`, apps/server http/errors.ts), by its words. */
@@ -1276,7 +1304,6 @@ type ProviderRefusal = "cancelled" | "linked" | "noEmail" | "expired" | "server"
 /** Better Auth's codes for a provider sign-in that didn't finish (`/login?error=`), by what the person can do. */
 const PROVIDER_REFUSALS: Record<string, ProviderRefusal> = {
   access_denied: "cancelled",
-  account_not_linked: "linked",
   unable_to_link_account: "linked",
   account_already_linked_to_different_user: "linked",
   email_does_not_match: "linked",
@@ -1305,7 +1332,7 @@ const PROVIDER_REFUSALS: Record<string, ProviderRefusal> = {
  */
 export function providerRefusalText(t: TFunction, code: string, emails: boolean): string | null {
   if (code === ACCOUNT_NOT_LINKED && !emails) return t("auth.unconfirmedNoEmail");
-  return knownErrorText(t, new ApiError(403, code, ""));
+  return refusalText(t, { status: 403, code });
 }
 
 /** A provider sign-in that didn't finish: a code the apps know, else Better Auth's by what the person can do. */
@@ -1321,26 +1348,18 @@ export function signInRefusalText(t: TFunction, code: string, emails: boolean): 
  * `?github_app_error=`), or the API's own code when the app finished it (the desktop app's window).
  */
 const OAUTH_RETURNS = {
+  ...OAUTH_API,
   cancelled: "oauthReturn.cancelled",
   expired: "oauthReturn.expired",
-  "oauth.link_expired": "oauthReturn.expired",
   used: "oauthReturn.used",
-  "oauth.link_used": "oauthReturn.used",
   other_account: "oauthReturn.otherAccount",
-  "oauth.other_account": "oauthReturn.otherAccount",
   not_allowed: "common.notAllowed",
   forbidden: "common.notAllowed",
   not_visible: "githubApp.notVisible",
-  "github_app.not_visible": "githubApp.notVisible",
   other_workspace: "githubApp.otherWorkspace",
-  "github_app.other_workspace": "githubApp.otherWorkspace",
   installed_outside: "githubApp.installedOutside",
-  "github_app.installed_outside": "githubApp.installedOutside",
   owner_required: "githubApp.requested",
-  "github_app.owner_required": "githubApp.requested",
   owner_unknown: "githubApp.ownerUnknown",
-  "github_app.owner_unknown": "githubApp.ownerUnknown",
-  "github_app.misconfigured": "githubApp.misconfigured",
   requested: "githubApp.requested",
 } as const;
 
@@ -1351,7 +1370,8 @@ const OAUTH_RETURNS = {
 export const oauthReturnText = (t: TFunction, code: string, params?: Record<string, unknown>): string => {
   if (Object.hasOwn(OAUTH_RETURNS, code)) return t(OAUTH_RETURNS[code as keyof typeof OAUTH_RETURNS]);
   // A connector account's own refusal comes as its full code (`connector.other_account`).
-  if (code.startsWith("connector.") && Object.hasOwn(KNOWN, code)) return t(KNOWN[code as keyof typeof KNOWN], params);
+  if (code.startsWith("connector.") && hasWordsFor(code))
+    return refusalText(t, { status: 400, code, params }) ?? t("common.ourSide");
   return t("oauthReturn.failed");
 };
 
@@ -1388,10 +1408,10 @@ export function vaultConnectRefusal(t: TFunction, kind: string, error: unknown, 
  */
 export function errorText(t: TFunction, error: unknown, locale?: string, { maxMb }: { maxMb?: number } = {}): string {
   if (error instanceof ApiError) {
-    const known = knownErrorText(t, error, locale);
+    const known = refusalText(t, error, locale);
     if (known) return known;
     if (error.status === 413) return maxMb ? t("errors.tooLargeMax", { max: maxMb }) : t("errors.tooLarge");
-    if (error.status === 403) return forbiddenText(t, error, locale);
+    if (error.status === 403) return t("common.notAllowed");
   }
   if (noAnswer(error)) return noAnswerText(t);
   return error instanceof ApiError ? untranslatedText(t, error) : t("common.unknownError");
@@ -1402,7 +1422,6 @@ const KEY_FAILURES = new Set([
   "run.credential_revoked",
   "run.credential_wrong_provider",
   "run.provider_account",
-  "run.provider_daily_quota",
   "run.provider_no_credit",
   "run.provider_invalid_key",
   "run.provider_no_access",
@@ -1447,16 +1466,17 @@ export const FIX_BRAIN_SCREEN = { changeModel: "model", changeAccount: "switch" 
 export function runErrorText(t: TFunction, code: string | null | undefined, params?: Record<string, unknown>) {
   const key = code?.replace(/^run\./, "");
   if (!key || key === "failed") return null;
-  const say = t as unknown as (key: string, options: Record<string, unknown>) => string;
-  return say(`agentPage.activity.errors.${key}`, { ...params, defaultValue: "" }) || null;
+  return translatedReason(t, `agentPage.activity.errors.${key}`, params ?? {}, "") || null;
 }
 
 /**
  * A failed run's stored text when it can stand as its reason: never a bare code (`unsupported`, `not_allowed`), which
  * says nothing to a person; null then, and the line says only that it couldn't answer.
  */
-export const runErrorWords = (error: string | null | undefined): string | null =>
-  error && !/^[a-z][a-z0-9]*(?:[_.][a-z0-9]+)*$/.test(error.trim()) ? error : null;
+export function runErrorWords(error: string | null | undefined): string | null {
+  const text = error?.trim();
+  return text && !/^[a-z][a-z0-9]*(?:[_.][a-z0-9]+)*$/.test(text) ? (error ?? null) : null;
+}
 
 /**
  * A failed run's reason to go on a sentence already begun: its first letter in lower case, except where it opens with a

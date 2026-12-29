@@ -12,7 +12,7 @@ import {
   type ToolContext,
   undoAgentAction,
 } from "../src";
-import { type Fixture, setup } from "./fixtures";
+import { type Fixture, mentionRun, setup } from "./fixtures";
 
 let f: Fixture;
 afterEach(async () => {
@@ -27,20 +27,7 @@ async function personRun(fx: Fixture) {
     author: { type: "person", userId: fx.owner.id },
     body: "@dev transforma isso numa skill",
   });
-  const [run] = await fx.db
-    .insert(schema.agentRuns)
-    .values({
-      orgId: fx.org.id,
-      agentId: fx.agent.id,
-      channelId: fx.general.id,
-      threadRootId: msg.id,
-      triggerMessageId: msg.id,
-      trigger: "mention",
-      hop: 1,
-      status: "running",
-    })
-    .returning();
-  if (!run) throw new Error("no run");
+  const run = await mentionRun(fx, msg.id, { status: "running" });
   return run;
 }
 

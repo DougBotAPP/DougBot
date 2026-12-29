@@ -21,7 +21,7 @@ import { setChannelOverride } from "./channel-permissions";
 import {
   addChannelMember,
   archiveChannel,
-  listChannels,
+  listChannelSummaries,
   removeChannelMember,
   requireChannelAccess,
   unarchiveChannel,
@@ -276,7 +276,7 @@ async function personNamed(ctx: Pick<ToolContext, "db" | "orgId">, who: string) 
 /** A channel the person sees, by name. */
 async function channelNamed(ctx: Pick<ToolContext, "db" | "orgId">, person: string, name: string) {
   const wanted = name.trim().replace(/^#/, "").toLowerCase();
-  const channel = (await listChannels(ctx.db, person, ctx.orgId)).find((c) => c.name === wanted);
+  const [channel] = await listChannelSummaries(ctx.db, person, ctx.orgId, { name: wanted, limit: 1 });
   return channel ?? `They see no channel #${wanted}.`;
 }
 
@@ -1122,24 +1122,6 @@ const updateChannelAction: WorkspaceAction = {
   },
 };
 
-/** Whether `person` sees this channel as `listChannels` would: public, theirs, through a role of theirs, or an admin. */
-async function seesChannel(
-  db: Database,
-  orgId: string,
-  person: string,
-  c: { id: string; visibility: string; audienceRoleIds: string[] },
-) {
-  if (c.visibility === "public" || can(await getMembership(db, person, orgId), "administrator")) return true;
-  const roles = await memberRoleIds(db, orgId, person);
-  if (c.audienceRoleIds.some((id) => roles.includes(id))) return true;
-  const [seat] = await db
-    .select({ id: channelMembers.id })
-    .from(channelMembers)
-    .where(and(eq(channelMembers.channelId, c.id), eq(channelMembers.userId, person)))
-    .limit(1);
-  return Boolean(seat);
-}
-
 /**
  * #general is where every new member lands (`joinOrganization`) and how the workspace is found by its computer: it
  * can't be archived, deleted or renamed (`archiveChannel`, `deleteChannel`). Said before a card is posted.
@@ -1167,25 +1149,8 @@ const archiveChannelAction: WorkspaceAction = {
   async resolve(ctx, person, input) {
     const name = str(input.channel).replace(/^#/, "").toLowerCase();
     if (input.back === true) {
-      const [row] = await ctx.db
-        .select({
-          id: channels.id,
-          name: channels.name,
-          visibility: channels.visibility,
-          audienceRoleIds: channels.audienceRoleIds,
-        })
-        .from(channels)
-        .where(
-          and(
-            eq(channels.orgId, ctx.orgId),
-            eq(channels.kind, "channel"),
-            eq(channels.name, name),
-            isNotNull(channels.archivedAt),
-            isNull(channels.deletedAt),
-          ),
-        );
-      // Only one they could see in the list (`listChannels`' rule): a private one they're not in stays unnamed.
-      if (!row || !(await seesChannel(ctx.db, ctx.orgId, person, row))) return `No archived channel #${name}.`;
+      const [row] = await listChannelSummaries(ctx.db, person, ctx.orgId, { name, archived: true, limit: 1 });
+      if (!row) return `No archived channel #${name}.`;
       return { input: { channelId: row.id, back: true }, words: { channel: row.name, variant: "back" } };
     }
     const channel = await channelNamed(ctx, person, name);

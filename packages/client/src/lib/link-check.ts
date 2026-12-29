@@ -6,34 +6,17 @@
  * leaves the server); outside links only when the person asks, so typing a link never visits it on its own.
  */
 
-export type LinkVerdict = "open" | "asks_access" | "broken" | "unchecked";
+import { driveFileOf, type LinkCheck, type LinkVerdict } from "@dougbot/tokens/message-links";
+import type { TFunction } from "i18next";
 
-export interface LinkCheck {
-  url: string;
-  verdict: LinkVerdict;
-  /** A file here: how many people of the conversation can't open it. */
-  blocked?: number;
-}
+export {
+  LINKS_CHECKED,
+  type LinkCheck,
+  type LinkVerdict,
+  linksToCheck as draftLinks,
+} from "@dougbot/tokens/message-links";
 
-/** The server checks at most this many per message. */
-export const LINKS_CHECKED = 5;
-
-/** The links of a draft, in order, each once (http and https), trailing punctuation off. Same rule as the server. */
-export function draftLinks(text: string): string[] {
-  const found = text.match(/https?:\/\/[^\s<>()"'`]+/gi) ?? [];
-  return [...new Set(found.map((u) => u.replace(/[.,;:!?)\]}]+$/, "")))].slice(0, LINKS_CHECKED);
-}
-
-/** Whether a link is one of this server's own files (`/org/<org>/drive/<id>`), checked with no outside visit. */
-export function isOwnFileLink(url: string, origin: string | null | undefined): boolean {
-  if (!origin) return false;
-  try {
-    const u = new URL(url);
-    return u.origin === new URL(origin).origin && /^\/org\/[0-9a-f-]{36}\/drive\/[0-9a-f-]{36}(\/|$)/i.test(u.pathname);
-  } catch {
-    return false;
-  }
-}
+export const isOwnFileLink = (url: string, origin: string | null | undefined) => driveFileOf(url, origin) !== null;
 
 /** A link's short name for a line: its host, and a file's last path piece when that's all there is. */
 export function linkLabel(url: string): string {
@@ -51,4 +34,46 @@ export function linkTrouble(checks: readonly LinkCheck[]): LinkCheck[] {
   return checks
     .filter((c) => c.verdict === "asks_access" || c.verdict === "broken")
     .sort((a, b) => rank[a.verdict] - rank[b.verdict]);
+}
+
+/** A positive receipt needs a positive answer for every draft link, including the ones checked automatically. */
+export function linkNotice(
+  t: TFunction,
+  state: {
+    links: string[];
+    results: LinkCheck[];
+    pending: string[];
+    checking: boolean;
+    failed: boolean;
+  },
+) {
+  const { links, results, pending, checking, failed } = state;
+  if (!links.length) return null;
+  const issue = linkTrouble(results)[0] ?? results.find((c) => c.verdict === "unchecked");
+  const open = !issue && links.every((url) => results.some((c) => c.url === url && c.verdict === "open"));
+  if (!issue && !open && !pending.length) return null;
+  const words = issue
+    ? linkLine(t, issue)
+    : checking
+      ? t("promiseCheck.links.checking")
+      : failed
+        ? t("promiseCheck.links.failed")
+        : open
+          ? t("promiseCheck.links.allOpen", { count: links.length })
+          : null;
+  const action =
+    !pending.length || checking
+      ? null
+      : failed
+        ? t("promiseCheck.links.retry")
+        : t("promiseCheck.links.test", { count: pending.length });
+  return { words, action, open, issue };
+}
+
+function linkLine(t: TFunction, c: LinkCheck) {
+  const site = linkLabel(c.url);
+  if (c.verdict === "asks_access" && c.blocked) return t("promiseCheck.links.blocked", { count: c.blocked });
+  if (c.verdict === "asks_access") return t("promiseCheck.links.asksAccess", { site });
+  if (c.verdict === "broken") return t("promiseCheck.links.broken", { site });
+  return t("promiseCheck.links.unchecked", { site });
 }

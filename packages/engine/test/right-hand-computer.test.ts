@@ -21,7 +21,7 @@ import {
   UNASKED_SEAT_MESSAGE,
   viewerScope,
 } from "../src";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, type Fixture, mentionContext, setup } from "./fixtures";
 import { fakeRunner, pairMachine } from "./machine-fixtures";
 
 /**
@@ -98,30 +98,12 @@ async function lodiRun(
     body: "run it",
     ...(options.routine ? { meta: { background: true, routineBrief } } : {}),
   });
-  const [run] = await f.db
-    .insert(schema.agentRuns)
-    .values({
-      orgId: f.org.id,
-      agentId: lodiId,
-      channelId: place,
-      threadRootId: trigger.id,
-      triggerMessageId: trigger.id,
-      trigger: "mention",
-      hop: 1,
-      status: "running",
-      background: options.routine === true,
-    })
-    .returning();
-  if (!run) throw new Error("no run");
-  return {
-    db: f.db,
-    orgId: f.org.id,
+  return mentionContext(f, trigger.id, {
     agentId: lodiId,
-    runId: run.id,
     channelId: place,
-    threadRootId: trigger.id,
-    triggerMessageId: trigger.id,
-  };
+    status: "running",
+    background: options.routine === true,
+  });
 }
 
 const call = async (ctx: ToolContext, name: string, input: Record<string, unknown>) => {

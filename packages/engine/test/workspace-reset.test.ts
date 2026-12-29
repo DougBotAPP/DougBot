@@ -401,6 +401,25 @@ describe("workspace reset", () => {
  * row, and what it erases.
  */
 describe("workspace reset, this instance's own", () => {
+  test("ad206a5cd7 a reset removes only the studio productions made in that workspace", async () => {
+    f = await setup();
+    const { organization: other } = await createOrganization(f.db, f.owner.id, { name: "Other" });
+    for (const orgId of [f.org.id, other.id]) {
+      await f.db.insert(schema.videoProductions).values(
+        ["planning", "generating", "ready"].map((stage) => ({
+          orgId,
+          userId: f.owner.id,
+          clientKey: "same",
+          state: { stage },
+        })),
+      );
+    }
+    await requestReset(f.db, f.owner.id, f.org.id);
+    expect(await resetWorkspace(resetDeps(), f.org.id)).toBe(true);
+    expect(await count("video_productions")).toBe(0);
+    expect(await count("video_productions", other.id)).toBe(3);
+  });
+
   test("a WhatsApp number stays connected with no agent on it; its conversations go", async () => {
     f = await setup();
     const [number] = await f.db

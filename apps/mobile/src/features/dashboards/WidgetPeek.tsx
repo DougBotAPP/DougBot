@@ -1,16 +1,13 @@
-import { useBuildOnceAi, useRefreshWidget, useRemoveWidget, type Widget, widgetNeedsAi } from "@dougbot/client";
+import { useBuildOnceAi, type Widget, widgetNeedsAi } from "@dougbot/client";
 import { Link } from "expo-router";
 import { useTranslation } from "react-i18next";
-import { Alert, Platform, StyleSheet, View } from "react-native";
-import { useTheme, useToast } from "@/ui";
+import { Platform, StyleSheet, View } from "react-native";
+import { useTheme } from "@/ui";
 import { router } from "@/ui/navigation";
 import { usePane } from "@/ui/pane";
 import { widgetHref } from "../links/logic";
-import { useFailed } from "../routines/hooks";
 import { useOrgId } from "../shared/hooks";
-import { successHaptic } from "../shared/parts";
-import { useAgentLook } from "./hooks";
-import { shownWidgetTitle } from "./logic";
+import { useWidgetActions } from "./hooks";
 import { TILE_HEIGHT } from "./tile-look";
 import { WidgetTile } from "./WidgetTile";
 import { WidgetCard, type WidgetCardData } from "./WidgetView";
@@ -37,15 +34,7 @@ export function WidgetPeek({
   board: { id: string; home: boolean };
   compact?: boolean;
 }) {
-  const { t } = useTranslation();
-  const { width } = usePane();
   const orgId = useOrgId();
-  const toast = useToast();
-  const failed = useFailed();
-  const look = useAgentLook(w.agentId);
-  const { colors: c } = useTheme();
-  const refresh = useRefreshWidget(orgId);
-  const remove = useRemoveWidget(orgId);
   useBuildOnceAi(orgId, w, canEdit);
   const href = widgetHref(w.id);
   const data: WidgetCardData = {
@@ -68,35 +57,27 @@ export function WidgetPeek({
       <WidgetTile id={w.id} widget={data} onPress={() => router.push(href)} />
     );
   }
-  const shown = shownWidgetTitle(w.title, w.kind, (k) => t(k));
-  const updateNow = () =>
-    refresh.mutate(w.id, {
-      onSuccess: () => toast({ title: t("mobile.dashboards.widget.refreshing", { name: look.name }) }),
-      onError: failed,
-    });
-  // The same words as the widget's own screen (ADR 0135): its routine stops and its history goes.
-  const confirmRemove = () =>
-    Alert.alert(
-      t("widgets.removeConfirm.title", { title: shown }),
-      w.schedule === "manual"
-        ? t("widgets.removeConfirm.textManual")
-        : t("widgets.removeConfirm.textRoutine", { name: look.name || t("channel.unknownAgent") }),
-      [
-        { text: t("mobile.common.cancel"), style: "cancel" },
-        {
-          text: t("widgets.removeConfirm.confirm"),
-          style: "destructive",
-          onPress: () =>
-            remove.mutate(w.id, {
-              onSuccess: () => {
-                successHaptic();
-                toast({ title: t("mobile.dashboards.widget.removed") });
-              },
-              onError: failed,
-            }),
-        },
-      ],
-    );
+  return <IOSPeek w={w} data={data} compact={compact} board={board} canEdit={canEdit} />;
+}
+
+function IOSPeek({
+  w,
+  data,
+  compact,
+  board,
+  canEdit,
+}: {
+  w: Widget;
+  data: WidgetCardData;
+  compact: boolean;
+  board: { id: string; home: boolean };
+  canEdit: boolean;
+}) {
+  const { t } = useTranslation();
+  const { width } = usePane();
+  const { colors: c } = useTheme();
+  const { updateNow, confirmRemove } = useWidgetActions(w);
+  const href = widgetHref(w.id);
   return (
     <Link href={href} asChild>
       <Link.Trigger withAppleZoom>

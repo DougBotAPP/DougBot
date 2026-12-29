@@ -3,7 +3,7 @@ import { useApiQuery } from "../api/api-hooks";
 import type { ApiClient } from "../api/client";
 import { useApi } from "../api/context";
 import { ApiError } from "../api/http";
-import { keys } from "../api/keys";
+import { keepWithin, keys } from "../api/keys";
 import { pullSettling } from "./logic";
 import type { DevBridge, DevBridgeOrcaAgent, DevMergeMethod, DevPull, DevValueEdit } from "./types";
 
@@ -36,13 +36,11 @@ export const useDevChanges = (orgId: string, missionId: string | null | undefine
 
 /** The whole patch. `stamp` is what the folder's files say now (`changesStamp`): it is read again only when it moved. */
 export const useDevDiff = (orgId: string, missionId: string, stamp: string, enabled = true) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: [...part(orgId, missionId, DEV_PARTS.diff), stamp],
-    queryFn: () => devOf(api).diff(orgId, missionId),
+  const prefix = part(orgId, missionId, DEV_PARTS.diff);
+  return useApiQuery([...prefix, stamp], (api) => devOf(api).diff(orgId, missionId), {
     enabled,
     staleTime: 5_000,
-    placeholderData: (previous) => previous,
+    placeholderData: keepWithin(prefix),
   });
 };
 
@@ -61,14 +59,12 @@ export const useDevCheckLog = (orgId: string, missionId: string, checkId: string
   );
 
 export const useDevIssues = (orgId: string, query: { agentId: string; repo: string; q: string }, enabled = true) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: [...keys.missions(orgId), "dev-issues", query.agentId, query.repo, query.q],
-    queryFn: () => devOf(api).issues(orgId, query),
+  const prefix = [...keys.missions(orgId), "dev-issues", query.agentId, query.repo];
+  return useApiQuery([...prefix, query.q], (api) => devOf(api).issues(orgId, query), {
     enabled: Boolean(query.agentId && query.repo) && enabled,
     staleTime: 60_000,
     retry: false,
-    placeholderData: (previous) => previous,
+    placeholderData: keepWithin(prefix),
   });
 };
 
@@ -124,47 +120,38 @@ export function useDevBridgeActions(orgId: string, missionId: string) {
     else void qc.invalidateQueries({ queryKey: part(orgId, missionId, DEV_PARTS.bridge) });
     folderMoved(qc, orgId, missionId);
   };
+  const bridgeChange = { meta, onSuccess: settle, onError: () => settle() };
   return {
     connectOrca: useMutation({
-      meta,
+      ...bridgeChange,
       mutationFn: () => devOf(api).connectOrca(orgId, missionId),
-      onSuccess: settle,
-      onError: () => settle(),
     }),
     activateOrca: useMutation({
       meta,
       mutationFn: () => devOf(api).activateOrca(orgId, missionId),
     }),
     startT3: useMutation({
-      meta,
+      ...bridgeChange,
       mutationFn: (input: { prompt: string; title?: string; fromOrcaSessionId?: string; clientRequestId?: string }) =>
         devOf(api).startT3(orgId, missionId, input),
-      onSuccess: settle,
-      onError: () => settle(),
     }),
     startOrca: useMutation({
-      meta,
+      ...bridgeChange,
       mutationFn: (input: { agent: DevBridgeOrcaAgent; prompt: string; model?: string }) =>
         devOf(api).startOrca(orgId, missionId, input),
-      onSuccess: settle,
-      onError: () => settle(),
     }),
     send: useMutation({
-      meta,
+      ...bridgeChange,
       mutationFn: (input: { tool: "t3" | "orca"; sessionId: string; message: string; clientRequestId?: string }) =>
         devOf(api).sendSession(orgId, missionId, input.tool, input.sessionId, {
           message: input.message,
           clientRequestId: input.clientRequestId,
         }),
-      onSuccess: settle,
-      onError: () => settle(),
     }),
     stop: useMutation({
-      meta,
+      ...bridgeChange,
       mutationFn: (input: { tool: "t3" | "orca"; sessionId: string }) =>
         devOf(api).stopSession(orgId, missionId, input.tool, input.sessionId),
-      onSuccess: settle,
-      onError: () => settle(),
     }),
     postSummary: useMutation({
       meta,
@@ -194,6 +181,14 @@ export function useDevActions(orgId: string, missionId: string) {
   const meta = { silent: true };
   const folder = () => folderMoved(qc, orgId, missionId);
   const branch = (pull?: DevPull) => branchMoved(qc, orgId, missionId, pull);
+  const branchChange = { meta, onSuccess: branch, onError: () => branch() };
+  const commitChange = {
+    meta,
+    onSettled: () => {
+      folder();
+      branch();
+    },
+  };
   return {
     edit: useMutation({
       meta,
@@ -206,47 +201,31 @@ export function useDevActions(orgId: string, missionId: string) {
       onSettled: folder,
     }),
     commit: useMutation({
-      meta,
+      ...commitChange,
       mutationFn: (input: { message?: string; push?: boolean }) => devOf(api).commit(orgId, missionId, input),
-      onSettled: () => {
-        folder();
-        branch();
-      },
     }),
     land: useMutation({
-      meta,
+      ...commitChange,
       mutationFn: () => devOf(api).land(orgId, missionId),
-      onSettled: () => {
-        folder();
-        branch();
-      },
     }),
     openPull: useMutation({
-      meta,
+      ...branchChange,
       mutationFn: (input: { title?: string; draft?: boolean }) => devOf(api).openPull(orgId, missionId, input),
-      onSuccess: branch,
-      onError: () => branch(),
       onSettled: folder,
     }),
     merge: useMutation({
-      meta,
+      ...branchChange,
       mutationFn: (input: { number: number; headSha: string; method: DevMergeMethod }) =>
         devOf(api).merge(orgId, missionId, input),
-      onSuccess: branch,
-      onError: () => branch(),
     }),
     update: useMutation({
-      meta,
+      ...branchChange,
       mutationFn: (input: { number: number; headSha: string }) => devOf(api).update(orgId, missionId, input),
-      onSuccess: branch,
-      onError: () => branch(),
       onSettled: folder,
     }),
     rerun: useMutation({
-      meta,
+      ...branchChange,
       mutationFn: (checkId: string) => devOf(api).rerun(orgId, missionId, checkId),
-      onSuccess: branch,
-      onError: () => branch(),
     }),
     fix: useMutation({
       meta,

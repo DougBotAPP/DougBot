@@ -1,5 +1,5 @@
 import type { AiStatus, AppNotification, NotificationKind, NotificationSource } from "@dougbot/client";
-import { openTarget, ROUTINE_TROUBLE, targetPath } from "@dougbot/client/lib/notifications";
+import { opensConnectAi, openTarget, ROUTINE_TROUBLE, targetPath } from "@dougbot/client/lib/notifications";
 import { alertAlone } from "@dougbot/client/lib/routine-alerts";
 import { deviceHref, deviceNoticeOf } from "../devices/logic";
 import { isSafeId } from "../shared/logic";
@@ -218,7 +218,7 @@ export function pushAsNotification(
  * which says it's ready. `ai` unknown: the computer's.
  */
 export const computerReadyHref = (ai: Pick<AiStatus, "any" | "agents"> | undefined): AppHref =>
-  ai !== undefined && !ai.any && ai.agents.length > 0 ? "/connect-ai?ready=1" : "/computer-setup";
+  opensConnectAi({ kind: "computer_ready" }, ai) ? "/connect-ai?ready=1" : "/computer-setup";
 
 /**
  * The screen a push opens: where its row in Atividade opens (`notificationHref`). A high-risk approval opens the

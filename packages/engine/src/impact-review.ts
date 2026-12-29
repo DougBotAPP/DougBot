@@ -83,7 +83,7 @@ async function readableSchedule(deps: ArtifactDeps, reader: ImpactReader, routin
     )
     .limit(1);
   if (!row) return null;
-  if (reader.personId) return (await routineSeer(deps.db, reader.orgId, reader.personId))(row) ? row : null;
+  if (reader.personId) return (await routineSeer(deps.db, reader.orgId, reader.personId, [row]))(row) ? row : null;
   return reader.actor.type === "agent" && row.agentId === reader.actor.agentId ? row : null;
 }
 
@@ -253,7 +253,7 @@ export async function traceChange(
     )
     .orderBy(desc(schema.routines.createdAt))
     .limit(40);
-  const sees = reader.personId ? await routineSeer(deps.db, reader.orgId, reader.personId) : null;
+  const sees = reader.personId ? await routineSeer(deps.db, reader.orgId, reader.personId, routineRows) : null;
   const schedules = routineRows
     .filter((r) => (sees ? sees(r) : reader.actor.type === "agent" && r.agentId === reader.actor.agentId))
     .slice(0, 12)

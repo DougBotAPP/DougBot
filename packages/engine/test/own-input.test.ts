@@ -312,7 +312,8 @@ describe("a routine that speaks only with news", () => {
     const results = await f.db
       .select({ data: schema.agentRunSteps.data })
       .from(schema.agentRunSteps)
-      .where(and(eq(schema.agentRunSteps.runId, run.agentRunId ?? ""), eq(schema.agentRunSteps.kind, "tool_result")));
+      .where(and(eq(schema.agentRunSteps.runId, run.agentRunId ?? ""), eq(schema.agentRunSteps.kind, "tool_result")))
+      .orderBy(schema.agentRunSteps.seq);
     return { requests, run: await routineRunRow(f, run.id), results: results.map((r) => r.data) };
   }
 
@@ -342,6 +343,9 @@ describe("a routine that speaks only with news", () => {
       const { results } = await handsOff({ alerts: [ALERT], report: REPORT }, how);
       expect(results[0]).toMatchObject({ isError: true });
       expect(String(results[0]?.content)).toContain("add the message");
+      // The retry sends alerts alone. Reading it before the refusal hides the missing message.
+      expect(results).toHaveLength(2);
+      expect(results[1]).toMatchObject({ isError: false, data: { handedOff: { alerts: 1 } } });
       await f.close();
     }
   });

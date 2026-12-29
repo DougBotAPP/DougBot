@@ -35,22 +35,11 @@ export type DragListGeo = { top: number; left: number; height: number; padTop: n
 /** The drag in flight: the card (or list) held, where it came from and where it would land. */
 export type DragSlot = { fromL: number; fromI: number; toL: number; toI: number; H: number };
 
-/**
- * The cards of a list as they would lie without the held one (`id`), the ones under it moved up by its height and gap
- * (`H`), so a drop's place doesn't depend on where the placeholder happens to be now.
- */
-export function cardsWithout(cards: readonly DragCardGeo[], id: string | null, H: number): DragCardGeo[] {
+/** A layout update can arrive mid-drag. Trust the lift position only while its id still matches. */
+export function heldIndex(cards: readonly DragCardGeo[], id: string | null, hint = -1) {
   "worklet";
-  const out: DragCardGeo[] = [];
-  let past = false;
-  for (const c of cards) {
-    if (c.id === id) {
-      past = true;
-      continue;
-    }
-    out.push(past ? { id: c.id, x: c.x, y: c.y - H, h: c.h } : c);
-  }
-  return out;
+  if (id === null) return -1;
+  return cards[hint]?.id === id ? hint : cards.findIndex((c) => c.id === id);
 }
 
 /**
@@ -65,16 +54,30 @@ export function cardSlotAt(
   H: number,
   center: number,
   current: number,
+  hint = -1,
 ): number {
   "worklet";
-  const others = cardsWithout(cards, id, H);
-  let n = 0;
-  for (let i = 0; i < others.length; i++) {
-    const c = others[i] as DragCardGeo;
-    const shown = c.y + (current >= 0 && i >= current ? H : 0) + c.h / 2;
-    if (shown < center) n++;
+  const held = heldIndex(cards, id, hint);
+  // The measured lift height can differ from the latest layout. Each side of the
+  // removed card stays sorted even when closing its gap would overlap the two sides.
+  let passed = 0;
+  for (let side = 0; side < 2; side++) {
+    const start = side === 0 ? 0 : held + 1;
+    let lo = start,
+      hi = side === 0 ? held : cards.length;
+    const shift = side === 1 && held >= 0;
+    while (lo < hi) {
+      const mid = Math.floor((lo + hi) / 2);
+      const card = cards[mid] as DragCardGeo;
+      const index = shift ? mid - 1 : mid;
+      const top = shift ? card.y - H : card.y;
+      const shown = top + (current >= 0 && index >= current ? H : 0) + card.h / 2;
+      if (shown < center) lo = mid + 1;
+      else hi = mid;
+    }
+    passed += lo - start;
   }
-  return n;
+  return passed;
 }
 
 /**
@@ -106,14 +109,17 @@ export function listGrowth(L: number, s: DragSlot): number {
 }
 
 /** The top of the placeholder in a list's content: where the card would lie if it were dropped at `toI`. */
-export function slotTop(list: DragListGeo, id: string | null, H: number, toI: number): number {
+export function slotTop(list: DragListGeo, id: string | null, H: number, toI: number, hint = -1): number {
   "worklet";
-  const others = cardsWithout(list.cards, id, H);
-  const at = others[toI];
-  if (at) return at.y;
-  const last = others[others.length - 1];
-  if (last) return last.y + last.h + DRAG_GAP;
-  return list.padTop;
+  const held = heldIndex(list.cards, id, hint);
+  const count = list.cards.length - Number(held >= 0);
+  if (!count) return list.padTop;
+  const end = toI < 0 || toI >= count;
+  const i = end ? count - 1 : toI;
+  const shifted = held >= 0 && i >= held;
+  const c = list.cards[shifted ? i + 1 : i] as DragCardGeo;
+  const y = shifted ? c.y - H : c.y;
+  return end ? y + c.h + DRAG_GAP : y;
 }
 
 /**
@@ -133,17 +139,7 @@ export function columnAt(scroll: number, x: number, step: number, droppable: rea
   return -1;
 }
 
-/** How close to the board's side the finger pages the board, and to a list's top or bottom it scrolls the list. */
-export const EDGE = { side: 40, list: 56, deep: 24 } as const;
-
-/** -1 near the board's left side, 1 near its right, 0 between. */
-export function sideEdge(x: number, width: number): -1 | 0 | 1 {
-  "worklet";
-  if (width <= 0) return 0;
-  if (x > width - EDGE.side) return 1;
-  if (x < EDGE.side) return -1;
-  return 0;
-}
+const EDGE = { list: 56, deep: 24 } as const;
 
 /**
  * Near a list's top (negative) or bottom (positive): 1 inside the zone, 2 deep in it (or past the list's end), 0 away
@@ -166,15 +162,9 @@ export function listEdgeSpeed(band: number): number {
 }
 
 /** A list's scroll after one frame at `band`, held to what the list can scroll. */
-export function scrolledBy(scroll: number, band: number, content: number, viewport: number): number {
-  return Math.min(Math.max(0, content - viewport), Math.max(0, scroll + listEdgeSpeed(band)));
-}
-
-/** Where the board stops after paging once toward `dir` from `scroll`: the next list's snap, held to the board. */
-export function pagedTo(scroll: number, dir: -1 | 1, step: number, count: number): number {
-  if (step <= 0 || count <= 0) return 0;
-  const at = Math.round(scroll / step);
-  return Math.min(count - 1, Math.max(0, at + dir)) * step;
+export function scrolledBy(scroll: number, band: number, content: number, viewport: number, dt = 16.6667) {
+  const delta = listEdgeSpeed(band) * (Math.min(dt, 50) / 16.6667);
+  return Math.min(Math.max(0, content - viewport), Math.max(0, scroll + delta));
 }
 
 /**

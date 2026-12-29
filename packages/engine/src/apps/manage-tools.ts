@@ -14,7 +14,7 @@ import { AGENT_LOOK, setAgentAppearance } from "../appearance";
 import { listsAgentTo } from "../audience";
 import { recordAudit } from "../audit";
 import { actingFor } from "../audit-chain";
-import { createChannel, listChannels } from "../channels";
+import { createChannel, listChannelSummaries } from "../channels";
 import { addContextItemByPerson } from "../context/items";
 import { ConflictError, TooManyError, ValidationError } from "../errors";
 import { handleFromName } from "../imports";
@@ -27,9 +27,9 @@ import {
   parseSkillMarkdown,
   SKILL_LIMITS,
   saveSkill,
-  setAgentSkills,
   updateSkill,
   validateSkill,
+  writeAgentSkills,
 } from "../skills";
 import type { AppPrincipal } from "./grants";
 import { type AppsToolDeps, cleanUntrusted, type RegisterTool } from "./tools";
@@ -157,7 +157,7 @@ export function registerManageTools(deps: AppsToolDeps, p: AppPrincipal, tool: R
         listAgents(deps.db, p.userId, p.orgId),
         listSkills(deps.db, p.userId, p.orgId),
         listRoutines(deps.db, p.userId, p.orgId),
-        listChannels(deps.db, p.userId, p.orgId),
+        listChannelSummaries(deps.db, p.userId, p.orgId),
         getMembership(deps.db, p.userId, p.orgId),
       ]);
       return {
@@ -404,7 +404,7 @@ export function registerManageTools(deps: AppsToolDeps, p: AppPrincipal, tool: R
         });
         await made("skill", skill.id, skill.name, args.idempotency_key);
       }
-      if (agent) await setAgentSkills(deps.db, p.userId, p.orgId, agent.id, [{ skillId: skill.id, enabled: true }]);
+      if (agent) await writeAgentSkills(deps.db, p.userId, p.orgId, agent.id, [{ skillId: skill.id, enabled: true }]);
       return {
         id: skill.id,
         name: skill.name,
@@ -582,7 +582,7 @@ export function registerManageTools(deps: AppsToolDeps, p: AppPrincipal, tool: R
     },
     async (args) => {
       const name = args.name.toLowerCase().replace(/^#/, "").replace(/\s+/g, "-");
-      const channels = await listChannels(deps.db, p.userId, p.orgId);
+      const channels = await listChannelSummaries(deps.db, p.userId, p.orgId);
       const keyed = await madeWith(args.idempotency_key, "channel");
       const same = channels.find((c) => c.id === keyed) ?? channels.find((c) => c.name === name);
       if (same) return { id: same.id, name: same.name, existing: true, url: `${base}/c/${same.id}` };

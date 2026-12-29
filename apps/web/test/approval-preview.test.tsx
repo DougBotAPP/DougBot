@@ -3,6 +3,7 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
 
+import { exhaust } from "@dougbot/ui/testing/property";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { EmailLetter } from "@/components/EmailLetter";
 import { createFakeApi, ENG_ID, type FakeState, ORG_ID, seedState } from "./fake-api";
@@ -57,21 +58,26 @@ describe("an approval's preview: what will happen, drawn as an attachment's cove
     expect(card.querySelector(".rq__details .email-letter")).not.toBeNull();
   });
 
-  test("an action's values stay on its line: no preview (their names are the tool's own)", async () => {
-    const card = await openCard((a) => {
-      a.params = { repo: "agentes-chat/app", pull_number: 42 };
-    });
-    expect(card.querySelector(".rq__preview")).toBeNull();
-    expect(card.querySelector(".rq__heading")).not.toBeNull();
-  });
-
-  test("nothing to draw: no preview, the action's line", async () => {
-    const card = await openCard((a) => {
-      a.params = {};
-    });
-    expect(card.querySelector(".rq__preview")).toBeNull();
-    expect(card.querySelector(".rq__heading")).not.toBeNull();
-  });
+  exhaust(
+    [
+      {},
+      { repo: "agentes-chat/app", pull_number: 42 },
+      { People: ["Ada"], Summary: "长文".repeat(300) },
+      { subject: "a raw subject", body: "a raw body", to: "someone@example.com" },
+    ],
+    (params) => {
+      test(`2cc59c9ade tool parameters never render as a field list or an invented email (${Object.keys(params).join(", ") || "empty"})`, async () => {
+        const card = await openCard((a) => {
+          a.params = params;
+        });
+        // ADR 0273 later added a preview of the text being changed, with a human-readable label.
+        expect(card.querySelector(".rq__preview dt, .rq-mail")).toBeNull();
+        if (params.body) expect(card.querySelector(".rq-change")?.textContent).toContain(params.body);
+        else expect(card.querySelector(".rq__preview")).toBeNull();
+        expect(card.querySelector(".rq__heading")).not.toBeNull();
+      });
+    },
+  );
 });
 
 describe("an email folded to its first lines", () => {

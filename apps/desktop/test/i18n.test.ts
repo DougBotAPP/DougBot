@@ -1,9 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { join, relative } from "node:path";
 import { LOCALES } from "@dougbot/i18n/locale";
-import { checkLocale } from "@dougbot/i18n/testing";
-import identical from "../../../packages/i18n/test/identical.json";
-import { leaves as entries } from "../../../packages/i18n/test/leaves";
+import { localeChecker } from "@dougbot/i18n/testing";
+import { leaves as entries, leafKeys } from "../../../packages/i18n/test/leaves";
 import { filesNamingMakers } from "../../../packages/i18n/test/maker-words";
 import { unplainLeaves } from "../../../packages/i18n/test/plain-marks";
 import { misplaced, staleLines } from "../../../packages/i18n/test/setups";
@@ -26,27 +25,19 @@ const BUILD = join(import.meta.dir, "../build");
 const builder = async (): Promise<any> =>
   Bun.YAML.parse(await Bun.file(join(import.meta.dir, "../electron-builder.yml")).text());
 
-/** Every leaf path of a strings tree. */
-function leaves(tree: object, prefix = ""): string[] {
-  return Object.entries(tree).flatMap(([k, v]) =>
-    v && typeof v === "object" ? leaves(v as object, `${prefix}${k}.`) : [`${prefix}${k}`],
-  );
-}
-function values(tree: object): string[] {
-  return Object.values(tree).flatMap((v) => (v && typeof v === "object" ? values(v as object) : [String(v)]));
-}
+const values = (tree: object) => entries(tree).map(([, value]) => String(value));
 
 describe("desktop strings", () => {
   test("every language against English: keys, plural forms, placeholders, tags (ADR 0122)", () => {
+    const check = localeChecker(DESKTOP_STRINGS.en);
     for (const { code, ready } of LOCALES.filter((l) => l.code !== "en")) {
-      const same = (identical.desktop as Record<string, string[]>)[code] ?? [];
       // Both sides as the app shows them: under this instance's name (`brandTree`, DESKTOP_STRINGS).
-      const problems = checkLocale({
-        source: DESKTOP_STRINGS.en,
+      const problems = check({
         target: DESKTOP_STRINGS[code],
         code,
         ready,
-        identical: same,
+        surface: "desktop",
+        auditExemptions: true,
       });
       expect({ code, problems }).toEqual({ code, problems: [] });
     }
@@ -233,7 +224,7 @@ describe("desktop strings", () => {
     const get = (tree: object, path: string) =>
       path.split(".").reduce<unknown>((o, k) => (o as Record<string, unknown>)?.[k], tree);
     const cloudKeys = [
-      ...leaves(desktopEn.first).map((k) => `first.${k}`),
+      ...leafKeys(desktopEn.first).map((k) => `first.${k}`),
       "servers.title",
       "servers.lead",
       "servers.cloud",
@@ -273,7 +264,7 @@ describe("desktop strings", () => {
       "prefs.general.notifySiteTitle",
       "prefs.general.notifySiteDesc",
       "prefs.general.menuBarTitle",
-      ...leaves(desktopEn.prefs.updates).map((k) => `prefs.updates.${k}`),
+      ...leafKeys(desktopEn.prefs.updates).map((k) => `prefs.updates.${k}`),
     ];
     for (const tree of [desktopEn, desktopPtBR]) {
       for (const key of cloudKeys) {

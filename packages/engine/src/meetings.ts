@@ -13,8 +13,6 @@ import {
   type MeetingBridge,
   MeetingBridgeError,
   type MeetingFailureReason,
-  type MeetingMediaCapabilities,
-  type MeetingParticipant,
   type MeetingPlatform,
   type MeetingSessionPlatform,
   type MeetingSessionState,
@@ -30,6 +28,7 @@ import {
   and,
   type Database,
   desc,
+  type Executor,
   eq,
   gt,
   gte,
@@ -42,12 +41,13 @@ import {
   schema,
   sql,
 } from "@dougbot/db";
+import type * as MeetingApi from "@dougbot/ui/meeting-insights";
 import { getAgent } from "./agents";
 import { type ArtifactDeps, createDocument } from "./artifacts";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
 import { fromMeeting, runAuthorityById, runPerson, UUID } from "./authority";
-import { hasOrgResource, markOrgResource } from "./cache";
+import { markOrgResource } from "./cache";
 import { channelHasAgent, requireChannelAccess } from "./channels";
 import { openSecret, sealSecret } from "./crypto";
 import type { DashboardDeps } from "./dashboards/types";
@@ -80,22 +80,15 @@ import {
 import {
   type MeetingGptLiveResolver,
   type MeetingSpeechSound,
-  type MeetingVoiceEngineKind,
-  type MeetingVoicePaidBy,
   meetingVoiceAvailable,
   meetingVoiceInfo,
   speakInMeeting,
   utteranceHeard,
   utteranceStopped,
 } from "./meeting-speech";
-import {
-  isMeetingSummaryTemplate,
-  type MeetingStructuredSummary,
-  type MeetingSummaryTemplateId,
-  meetingSummaryOf,
-  writeMeetingStructuredSummary,
-} from "./meetings-insights";
+import { isMeetingSummaryTemplate, meetingSummaryOf, writeMeetingStructuredSummary } from "./meetings-insights";
 import { insertMessage, messageView } from "./messages";
+import { hasRows } from "./org-rows";
 import { can, getMembership } from "./organizations";
 import { rightHandId } from "./right-hand";
 import { userVisibleChannels } from "./search";
@@ -174,13 +167,9 @@ const USD = 1e9;
 /** A meeting recorded by a person's browser (`meetings-capture.ts`): no bot, no worker, outside the bot's quotas. */
 export const CAPTURE_PLATFORM = "computer" satisfies MeetingSessionPlatform;
 
-export type MeetingSpeechMode = "local_only" | "chain";
-export type MeetingEgressMode = "direct" | "fixed_ip";
-
-export interface MeetingPlatformToggles {
-  google_meet: boolean;
-  microsoft_teams: boolean;
-}
+export type MeetingSpeechMode = MeetingSettingsView["speechMode"];
+export type MeetingEgressMode = MeetingSettingsView["egressMode"];
+export type MeetingPlatformToggles = MeetingSettingsView["platforms"];
 
 export interface MeetingDeps {
   db: Database;
@@ -407,102 +396,23 @@ export function formatTransparencyNotice(displayName: string, sessionCode: strin
 export type MeetingAssistantState = SessionRow["assistantState"];
 export type MeetingScreenShare = NonNullable<SessionRow["screenShare"]>;
 
-export interface MeetingSettingsView {
-  available: boolean;
-  workersOnline: number;
-  workersBusy: number;
-  speechMode: MeetingSpeechMode;
-  defaultSpeechMode: MeetingSpeechMode;
-  speechAvailable: boolean;
-  localSpeechFirst: boolean;
-  egressMode: MeetingEgressMode;
-  fixedIpAvailable: boolean;
-  platforms: MeetingPlatformToggles;
-  displayName: string;
-  useLogoCamera: boolean;
-  /** DougBot's own bot for this server's Google Meet calls (addendum 2026-12-15); null where it isn't offered. */
-  relay: {
-    /** Whether this workspace lets its calls go through it. */
-    on: boolean;
-    /** Whether the next Google Meet call goes through it, as things stand. */
-    next: boolean;
-    /** Whether the next interactive Google Meet call goes through DougBot's signed-in V2 bot. */
-    interactiveNext?: boolean;
-  } | null;
-  /** Whether the next call's bot answers aloud when called and may show a screen (doug-0238); each start may choose. */
-  interactive: boolean;
-  /** The voice it answers with; null: the server's usual one. */
-  voice: string | null;
-  /** Which voice engine speaks for this workspace right now under its audio rule. */
-  voiceEngine: MeetingVoiceEngineKind;
-  /** Who pays for the active meeting voice: workspace's own key (`own`), Doug Wallet (`wallet`), or `none`. */
-  voicePaidBy: MeetingVoicePaidBy;
-  /** Whether an eligible worker currently has a signed-in Google account. */
-  hasBotAccount: boolean;
-  /** Whether it could answer aloud, as things stand: a voice engine its audio rule allows, and a bot of this server's. */
-  interactiveAvailable: boolean;
-  /** Specific reason interactive mode is unavailable (`local_only`, `no_v2_worker`, `no_voice`), or null when ready. */
-  interactiveUnavailableReason?: "local_only" | "no_v2_worker" | "no_voice" | null;
-  canConfigure: boolean;
+/** Current responses include the assistant fields that older servers omitted. */
+export interface MeetingSettingsView
+  extends Required<Omit<MeetingApi.MeetingSettingsInfo, "interactiveUnavailableReason">> {
+  interactiveUnavailableReason?: MeetingApi.MeetingSettingsInfo["interactiveUnavailableReason"];
 }
 
-export interface MeetingSegmentView {
-  id: string;
-  seq: number;
-  /** `assistant`: what the bot itself said aloud (doug-0238). */
-  kind: "speech" | "assistant" | "gap" | "system";
-  speakerName: string;
-  speakerConfidence: MeetingSpeakerConfidence;
-  text: string;
-  startMs: number;
-  endMs: number;
-  sttProvider: string | null;
-  createdAt: string;
-}
+export type MeetingSegmentView = MeetingApi.MeetingSegmentItem;
 
-export interface MeetingSessionView {
-  id: string;
-  orgId: string;
-  channelId: string;
-  threadId: string | null;
-  cardMessageId: string | null;
-  transcriptArtifactId: string | null;
-  platform: MeetingSessionPlatform;
-  urlLabel: string;
-  title: string;
-  displayName: string;
-  egressMode: MeetingEgressMode;
-  speechMode: MeetingSpeechMode;
+export interface MeetingSessionView extends Required<Omit<MeetingApi.MeetingSessionItem, "recentSegments">> {
   status: MeetingSessionState;
   failureReason: MeetingFailureReason | null;
-  transparencyPostedAt: string | null;
-  lastTransparencyAt: string | null;
-  participants: MeetingParticipant[];
-  durationSeconds: number;
-  startedAt: string | null;
-  endedAt: string | null;
-  createdAt: string;
-  /** The minutes' template and the structured minutes (docs/adr/doug-0127-meetings-hub.md, phase 2). */
-  templateId: MeetingSummaryTemplateId;
-  summaryJson: MeetingStructuredSummary | null;
-  /** The assistant in the call (docs/adr/doug-0238-meeting-live-assistant.md): off, the bot only listens. */
-  interactive: boolean;
-  assistantState: MeetingAssistantState;
-  /** Until when a question needs no "Doug" in it. */
-  followUpUntil: string | null;
-  mediaCapabilities: MeetingMediaCapabilities | null;
-  screenShare: MeetingScreenShare | null;
   recentSegments?: MeetingSegmentView[];
 }
 
-function defaultSpeechModeFor(chain: SpeechEngine[]): {
-  mode: MeetingSpeechMode;
-  localFirst: boolean;
-  eligible: SpeechEngine[];
-} {
-  const eligible = chain.filter((e) => !ASYNC_POLLING_STT_PROVIDERS.has(e.id));
-  const localFirst = eligible[0]?.id === "local";
-  return { mode: localFirst ? "local_only" : "chain", localFirst, eligible };
+/** The live pull loop cannot use asynchronous transcription jobs. */
+function meetingEngines(chain: SpeechEngine[], mode: MeetingSpeechMode = "chain") {
+  return chain.filter((e) => !ASYNC_POLLING_STT_PROVIDERS.has(e.id) && (mode !== "local_only" || e.id === "local"));
 }
 
 function normalizePlatforms(raw: unknown): MeetingPlatformToggles {
@@ -583,19 +493,18 @@ export async function readOrgMeetingSettings(deps: MeetingDeps, orgId: string) {
     .from(schema.organizationSettings)
     .where(eq(schema.organizationSettings.orgId, orgId));
   // The engines that answer for this workspace: its Doug Wallet's only while ready (docs/adr/doug-0135-doug-wallet.md §8.6).
-  const speechInfo = defaultSpeechModeFor(await speechEnginesFor(deps.speech?.chain() ?? [], orgId));
+  const eligible = meetingEngines(await speechEnginesFor(deps.speech?.chain() ?? [], orgId));
+  const localSpeechFirst = eligible[0]?.id === "local";
+  const defaultSpeechMode: MeetingSpeechMode = localSpeechFirst ? "local_only" : "chain";
   const speechMode: MeetingSpeechMode =
-    row?.meetingSpeech === "local_only" || row?.meetingSpeech === "chain" ? row.meetingSpeech : speechInfo.mode;
-  // Compute readiness from the mode-filtered engine list so `local_only` without a local engine refuses admission cleanly.
-  const effectiveEngines =
-    speechMode === "local_only" ? speechInfo.eligible.filter((e) => e.id === "local") : speechInfo.eligible;
+    row?.meetingSpeech === "local_only" || row?.meetingSpeech === "chain" ? row.meetingSpeech : defaultSpeechMode;
   const fixedIpReady = Boolean(deps.fixedIpAvailable && row?.fixedIp && row.fixedIpStatus === "on");
   const egressMode: MeetingEgressMode = row?.meetingEgressMode === "fixed_ip" && fixedIpReady ? "fixed_ip" : "direct";
   return {
     speechMode,
-    defaultSpeechMode: speechInfo.mode,
-    speechAvailable: effectiveEngines.length > 0,
-    localSpeechFirst: speechInfo.localFirst,
+    defaultSpeechMode,
+    speechAvailable: speechMode === "local_only" ? eligible.some((e) => e.id === "local") : eligible.length > 0,
+    localSpeechFirst,
     egressMode,
     fixedIpAvailable: fixedIpReady,
     platforms: normalizePlatforms(row?.meetingPlatforms),
@@ -1294,11 +1203,7 @@ export async function stopOrgActiveMeetings(
 // ─── Sequential Server-Side STT & Pull Loop ──────────────────────────────────
 
 export function speechEnginesForMeeting(deps: MeetingDeps, mode: MeetingSpeechMode): SpeechEngine[] {
-  const all = (deps.speech?.chain() ?? []).filter((e) => !ASYNC_POLLING_STT_PROVIDERS.has(e.id));
-  if (mode === "local_only") {
-    return all.filter((e) => e.id === "local");
-  }
-  return all;
+  return meetingEngines(deps.speech?.chain() ?? [], mode);
 }
 
 export async function transcribeSequentially(
@@ -1877,9 +1782,47 @@ export async function pollOneMeetingSession(
 
   const speechEngines = speechEnginesForMeeting(deps, (current.speechMode as MeetingSpeechMode) || "local_only");
 
-  for (const ev of feed.events) {
-    if (ev.seq <= current.lastEventSeq) continue;
-    maxSeq = Math.max(maxSeq, ev.seq);
+  const publishSegment = async (seg: typeof schema.meetingSegments.$inferSelect | undefined | null) => {
+    if (seg && deps.pubsub)
+      await publishMeetingSegment(deps.pubsub, {
+        channelId: current.channelId,
+        threadId: current.threadId,
+        sessionId: current.id,
+        segment: segmentRowToView(seg),
+      });
+  };
+  const cursor = () => sql`greatest(${schema.meetingSessions.lastEventSeq}, ${maxSeq})`;
+  const advance = (db: Executor) =>
+    db
+      .update(schema.meetingSessions)
+      .set({ lastEventSeq: cursor(), updatedAt: new Date() })
+      .where(eq(schema.meetingSessions.id, current.id));
+  const saveGap = async (ev: { seq: number; startMs: number; endMs: number }, speakerName: string, reason: string) => {
+    const [seg] = await deps.db
+      .insert(schema.meetingSegments)
+      .values({
+        id: randomUUID(),
+        orgId: current.orgId,
+        sessionId: current.id,
+        seq: ev.seq,
+        kind: "gap",
+        speakerName,
+        speakerConfidence: "low",
+        text: reason,
+        startMs: ev.startMs,
+        endMs: ev.endMs,
+      })
+      .onConflictDoNothing()
+      .returning();
+    await advance(deps.db);
+    await publishSegment(seg);
+  };
+
+  // The cursor acknowledges a prefix. Process that prefix in order, even
+  // if the worker has sent a chunk more than once.
+  for (const ev of [...feed.events].sort((a, b) => a.seq - b.seq)) {
+    if (ev.seq <= maxSeq || ev.seq <= current.lastEventSeq) continue;
+    maxSeq = ev.seq;
 
     if (ev.kind === "state_changed") {
       // Told to leave meanwhile (by a person, a pause): an older word of the worker's doesn't undo it, only the end does.
@@ -1890,7 +1833,7 @@ export async function pollOneMeetingSession(
         .set({
           status: over ? ev.state : sql`case when ${status} = 'leaving' then ${status} else ${ev.state} end`,
           failureReason: ev.reason ?? current.failureReason,
-          lastEventSeq: maxSeq,
+          lastEventSeq: cursor(),
           updatedAt: new Date(),
         })
         .where(eq(schema.meetingSessions.id, current.id))
@@ -1905,7 +1848,7 @@ export async function pollOneMeetingSession(
     if (ev.kind === "media_state") {
       const [u] = await deps.db
         .update(schema.meetingSessions)
-        .set({ lastEventSeq: maxSeq, updatedAt: new Date() })
+        .set({ lastEventSeq: cursor(), updatedAt: new Date() })
         .where(eq(schema.meetingSessions.id, current.id))
         .returning();
       if (u) current = u;
@@ -1918,14 +1861,7 @@ export async function pollOneMeetingSession(
           }
         } else if (mediaState === "ended") {
           const seg = await utteranceHeard(deps, current, ev.id, ev.seq);
-          if (seg && deps.pubsub) {
-            await publishMeetingSegment(deps.pubsub, {
-              channelId: current.channelId,
-              threadId: current.threadId,
-              sessionId: current.id,
-              segment: segmentRowToView(seg),
-            });
-          }
+          await publishSegment(seg);
         }
       } else if (mediaState === "active" && ev.text) {
         recordMeetingScreenShown(current.id, ev.text);
@@ -1935,47 +1871,35 @@ export async function pollOneMeetingSession(
       continue;
     }
 
-    if (ev.kind === "transparency_posted" || ev.kind === "transparency_reposted") {
-      const at = new Date(ev.at);
+    if (
+      ev.kind === "transparency_posted" ||
+      ev.kind === "transparency_reposted" ||
+      ev.kind === "participants_changed"
+    ) {
+      const patch =
+        ev.kind === "participants_changed"
+          ? {
+              participants: ev.participants.slice(0, 100).map((p) => ({
+                id: p.id ? cutText(pgSafeText(String(p.id)), 64) : null,
+                name: sanitizeMeetingParticipantName(p.name),
+              })),
+            }
+          : {
+              transparencyPostedAt: current.transparencyPostedAt ?? new Date(ev.at),
+              lastTransparencyAt: new Date(ev.at),
+            };
       const [u] = await deps.db
         .update(schema.meetingSessions)
-        .set({
-          transparencyPostedAt: current.transparencyPostedAt ?? at,
-          lastTransparencyAt: at,
-          lastEventSeq: maxSeq,
-          updatedAt: new Date(),
-        })
+        .set({ ...patch, lastEventSeq: cursor(), updatedAt: new Date() })
         .where(eq(schema.meetingSessions.id, current.id))
         .returning();
       if (u) current = u;
-      if (deps.pubsub) {
+      if (deps.pubsub)
         await publishMeetingUpdated(deps.pubsub, {
           channelId: current.channelId,
           threadId: current.threadId,
           session: sessionRowToView(current),
         });
-      }
-      continue;
-    }
-
-    if (ev.kind === "participants_changed") {
-      const sanitized = ev.participants.slice(0, 100).map((p) => ({
-        id: p.id ? cutText(pgSafeText(String(p.id)), 64) : null,
-        name: sanitizeMeetingParticipantName(p.name),
-      }));
-      const [u] = await deps.db
-        .update(schema.meetingSessions)
-        .set({ participants: sanitized, lastEventSeq: maxSeq, updatedAt: new Date() })
-        .where(eq(schema.meetingSessions.id, current.id))
-        .returning();
-      if (u) current = u;
-      if (deps.pubsub) {
-        await publishMeetingUpdated(deps.pubsub, {
-          channelId: current.channelId,
-          threadId: current.threadId,
-          session: sessionRowToView(current),
-        });
-      }
       continue;
     }
 
@@ -1991,34 +1915,7 @@ export async function pollOneMeetingSession(
     }
 
     if (ev.kind === "gap_marked") {
-      const [seg] = await deps.db
-        .insert(schema.meetingSegments)
-        .values({
-          id: randomUUID(),
-          orgId: current.orgId,
-          sessionId: current.id,
-          seq: ev.seq,
-          kind: "gap",
-          speakerName: "",
-          speakerConfidence: "low",
-          text: ev.reason,
-          startMs: ev.startMs,
-          endMs: ev.endMs,
-        })
-        .onConflictDoNothing()
-        .returning();
-      await deps.db
-        .update(schema.meetingSessions)
-        .set({ lastEventSeq: maxSeq, updatedAt: new Date() })
-        .where(eq(schema.meetingSessions.id, current.id));
-      if (seg && deps.pubsub) {
-        await publishMeetingSegment(deps.pubsub, {
-          channelId: current.channelId,
-          threadId: current.threadId,
-          sessionId: current.id,
-          segment: segmentRowToView(seg),
-        });
-      }
+      await saveGap(ev, "", ev.reason);
       continue;
     }
 
@@ -2035,7 +1932,7 @@ export async function pollOneMeetingSession(
 
       let transcribed: { text: string; provider: string; costNanoUsd: number } | null = null;
       try {
-        const audio = await deps.bridge.fetchAudio(current.workerUrl!, current.id, ev.seq);
+        const audio = await deps.bridge.fetchAudio(leased.workerUrl, current.id, ev.seq);
         const say = () =>
           transcribeSequentially(speechEngines, {
             audio: audio.bytes,
@@ -2055,41 +1952,13 @@ export async function pollOneMeetingSession(
       }
 
       if (!transcribed) {
-        // Record gap rather than leaking to external provider in local_only mode
-        const [gap] = await deps.db
-          .insert(schema.meetingSegments)
-          .values({
-            id: randomUUID(),
-            orgId: current.orgId,
-            sessionId: current.id,
-            seq: ev.seq,
-            kind: "gap",
-            speakerName: speakerLabel,
-            speakerConfidence: "low",
-            text: "stt_failed",
-            startMs: ev.startMs,
-            endMs: ev.endMs,
-          })
-          .onConflictDoNothing()
-          .returning();
-        await deps.db
-          .update(schema.meetingSessions)
-          .set({ lastEventSeq: maxSeq, updatedAt: new Date() })
-          .where(eq(schema.meetingSessions.id, current.id));
-        if (gap && deps.pubsub) {
-          await publishMeetingSegment(deps.pubsub, {
-            channelId: current.channelId,
-            threadId: current.threadId,
-            sessionId: current.id,
-            segment: segmentRowToView(gap),
-          });
-        }
+        await saveGap(ev, speakerLabel, "stt_failed");
         continue;
       }
 
       const deduped = dedupeOverlap(lastSpeechText, transcribed.text);
       if (deduped) {
-        lastSpeechText = deduped;
+        const { provider, costNanoUsd } = transcribed;
         const audioSec = Math.max(1, Math.round(ev.durationMs / 1000));
         const [seg] = await deps.db.transaction(async (tx) => {
           const inserted = await tx
@@ -2105,16 +1974,21 @@ export async function pollOneMeetingSession(
               text: deduped,
               startMs: ev.startMs,
               endMs: ev.endMs,
-              sttProvider: transcribed!.provider,
+              sttProvider: provider,
             })
             .onConflictDoNothing()
             .returning();
+          // A competing pull may have already persisted this sequence.
+          if (!inserted.length) {
+            await advance(tx);
+            return inserted;
+          }
           await tx
             .update(schema.meetingSessions)
             .set({
-              lastEventSeq: maxSeq,
-              durationSeconds: Math.max(current.durationSeconds, Math.ceil(ev.endMs / 1000)),
-              speechCostNanoUsd: sql`${schema.meetingSessions.speechCostNanoUsd} + ${transcribed!.costNanoUsd}`,
+              lastEventSeq: cursor(),
+              durationSeconds: sql`greatest(${schema.meetingSessions.durationSeconds}, ${Math.ceil(ev.endMs / 1000)})`,
+              speechCostNanoUsd: sql`${schema.meetingSessions.speechCostNanoUsd} + ${costNanoUsd}`,
               updatedAt: new Date(),
             })
             .where(eq(schema.meetingSessions.id, current.id));
@@ -2122,32 +1996,21 @@ export async function pollOneMeetingSession(
             .update(schema.meetingUsage)
             .set({
               audioSeconds: sql`${schema.meetingUsage.audioSeconds} + ${audioSec}`,
-              speechCostNanoUsd: sql`${schema.meetingUsage.speechCostNanoUsd} + ${transcribed!.costNanoUsd}`,
+              speechCostNanoUsd: sql`${schema.meetingUsage.speechCostNanoUsd} + ${costNanoUsd}`,
             })
             .where(and(eq(schema.meetingUsage.orgId, current.orgId), eq(schema.meetingUsage.sessionId, current.id)));
           return inserted;
         });
-        if (seg && deps.pubsub) {
-          await publishMeetingSegment(deps.pubsub, {
-            channelId: current.channelId,
-            threadId: current.threadId,
-            sessionId: current.id,
-            segment: segmentRowToView(seg),
-          });
-        }
+        if (seg) lastSpeechText = deduped;
+        await publishSegment(seg);
         // Not waited for: what is said next goes on being written down while an answer is looked for.
         if (seg) void onMeetingSegment(deps, current, seg);
-      } else {
-        await deps.db
-          .update(schema.meetingSessions)
-          .set({ lastEventSeq: maxSeq, updatedAt: new Date() })
-          .where(eq(schema.meetingSessions.id, current.id));
-      }
+      } else await advance(deps.db);
       continue;
     }
 
     if (ev.kind === "ended" || ev.kind === "failed") {
-      await deps.bridge.ack(current.workerUrl!, current.id, maxSeq).catch(() => {});
+      await deps.bridge.ack(leased.workerUrl, current.id, maxSeq).catch(() => {});
       const finalState: "ended" | "interrupted" | "failed" =
         ev.kind === "ended" ? "ended" : ev.reason === "limit" ? "interrupted" : "failed";
       await finalizeMeetingSession(
@@ -2162,7 +2025,7 @@ export async function pollOneMeetingSession(
   }
 
   if (maxSeq > leased.lastEventSeq) {
-    await deps.bridge.ack(current.workerUrl!, current.id, maxSeq).catch(() => {});
+    await deps.bridge.ack(leased.workerUrl, current.id, maxSeq).catch(() => {});
   }
   return true;
 }
@@ -2295,14 +2158,7 @@ export function createMeetingSessionPoller(
 // ─── Context Line & Agent Tools (Control Inside the Doug) ────────────────────
 
 async function hasMeetings(db: Database, orgId: string): Promise<boolean> {
-  return hasOrgResource(orgId, "meetings", async () => {
-    const [row] = await db
-      .select({ id: schema.meetingSessions.id })
-      .from(schema.meetingSessions)
-      .where(eq(schema.meetingSessions.orgId, orgId))
-      .limit(1);
-    return Boolean(row);
-  });
+  return hasRows(db, orgId, "meetings");
 }
 
 /**

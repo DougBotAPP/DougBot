@@ -1,3 +1,8 @@
+import { utcMillis } from "@dougbot/ui/calendar-days";
+import { dayClock, zonedParts } from "@dougbot/ui/zone-clock";
+
+export { dayClock, zonedParts, zonedTime, zonedTimeForward } from "@dougbot/ui/zone-clock";
+
 /**
  * Five-field cron (minute hour day-of-month month day-of-week) evaluated in
  * an IANA time zone, without dependencies. Supports `*`, lists, ranges and
@@ -70,107 +75,11 @@ export const isValidCron = (expression: string) => {
   }
 };
 
-const formatters = new Map<string, Intl.DateTimeFormat>();
-function formatter(timeZone: string) {
-  let f = formatters.get(timeZone);
-  if (!f) {
-    f = new Intl.DateTimeFormat("en-US", {
-      timeZone,
-      hourCycle: "h23",
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-      second: "2-digit",
-    });
-    formatters.set(timeZone, f);
-  }
-  return f;
-}
-
-/** Wall-clock parts of an instant in a time zone. */
-export function zonedParts(instant: Date, timeZone: string) {
-  const parts = Object.fromEntries(
-    formatter(timeZone)
-      .formatToParts(instant)
-      .map((p) => [p.type, p.value]),
-  );
-  return {
-    year: Number(parts.year),
-    month: Number(parts.month),
-    day: Number(parts.day),
-    hour: Number(parts.hour),
-    minute: Number(parts.minute),
-  };
-}
-
-/** Offset (ms) of a time zone at an instant: local wall time minus UTC. */
-function offsetAt(instant: number, timeZone: string) {
-  const p = zonedParts(new Date(instant), timeZone);
-  return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute) - Math.floor(instant / 60_000) * 60_000;
-}
-
-/**
- * The instant of a local wall time in a time zone, or null when that time
- * doesn't exist there (skipped by a DST change). For a time that happens
- * twice, the first one.
- */
-export function zonedTime(y: number, mo: number, d: number, h: number, mi: number, timeZone: string): Date | null {
-  const wall = Date.UTC(y, mo - 1, d, h, mi);
-  const candidates = [...new Set([offsetAt(wall - 86_400_000, timeZone), offsetAt(wall + 86_400_000, timeZone)])]
-    .map((offset) => wall - offset)
-    .sort((a, b) => a - b);
-  for (const c of candidates) {
-    const p = zonedParts(new Date(c), timeZone);
-    if (p.year === y && p.month === mo && p.day === d && p.hour === h && p.minute === mi) return new Date(c);
-  }
-  return null;
-}
-
-/**
- * The instant of a local wall time, a time skipped by DST moved forward to the first valid minute after
- * it (the same day): the one semantics schedules use. Null only when nothing is left of that day.
- */
-export function zonedTimeForward(
-  y: number,
-  mo: number,
-  d: number,
-  h: number,
-  mi: number,
-  timeZone: string,
-): Date | null {
-  if (!Number.isInteger(h) || !Number.isInteger(mi) || h < 0 || h >= 24 || mi < 0 || mi >= 60) return null;
-  let at = zonedTime(y, mo, d, h, mi, timeZone);
-  if (at) return at;
-  // A missing minute is in the day's gap. Find its end, including three-hour jumps and whole skipped days.
-  let lo = h * 60 + mi + 1;
-  let hi = 24 * 60;
-  while (lo < hi) {
-    const mid = Math.floor((lo + hi) / 2);
-    const candidate = zonedTime(y, mo, d, Math.floor(mid / 60), mid % 60, timeZone);
-    if (candidate) {
-      at = candidate;
-      hi = mid;
-    } else lo = mid + 1;
-  }
-  return at;
-}
-
-/** Resolve a day's sorted wall times together. Only transition days need gap and fold handling per slot. */
-export function dayClock(y: number, mo: number, d: number, zone: string) {
-  const day = Date.UTC(y, mo - 1, d);
-  const offset = offsetAt(day - 86_400_000, zone);
-  return offset === offsetAt(day + 2 * 86_400_000, zone)
-    ? (h: number, mi: number) => new Date(day - offset + (h * 60 + mi) * 60_000)
-    : (h: number, mi: number) => zonedTimeForward(y, mo, d, h, mi, zone);
-}
-
 /** Keep one parsed expression and one clock per matching day across a whole calendar window. */
 export function* cronTimes(expression: string | CronSpec, timeZone: string, after: Date, to?: Date) {
   const spec = typeof expression === "string" ? parseCron(expression) : expression;
   const start = zonedParts(after, timeZone);
-  const day = Date.UTC(start.year, start.month - 1, start.day);
+  const day = utcMillis(start.year, start.month - 1, start.day);
   const minutes = [...spec.minutes].sort((a, b) => a - b);
   const hours = [...spec.hours].sort((a, b) => a - b);
   let previous = after.getTime();

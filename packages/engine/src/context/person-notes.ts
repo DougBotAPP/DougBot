@@ -1,9 +1,10 @@
-import { and, type Executor, eq, inArray, schema } from "@dougbot/db";
+import { and, type Executor, eq, schema } from "@dougbot/db";
 import { isAppLocale, localeInfo } from "@dougbot/i18n/locale";
 import { agentStyleLine, agentStyleOf, isAgentStyle } from "../agent-style";
 import { type AuthorityRun, runAuthority } from "../authority";
 import { caches, cachesEnabled } from "../cache";
 import { wikiPersonOf } from "../requester";
+import { userNamesOf } from "../user-names";
 
 const { users, organizationMembers } = schema;
 
@@ -68,10 +69,7 @@ export async function promptNames(db: Executor, ids: Set<string>) {
     else if (name !== null) names.set(id, name);
   }
   if (!missing.length) return names;
-  const read = async () => {
-    const rows = await db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, missing));
-    return new Map(rows.map((r) => [r.id, r.name]));
-  };
+  const read = () => userNamesOf(db, missing);
   if (!shared) return read();
   let pending: ReturnType<typeof read> | undefined;
   const batch = () => (pending ??= read());

@@ -172,20 +172,32 @@ test("a workspace left on a step the onboarding no longer has resumes on the one
       .update(schema.organizations)
       .set({ onboardingStep: step as never })
       .where(eq(schema.organizations.id, organization.id));
-    return (await orgsOf(owner))[0]?.onboarding?.step;
   };
-  expect(await leftOn("context")).toBe("workspace");
-  expect(await leftOn("import")).toBe("workspace");
-  expect(await leftOn("brand")).toBe("agents");
-  expect(await leftOn("computer")).toBe("plan");
-  // Saving on from an old row moves it forward, never back.
-  await leftOn("brand");
-  expect(await (await save(owner, organization.id, { step: "ai" })).json()).toEqual({ step: "ai", finished: false });
+  const readStep = async () => (await orgsOf(owner))[0]?.onboarding?.step;
+  // f51aa25d3c, 4fa3083c20. A stale tab can save either generation of step names.
+  // Read each stored name via /me, then try every save against that same initial row.
+  const groups = [
+    ["workspace", "context", "import"],
+    ["agents", "brand"],
+    ["plan", "computer"],
+    ["ai"],
+    ["team"],
+    ["done"],
+  ] as const;
+  const names = groups.flatMap(([now, ...aliases], rank) => [now, ...aliases].map((raw) => ({ raw, now, rank })));
+  for (const from of [
+    ...names,
+    ...["constructor", "__proto__", "toString", "future"].map((raw) => ({ raw, now: "done", rank: 5 })),
+  ]) {
+    await leftOn(from.raw);
+    expect(await readStep()).toBe(from.now);
+    for (const to of names) {
+      await leftOn(from.raw);
+      const response = await save(owner, organization.id, { step: to.raw });
+      expect(await response.json()).toEqual({ step: to.rank > from.rank ? to.now : from.now, finished: false });
+    }
+  }
   await leftOn("computer");
-  expect(await (await save(owner, organization.id, { step: "agents" })).json()).toEqual({
-    step: "plan",
-    finished: false,
-  });
   // Its brand never holds it: an app that doesn't ask (`holdBrand`) finishes it, and the Doug asks in its DM.
   expect(await (await save(owner, organization.id, { finished: true })).json()).toMatchObject({ finished: true });
 });

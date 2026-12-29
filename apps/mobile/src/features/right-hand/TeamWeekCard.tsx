@@ -1,40 +1,9 @@
-import {
-  keys,
-  type Message,
-  type Proposal,
-  useActOnTeamWeek,
-  useAgentActions,
-  useApprovals,
-  useCardProposals,
-  useChannels,
-  useDecideProposal,
-  useModelLabel,
-  useTeamWeekPrefs,
-  useWaitingOnMe,
-} from "@dougbot/client";
-import { clockAt, formatUsd, joinNames } from "@dougbot/client/lib/format";
+import { keys, type Message, useAgentActions, useTeamWeekPrefs } from "@dougbot/client";
 import { can } from "@dougbot/client/lib/permissions";
-import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { teamWeekOn, teamWeekWhen } from "@dougbot/client/lib/right-hand-prefs";
-import {
-  appliesInBulk,
-  skipsAlone,
-  type TeamWeekCard,
-  type TeamWeekNames,
-  type TeamWeekRow,
-  type TeamWeekRowState,
-  teamWeekCardOf,
-  teamWeekDoneText,
-  teamWeekRowMessage,
-  teamWeekRowPlace,
-  teamWeekRowState,
-  teamWeekRowText,
-  teamWeekTitleKey,
-  waitingNowOf,
-  withWaitingNow,
-} from "@dougbot/client/lib/team-week";
+import { type TeamWeekCard, teamWeekCardOf, teamWeekTitleKey } from "@dougbot/client/lib/team-week";
+import { type TeamWeekFix, useTeamWeek } from "@dougbot/client/lib/use-team-week";
 import { useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, View } from "react-native";
 import Animated, { FadeIn, LayoutAnimationConfig } from "react-native-reanimated";
@@ -50,8 +19,6 @@ import { useFailed } from "../routines/hooks";
 import { AgentFace } from "../shared/Face";
 import { useColors, useDirectory } from "../shared/hooks";
 import { openRightHandSettings } from "./SettingsScreen";
-
-const NANO = 1_000_000_000;
 
 /**
  * Lodi's weekly card (ADR 0137 §9), as on the web: the four numbers two by two, what worked, then each fix stacked
@@ -75,56 +42,39 @@ function WeekCard({ message, card }: { message: Message; card: TeamWeekCard }) {
   const c = useColors();
   const cardTop = useCardTop();
   const dir = useDirectory();
-  const channels = useChannels(orgId).data ?? [];
-  const proposals = useCardProposals(orgId, card.proposalIds);
-  const approvals = useApprovals(orgId);
-  const decide = useDecideProposal(orgId);
-  const act = useActOnTeamWeek(orgId);
   const prefs = useTeamWeekPrefs(orgId).data;
-  const waiting = useWaitingOnMe(orgId);
   const admin = can(org, "administrator");
   // A weekly card kept by someone who no longer administers: the daily one is what they get now.
   const period = admin ? (card.period ?? "week") : "day";
   const failed = useFailed();
-  const modelLabel = useModelLabel();
-  const [applying, setApplying] = useState(false);
   const locale = i18n.language;
-  const names: TeamWeekNames = {
-    agent: (id) => (id ? dir.anyAgent(id)?.name : undefined) ?? t("channel.unknownAgent"),
-    handle: (id) => (id ? (dir.anyAgent(id)?.handle ?? null) : null),
-    channel: (id) => channels.find((ch) => ch.id === id)?.name ?? "…",
-    usd: (n) => formatUsd(locale, Math.round(n / NANO)),
-    join: (list) => joinNames(list, t),
-    since: (iso) => clockAt(locale, iso),
-    model: (id) => modelLabel(id) ?? id,
-  };
-  // Today's day card says what waits on the person now, the Decisões tab's own count, on its tile and its row alike.
-  // Until the tab's count arrives, the count the card went out with: never a 0 it doesn't know.
   const waitingLive = useWaitingCountOrNull();
   const toSchedule = useToSchedule();
-  const waitingNow = waitingNowOf(
+  const {
+    names,
+    rows,
+    waitingNow,
+    open,
+    bulk,
+    suggested,
+    applyAll,
+    dismiss,
+    applying,
+    dismissing,
+    busy,
+    dismissed,
+    stats,
+  } = useTeamWeek({
+    orgId,
+    dir,
+    message,
     card,
-    message.createdAt,
-    waitingLive === null || !toSchedule.known ? null : pendingBadge(waitingLive, toSchedule.items.length),
-  );
-  const rows = withWaitingNow(card.rows, waitingNow).map((row) => ({
-    row,
-    state: teamWeekRowState(card, row, {
-      proposals,
-      approvals: approvals.data,
-      waiting: waiting.data?.items.map((i) => i.id),
-    }),
-    text: teamWeekRowText(t, locale, row, names),
-  }));
-  const open = rows.filter((r) => r.state === "open");
-  const bulk = open.filter((r) => appliesInBulk(r.row));
-  // What waits or is stuck is opened, not applied: the head counts only what the card suggests.
-  const suggested = open.filter((r) => !teamWeekRowPlace(r.row));
-  const dismissed = !!card.dismissedAt;
-  const lodi = dir.agents.find(isRightHand);
-  const apply = async (row: TeamWeekRow) => {
-    const place = teamWeekRowPlace(row);
-    if (place)
+    t,
+    locale,
+    failed,
+    decisions: waitingLive === null || !toSchedule.known ? null : pendingBadge(waitingLive, toSchedule.items.length),
+    go: (place) => {
+      if (place.to === "approval") return router.push(`/approval/${place.id}` as never);
       router.push(
         (place.to === "waiting"
           ? "/activity"
@@ -132,24 +82,8 @@ function WeekCard({ message, card }: { message: Message; card: TeamWeekCard }) {
             ? `/issues/${place.number}`
             : chatHref(place.channelId)) as never,
       );
-    else if ("proposalId" in row) await decide.mutateAsync({ id: row.proposalId, decision: "accept" });
-    else if (row.kind === "approvals") {
-      const next = row.approvalIds.find((id) => approvals.data?.find((a) => a.id === id)?.status === "pending");
-      router.push(`/approval/${next ?? row.approvalIds[0]}` as never);
-    } else
-      await act.mutateAsync({ messageId: message.id, act: { rowId: row.id, text: teamWeekRowMessage(t, row, names) } });
-  };
-  const applyAll = async () => {
-    setApplying(true);
-    try {
-      for (const r of bulk) await apply(r.row);
-    } catch (e) {
-      failed(e);
-    } finally {
-      setApplying(false);
-    }
-  };
-  const { stats } = card;
+    },
+  });
   // Flat on the card: three on one line, or two by two with the workspace's money. Amber only for what waits on the
   // person; "stuck" counts the week's failed runs (the server's `failed`), errors, so red.
   const stat = (value: string, label: string, color?: string) => (
@@ -215,26 +149,8 @@ function WeekCard({ message, card }: { message: Message; card: TeamWeekCard }) {
             <Text variant="caption" tone="muted" style={styles.semibold}>
               {t(card.period === "day" ? "teamWeek.needsYou" : "teamWeek.improve")}
             </Text>
-            {rows.map(({ row, state, text }, i) => (
-              <Fix
-                key={row.id}
-                divider={i > 0}
-                message={message}
-                row={row}
-                state={state}
-                title={text.title}
-                line={text.line}
-                action={text.action}
-                proposal={proposals.find((p) => "proposalId" in row && p.id === row.proposalId)}
-                doneText={teamWeekDoneText(t, row, lodi?.name ?? "Lodi")}
-                busy={applying || act.isPending}
-                onApply={() => apply(row).catch(failed)}
-                onSkip={
-                  skipsAlone(row)
-                    ? () => act.mutateAsync({ messageId: message.id, act: { rowId: row.id, skip: true } }).catch(failed)
-                    : undefined
-                }
-              />
+            {rows.map((fix, i) => (
+              <Fix key={fix.row.id} divider={i > 0} {...fix} />
             ))}
           </View>
         ) : null}
@@ -246,6 +162,7 @@ function WeekCard({ message, card }: { message: Message; card: TeamWeekCard }) {
               wide
               label={t("teamWeek.applyAll", { count: bulk.length })}
               loading={applying}
+              disabled={busy}
               onPress={() => void applyAll()}
             />
           ) : null}
@@ -254,8 +171,9 @@ function WeekCard({ message, card }: { message: Message; card: TeamWeekCard }) {
               variant="ghost"
               wide
               label={t("teamWeek.notNow")}
-              disabled={applying}
-              onPress={() => act.mutate({ messageId: message.id, act: { dismiss: true } }, { onError: failed })}
+              disabled={busy}
+              loading={dismissing}
+              onPress={dismiss}
             />
           ) : null}
           {prefs ? (
@@ -293,22 +211,9 @@ function Fix({
   busy,
   onApply,
   onSkip,
-}: {
-  /** A hairline above it: every fix but the first. */
-  divider: boolean;
-  message: Message;
-  row: TeamWeekRow;
-  state: TeamWeekRowState;
-  title: string;
-  line: string;
-  action: string;
-  proposal: Proposal | undefined;
-  doneText: string;
-  busy: boolean;
-  onApply: () => Promise<void>;
-  /** "Dispensar": puts this one suggestion away for good. Absent on a row that has none. */
-  onSkip?: () => Promise<unknown>;
-}) {
+  pending,
+  skipping,
+}: TeamWeekFix & { divider: boolean }) {
   const { t } = useTranslation();
   const { orgId } = useOrg();
   const c = useColors();
@@ -316,8 +221,6 @@ function Fix({
   const qc = useQueryClient();
   const failed = useFailed();
   const actions = useAgentActions(orgId, message.channelId);
-  const [pending, setPending] = useState(false);
-  const [skipping, setSkipping] = useState(false);
   const agentId = "agentId" in row ? row.agentId : null;
   const receipt = proposal?.undoActionId ? message.actions?.find((a) => a.id === proposal.undoActionId) : undefined;
   const undoable =
@@ -392,10 +295,7 @@ function Fix({
             label={action}
             loading={pending}
             disabled={busy || skipping}
-            onPress={() => {
-              setPending(true);
-              void onApply().finally(() => setPending(false));
-            }}
+            onPress={onApply}
           />
           {onSkip ? (
             <Button
@@ -405,10 +305,7 @@ function Fix({
               label={t("teamWeek.skip")}
               loading={skipping}
               disabled={busy || pending}
-              onPress={() => {
-                setSkipping(true);
-                void onSkip().finally(() => setSkipping(false));
-              }}
+              onPress={onSkip}
             />
           ) : null}
         </>

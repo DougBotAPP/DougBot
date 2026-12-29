@@ -1,6 +1,7 @@
 import { type Message, useMachines } from "@dougbot/client";
 import { awayText } from "@dougbot/client/lib/computer-queue";
 import { brainUnavailableOf, waitCardState, waitsForComputer } from "@dougbot/client/lib/machine-outages";
+import { editionAllowsSwitch } from "@dougbot/client/lib/outages";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
@@ -69,7 +70,7 @@ export function AwayPill({ message: m }: { message: Pick<Message, "meta" | "auth
 function WaitCard({ card }: { card: NonNullable<ReturnType<typeof useBrainWait>> }) {
   const { t } = useTranslation();
   // Only where people connect their own computers: a Cloud workspace has one, and nothing while that isn't known.
-  const switches = useEdition() === "selfhost";
+  const switches = editionAllowsSwitch(useEdition());
   if (card.done) return <AskDone done words={card.title} />;
   return (
     <AskWaiting

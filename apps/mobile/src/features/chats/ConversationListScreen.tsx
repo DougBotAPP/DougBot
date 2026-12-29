@@ -13,7 +13,7 @@ import { mayCreate } from "../new/logic";
 import { FirstUse, LoadFailed } from "../shared/FirstUse";
 import { useColors, useDirectory, useOrgId, usePullRefresh } from "../shared/hooks";
 import { FocusLive, PushedHeader } from "../shared/parts";
-import { useConversations, useWorkingNow } from "../shared/queries";
+import { useConversations } from "../shared/queries";
 import { ConversationRowView } from "./ConversationRowView";
 import { type ConversationRow, type ListKind, rowsOfKind, withoutQuietGeneral, withRightHand } from "./logic";
 import { useAgentRowStates } from "./useHomeNow";
@@ -43,9 +43,8 @@ export function ConversationListScreen({ kind, categoryId }: { kind: ListKind; c
   // The right hand is one of Agentes' rows, by its latest message (docs/adr/doug-0014-latest-first.md).
   const all = withoutQuietGeneral(withRightHand(list.rows, rightHandOf(dir.agents)), hideGeneral);
   const rows = categoryId ? rowsOfKind(all, "channels").filter(inCategory) : rowsOfKind(all, kind);
-  const work = useWorkingNow();
   const waiting = useWaitingItems();
-  const agentStates = useAgentRowStates(list.rows, work, waiting.items);
+  const agentStates = useAgentRowStates(list.rows, list.work, waiting.items);
   const pull = usePullRefresh(list.refetch);
   const renderRow = useCallback(
     ({ item }: { item: ConversationRow }) => <ConversationRowView row={item} live agent={agentStates.get(item.key)} />,

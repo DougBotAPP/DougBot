@@ -1,3 +1,5 @@
+import { dateFormat } from "@dougbot/i18n/format";
+import { addToGroup as append } from "@dougbot/ui/groups";
 import type { TFunction } from "i18next";
 import { ApiError } from "../api/http";
 import type {
@@ -25,6 +27,7 @@ import { errorText } from "./errors";
 import { previewKindOfName } from "./files";
 import { PORTAL_CARD_ID, PORTAL_FOCI, type PortalFocus } from "./portal-keys";
 
+import { firstRow, revise } from "./row-lookup";
 import { zoneInstant, zoneWall } from "./zone-clock";
 
 export { zoneInstant, zoneToday, zoneWall } from "./zone-clock";
@@ -34,17 +37,8 @@ export { PORTAL_CARD_ID, PORTAL_FOCI, type PortalFocus };
  * The approval portal's board (ADR 9001), as the apps show it: the columns in order, what each status reads as, what
  * a send may carry. The server decides which column a post is in; this only orders and words what it sent.
  */
-export const PORTAL_COLUMNS: readonly PortalColumn[] = [
-  "todo",
-  "doing",
-  "approval",
-  "adjusting",
-  "approved",
-  "scheduled",
-  "posted",
-];
-/** The board's own columns: what was published is a list of its own. */
 export const PORTAL_BOARD_COLUMNS = ["todo", "doing", "approval", "adjusting", "approved", "scheduled"] as const;
+export const PORTAL_COLUMNS: readonly PortalColumn[] = [...PORTAL_BOARD_COLUMNS, "posted"];
 export type PortalBoardColumn = (typeof PORTAL_BOARD_COLUMNS)[number];
 export const PORTAL_TYPES: readonly PortalType[] = ["reel", "carousel", "image", "story"];
 /** External approval channels for off-portal approval recording. */
@@ -124,17 +118,19 @@ export function portalCountWords(t: TFunction, boards: readonly Pick<PortalClien
     .join(" · ");
 }
 
+const emptyCounts = (): Record<PortalColumn, number> => ({
+  todo: 0,
+  doing: 0,
+  approval: 0,
+  adjusting: 0,
+  approved: 0,
+  scheduled: 0,
+  posted: 0,
+});
+
 /** Every client's counts added up, for the overview's line on top. */
 export function portalTotals(clients: readonly PortalClientSummary[]) {
-  const counts: Record<PortalColumn, number> = {
-    todo: 0,
-    doing: 0,
-    approval: 0,
-    adjusting: 0,
-    approved: 0,
-    scheduled: 0,
-    posted: 0,
-  };
+  const counts = emptyCounts();
   let open = 0;
   for (const c of clients) {
     open += c.open;
@@ -173,6 +169,20 @@ export const portalCardDeliveredAt = (
   (card.date && /^\d{4}-\d{2}-\d{2}/.test(card.date) ? card.date : null) ??
   (card.updatedAt ? new Date(card.updatedAt).toISOString() : null);
 
+// Group by the written month first. Two offsets can interleave months in instant order.
+// Parse each timestamp once and keep the original order at equal or unknown instants.
+function byMonth<T>(rows: readonly T[], dateOf: (row: T) => string | null) {
+  const groups = new Map<string | null, { row: T; time: number }[]>();
+  for (const row of rows) {
+    const at = dateOf(row);
+    const time = at ? Date.parse(at) : NaN;
+    append(groups, portalDayOf(at)?.slice(0, 7) ?? null, { row, time: Number.isNaN(time) ? -Infinity : time });
+  }
+  return [...groups]
+    .sort(([a], [b]) => (b ?? "").localeCompare(a ?? ""))
+    .map(([month, entries]) => ({ month, items: entries.sort((a, b) => b.time - a.time).map((e) => e.row) }));
+}
+
 /** Combines published portal posts and manually delivered cards, newest first, grouped by month (`YYYY-MM`). */
 export function portalPostedEntriesByMonth(
   items: readonly PortalItem[],
@@ -182,38 +192,14 @@ export function portalPostedEntriesByMonth(
     ...items.map((item) => ({ kind: "item" as const, id: `item:${item.id}`, at: portalPostedAt(item), item })),
     ...cards.map((card) => ({ kind: "card" as const, id: `card:${card.id}`, at: portalCardDeliveredAt(card), card })),
   ];
-  const time = (entry: PortalPostedEntry) => {
-    const ms = entry.at ? Date.parse(entry.at) : Number.NaN;
-    return Number.isNaN(ms) ? Number.NEGATIVE_INFINITY : ms;
-  };
-  const groups: { month: string | null; entries: PortalPostedEntry[] }[] = [];
-  for (const entry of entries.sort((a, b) => time(b) - time(a))) {
-    const month = portalDayOf(entry.at)?.slice(0, 7) ?? null;
-    const last = groups[groups.length - 1];
-    if (last && last.month === month) last.entries.push(entry);
-    else groups.push({ month, entries: [entry] });
-  }
-  return groups;
+  return byMonth(entries, (entry) => entry.at).map(({ month, items }) => ({ month, entries: items }));
 }
 
 /** The published posts newest first, by the month they went out (`YYYY-MM`; `null`: no date known, last). */
 export function portalPostedByMonth<T extends Pick<PortalItem, "publishedAt" | "scheduledFor" | "updatedAt">>(
   items: readonly T[],
 ): { month: string | null; items: T[] }[] {
-  const time = (item: T) => {
-    const at = portalPostedAt(item);
-    const ms = at ? Date.parse(at) : Number.NaN;
-    return Number.isNaN(ms) ? Number.NEGATIVE_INFINITY : ms;
-  };
-  const groups: { month: string | null; items: T[] }[] = [];
-  for (const item of [...items].sort((x, y) => time(y) - time(x))) {
-    // The month as the portal wrote it, not as this browser's time zone would move it.
-    const month = portalDayOf(portalPostedAt(item))?.slice(0, 7) ?? null;
-    const last = groups[groups.length - 1];
-    if (last && last.month === month) last.items.push(item);
-    else groups.push({ month, items: [item] });
-  }
-  return groups;
+  return byMonth(items, portalPostedAt);
 }
 
 /** A card's or a send's day (`YYYY-MM-DD`) out of what the portal keeps, which may carry a time; null: none it reads. */
@@ -283,53 +269,46 @@ export const portalScheduling = (item: Pick<PortalItem, "status" | "released">) 
 
 export type PortalSendProblem = "noFiles" | "tooMany" | "reelOneVideo" | "notMedia" | "coverNotImage";
 
-/** The pictures and videos among a card's files: what a post can carry (a PDF or a brief on the card never goes up). */
-const portalMediaOf = <F extends { name: string }>(files: readonly F[]) =>
-  files.filter((f) => {
-    const kind = previewKindOfName(f.name);
-    return kind === "image" || kind === "video";
-  });
-
-const isVideoName = (f: { name: string }) => previewKindOfName(f.name) === "video";
-const isImageName = (f: { name: string }) => previewKindOfName(f.name) === "image";
-/** A picture named as a cover goes in a reel's cover field before any other picture on the card. */
 const COVER_NAME = /(^|[^a-z0-9])(capa|cover|thumb)/i;
+type SendCard<F> = { type: PortalType; files: readonly F[] };
 
-/**
- * The type a card's send starts on: its own, except a card left at the default (`image`) that holds one video, the
- * approved video Review put on it (doug-0019 §4), with at most one picture beside it (its cover), which goes up as a
- * reel. Documents on the card (a brief, a PDF) never count.
- */
-export function portalSendType<F extends { name: string }>(
-  card: { type: PortalType; files: readonly F[] } | null,
-): PortalType {
-  if (!card) return "reel";
-  if (card.type === "image") {
-    const media = portalMediaOf(card.files);
-    const videos = media.filter(isVideoName);
-    if (videos.length === 1 && media.length - videos.length <= 1) return "reel";
+/** Classify each attachment once. An image card with one video and at most one picture is a reel.
+ * Keep the first named cover in preference to the first picture (doug-0162). */
+function portalMedia<F extends { name: string }>(card: SendCard<F> | null) {
+  const media: F[] = [];
+  let video: F | null = null,
+    picture: F | null = null,
+    cover: F | null = null,
+    videos = 0;
+  for (const file of card?.files ?? []) {
+    const kind = previewKindOfName(file.name);
+    if (kind === "video") {
+      video ??= file;
+      videos++;
+    } else if (kind === "image") {
+      picture ??= file;
+      if (!cover && COVER_NAME.test(file.name)) cover = file;
+    } else continue;
+    media.push(file);
   }
-  return card.type;
+  const type = card?.type ?? "reel";
+  return {
+    type: type === "image" && videos === 1 && media.length <= 2 ? ("reel" as const) : type,
+    media,
+    video,
+    cover: cover ?? picture,
+  };
 }
 
-/**
- * Initial type, media files and cover for the send (docs/adr/doug-0162-manual-client-approval-upload.md): a reel's
- * first video as its one file and a picture as its cover (one named as a cover first), everything else the card's
- * pictures and videos, never its documents.
- */
+export function portalSendType<F extends { name: string }>(card: SendCard<F> | null): PortalType {
+  return card?.type === "image" ? portalMedia(card).type : (card?.type ?? "reel");
+}
+
 export function portalSendInitial<F extends { name: string }>(
-  card: { type: PortalType; files: F[] } | null,
+  card: SendCard<F> | null,
 ): { type: PortalType; files: F[]; cover: F | null } {
-  const type = portalSendType(card);
-  const media = portalMediaOf(card?.files ?? []);
-  if (type === "reel") {
-    const video = media.find(isVideoName);
-    const images = media.filter(isImageName);
-    const cover = images.find((f) => COVER_NAME.test(f.name)) ?? images[0] ?? null;
-    if (video) return { type, files: [video], cover };
-    return { type, files: media, cover: null };
-  }
-  return { type, files: media, cover: null };
+  const { type, media, video, cover } = portalMedia(card);
+  return type === "reel" && video ? { type, files: [video], cover } : { type, files: media, cover: null };
 }
 
 export type PortalReadinessKey = "video" | "cover" | "carousel" | "media" | "caption" | "checklist";
@@ -349,10 +328,8 @@ export interface PortalCardReadiness {
   missing: PortalReadinessKey[];
 }
 
-type ReadinessCard = Pick<PortalCard, "type" | "files" | "caption" | "checklist" | "item" | "material"> & {
-  finance?: boolean;
-  review?: PortalCardReview | null;
-};
+type ReadinessCard = Pick<PlanCard, "type" | "files" | "material"> &
+  Partial<Pick<PlanCard, "caption" | "checklist" | "item" | "review" | "finance">>;
 
 /**
  * What a card holds before a person uploads it for the client's approval (docs/adr/doug-0162): a reel needs its
@@ -361,27 +338,29 @@ type ReadinessCard = Pick<PortalCard, "type" | "files" | "caption" | "checklist"
  * from the card's review, until it is approved onto the card.
  */
 export function portalCardApprovalReadiness(card: ReadinessCard): PortalCardReadiness {
-  const type = portalSendType(card);
-  const media = portalMediaOf(card.files);
-  const pending = (card.review?.files ?? []).filter((f) => f.status !== "approved");
-  const piece = (has: boolean, match: (f: { name: string }) => boolean): PortalReadinessStatus => {
-    const open = pending.filter(match);
-    if (open.some((f) => f.status === "changes")) return "changes";
-    if (open.length > 0) return "in_review";
-    return has ? "ready" : "missing";
+  const { type, media, video, cover } = portalMedia(card);
+  const piece = (has: boolean, match?: "video" | "image"): PortalReadinessStatus => {
+    let status: PortalReadinessStatus = has ? "ready" : "missing";
+    for (const file of card.review?.files ?? []) {
+      if (file.status === "approved") continue;
+      const kind = previewKindOfName(file.name);
+      if (match ? kind !== match : kind !== "image" && kind !== "video") continue;
+      if (file.status === "changes") return "changes";
+      status = "in_review";
+    }
+    return status;
   };
-  const isMedia = (f: { name: string }) => isImageName(f) || isVideoName(f);
   const statuses: [PortalReadinessKey, PortalReadinessStatus][] = [];
   if (type === "reel") {
-    statuses.push(["video", piece(media.some(isVideoName), isVideoName)]);
-    statuses.push(["cover", piece(media.some(isImageName), isImageName)]);
+    statuses.push(["video", piece(!!video, "video")]);
+    statuses.push(["cover", piece(!!cover, "image")]);
   } else if (type === "carousel") {
-    statuses.push(["carousel", piece(media.length >= 2, isMedia)]);
+    statuses.push(["carousel", piece(media.length >= 2)]);
   } else {
-    statuses.push(["media", piece(media.length >= 1, isMedia)]);
+    statuses.push(["media", piece(media.length >= 1)]);
   }
-  if (type !== "story") statuses.push(["caption", card.caption.trim() ? "ready" : "missing"]);
-  if (card.checklist.length > 0) {
+  if (type !== "story") statuses.push(["caption", card.caption?.trim() ? "ready" : "missing"]);
+  if (card.checklist?.length) {
     statuses.push(["checklist", card.checklist.every((c) => c.done) ? "ready" : "missing"]);
   }
   const items = statuses.map(([key, status]) => ({ key, status, done: status === "ready" }));
@@ -456,7 +435,7 @@ export function portalWhen(locale: string, date: string | null | undefined, now 
   const day = portalDayOf(date);
   if (!day) return date?.trim() || null;
   const [y = 0, m = 1, d = 1] = day.split("-").map(Number);
-  const text = new Intl.DateTimeFormat(locale, {
+  const text = dateFormat(locale, {
     day: "numeric",
     month: "short",
     ...(y === now.getFullYear() ? {} : { year: "numeric" }),
@@ -468,7 +447,7 @@ export function portalWhen(locale: string, date: string | null | undefined, now 
 /** A month (`YYYY-MM`) as a heading ("novembro de 2026"). */
 export function portalMonthName(locale: string, month: string): string {
   const [y = 0, m = 1] = month.split("-").map(Number);
-  return new Intl.DateTimeFormat(locale, { month: "long", year: "numeric" }).format(new Date(y, m - 1, 1));
+  return dateFormat(locale, { month: "long", year: "numeric" }).format(new Date(y, m - 1, 1));
 }
 
 /** A link the portal sent, only when it is a web address: outside text never becomes another kind of link. */
@@ -527,11 +506,19 @@ export function portalPlaceAt(
   const before = others[at - 1]?.order;
   const after = others[at]?.order;
   const sorted = others.every((c, i) => i === 0 || (others[i - 1] as { order: number }).order < c.order);
-  if (sorted && Number.isInteger(before ?? 0) && Number.isInteger(after ?? 0)) {
-    if (before === undefined && after === undefined) return { order: PORTAL_ORDER_STEP, renumber: [] };
-    if (before === undefined) return { order: (after as number) - PORTAL_ORDER_STEP, renumber: [] };
-    if (after === undefined) return { order: before + PORTAL_ORDER_STEP, renumber: [] };
-    if (after - before >= 2) return { order: before + Math.floor((after - before) / 2), renumber: [] };
+  if (sorted && Number.isSafeInteger(before ?? 0) && Number.isSafeInteger(after ?? 0)) {
+    const order =
+      after === undefined
+        ? (before ?? 0) + PORTAL_ORDER_STEP
+        : before === undefined
+          ? after - PORTAL_ORDER_STEP
+          : before + Math.floor((after - before) / 2);
+    if (
+      Number.isSafeInteger(order) &&
+      (before === undefined || order > before) &&
+      (after === undefined || order < after)
+    )
+      return { order, renumber: [] };
   }
   const renumber: { cardId: string; order: number }[] = [];
   others.forEach((c, i) => {
@@ -564,10 +551,20 @@ export const portalMovedAcross = (t: TFunction, kind: PortalListKind, title: str
   });
 
 /** Every card of a schedule, the listed ones first. */
-export const planCards = (plan: Pick<PortalPlan, "lists" | "unlisted">): PlanCard[] => [
-  ...plan.lists.flatMap((list) => list.cards),
-  ...plan.unlisted,
-];
+export const planCards = (plan: Pick<PortalPlan, "lists" | "unlisted"> | undefined): PlanCard[] =>
+  plan ? [...plan.lists.flatMap((list) => list.cards), ...plan.unlisted] : [];
+
+/** First listed match, in display order. A held card is looked up repeatedly on the same immutable lists. */
+export function findGroupedCard(groups: readonly { cards: PlanCard[] }[], id: string) {
+  for (const { cards } of groups) {
+    const card = cards[firstRow(cards, id)];
+    if (card) return card;
+  }
+}
+
+export function findPlanCard(plan: PortalPlan | undefined, id: string) {
+  if (plan) return findGroupedCard(plan.lists, id) ?? plan.unlisted[firstRow(plan.unlisted, id)];
+}
 
 /** The schedule with one card in another list or place: what a move shows before the portal answers. */
 export function movedInPlan(
@@ -577,24 +574,20 @@ export function movedInPlan(
   order: number,
   date?: string | null,
 ): PortalPlan {
-  const card = planCards(plan).find((c) => c.id === cardId);
+  const card = findPlanCard(plan, cardId);
   if (!card) return plan;
   // A new date with the move (a card carried to another week): a card the portal doesn't have yet, so its post date
   // too. Null: its date cleared (an undo back to a card that had none).
-  const moved =
-    date === null
-      ? { ...card, list, order, date: null, postOn: null }
-      : date
-        ? { ...card, list, order, date, postOn: date }
-        : { ...card, list, order };
-  const without = (cards: PlanCard[]) => cards.filter((c) => c.id !== cardId);
-  const withIt = (cards: PlanCard[]) => [...without(cards), moved].sort((a, b) => a.order - b.order);
-  const known = list !== null && plan.lists.some((l) => l.id === list);
-  return {
-    ...plan,
-    lists: plan.lists.map((l) => ({ ...l, cards: l.id === list ? withIt(l.cards) : without(l.cards) })),
-    unlisted: known ? without(plan.unlisted) : withIt(plan.unlisted),
+  const moved = { ...card, list, order, ...(date || date === null ? { date, postOn: date } : {}) };
+  const place = (cards: PlanCard[], target: boolean) => {
+    const rest = revise(cards, (c) => (c.id === cardId ? undefined : c), cardId);
+    return target ? [...rest, moved].sort((a, b) => a.order - b.order) : rest;
   };
+  const lists = plan.lists.map((l) => {
+    const cards = place(l.cards, l.id === list);
+    return cards === l.cards ? l : { ...l, cards };
+  });
+  return { ...plan, lists, unlisted: place(plan.unlisted, !lists.some((l) => l.id === list)) };
 }
 
 /**
@@ -654,7 +647,7 @@ const ITEM_STAGE: Record<PortalStatus, PortalColumn> = {
 export function portalCalendar(plan: PortalPlan, by: PortalCalendarBy): Map<string, PortalCalendarEntry[]> {
   const days = new Map<string, PortalCalendarEntry[]>();
   const put = (day: string | null, entry: PortalCalendarEntry) => {
-    if (day) days.set(day, [...(days.get(day) ?? []), entry]);
+    if (day) append(days, day, entry);
   };
   for (const card of planCards(plan)) {
     put(by === "post" ? portalDayOf(card.postOn) : card.produceOn, {
@@ -760,20 +753,29 @@ export const pipelineFocusHas = (focus: PortalFocus, entry: FocusEntry) =>
         ? entry.stage === "approval"
         : entry.stage === "approved" && !portalReadyToSend(entry);
 
+function pipelineStats(entries: readonly FocusEntry[]) {
+  const counts = emptyCounts();
+  let you = 0,
+    late = 0,
+    send = 0;
+  for (const entry of entries) {
+    counts[entry.stage]++;
+    if (pipelineFocusHas("you", entry)) you++;
+    if (entry.late) late++;
+    if (portalReadyToSend(entry)) send++;
+  }
+  return { counts, open: entries.length, you, late, send };
+}
+
 /** The tiles' numbers, with what each one's line of context says. */
 export function pipelineTiles(entries: readonly PortalPipelineEntry[]) {
-  const count = (keep: (e: PortalPipelineEntry) => boolean) => entries.filter(keep).length;
-  return {
-    you: count((e) => pipelineFocusHas("you", e)),
-    making: count((e) => pipelineFocusHas("making", e)),
-    client: count((e) => pipelineFocusHas("client", e)),
-    schedule: count((e) => pipelineFocusHas("schedule", e)),
-    adjusting: count((e) => e.stage === "adjusting"),
-    late: count((e) => e.late),
-    todo: count((e) => e.stage === "todo"),
-    doing: count((e) => e.stage === "doing"),
-    scheduled: count((e) => e.stage === "scheduled"),
-  };
+  const {
+    counts: { todo, doing, approval: client, adjusting, scheduled, approved },
+    you,
+    late,
+    send,
+  } = pipelineStats(entries);
+  return { you, making: todo + doing, client, schedule: approved - send, adjusting, late, todo, doing, scheduled };
 }
 
 export interface PortalPipelineFilter {
@@ -800,21 +802,24 @@ export type PortalClientStatus =
   | { kind: "adjusting" | "late" | "send" | "schedule" | "client"; count: number }
   | { kind: "making" | "clear" | "idle" };
 
+/** The overview can supply counts before the pipeline has reported lateness and team approvals. */
+export function summaryStatus(
+  { counts, open }: Pick<PortalClientSummary, "counts" | "open">,
+  late = 0,
+  send = 0,
+): PortalClientStatus {
+  if (counts.adjusting) return { kind: "adjusting", count: counts.adjusting };
+  if (late) return { kind: "late", count: late };
+  if (send) return { kind: "send", count: send };
+  if (counts.approved) return { kind: "schedule", count: counts.approved };
+  if (counts.approval) return { kind: "client", count: counts.approval };
+  if (counts.todo + counts.doing > 0) return { kind: "making" };
+  return open > 0 || counts.scheduled > 0 ? { kind: "clear" } : { kind: "idle" };
+}
+
 export function pipelineClientStatus(entries: readonly FocusEntry[]): PortalClientStatus {
-  if (entries.length === 0) return { kind: "idle" };
-  const count = (keep: (e: FocusEntry) => boolean) => entries.filter(keep).length;
-  const adjusting = count((e) => e.stage === "adjusting");
-  if (adjusting > 0) return { kind: "adjusting", count: adjusting };
-  const late = count((e) => e.late);
-  if (late > 0) return { kind: "late", count: late };
-  // Approved by the team and not sent yet: it waits on the team, before anything waits on a date.
-  const send = count(portalReadyToSend);
-  if (send > 0) return { kind: "send", count: send };
-  const schedule = count((e) => e.stage === "approved");
-  if (schedule > 0) return { kind: "schedule", count: schedule };
-  const client = count((e) => e.stage === "approval");
-  if (client > 0) return { kind: "client", count: client };
-  return count((e) => e.stage === "todo" || e.stage === "doing") > 0 ? { kind: "making" } : { kind: "clear" };
+  const stats = pipelineStats(entries);
+  return summaryStatus(stats, stats.late, stats.send);
 }
 
 /** Whether a client's status waits on the team: what the overview marks, and lists first. */
@@ -831,8 +836,11 @@ export interface PortalStep {
  * A client's line, as a conveyor: every stage of the pipeline in order, each with how many of the client's open work
  * sit there (none: the stop is drawn empty), so where its work is along the line reads at a glance.
  */
-export const pipelineSteps = (entries: readonly Pick<PortalPipelineEntry, "stage">[]): PortalStep[] =>
-  PORTAL_PIPELINE_STAGES.map((stage) => ({ stage, count: entries.filter((e) => e.stage === stage).length }));
+export function pipelineSteps(entries: readonly Pick<PortalPipelineEntry, "stage">[]): PortalStep[] {
+  const counts = emptyCounts();
+  for (const entry of entries) counts[entry.stage]++;
+  return PORTAL_PIPELINE_STAGES.map((stage) => ({ stage, count: counts[stage] }));
+}
 
 /** Who is on a client's open work, the ones on most of it first. */
 export function pipelinePeople(entries: readonly Pick<PortalPipelineEntry, "members">[]): string[] {
@@ -843,11 +851,12 @@ export function pipelinePeople(entries: readonly Pick<PortalPipelineEntry, "memb
 
 /** The nearest day a client's post goes out, from the portal's today on; null: none set. */
 export function pipelineNextPost(entries: readonly Pick<PortalPipelineEntry, "postOn">[], day: string): string | null {
-  const ahead = entries
-    .map((e) => e.postOn)
-    .filter((on): on is string => Boolean(on) && (portalDayOf(on) ?? "") >= day)
-    .sort((a, b) => (portalDayOf(a) ?? "").localeCompare(portalDayOf(b) ?? "") || a.localeCompare(b));
-  return ahead[0] ?? null;
+  let next: string | null = null;
+  for (const { postOn } of entries) {
+    if (postOn && (portalDayOf(postOn) ?? "") >= day && (next === null || postOn.localeCompare(next) < 0))
+      next = postOn;
+  }
+  return next;
 }
 
 /**
@@ -855,19 +864,30 @@ export function pipelineNextPost(entries: readonly Pick<PortalPipelineEntry, "po
  * ones with the most open, then by name; a client with nothing open last.
  */
 export function pipelineClients(clients: readonly string[], entries: readonly PortalPipelineEntry[]) {
-  const names = [...new Set([...clients, ...entries.map((e) => e.client)])];
+  const groups = new Map<string, PortalPipelineEntry[]>();
+  for (const client of clients) groups.set(client, []);
+  for (const entry of entries) append(groups, entry.client, entry);
   const rank = (status: PortalClientStatus) => (portalStatusWaits(status) ? 0 : status.kind === "idle" ? 2 : 1);
-  return names
-    .map((client) => {
-      const own = entries.filter((e) => e.client === client);
-      return { client, entries: own, status: pipelineClientStatus(own) };
-    })
-    .sort(
-      (a, b) =>
-        rank(a.status) - rank(b.status) ||
-        b.entries.length - a.entries.length ||
-        portalClientName(a.client).localeCompare(portalClientName(b.client)),
-    );
+  return Array.from(groups, ([client, own]) => ({ client, entries: own, status: pipelineClientStatus(own) })).sort(
+    (a, b) =>
+      rank(a.status) - rank(b.status) ||
+      b.entries.length - a.entries.length ||
+      portalClientName(a.client).localeCompare(portalClientName(b.client)),
+  );
+}
+
+/** First channel with a photo matching either the client's slug or the team's name, in channel order. */
+export function portalPhotos(channels: readonly { name: string; icon?: string | null }[]) {
+  const byName = new Map<string, { index: number; icon: string }>();
+  channels.forEach(({ name, icon }, index) => {
+    const key = name.toLowerCase();
+    if (icon && !byName.has(key)) byName.set(key, { index, icon });
+  });
+  return (client: string, name: string) => {
+    const slug = byName.get(client),
+      alias = byName.get(name.toLowerCase());
+    return !slug || (alias && alias.index < slug.index) ? alias?.icon : slug.icon;
+  };
 }
 
 /** A client's initials, for its mark: the first letters of its first two words ("Acme Foods": AF). */
@@ -944,50 +964,4 @@ export const portalTaskWork = (
 ): Map<string, PortalAgentWork> =>
   new Map((tasks ?? []).flatMap((ref) => (ref.work ? [[ref.cardId, ref.work] as const] : [])));
 
-/** Letters and digits only, no accents, lower case: "Café Aurora" and "cafe-aurora" read alike. */
-const plainName = (text: string) =>
-  text
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]/g, "");
-
-/**
- * Whether a team workspace's groups read as its clients' rooms ("Clientes") or as its groups ("Grupos"), the web's
- * sidebar and the phone's home alike (docs/adr/doug-0055-redesign-vidro.md): "Clientes" only where the workspace has
- * the approval portal (`portalHere`) and one of its groups is a portal client's room (`clientRoomOf`). `clients`: the
- * portal's clients, undefined while they load (then nothing moves: as clients); `failed`: their read failed (none).
- */
-export function groupsAreClients(
-  channels: readonly { name: string; displayName?: string | null }[],
-  at: {
-    team: boolean;
-    portalOn: boolean;
-    clients: readonly { client: string; name?: string | null }[] | undefined;
-    failed: boolean;
-  },
-): boolean {
-  if (!at.team) return false;
-  const known = !at.portalOn || at.clients !== undefined || at.failed;
-  if (!known) return true;
-  const clients = at.clients;
-  return Boolean(clients && channels.some((c) => clientRoomOf(c, clients)));
-}
-
-/**
- * The portal client a group is the room of (docs/adr/doug-0055-redesign-vidro.md): no column ties them, so the client
- * whose key or name the group's name or shown name holds ("Café Aurora" in #cafe-aurora); null for any other group
- * (#general, a team's HQ). The sidebar's "Clientes" and the conversation header's portal pills read it.
- */
-export function clientRoomOf<C extends { client: string; name?: string | null }>(
-  channel: { name: string; displayName?: string | null },
-  clients: readonly C[],
-): C | null {
-  const here = [plainName(channel.name), plainName(channel.displayName ?? "")].filter(Boolean);
-  return (
-    clients.find((c) => {
-      const keys = [plainName(c.client), plainName(c.name ?? "")].filter((k) => k.length >= 3);
-      return keys.some((k) => here.some((h) => h === k || h.includes(k)));
-    }) ?? null
-  );
-}
+export { clientRoomOf, groupsAreClients } from "./client-rooms";

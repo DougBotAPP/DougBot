@@ -7,7 +7,7 @@ import { Button, Filters, Icon, Text, useTheme } from "@/ui";
 import { usePane } from "@/ui/pane";
 import { Stage } from "@/ui/Stage";
 import { Constellation } from "../constellation/Constellation";
-import { linkCount, mostLinked, pagesMap, type StarMap } from "../constellation/logic";
+import { keepStars, linkCount, mostLinked, pagesMap, type StarMap } from "../constellation/logic";
 import { useOrgId } from "../shared/hooks";
 import { PushedHeader } from "../shared/parts";
 import { openWikiPage } from "./WikiScreen";
@@ -24,10 +24,7 @@ export function filterMap(map: StarMap, filter: MapFilter): StarMap {
       )
       .map((s) => s.id),
   );
-  return {
-    stars: map.stars.filter((s) => keep.has(s.id)),
-    links: map.links.filter((l) => keep.has(l.from) && keep.has(l.to)),
-  };
+  return keepStars(map, keep);
 }
 
 /**
@@ -45,9 +42,9 @@ export function WikiMapScreen() {
   const { height } = usePane();
   const [filter, setFilter] = useState<MapFilter>("all");
   const [picked, setPicked] = useState<string | null>(null);
-  const full = useMemo(() => (graph.data ? pagesMap(graph.data) : null), [graph.data]);
+  const full = graph.data ? pagesMap(graph.data) : null;
   const map = useMemo(() => (full ? filterMap(full, filter) : null), [full, filter]);
-  const heart = map ? mostLinked(map) : null;
+  const heart = useMemo(() => (map ? mostLinked(map) : null), [map]);
   const star = map?.stars.find((s) => s.id === picked) ?? map?.stars.find((s) => s.id === heart);
   const folders = useMemo(
     () => [...new Set((full?.stars ?? []).map((s) => (s.folder ?? "").split("/")[0] ?? ""))].filter(Boolean).sort(),

@@ -9,11 +9,10 @@ import {
   QUEUE_END_FLOOR_MS,
   ROOM_ASK_SPACING_MS,
 } from "../src";
-import { addMember, addUser, type Fixture, setup } from "./fixtures";
+import { addMember, addUser, setupEach } from "./fixtures";
 import { pairMachine } from "./machine-fixtures";
 
-let f: Fixture;
-afterEach(() => f?.close());
+const setup = setupEach(afterEach);
 
 const NOW = Date.parse("2026-11-02T12:00:00Z");
 const MIN = 60_000;
@@ -126,7 +125,7 @@ test("estimates: with no basis the line names the turn it waits for, and nothing
 });
 
 test("a computer's queue: working turns and the line in roomHead's order, purposes without content, medians", async () => {
-  f = await setup();
+  const f = await setup();
   const deps = { db: f.db, pubsub: f.pubsub, publicUrl: "https://agentes.chat" };
   const { machineId } = await pairMachine(deps, f.owner.id, f.org.id, {
     name: "Studio",

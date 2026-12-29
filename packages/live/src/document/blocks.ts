@@ -1,7 +1,7 @@
 import { newId } from "../ids";
 import { LIVE_LIMITS } from "../limits";
-import { RICH_MAX_LEVEL } from "../rich/schema";
-import { isRichColor, isRichHref } from "../rich/text";
+import { canonicalRuns, clipRuns } from "../rich/runs";
+import { paragraphAttrs } from "../rich/text";
 import { DOC_MAX_HEADING } from "./schema";
 import type {
   DocBlock,
@@ -21,8 +21,6 @@ import type {
  * plain text and sizes.
  */
 
-type Marks = Omit<DocRun, "text">;
-
 /** A block id as the apps make them (`newId`), or one an older document carries: short letters and digits. */
 const BLOCK_ID = /^[0-9a-z_-]{1,40}$/i;
 /** A picture's id: a `live_assets` id (a UUID) or anything of its shape. */
@@ -40,56 +38,8 @@ export function isAssetId(value: unknown): value is string {
   return typeof value === "string" && ASSET_ID.test(value);
 }
 
-function marksOf(run: Partial<DocRun>): Marks {
-  const marks: Marks = {};
-  if (run.bold === true) marks.bold = true;
-  if (run.italic === true) marks.italic = true;
-  if (run.underline === true) marks.underline = true;
-  if (run.strike === true) marks.strike = true;
-  if (run.code === true) marks.code = true;
-  if (isRichColor(run.color)) marks.color = run.color;
-  if (isRichHref(run.link)) marks.link = run.link;
-  return marks;
-}
-
-function sameMarks(a: Marks, b: Marks): boolean {
-  return (
-    a.bold === b.bold &&
-    a.italic === b.italic &&
-    a.underline === b.underline &&
-    a.strike === b.strike &&
-    a.code === b.code &&
-    a.color === b.color &&
-    a.link === b.link
-  );
-}
-
-/**
- * Runs in canonical form: marks checked, empty runs dropped, line breaks never marked (a marked run is split around
- * them: ProseMirror's hard breaks carry no marks in the stored text) and neighbors with the same marks merged.
- */
 export function normalizeRuns(runs: unknown): DocRun[] {
-  const out: DocRun[] = [];
-  const push = (text: string, marks: Marks) => {
-    if (!text) return;
-    const last = out[out.length - 1];
-    if (last && sameMarks(marksOf(last), marks)) last.text += text;
-    else out.push({ text, ...marks });
-  };
-  for (const run of Array.isArray(runs) ? (runs as Partial<DocRun>[]) : []) {
-    if (!run || typeof run.text !== "string") continue;
-    const marks = marksOf(run);
-    const text = run.text.replace(/\r\n?/g, "\n");
-    if (Object.keys(marks).length === 0) {
-      push(text, marks);
-      continue;
-    }
-    text.split("\n").forEach((part, i) => {
-      if (i > 0) push("\n", {});
-      push(part, marks);
-    });
-  }
-  return out;
+  return canonicalRuns(runs, true);
 }
 
 const alignOf = (value: unknown) => (value === "left" || value === "center" || value === "right" ? value : undefined);
@@ -106,11 +56,7 @@ function withId<T extends DocBlock>(block: T, raw: { id?: unknown }, top: boolea
 
 function paragraphOf(raw: Partial<DocParagraph>, top: boolean): DocParagraph {
   const out: DocParagraph = withId({ type: "paragraph", runs: [] }, raw, top);
-  const align = alignOf(raw.align);
-  if (align) out.align = align;
-  const level = levelOf(raw.level, RICH_MAX_LEVEL);
-  if (level) out.level = level;
-  if (raw.list === "bullet" || raw.list === "ordered") out.list = raw.list;
+  Object.assign(out, paragraphAttrs(raw));
   out.runs = normalizeRuns(raw.runs);
   return out;
 }
@@ -259,17 +205,6 @@ export function blocksLength(blocks: readonly DocBlock[]): number {
   let n = 0;
   for (const block of blocks) n += blockText(block).length;
   return n;
-}
-
-function clipRuns(runs: readonly DocRun[], left: number): DocRun[] {
-  const out: DocRun[] = [];
-  for (const run of runs) {
-    if (left <= 0) break;
-    const text = run.text.slice(0, left);
-    left -= text.length;
-    out.push({ ...run, text });
-  }
-  return out;
 }
 
 /**

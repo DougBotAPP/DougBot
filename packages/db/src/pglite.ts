@@ -1,10 +1,11 @@
 import { Database as SQLite } from "bun:sqlite";
 import fs, { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { PGlite, type QueryOptions, type Results, type Transaction } from "@electric-sql/pglite";
+import { PGlite } from "@electric-sql/pglite";
 import { NodeFS } from "@electric-sql/pglite/nodefs";
 import { vector } from "@electric-sql/pglite-pgvector";
-import { StatementCachePGlite } from "./pglite-statements";
+import { dumpQueries } from "./pglite-dump";
+import { FairPGlite } from "./pglite-turns";
 
 /**
  * The database built into the server (native mode, ADR 0060 §2): PGlite, Postgres compiled to
@@ -12,7 +13,7 @@ import { StatementCachePGlite } from "./pglite-statements";
  */
 
 /** The PGlite this build runs (pinned exactly in package.json) and the Postgres major of the files it writes. */
-export const PGLITE_VERSION = "0.5.8";
+export const PGLITE_VERSION = "0.5.17";
 export const PG_MAJOR = 18;
 
 /** `pglite:///absolute/folder`: the folder, as written (no percent-encoding); on Windows `pglite:///C:\folder`. */
@@ -145,7 +146,7 @@ type PostgresModule = Parameters<NonNullable<EmscriptenOptions["preRun"]>[number
 
 interface NodeStream {
   nfd?: number;
-  node: unknown;
+  node: { mode: number };
 }
 
 /** What a system says when it can't sync a folder: the answers Postgres lets pass for one (`fsync_fname_ext`), and EPERM. */
@@ -184,11 +185,24 @@ class DurableNodeFS extends NodeFS {
   override async init(pg: PGlite, opts: EmscriptenOptions) {
     const { emscriptenOpts } = await super.init(pg, opts);
     const addSync = (mod: PostgresModule) => {
-      const nodefs = mod.FS.filesystems.NODEFS as unknown as {
-        stream_ops: { fsync?: (stream: NodeStream) => number };
+      const nodefs = mod.NODEFS as unknown as {
+        node_ops: { getattr(node: NodeStream["node"]): unknown };
+        stream_ops: {
+          open(stream: NodeStream): void;
+          getattr(stream: NodeStream): unknown;
+          fsync?: (stream: NodeStream) => number;
+        };
         realPath(node: unknown): string;
         tryFSOperation<T>(run: () => T): T;
       };
+      // NODEFS now opens directories too. Keep them path-based so a platform that refuses
+      // directory descriptors can still open the database and syncFolder handles the refusal.
+      const { open, getattr } = nodefs.stream_ops;
+      nodefs.stream_ops.open = (stream) => {
+        if ((stream.node.mode & fs.constants.S_IFMT) !== fs.constants.S_IFDIR) open(stream);
+      };
+      nodefs.stream_ops.getattr = (stream) =>
+        stream.nfd === undefined ? nodefs.node_ops.getattr(stream.node) : getattr(stream);
       nodefs.stream_ops.fsync = (stream) =>
         nodefs.tryFSOperation(() => {
           if (stream.nfd !== undefined) {
@@ -204,63 +218,12 @@ class DurableNodeFS extends NodeFS {
   }
 }
 
-const nextTurn = () => new Promise<void>((resolve) => setImmediate(resolve));
-
-/**
- * The database of one folder. PGlite answers within the same turn of the event loop, and hands its next
- * waiter the turn at once, so queries queued together (a page's requests, a migration, a busy worker) would
- * hold timers and sockets back until they all end: each query and transaction starts a turn after the one
- * before it, and so does each query inside a transaction. Closing it lets another process open the folder.
- */
-class FolderPGlite extends StatementCachePGlite {
-  #last: Promise<unknown> = Promise.resolve();
-  #started = false;
-
+class FolderPGlite extends FairPGlite {
   constructor(
     folder: string,
     private readonly unlock: () => void,
   ) {
     super({ fs: new DurableNodeFS(folder), extensions: { vector }, startParams: DURABLE_START });
-    this.waitReady.then(
-      () => {
-        this.#started = true;
-      },
-      () => undefined,
-    );
-  }
-
-  #inTurn<T>(work: () => Promise<T>): Promise<T> {
-    // While PGlite starts, its own queries (its types) and any made meanwhile run as they come: queued,
-    // an early one would wait for a start that waits for the queries behind it. PGlite holds them all
-    // until it has started.
-    if (!this.#started) return work();
-    const run = this.#last.then(nextTurn).then(work);
-    this.#last = run.catch(() => undefined);
-    return run;
-  }
-
-  override query<T>(query: string, params?: unknown[], options?: QueryOptions): Promise<Results<T>> {
-    return this.#inTurn(() => super.query<T>(query, params, options));
-  }
-
-  override exec(query: string, options?: QueryOptions): Promise<Results[]> {
-    return this.#inTurn(() => super.exec(query, options));
-  }
-
-  override transaction<T>(callback: (tx: Transaction) => Promise<T>): Promise<T> {
-    // The transaction's other members (rollback, closed) stay its own, through the prototype.
-    return this.#inTurn(() =>
-      super.transaction((tx) =>
-        callback(
-          Object.create(tx, {
-            query: {
-              value: <R>(q: string, p?: unknown[], o?: QueryOptions) => nextTurn().then(() => tx.query<R>(q, p, o)),
-            },
-            exec: { value: (q: string, o?: QueryOptions) => nextTurn().then(() => tx.exec(q, o)) },
-          }) as Transaction,
-        ),
-      ),
-    );
   }
 
   override async close() {
@@ -282,10 +245,12 @@ export function openPglite(folder: string): { pg: PGlite; ready: Promise<void> }
   const found = folderVersion(folder);
   if (found && found.pgMajor !== PG_MAJOR) throw new PgMajorMismatchError(folder, found.pgMajor);
   mkdirSync(folder, { recursive: true, mode: 0o700 });
-  const unlock = lockFolder(folder);
+  // Resolve aliases once so the lock and Postgres both open the same directory.
+  const canonical = fs.realpathSync.native(folder);
+  const unlock = lockFolder(canonical);
   try {
-    const pg = new FolderPGlite(folder, unlock);
-    return { pg, ready: pg.waitReady.then(() => recordFolder(folder)) };
+    const pg = new FolderPGlite(canonical, unlock);
+    return { pg, ready: pg.waitReady.then(() => recordFolder(canonical)) };
   } catch (error) {
     unlock();
     throw error;
@@ -301,24 +266,11 @@ export async function dumpPglite(folder: string): Promise<string> {
   const { pg, ready } = openPglite(folder);
   try {
     await ready;
-    // pg_dump's libpq splits a long LOCK TABLE at 8 KiB. PGlite needs the complete
-    // simple-query message in one call. Copy fragments out of pg_dump's reused WASM buffer.
     const send = pg.execProtocolRawStream.bind(pg);
-    let pending: Buffer | undefined;
+    const assemble = dumpQueries();
     pg.execProtocolRawStream = (chunk, options) => {
-      const message = pending ? Buffer.concat([pending, chunk]) : chunk;
-      pending = undefined;
-      if (message[0] === 0x51) {
-        // 'Q' followed by a big-endian length that includes itself but excludes the tag.
-        if (
-          message.length < 5 ||
-          message.length < 1 + new DataView(message.buffer, message.byteOffset, 5).getUint32(1)
-        ) {
-          pending = Buffer.from(message);
-          return Promise.resolve();
-        }
-      }
-      return send(message, options);
+      const message = assemble(chunk);
+      return message ? send(message, options) : Promise.resolve();
     };
     const { pgDump } = await import("@electric-sql/pglite-tools/pg_dump");
     const file = await pgDump({ pg, args: ["--rows-per-insert=100", "--no-owner", "--no-privileges"] });

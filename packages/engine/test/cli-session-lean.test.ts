@@ -22,15 +22,14 @@ import {
 import { setDougTeamTexts, textsOfBundle } from "../src/doug-team/texts";
 import { cliAgent, post, scriptedCli, statusOf } from "./cli-session-fixtures";
 import { TEST_DOUG_TEAM_TEXTS } from "./doug-team-texts";
-import { type Fixture, setup } from "./fixtures";
+import { setupEach } from "./fixtures";
 
 /**
  * A lean context, measured against the lab (docs/adr/doug-0068-agent-as-cli-session.md §12): a small stable system
  * text, essential memory every session, native skills of the job, one model, no judges, instructions edited in place.
  */
 
-let f: Fixture;
-afterEach(() => f?.close());
+const setup = setupEach(afterEach);
 
 const block = (heading: string, size: number) => `# ${heading}\n${"x".repeat(size)}`;
 
@@ -146,7 +145,7 @@ test("the system text: what changes with the state of things goes last, and `rea
 });
 
 test("essential memory: the agent's own items whole, pinned first, only what this conversation may read", async () => {
-  f = await setup();
+  const f = await setup();
   const item = (v: Partial<typeof schema.contextItems.$inferInsert>) =>
     f.db.insert(schema.contextItems).values({
       orgId: f.org.id,
@@ -176,7 +175,7 @@ test("essential memory: the agent's own items whole, pinned first, only what thi
 });
 
 test("essential memory keeps its order when an item is read again: the session isn't told the same memory twice", async () => {
-  f = await setup();
+  const f = await setup();
   for (const [i, content] of ["Primeiro.", "Segundo.", "Terceiro."].entries())
     await f.db.insert(schema.contextItems).values({
       orgId: f.org.id,
@@ -197,7 +196,7 @@ test("essential memory keeps its order when an item is read again: the session i
 });
 
 test("on: a turn reads a lean system, its essential memory, only the skills of its job, and no judge runs", async () => {
-  f = await setup({ chatTools: true, judge: () => undefined });
+  const f = await setup({ chatTools: true, judge: () => undefined });
   await cliAgent(f, { model: "auto" });
   await f.db.insert(schema.contextItems).values({
     orgId: f.org.id,
@@ -253,7 +252,7 @@ test("edit_instructions: in place, for a person who may edit the agent, audited 
     text: "# Tom\n- Sem emoji.\n",
   });
 
-  f = await setup();
+  const f = await setup();
   await f.db.update(schema.agents).set({ instructions: "# Tom\nFormal.\n" }).where(eq(schema.agents.id, f.agent.id));
   await post(f, "@dev daqui pra frente fala informal");
   await drainOutbox(f.db, f.handlers);
@@ -285,7 +284,7 @@ test("protected house skills resolve non-empty text in jobSkills and multi-H1 in
     "## Top\nText\n```md\n# Inside fence\n```\n## Next\nMore",
   );
 
-  f = await setup({ chatTools: true });
+  const f = await setup({ chatTools: true });
   const slug = [...dougSkills().keys()][0];
   if (!slug) throw new Error("expected at least one test house skill");
   const expectedBody = dougSkills().get(slug)?.body ?? "";
@@ -332,7 +331,7 @@ test("protected house skills resolve non-empty text in jobSkills and multi-H1 in
 });
 
 test("cliSession=false claude_code work turns still receive resolved jobSkills (including house skills)", async () => {
-  f = await setup({ chatTools: true });
+  const f = await setup({ chatTools: true });
   await cliAgent(f, { model: "auto", cliSession: false });
   const slug = [...dougSkills().keys()][0];
   if (!slug) throw new Error("expected at least one test house skill");
@@ -369,7 +368,7 @@ test("cliSession=false claude_code work turns still receive resolved jobSkills (
 });
 
 test("jobSkills prioritizes house skills ahead of high-useCount third-party skills", async () => {
-  f = await setup({ chatTools: true });
+  const f = await setup({ chatTools: true });
   const slug = [...dougSkills().keys()][0];
   if (!slug) throw new Error("expected at least one test house skill");
   const [houseRow] = await f.db
@@ -408,7 +407,7 @@ test("jobSkills prioritizes house skills ahead of high-useCount third-party skil
 });
 
 test("jobSkills keeps 75+ enabled skills including house, third-party, and user-installed skills with useCount 0", async () => {
-  f = await setup({ chatTools: true });
+  const f = await setup({ chatTools: true });
   const houseSlugs = [...dougSkills().keys()].slice(0, 10);
   if (houseSlugs.length === 0) throw new Error("expected at least one test house skill");
 
@@ -457,7 +456,7 @@ test("jobSkills keeps 75+ enabled skills including house, third-party, and user-
 });
 
 test("jobSkills appends bounded run_skill_script/read_skill_file index for house skills with files", async () => {
-  f = await setup({ chatTools: true });
+  const f = await setup({ chatTools: true });
   const slugs = [...dougSkills().keys()];
   const withFilesSlug = slugs[0];
   const plainSlug = slugs[1];

@@ -1,21 +1,9 @@
-import type { AgentBrain, AgentFallbackMode, AgentFallbackSlot, BrainEffortSetting } from "@dougbot/client";
-import {
-  keys,
-  useAgentBrain,
-  useAgentDetail,
-  useAiAccounts,
-  useApi,
-  useCredentials,
-  useMachines,
-  useModels,
-  usePlatformKey,
-} from "@dougbot/client";
+import type { AgentFallbackMode, AgentFallbackSlot, BrainEffortSetting } from "@dougbot/client";
+import { refreshAgentBrain, useAgentBrain, useApi } from "@dougbot/client";
 import {
   AGENT_FALLBACK_MODES,
   AGENT_FALLBACKS_MAX,
-  buildFallbackCandidates,
   draftSlotFromCandidate,
-  fallbackPlanDisplay,
   fallbackReasonLabel,
   fallbackSlotDisplay,
   fallbackSlotModelOptions,
@@ -24,11 +12,11 @@ import {
   removeFallbackSlot,
   slotUsesPaidApi,
 } from "@dougbot/client/lib/agent-fallback";
-import { mayConnectPlans } from "@dougbot/client/lib/ai-accounts";
 import { EFFORT_LEVELS, KEY_EFFORT_LEVELS, modelSetsEffort } from "@dougbot/client/lib/brain-advanced";
 import { errorText } from "@dougbot/client/lib/errors";
 import { can } from "@dougbot/client/lib/permissions";
-import { AUTO, apiProviderOf, isAuto, providerLabel } from "@dougbot/client/lib/providers";
+import { AUTO } from "@dougbot/client/lib/providers";
+import { fallbackModeOf, useFallbackChoices } from "@dougbot/client/lib/use-agent-fallback";
 import { useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -45,11 +33,6 @@ import { Note } from "./parts";
 /** Opens an agent's priority & fallback order screen. */
 export const openAgentFallback = (agentId: string) => router.push(`/agent-fallback/${agentId}` as never);
 
-function modeOfView(view: Pick<AgentBrain, "fallbackMode" | "accountPinned"> | undefined): AgentFallbackMode {
-  if (view?.fallbackMode) return view.fallbackMode;
-  return view?.accountPinned ? "pinned" : "inherit";
-}
-
 export function AgentFallbackScreen({ agentId }: { agentId: string }) {
   const { t } = useTranslation();
   const { orgId, org } = useOrg();
@@ -62,78 +45,17 @@ export function AgentFallbackScreen({ agentId }: { agentId: string }) {
   const agent = dir.agentById.get(agentId);
 
   const brain = useAgentBrain(orgId, agentId);
-  const detail = useAgentDetail(orgId, agentId);
-  const modelsQ = useModels();
-  const credentialsQ = useCredentials(orgId, Boolean(org && can(org, "manage_credentials")));
-  const platformQ = usePlatformKey(orgId);
-  const machinesQ = useMachines(orgId);
   const view = brain.data;
-  const aiAccountsQ = useAiAccounts(orgId, view !== undefined && mayConnectPlans(view));
-
   const [busy, setBusy] = useState(false);
-  const mode = modeOfView(view);
-  const slots = view?.fallbacks ?? [];
-  const may = !busy && view?.canEdit === true;
-
-  const models = modelsQ.data?.models ?? [];
-  const credentials = credentialsQ.data ?? [];
-  const machinesMeta = machinesQ.data ?? [];
-  const aiAccounts = aiAccountsQ.data?.accounts ?? [];
-
-  const candidates = useMemo(() => {
-    if (!view) return { apis: [], plans: [], accounts: undefined };
-    return buildFallbackCandidates(t, {
-      view,
-      agent: {
-        ...(agent?.model !== undefined ? { model: agent.model } : {}),
-        credentialId: detail.data?.credentialId ?? null,
-      },
-      models,
-      credentials,
-      platformKey: platformQ.data === true,
-      machinesMeta,
-      aiAccounts,
-      currentSlots: slots,
-    });
-  }, [
-    t,
+  const mode = fallbackModeOf(view);
+  const { models, candidates, primaryDisplay, slots } = useFallbackChoices(t, {
+    orgId,
+    agentId,
     view,
-    agent?.model,
-    detail.data?.credentialId,
-    models,
-    credentials,
-    platformQ.data,
-    machinesMeta,
-    aiAccounts,
-    slots,
-  ]);
-
-  const primaryDisplay = useMemo(() => {
-    if (!view || !agent) return null;
-    if (view.brain === "model") {
-      const credId = detail.data?.credentialId ?? null;
-      const cred =
-        (credId ? credentials.find((x) => x.id === credId) : undefined) ??
-        (credId ? view.keys?.find((x) => x.id === credId) : undefined);
-      const inferred = cred?.provider ?? apiProviderOf(agent.model, models) ?? "anthropic";
-      const modelLabel = isAuto(agent.model)
-        ? t("agentFallback.autoLabel")
-        : (models.find((m) => m.id === agent.model)?.label ?? agent.model);
-      return {
-        mark: inferred,
-        title: providerLabel(inferred),
-        subtitle: [cred?.label ?? t("agentFallback.defaultKey"), modelLabel].filter(Boolean).join(" · "),
-      };
-    }
-    const planModels = view.options.find((o) => o.kind === view.brain)?.models ?? [];
-    const modelLabel = view.effectiveModel
-      ? (planModels.find((m) => m.value === view.effectiveModel)?.label ?? view.effectiveModel)
-      : t("agentFallback.autoLabel");
-    return {
-      ...fallbackPlanDisplay(t, view.brain, view.account, candidates.accounts),
-      subtitle: [view.computer?.name ?? null, modelLabel].filter(Boolean).join(" · "),
-    };
-  }, [candidates.accounts, view, agent, detail.data?.credentialId, credentials, models, t]);
+    model: agent?.model,
+    readKeys: Boolean(org && can(org, "manage_credentials")),
+  });
+  const may = !busy && view?.canEdit === true;
 
   const allCandidates = useMemo(() => [...candidates.apis, ...candidates.plans], [candidates]);
 
@@ -147,11 +69,7 @@ export function AgentFallbackScreen({ agentId }: { agentId: string }) {
       });
       successHaptic();
       toast({ title: t("agentFallback.saved"), icon: "check" });
-      await Promise.all([
-        qc.invalidateQueries({ queryKey: keys.agentBrain(orgId, agentId) }),
-        qc.invalidateQueries({ queryKey: keys.agents(orgId) }),
-        qc.invalidateQueries({ queryKey: keys.aiStatus(orgId) }),
-      ]);
+      await refreshAgentBrain(qc, orgId, agentId);
     } catch (error) {
       errorHaptic();
       toast({ title: errorText(t, error), icon: "x" });

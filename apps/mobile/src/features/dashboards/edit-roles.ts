@@ -1,4 +1,5 @@
 import type { DashboardAudience } from "@dougbot/client";
+import { createSignal } from "@dougbot/client/lib/keyed-listeners";
 import { useSyncExternalStore } from "react";
 
 /**
@@ -15,11 +16,11 @@ export interface EditRolesPick {
 }
 
 let current: EditRolesPick | null = null;
-const listeners = new Set<() => void>();
+const listeners = createSignal();
 
 function set(next: EditRolesPick | null) {
   current = next;
-  for (const listener of listeners) listener();
+  listeners.notify();
 }
 
 export function openEditRoles(pick: EditRolesPick) {
@@ -38,13 +39,5 @@ export function closeEditRoles() {
 }
 
 export function useEditRolesPick(): EditRolesPick | null {
-  return useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener);
-      return () => {
-        listeners.delete(listener);
-      };
-    },
-    () => current,
-  );
+  return useSyncExternalStore(listeners.subscribe, () => current);
 }

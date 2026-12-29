@@ -19,17 +19,7 @@ import {
   updateCrmContact,
 } from "@dougbot/engine";
 import { z } from "@hono/zod-openapi";
-import {
-  type AppDeps,
-  body,
-  createAppRouter,
-  errors,
-  json,
-  noContent,
-  OrgParams,
-  requireSession,
-  sessionRoutes,
-} from "./context";
+import { type AppDeps, errors, OrgParams, objectBody, organizationRoutes, returns, scalar } from "./context";
 
 /** Internal CRM routes: companies, contacts, merge, CSV import/export, and WhatsApp links (`docs/adr/doug-0088-flexible-crm-boards.md`). */
 const tags = ["CRM"];
@@ -41,89 +31,89 @@ const ChatParams = OrgParams.extend({ chatId: id("chatId") });
 
 const CrmCompany = z
   .object({
-    id: z.string(),
-    name: z.string(),
-    domain: z.string().nullable(),
-    segment: z.string().nullable(),
-    notes: z.string(),
-    values: z.record(z.string(), z.unknown()),
-    ownerUserId: z.string().nullable(),
-    archivedAt: z.string().nullable(),
-    contactCount: z.number().int(),
-    cardCount: z.number().int(),
-    createdAt: z.string(),
-    updatedAt: z.string(),
+    id: scalar.text,
+    name: scalar.text,
+    domain: scalar.nullableText,
+    segment: scalar.nullableText,
+    notes: scalar.text,
+    values: z.record(scalar.text, z.unknown()),
+    ownerUserId: scalar.nullableText,
+    archivedAt: scalar.nullableText,
+    contactCount: scalar.integer,
+    cardCount: scalar.integer,
+    createdAt: scalar.text,
+    updatedAt: scalar.text,
   })
   .openapi("CrmCompany");
 
 const CrmContact = z
   .object({
-    id: z.string(),
-    companyId: z.string().nullable(),
-    companyName: z.string().nullable(),
-    name: z.string(),
-    email: z.string().nullable(),
-    phone: z.string().nullable(),
-    whatsappJid: z.string().nullable(),
-    role: z.string().nullable(),
-    source: z.string().nullable(),
-    tags: z.array(z.string()),
-    values: z.record(z.string(), z.unknown()),
-    ownerUserId: z.string().nullable(),
-    archivedAt: z.string().nullable(),
-    cardCount: z.number().int(),
-    createdAt: z.string(),
-    updatedAt: z.string(),
+    id: scalar.text,
+    companyId: scalar.nullableText,
+    companyName: scalar.nullableText,
+    name: scalar.text,
+    email: scalar.nullableText,
+    phone: scalar.nullableText,
+    whatsappJid: scalar.nullableText,
+    role: scalar.nullableText,
+    source: scalar.nullableText,
+    tags: z.array(scalar.text),
+    values: z.record(scalar.text, z.unknown()),
+    ownerUserId: scalar.nullableText,
+    archivedAt: scalar.nullableText,
+    cardCount: scalar.integer,
+    createdAt: scalar.text,
+    updatedAt: scalar.text,
   })
   .openapi("CrmContact");
 
 const CrmLinkedCard = z.object({
-  id: z.string(),
-  boardId: z.string(),
-  boardName: z.string(),
-  listId: z.string(),
-  listName: z.string(),
-  title: z.string(),
-  done: z.boolean(),
-  archivedAt: z.string().nullable(),
-  values: z.record(z.string(), z.unknown()),
-  updatedAt: z.string(),
+  id: scalar.text,
+  boardId: scalar.text,
+  boardName: scalar.text,
+  listId: scalar.text,
+  listName: scalar.text,
+  title: scalar.text,
+  done: scalar.boolean,
+  archivedAt: scalar.nullableText,
+  values: z.record(scalar.text, z.unknown()),
+  updatedAt: scalar.text,
 });
 
 const CrmLinkedWhatsAppChat = z.object({
-  id: z.string(),
-  accountId: z.string(),
-  accountLabel: z.string(),
-  jid: z.string(),
-  name: z.string(),
-  lastAt: z.string().nullable(),
-  lastText: z.string(),
+  id: scalar.text,
+  accountId: scalar.text,
+  accountLabel: scalar.text,
+  jid: scalar.text,
+  name: scalar.text,
+  lastAt: scalar.nullableText,
+  lastText: scalar.text,
 });
 
 const CrmTimelineItem = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("card_activity"),
-    id: z.string(),
-    at: z.string(),
-    boardId: z.string(),
-    boardName: z.string(),
-    cardId: z.string(),
-    cardTitle: z.string(),
+    id: scalar.text,
+    at: scalar.text,
+    boardId: scalar.text,
+    boardName: scalar.text,
+    cardId: scalar.text,
+    cardTitle: scalar.text,
     actorType: z.enum(["person", "agent", "system"]),
-    actorId: z.string(),
-    activityKind: z.string(),
-    diff: z.record(z.string(), z.unknown()),
+    actorId: scalar.text,
+    activityKind: scalar.text,
+    diff: z.record(scalar.text, z.unknown()),
   }),
   z.object({
     kind: z.literal("whatsapp_chat"),
-    id: z.string(),
-    at: z.string(),
-    chatId: z.string(),
-    accountId: z.string(),
-    accountLabel: z.string(),
-    jid: z.string(),
-    name: z.string(),
-    lastText: z.string(),
+    id: scalar.text,
+    at: scalar.text,
+    chatId: scalar.text,
+    accountId: scalar.text,
+    accountLabel: scalar.text,
+    jid: scalar.text,
+    name: scalar.text,
+    lastText: scalar.text,
   }),
 ]);
 
@@ -142,11 +132,11 @@ const CrmContactDetail = CrmContact.extend({
 const CrmWhatsAppContext = z
   .object({
     chat: z.object({
-      id: z.string(),
-      accountId: z.string(),
-      jid: z.string(),
-      name: z.string(),
-      crmContactId: z.string().nullable(),
+      id: scalar.text,
+      accountId: scalar.text,
+      jid: scalar.text,
+      name: scalar.text,
+      crmContactId: scalar.nullableText,
     }),
     contact: CrmContact.nullable(),
     company: CrmCompany.nullable(),
@@ -162,355 +152,267 @@ const boolQuery = z
   .optional();
 
 export function crmRoutes(deps: AppDeps) {
-  const app = createAppRouter(deps);
-  const endpoints = sessionRoutes(app, tags);
-  app.use("/organizations/*", requireSession(deps.auth));
+  const { app, workspace } = organizationRoutes(deps, tags);
   const { db } = deps;
   const cd: CrmDeps = { db, pubsub: deps.adapters.pubsub };
   const me = (userId: string): CrmActor => ({ type: "person", userId });
 
   // ── Companies ────────────────────────────────────────────────────────────────────────
 
-  endpoints.get(
-    "/organizations/{orgId}/crm/companies",
+  workspace.get(
+    "/crm/companies",
     {
       summary: "List CRM companies",
-      request: {
-        params: OrgParams,
-        query: z.object({
-          q: z.string().max(200).optional(),
-          archived: boolQuery,
-          limit: z.coerce.number().int().min(1).max(200).optional(),
-          offset: z.coerce.number().int().min(0).optional(),
-        }),
-      },
-      responses: {
-        200: json(z.object({ companies: z.array(CrmCompany), total: z.number().int(), hasMore: z.boolean() })),
-        ...errors,
-      },
+      query: z.object({
+        q: z.string().max(200).optional(),
+        archived: boolQuery,
+        limit: z.coerce.number().int().min(1).max(200).optional(),
+        offset: z.coerce.number().int().min(0).optional(),
+      }),
+      responses: returns.object({ companies: z.array(CrmCompany), total: scalar.integer, hasMore: scalar.boolean }),
     },
-    async (c) => {
-      const { orgId } = c.req.valid("param");
-      return c.json(await listCrmCompanies(db, me(c.get("user").id), orgId, c.req.valid("query")), 200);
-    },
+    async (c, { orgId }, userId) => c.json(await listCrmCompanies(db, me(userId), orgId, c.req.valid("query")), 200),
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/crm/companies",
+  workspace.post(
+    "/crm/companies",
     {
       summary: "Create a CRM company",
-      request: {
-        params: OrgParams,
-        body: body(
-          z.object({
-            name: z.string().min(1).max(300),
-            domain: z.string().max(200).nullable().optional(),
-            segment: z.string().max(200).nullable().optional(),
-            notes: z.string().max(40000).optional(),
-            values: z.record(z.string(), z.unknown()).optional(),
-            ownerUserId: z.string().max(120).nullable().optional(),
-          }),
-        ),
-      },
-      responses: { 201: json(CrmCompany, "Created"), ...errors },
+      body: objectBody({
+        name: z.string().min(1).max(300),
+        domain: z.string().max(200).nullable().optional(),
+        segment: z.string().max(200).nullable().optional(),
+        notes: z.string().max(40000).optional(),
+        values: z.record(scalar.text, z.unknown()).optional(),
+        ownerUserId: z.string().max(120).nullable().optional(),
+      }),
+      responses: returns.created(CrmCompany),
     },
-    async (c) => {
-      const { orgId } = c.req.valid("param");
-      return c.json(await createCrmCompany(cd, me(c.get("user").id), orgId, c.req.valid("json")), 201);
-    },
+    async (c, { orgId }, userId) => c.json(await createCrmCompany(cd, me(userId), orgId, c.req.valid("json")), 201),
   );
 
-  endpoints.get(
-    "/organizations/{orgId}/crm/companies/{companyId}",
+  workspace.get(
+    "/crm/companies/{companyId}",
     {
       summary: "Read a CRM company with linked contacts and visible cards",
-      request: { params: CompanyParams },
-      responses: { 200: json(CrmCompanyDetail), ...errors },
+      params: CompanyParams,
+      responses: returns.ok(CrmCompanyDetail),
     },
-    async (c) => {
-      const { orgId, companyId } = c.req.valid("param");
-      return c.json(await getCrmCompany(db, me(c.get("user").id), orgId, companyId), 200);
-    },
+    async (c, { orgId, companyId }, userId) => c.json(await getCrmCompany(db, me(userId), orgId, companyId), 200),
   );
 
-  endpoints.patch(
-    "/organizations/{orgId}/crm/companies/{companyId}",
+  workspace.patch(
+    "/crm/companies/{companyId}",
     {
       summary: "Update or archive a CRM company",
-      request: {
-        params: CompanyParams,
-        body: body(
-          z.object({
-            name: z.string().min(1).max(300).optional(),
-            domain: z.string().max(200).nullable().optional(),
-            segment: z.string().max(200).nullable().optional(),
-            notes: z.string().max(40000).optional(),
-            values: z.record(z.string(), z.unknown()).optional(),
-            ownerUserId: z.string().max(120).nullable().optional(),
-            archived: z.boolean().optional(),
-          }),
-        ),
-      },
-      responses: { 200: json(CrmCompany), ...errors },
+      params: CompanyParams,
+      body: objectBody({
+        name: z.string().min(1).max(300).optional(),
+        domain: z.string().max(200).nullable().optional(),
+        segment: z.string().max(200).nullable().optional(),
+        notes: z.string().max(40000).optional(),
+        values: z.record(scalar.text, z.unknown()).optional(),
+        ownerUserId: z.string().max(120).nullable().optional(),
+        archived: scalar.optionalBoolean,
+      }),
+      responses: returns.ok(CrmCompany),
     },
-    async (c) => {
-      const { orgId, companyId } = c.req.valid("param");
-      return c.json(await updateCrmCompany(cd, me(c.get("user").id), orgId, companyId, c.req.valid("json")), 200);
-    },
+    async (c, { orgId, companyId }, userId) =>
+      c.json(await updateCrmCompany(cd, me(userId), orgId, companyId, c.req.valid("json")), 200),
   );
 
-  endpoints.delete(
-    "/organizations/{orgId}/crm/companies/{companyId}",
+  workspace.delete(
+    "/crm/companies/{companyId}",
     {
       summary: "Delete a CRM company",
-      request: { params: CompanyParams },
-      responses: { 204: noContent[204], ...errors },
+      params: CompanyParams,
+      responses: returns.done,
     },
-    async (c) => {
-      const { orgId, companyId } = c.req.valid("param");
-      await deleteCrmCompany(cd, me(c.get("user").id), orgId, companyId);
+    async (c, { orgId, companyId }, userId) => {
+      await deleteCrmCompany(cd, me(userId), orgId, companyId);
       return c.body(null, 204);
     },
   );
 
   // ── Contacts ─────────────────────────────────────────────────────────────────────────
 
-  endpoints.get(
-    "/organizations/{orgId}/crm/contacts",
+  workspace.get(
+    "/crm/contacts",
     {
       summary: "List CRM contacts",
-      request: {
-        params: OrgParams,
-        query: z.object({
-          q: z.string().max(200).optional(),
-          companyId: z.uuid().optional(),
-          tag: z.string().max(80).optional(),
-          ownerUserId: z.string().max(120).optional(),
-          archived: boolQuery,
-          limit: z.coerce.number().int().min(1).max(200).optional(),
-          offset: z.coerce.number().int().min(0).optional(),
-        }),
-      },
-      responses: {
-        200: json(z.object({ contacts: z.array(CrmContact), total: z.number().int(), hasMore: z.boolean() })),
-        ...errors,
-      },
+      query: z.object({
+        q: z.string().max(200).optional(),
+        companyId: scalar.optionalUuid,
+        tag: z.string().max(80).optional(),
+        ownerUserId: z.string().max(120).optional(),
+        archived: boolQuery,
+        limit: z.coerce.number().int().min(1).max(200).optional(),
+        offset: z.coerce.number().int().min(0).optional(),
+      }),
+      responses: returns.object({ contacts: z.array(CrmContact), total: scalar.integer, hasMore: scalar.boolean }),
     },
-    async (c) => {
-      const { orgId } = c.req.valid("param");
-      return c.json(await listCrmContacts(db, me(c.get("user").id), orgId, c.req.valid("query")), 200);
-    },
+    async (c, { orgId }, userId) => c.json(await listCrmContacts(db, me(userId), orgId, c.req.valid("query")), 200),
   );
 
-  endpoints.get(
-    "/organizations/{orgId}/crm/contacts/duplicates",
+  workspace.get(
+    "/crm/contacts/duplicates",
     {
       summary: "Check for duplicate contacts by email, phone or WhatsApp JID",
-      request: {
-        params: OrgParams,
-        query: z.object({
-          email: z.string().max(254).optional(),
-          phone: z.string().max(64).optional(),
-          whatsappJid: z.string().max(160).optional(),
-          excludeId: z.uuid().optional(),
-        }),
-      },
-      responses: { 200: json(z.object({ contacts: z.array(CrmContact) })), ...errors },
+      query: z.object({
+        email: z.string().max(254).optional(),
+        phone: z.string().max(64).optional(),
+        whatsappJid: z.string().max(160).optional(),
+        excludeId: scalar.optionalUuid,
+      }),
+      responses: returns.object({ contacts: z.array(CrmContact) }),
     },
-    async (c) => {
-      const { orgId } = c.req.valid("param");
-      const contacts = await findDuplicateContacts(db, me(c.get("user").id), orgId, c.req.valid("query"));
+    async (c, { orgId }, userId) => {
+      const contacts = await findDuplicateContacts(db, me(userId), orgId, c.req.valid("query"));
       return c.json({ contacts }, 200);
     },
   );
 
-  endpoints.get(
-    "/organizations/{orgId}/crm/contacts/export.csv",
+  workspace.get(
+    "/crm/contacts/export.csv",
     {
       summary: "Export CRM contacts as CSV",
-      request: {
-        params: OrgParams,
-        query: z.object({ archived: boolQuery }),
-      },
+      query: z.object({ archived: boolQuery }),
       responses: {
         200: {
           description: "CSV export",
-          content: { "text/csv": { schema: z.string() } },
+          content: { "text/csv": { schema: scalar.text } },
         },
         ...errors,
       },
     },
-    async (c) => {
-      const { orgId } = c.req.valid("param");
-      const { filename, csv } = await exportCrmContactsCsv(db, me(c.get("user").id), orgId, c.req.valid("query"));
+    async (c, { orgId }, userId) => {
+      const { filename, csv } = await exportCrmContactsCsv(db, me(userId), orgId, c.req.valid("query"));
       c.header("Content-Type", "text/csv; charset=utf-8");
       c.header("Content-Disposition", `attachment; filename="${filename}"`);
       return c.body(csv, 200);
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/crm/contacts/import-csv",
+  workspace.post(
+    "/crm/contacts/import-csv",
     {
       summary: "Import CRM contacts from CSV",
-      request: {
-        params: OrgParams,
-        body: body(z.object({ csv: z.string().min(1).max(2_000_000), dedupe: DedupeMode.optional() })),
-      },
-      responses: {
-        200: json(
-          z.object({
-            created: z.number().int(),
-            merged: z.number().int(),
-            skipped: z.number().int(),
-            errors: z.array(z.object({ row: z.number().int(), message: z.string() })),
-          }),
-        ),
-        ...errors,
-      },
+      body: objectBody({ csv: z.string().min(1).max(2_000_000), dedupe: DedupeMode.optional() }),
+      responses: returns.object({
+        created: scalar.integer,
+        merged: scalar.integer,
+        skipped: scalar.integer,
+        errors: z.array(z.object({ row: scalar.integer, message: scalar.text })),
+      }),
     },
-    async (c) => {
-      const { orgId } = c.req.valid("param");
-      return c.json(await importCrmContactsCsv(cd, me(c.get("user").id), orgId, c.req.valid("json")), 200);
-    },
+    async (c, { orgId }, userId) => c.json(await importCrmContactsCsv(cd, me(userId), orgId, c.req.valid("json")), 200),
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/crm/contacts",
+  workspace.post(
+    "/crm/contacts",
     {
       summary: "Create a CRM contact",
-      request: {
-        params: OrgParams,
-        body: body(
-          z.object({
-            name: z.string().min(1).max(300),
-            companyId: z.uuid().nullable().optional(),
-            email: z.string().max(254).nullable().optional(),
-            phone: z.string().max(64).nullable().optional(),
-            whatsappJid: z.string().max(160).nullable().optional(),
-            role: z.string().max(200).nullable().optional(),
-            source: z.string().max(200).nullable().optional(),
-            tags: z.array(z.string().max(80)).max(30).optional(),
-            values: z.record(z.string(), z.unknown()).optional(),
-            ownerUserId: z.string().max(120).nullable().optional(),
-            dedupe: DedupeMode.optional(),
-          }),
-        ),
-      },
-      responses: { 201: json(CrmContact.extend({ merged: z.boolean().optional() }), "Created"), ...errors },
+      body: objectBody({
+        name: z.string().min(1).max(300),
+        companyId: z.uuid().nullable().optional(),
+        email: z.string().max(254).nullable().optional(),
+        phone: z.string().max(64).nullable().optional(),
+        whatsappJid: z.string().max(160).nullable().optional(),
+        role: z.string().max(200).nullable().optional(),
+        source: z.string().max(200).nullable().optional(),
+        tags: z.array(z.string().max(80)).max(30).optional(),
+        values: z.record(scalar.text, z.unknown()).optional(),
+        ownerUserId: z.string().max(120).nullable().optional(),
+        dedupe: DedupeMode.optional(),
+      }),
+      responses: returns.created(CrmContact.extend({ merged: scalar.optionalBoolean })),
     },
-    async (c) => {
-      const { orgId } = c.req.valid("param");
-      return c.json(await createCrmContact(cd, me(c.get("user").id), orgId, c.req.valid("json")), 201);
-    },
+    async (c, { orgId }, userId) => c.json(await createCrmContact(cd, me(userId), orgId, c.req.valid("json")), 201),
   );
 
-  endpoints.get(
-    "/organizations/{orgId}/crm/contacts/{contactId}",
+  workspace.get(
+    "/crm/contacts/{contactId}",
     {
       summary: "Read a CRM contact with unified timeline (visible board cards, activity, WhatsApp chats)",
-      request: { params: ContactParams },
-      responses: { 200: json(CrmContactDetail), ...errors },
+      params: ContactParams,
+      responses: returns.ok(CrmContactDetail),
     },
-    async (c) => {
-      const { orgId, contactId } = c.req.valid("param");
-      return c.json(await getCrmContact(db, me(c.get("user").id), orgId, contactId), 200);
-    },
+    async (c, { orgId, contactId }, userId) => c.json(await getCrmContact(db, me(userId), orgId, contactId), 200),
   );
 
-  endpoints.patch(
-    "/organizations/{orgId}/crm/contacts/{contactId}",
+  workspace.patch(
+    "/crm/contacts/{contactId}",
     {
       summary: "Update or archive a CRM contact",
-      request: {
-        params: ContactParams,
-        body: body(
-          z.object({
-            name: z.string().min(1).max(300).optional(),
-            companyId: z.uuid().nullable().optional(),
-            email: z.string().max(254).nullable().optional(),
-            phone: z.string().max(64).nullable().optional(),
-            whatsappJid: z.string().max(160).nullable().optional(),
-            role: z.string().max(200).nullable().optional(),
-            source: z.string().max(200).nullable().optional(),
-            tags: z.array(z.string().max(80)).max(30).optional(),
-            values: z.record(z.string(), z.unknown()).optional(),
-            ownerUserId: z.string().max(120).nullable().optional(),
-            archived: z.boolean().optional(),
-          }),
-        ),
-      },
-      responses: { 200: json(CrmContact), ...errors },
+      params: ContactParams,
+      body: objectBody({
+        name: z.string().min(1).max(300).optional(),
+        companyId: z.uuid().nullable().optional(),
+        email: z.string().max(254).nullable().optional(),
+        phone: z.string().max(64).nullable().optional(),
+        whatsappJid: z.string().max(160).nullable().optional(),
+        role: z.string().max(200).nullable().optional(),
+        source: z.string().max(200).nullable().optional(),
+        tags: z.array(z.string().max(80)).max(30).optional(),
+        values: z.record(scalar.text, z.unknown()).optional(),
+        ownerUserId: z.string().max(120).nullable().optional(),
+        archived: scalar.optionalBoolean,
+      }),
+      responses: returns.ok(CrmContact),
     },
-    async (c) => {
-      const { orgId, contactId } = c.req.valid("param");
-      return c.json(await updateCrmContact(cd, me(c.get("user").id), orgId, contactId, c.req.valid("json")), 200);
-    },
+    async (c, { orgId, contactId }, userId) =>
+      c.json(await updateCrmContact(cd, me(userId), orgId, contactId, c.req.valid("json")), 200),
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/crm/contacts/{contactId}/merge",
+  workspace.post(
+    "/crm/contacts/{contactId}/merge",
     {
       summary: "Merge this contact into targetId, repointing cards and WhatsApp conversations",
-      request: {
-        params: ContactParams,
-        body: body(z.object({ targetId: z.uuid() })),
-      },
-      responses: { 200: json(CrmContact), ...errors },
+      params: ContactParams,
+      body: objectBody({ targetId: scalar.uuid }),
+      responses: returns.ok(CrmContact),
     },
-    async (c) => {
-      const { orgId, contactId } = c.req.valid("param");
+    async (c, { orgId, contactId }, userId) => {
       const { targetId } = c.req.valid("json");
-      return c.json(await mergeCrmContacts(cd, me(c.get("user").id), orgId, contactId, targetId), 200);
+      return c.json(await mergeCrmContacts(cd, me(userId), orgId, contactId, targetId), 200);
     },
   );
 
-  endpoints.delete(
-    "/organizations/{orgId}/crm/contacts/{contactId}",
+  workspace.delete(
+    "/crm/contacts/{contactId}",
     {
       summary: "Delete a CRM contact",
-      request: { params: ContactParams },
-      responses: { 204: noContent[204], ...errors },
+      params: ContactParams,
+      responses: returns.done,
     },
-    async (c) => {
-      const { orgId, contactId } = c.req.valid("param");
-      await deleteCrmContact(cd, me(c.get("user").id), orgId, contactId);
+    async (c, { orgId, contactId }, userId) => {
+      await deleteCrmContact(cd, me(userId), orgId, contactId);
       return c.body(null, 204);
     },
   );
 
   // ── WhatsApp CRM context ─────────────────────────────────────────────────────────────
 
-  endpoints.get(
-    "/organizations/{orgId}/crm/whatsapp-chats/{chatId}",
+  workspace.get(
+    "/crm/whatsapp-chats/{chatId}",
     {
       summary: "Read CRM context, linked cards and suggested contacts for a WhatsApp chat",
-      request: { params: ChatParams },
-      responses: { 200: json(CrmWhatsAppContext), ...errors },
+      params: ChatParams,
+      responses: returns.ok(CrmWhatsAppContext),
     },
-    async (c) => {
-      const { orgId, chatId } = c.req.valid("param");
-      return c.json(await getWhatsAppChatCrm(db, me(c.get("user").id), orgId, chatId), 200);
-    },
+    async (c, { orgId, chatId }, userId) => c.json(await getWhatsAppChatCrm(db, me(userId), orgId, chatId), 200),
   );
 
-  endpoints.patch(
-    "/organizations/{orgId}/crm/whatsapp-chats/{chatId}",
+  workspace.patch(
+    "/crm/whatsapp-chats/{chatId}",
     {
       summary: "Link or unlink a WhatsApp conversation to a CRM contact",
-      request: {
-        params: ChatParams,
-        body: body(z.object({ contactId: z.uuid().nullable() })),
-      },
-      responses: { 200: json(CrmWhatsAppContext), ...errors },
+      params: ChatParams,
+      body: objectBody({ contactId: scalar.nullableUuid }),
+      responses: returns.ok(CrmWhatsAppContext),
     },
-    async (c) => {
-      const { orgId, chatId } = c.req.valid("param");
-      return c.json(
-        await linkWhatsAppChatToContact(cd, me(c.get("user").id), orgId, chatId, c.req.valid("json").contactId),
-        200,
-      );
-    },
+    async (c, { orgId, chatId }, userId) =>
+      c.json(await linkWhatsAppChatToContact(cd, me(userId), orgId, chatId, c.req.valid("json").contactId), 200),
   );
 
   return app;

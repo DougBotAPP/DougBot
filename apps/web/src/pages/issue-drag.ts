@@ -4,6 +4,7 @@ import {
   type DragEvent as ReactDragEvent,
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
+  useCallback,
   useLayoutEffect,
 } from "react";
 import {
@@ -78,7 +79,7 @@ export interface IssueDragOptions<T extends { id: string }> {
   groups: DragGroup<T>[];
   /** On the board Left and Right go across groups; in the list Up and Down go on into the next one. */
   layout: "board" | "list";
-  onDrop: (move: CardMove) => DropResult;
+  onDrop: (move: CardMove, item: T) => DropResult;
   /** Cards may also be dropped on the places outside the board marked `[data-drop-away]`. */
   away?: boolean;
   /**
@@ -191,6 +192,13 @@ export function pixelBurst(el: HTMLElement, color: string | null) {
   frame(step);
 }
 
+function dragItem<T extends { id: string }>(groups: DragGroup<T>[], id: string) {
+  for (const g of groups) {
+    const item = g.items.find((i) => i.id === id);
+    if (item) return item;
+  }
+}
+
 /** Everything that happens outside React's renders: the press, the copy, the page's listeners, the motion. */
 function createEngine<T extends { id: string }>(ctx: DragContext<IssueDragOptions<T>, Move>) {
   /** Where the cards were before the next render, to slide them from there. */
@@ -199,13 +207,7 @@ function createEngine<T extends { id: string }>(ctx: DragContext<IssueDragOption
   let after: (() => void) | null = null;
 
   const groups = () => ctx.options().groups;
-  const itemOf = (id: string) => {
-    for (const g of groups()) {
-      const item = g.items.find((i) => i.id === id);
-      if (item) return item;
-    }
-    return undefined;
-  };
+  const itemOf = (id: string) => dragItem(groups(), id);
   const itemsOf = (group: string) => groups().find((g) => g.id === group)?.items ?? [];
   const othersIn = (group: string, id: string) => itemsOf(group).filter((i) => i.id !== id);
   const indexIn = (group: string, id: string) => itemsOf(group).findIndex((i) => i.id === id);
@@ -393,7 +395,7 @@ function createEngine<T extends { id: string }>(ctx: DragContext<IssueDragOption
     flip = before;
     const item = itemOf(g.id);
     const result = item
-      ? ctx.options().onDrop({ id: g.id, from: g.from, to: g.to, index: g.index, fromIndex: g.fromIndex })
+      ? ctx.options().onDrop({ id: g.id, from: g.from, to: g.to, index: g.index, fromIndex: g.fromIndex }, item)
       : { changed: false };
     ctx.setMove(
       result.changed && item ? { kind: "held", id: g.id, from: g.from, to: g.to, index: g.index, item } : null,
@@ -459,7 +461,7 @@ function createEngine<T extends { id: string }>(ctx: DragContext<IssueDragOption
       return;
     }
     remember();
-    const result = onDrop({ id: m.id, from: m.from, to: m.to, index: m.index, fromIndex: m.fromIndex });
+    const result = onDrop({ id: m.id, from: m.from, to: m.to, index: m.index, fromIndex: m.fromIndex }, item);
     ctx.setMove(result.changed ? { kind: "held", id: m.id, from: m.from, to: m.to, index: m.index, item } : null);
     after = () => landed(m.id, m.from, m.to, result);
   }
@@ -556,16 +558,11 @@ export function useIssueDrag<T extends { id: string }>(options: IssueDragOptions
   const { root, move, live, engine } = useDragEngine(options, createEngine<T>);
   useLayoutEffect(() => engine.settle(move));
 
-  const itemOf = (id: string) => {
-    for (const g of options.groups) {
-      const item = g.items.find((i) => i.id === id);
-      if (item) return item;
-    }
-    return undefined;
-  };
-
+  const byGroup = new Map<string, T[]>();
+  for (const { id, items } of options.groups) if (!byGroup.has(id)) byGroup.set(id, items);
+  const current = move && move.kind !== "home" ? dragItem(options.groups, move.id) : undefined;
   const entries = (group: string): DragEntry<T>[] => {
-    const items = options.groups.find((g) => g.id === group)?.items ?? [];
+    const items = byGroup.get(group) ?? [];
     const card = (item: T, state?: "hidden" | "landing" | "picked"): DragEntry<T> => ({ kind: "card", item, state });
     const m = move;
     if (!m) return items.map((i) => card(i));
@@ -577,7 +574,7 @@ export function useIssueDrag<T extends { id: string }>(options: IssueDragOptions
       return withDropSpot(items, taken, card, spot, m.to === group ? m.index : null);
     }
     // Picked or just dropped: the card shows where it goes.
-    const item = itemOf(m.id) ?? (m.kind === "held" ? (m.item as T) : undefined);
+    const item = current ?? (m.kind === "held" ? (m.item as T) : undefined);
     // It shows once where it goes: the card it had there already gives way to it.
     const rest = group === m.from || group === m.to ? items.filter((i) => i.id !== m.id) : items;
     if (m.to !== group || !item) return rest.map((i) => card(i));
@@ -594,22 +591,26 @@ export function useIssueDrag<T extends { id: string }>(options: IssueDragOptions
     root,
     entries,
     /** The cards a group holds on screen (a card under the pointer still counts where it came from). */
-    count: (group: string) => entries(group).filter((e) => e.kind === "card").length,
+    count: (group: string) =>
+      move?.kind === "pick" || move?.kind === "held" ? entries(group).length : (byGroup.get(group)?.length ?? 0),
     /** A card is moving: empty groups show, each saying what a drop there does. */
     active: moving !== null,
     /** The group the moving card would land in. */
     over: moving?.to ?? null,
     /** The item under the pointer, while one is (the keys' pick moves only among the groups). */
-    dragging: move?.kind === "drag" ? (itemOf(move.id) ?? null) : null,
+    dragging: move?.kind === "drag" ? (current ?? null) : null,
     live,
     /** A card's `data-slot` in a group. */
     slot: (item: T, group: string) => slotKey(item.id, group, options.repeats),
-    card: (item: T, group: string) => ({
-      draggable: false as const,
-      onDragStart: (e: ReactDragEvent) => e.preventDefault(),
-      onPointerDown: (e: ReactPointerEvent<HTMLElement>) => engine.pointerDown(e, item, group),
-      onKeyDown: (e: ReactKeyboardEvent<HTMLElement>) => engine.keyDown(e, item, group),
-    }),
+    card: useCallback(
+      (item: T, group: string) => ({
+        draggable: false as const,
+        onDragStart: (e: ReactDragEvent) => e.preventDefault(),
+        onPointerDown: (e: ReactPointerEvent<HTMLElement>) => engine.pointerDown(e, item, group),
+        onKeyDown: (e: ReactKeyboardEvent<HTMLElement>) => engine.keyDown(e, item, group),
+      }),
+      [engine],
+    ),
   };
 }
 

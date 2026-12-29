@@ -1263,54 +1263,70 @@ export function createMachineHub(deps: MachineHubDeps) {
     const now = new Date();
     const at = now.toISOString();
     const machineId = conn.machineId;
-    const stored = load
-      ? await db
-          .select({ load: machines.load, orgId: machines.orgId, name: machines.name })
-          .from(machines)
-          .where(eq(machines.id, machineId))
-          .then(([m]) => m ?? null)
-          .catch(() => null)
-      : null;
-    const prev = stored?.load;
-    // ADR 0115: a report without the disk's figures (a runner that just started) keeps the last ones.
-    const next =
-      load && load.diskUse === undefined && prev?.diskUse !== undefined
-        ? {
-            ...load,
-            diskUse: prev.diskUse,
-            ...(prev.diskFreeGb === undefined ? {} : { diskFreeGb: prev.diskFreeGb }),
-            ...(prev.sharedGb === undefined ? {} : { sharedGb: prev.sharedGb }),
-          }
-        : load;
-    const wasWarned = prev?.diskWarned === true;
-    const use = next?.diskUse;
-    const diskWarned = use === undefined ? wasWarned : use >= DISK_WARN_USE || (wasWarned && use >= DISK_REARM_USE);
-    const changed = await db
-      .update(machines)
-      .set({
-        lastSeenAt: now,
-        online: true,
-        ...(networkTransition !== undefined ? { networkTransition } : {}),
-        ...(next ? { load: { ...next, ...(diskWarned ? { diskWarned } : {}), at } } : {}),
-        ...(browserTraffic ? { browserTraffic: { ...browserTraffic, at } } : {}),
-        ...(disks ? { disks } : {}),
-        ...(conn.kind !== "managed" ? { egress: null } : egress ? { egress: { ...egress, at } } : {}),
-      })
-      .where(and(eq(machines.id, machineId), eq(machines.connectedReplica, replicaId)))
-      .returning({ id: machines.id })
-      .catch(() => []);
-    if (!changed.length) conn.lastSeenWrite = prevWrite;
-    if (networkTransition !== undefined && changed.length && conn.orgId) {
+    const owned = and(eq(machines.id, machineId), eq(machines.connectedReplica, replicaId));
+    const status = {
+      lastSeenAt: now,
+      online: true,
+      ...(networkTransition !== undefined ? { networkTransition } : {}),
+      ...(browserTraffic ? { browserTraffic: { ...browserTraffic, at } } : {}),
+      ...(disks ? { disks } : {}),
+      ...(conn.kind !== "managed" ? { egress: null } : egress ? { egress: { ...egress, at } } : {}),
+    };
+    const use = load?.diskUse;
+    const old = machines.load;
+    const sample = load && { ...load, at };
+    // A restart can omit the disk. In the 80–85% band only the server's
+    // warning bit survives. Both cases read the row locked by UPDATE.
+    const retain =
+      use === undefined
+        ? sql`jsonb_strip_nulls(jsonb_build_object('diskWarned', ${old}->'diskWarned',
+        'diskUse', ${old}->'diskUse', 'diskFreeGb', ${old}->'diskFreeGb', 'sharedGb', ${old}->'sharedGb'))`
+        : sql`jsonb_strip_nulls(jsonb_build_object('diskWarned', ${old}->'diskWarned'))`;
+    const update = () => {
+      if (!sample || use === undefined || use < DISK_WARN_USE) {
+        const next =
+          !sample || (use !== undefined && use < DISK_REARM_USE)
+            ? sample
+            : sql`${JSON.stringify(sample)}::jsonb || ${retain}`;
+        return db
+          .update(machines)
+          .set({ ...status, load: next })
+          .where(owned)
+          .returning({ alert: sql`false` });
+      }
+      // Only a high sample needs the prior bit back. Lock it before the
+      // write so simultaneous reports cannot both warn (ADR 0115).
+      const previous = db
+        .$with("previous")
+        .as(db.select({ load: machines.load }).from(machines).where(owned).for("update"));
+      return db
+        .with(previous)
+        .update(machines)
+        .set({ ...status, load: { ...sample, diskWarned: true } })
+        .from(previous)
+        .where(owned)
+        .returning({
+          orgId: machines.orgId,
+          name: machines.name,
+          alert: sql<boolean>`${previous.load}->'diskWarned' is distinct from 'true'::jsonb`,
+        });
+    };
+    const [changed] = await update().catch(() => []);
+    if (!changed) {
+      conn.lastSeenWrite = prevWrite;
+      return;
+    }
+    if (networkTransition !== undefined && conn.orgId) {
       await publishMachineUpdated(pubsub, conn.orgId, machineId, { networkTransition });
     }
-    if (egress && changed.length && conn.orgId) {
+    if (egress && conn.orgId) {
       await publishMachineUpdated(pubsub, conn.orgId, machineId, { egress: egress.ip ? { ...egress, at } : null });
     }
-    if (stored && diskWarned && !wasWarned && use !== undefined) {
+    if ("orgId" in changed && changed.alert && load?.diskUse !== undefined) {
       await notifyComputerDiskFull(
         { db, pubsub },
-        { id: machineId, orgId: stored.orgId, name: stored.name },
-        { diskUse: use, ...(next?.diskFreeGb === undefined ? {} : { diskFreeGb: next.diskFreeGb }) },
+        { id: machineId, orgId: changed.orgId, name: changed.name },
+        { diskUse: load.diskUse, ...(load.diskFreeGb === undefined ? {} : { diskFreeGb: load.diskFreeGb }) },
         now,
       ).catch((error) => deps.log?.warn("disk warning failed", { machineId, error: String(error) }));
     }

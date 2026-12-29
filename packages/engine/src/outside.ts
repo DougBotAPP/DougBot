@@ -1,9 +1,12 @@
-import { and, desc, type Executor, eq, inArray, isNull, or, schema, sql } from "@dougbot/db";
-import { type AuthorityRun, fedByRoutine, type RunAuthority, runAuthority, transcriptKeys } from "./authority";
-import { caches, cachesEnabled, hasOrgResource } from "./cache";
-import { inSessionSql, sessionWindowAt } from "./conversation-sessions";
-import { ownTypedSql } from "./message-origin";
+import { and, desc, type Executor, eq, inArray, isNull, or, prepareSql, rowsOf, schema, sql } from "@dougbot/db";
+import { type AuthorityRun, fedByRoutine, type RunAuthority, runAuthority, runsFedByRoutine } from "./authority";
+import { caches, cachesEnabled, preparedFor } from "./cache";
+import { sessionInstant, sessionRangeTime, sessionWindowAt, sessionWindowsFor } from "./conversation-sessions";
+import { groupBy } from "./groups";
+import { markedOutside, ownTypedSql } from "./message-origin";
 import { postedBySql } from "./message-place";
+import { mayHaveRows } from "./org-rows";
+import { UUID } from "./uuid";
 
 const { agentRuns, agentRunSteps, messages } = schema;
 
@@ -18,100 +21,102 @@ export type OutsideRun = AuthorityRun;
 /** How many of a channel's newest top-level messages count as a top-level run's conversation (`runReadOutside`). */
 const CONVERSATION_WINDOW = 30;
 
-/**
- * What a run read before it started, fixed for the run: a routine's reading feeds it, or its conversation relays
- * outside content (a message with `meta.readOutside` that woke it, in its thread, or among the channel's newest
- * top-level messages, which a thread's run reads too).
- */
+type Trigger = Pick<typeof messages.$inferSelect, "meta" | "channelId" | "createdAt" | "threadId">;
+type Candidate = { id: string; triggerMessageId: string; trigger: Trigger; iso?: string };
+
+// Each trigger gets its own limit. Test the mark on the selected row itself,
+// since a partitioned message id need not be unique across timestamps.
+const outsideHistory = preparedFor((db) =>
+  prepareSql(
+    db,
+    "outside_history",
+    sql`
+  select t.run as id from jsonb_to_recordset(${sql.placeholder("items")}::jsonb)
+    t(run uuid,trigger_id uuid,channel uuid,at_time timestamptz,thread uuid,ranges jsonb)
+  where exists (
+    select from (
+      select meta from ${messages}
+      where org_id=${sql.placeholder("orgId")} and channel_id=t.channel and deleted_at is null and thread_id is null
+        and ${postedBySql(messages, { createdAt: sql`t.at_time`, id: sql`t.trigger_id` })}
+        and (t.ranges is null or agent_run_id=t.run or exists (
+          select from jsonb_to_recordset(t.ranges) s(lo timestamptz,hi timestamptz,skip uuid[],late uuid[])
+          where (${sessionRangeTime()}) or (cardinality(s.late)>0 and ${sessionRangeTime(true)})
+        ))
+      order by created_at desc,id desc limit ${CONVERSATION_WINDOW}
+    ) recent where meta->>'readOutside'='true'
+  ) or (t.thread is not null and exists (
+    select from ${messages} where org_id=${sql.placeholder("orgId")} and channel_id=t.channel
+      and deleted_at is null and (id=t.thread or thread_id=t.thread) and meta->>'readOutside'='true'
+  ))`,
+  ),
+);
+
+async function markedHistory(db: Executor, orgId: string, candidates: Candidate[]) {
+  if (!candidates.length || !(await mayHaveRows(db, orgId, "readOutsideMessages"))) return [];
+  const windows =
+    candidates.length === 1
+      ? null
+      : await sessionWindowsFor(
+          db,
+          orgId,
+          candidates.map(({ id, trigger, iso }) => ({
+            id,
+            channelId: trigger.channelId,
+            createdAt: trigger.createdAt,
+            iso,
+          })),
+        );
+  const items = [];
+  for (const { id, triggerMessageId, trigger } of candidates) {
+    const w = windows ? windows.get(id) : await sessionWindowAt(db, orgId, trigger.channelId, trigger.createdAt, id);
+    const ranges = w
+      ? [
+          { lo: w.fromIso ?? w.from.toISOString(), hi: w.untilIso ?? "infinity", skip: w.held, late: w.late },
+          ...w.spans.map((s) => ({ lo: s.from, hi: s.until, skip: s.skip, late: s.late })),
+        ]
+      : undefined;
+    items.push({
+      run: id,
+      trigger_id: triggerMessageId,
+      at_time: trigger.createdAt,
+      channel: trigger.channelId,
+      thread: trigger.threadId,
+      ranges,
+    });
+  }
+  return rowsOf<{ id: string }>(await outsideHistory(db).execute({ orgId, items: JSON.stringify(items) }));
+}
+
 async function conversationReadOutside(
   db: Executor,
   run: OutsideRun,
   authority?: RunAuthority,
-  preloadedTrigger?: {
-    meta: Record<string, unknown>;
-    threadId: string | null;
-    channelId: string;
-    createdAt: Date;
-  } | null,
-): Promise<boolean> {
+  preloaded?: Trigger | null,
+) {
   if (fedByRoutine(authority ?? (await runAuthority(db, run)))) return true;
-  const trigger =
-    preloadedTrigger ??
-    (
-      await db
-        .select({
-          meta: messages.meta,
-          threadId: messages.threadId,
-          channelId: messages.channelId,
-          createdAt: messages.createdAt,
-        })
+  const triggers = preloaded
+    ? [preloaded]
+    : await db
+        .select(triggerFields)
         .from(messages)
         .where(and(eq(messages.orgId, run.orgId), eq(messages.id, run.triggerMessageId)))
-    )[0];
-  if (!trigger) return false;
-  if (trigger.meta.readOutside === true) return true;
-  if (cachesEnabled()) {
-    const key = `${run.orgId}:readOutsideMessages`;
-    const cached = caches.orgResources.get(key) as boolean | undefined;
-    if (cached === false) return false;
-    if (cached === undefined && !("rollback" in db)) {
-      const anyOutside = await hasOrgResource(run.orgId, "readOutsideMessages", async () => {
-        const [row] = await db
-          .select({ id: messages.id })
-          .from(messages)
-          .where(
-            and(
-              eq(messages.orgId, run.orgId),
-              isNull(messages.deletedAt),
-              sql`${messages.meta}->>'readOutside' = 'true'`,
-            ),
-          )
-          .limit(1);
-        return Boolean(row);
-      });
-      if (!anyOutside) return false;
-    }
-  }
-  // "Nova sessão" (docs/adr/doug-0056-conversation-sessions.md): a run reads only the session current when its trigger
-  // came (`buildRunContext`), so only what it reads counts here; an outside read before the boundary is out of its
-  // context and can't steer it (ADR 0117 as amended 2026-11-30).
-  const session = await sessionWindowAt(db, run.orgId, trigger.channelId, trigger.createdAt, run.id).catch(() => null);
-  const topLevel = inArray(
-    messages.id,
-    db
-      .select({ id: messages.id })
-      .from(messages)
-      .where(
-        and(
-          eq(messages.orgId, run.orgId),
-          eq(messages.channelId, trigger.channelId),
-          isNull(messages.threadId),
-          // What its context reads (`buildRunContext`).
-          postedBySql(messages, { createdAt: trigger.createdAt, id: run.triggerMessageId }),
-          ...(session ? [inSessionSql(session, run.id)] : []),
-        ),
-      )
-      .orderBy(desc(messages.createdAt))
-      .limit(CONVERSATION_WINDOW),
+        .limit(2);
+  if (triggers.length > 1) return true;
+  const [trigger] = triggers;
+  return (
+    !!trigger &&
+    (markedOutside(trigger.meta) ||
+      (await markedHistory(db, run.orgId, [{ id: run.id, triggerMessageId: run.triggerMessageId, trigger }])).length >
+        0)
   );
-  const inConversation = trigger.threadId
-    ? or(eq(messages.id, trigger.threadId), eq(messages.threadId, trigger.threadId), topLevel)
-    : topLevel;
-  const [marked] = await db
-    .select({ id: messages.id })
-    .from(messages)
-    .where(
-      and(
-        eq(messages.orgId, run.orgId),
-        eq(messages.channelId, trigger.channelId),
-        isNull(messages.deletedAt),
-        sql`${messages.meta}->>'readOutside' = 'true'`,
-        inConversation,
-      ),
-    )
-    .limit(1);
-  return Boolean(marked);
 }
+
+const triggerFields = {
+  meta: messages.meta,
+  channelId: messages.channelId,
+  createdAt: messages.createdAt,
+  threadId: messages.threadId,
+};
 
 /** Per run, once: what `conversationReadOutside` found (a run's conversation before it is fixed). */
 export interface OutsideMemo {
@@ -133,37 +138,43 @@ export async function runReadOutside(
   memo: OutsideMemo = {},
   options: {
     skipStepRead?: boolean;
-    /** A tool-result check made alongside this run's header in the same transaction. */
-    stepOutside?: boolean;
-    trigger?: { meta: Record<string, unknown>; threadId: string | null; channelId: string; createdAt: Date } | null;
+    trigger?: Trigger | null;
   } = {},
 ): Promise<boolean> {
   const key = `${run.orgId}:${run.id}`;
-  if (caches.readOutsideRuns.get(key)) return true;
-  let read = options.skipStepRead ? false : await readOutsideItself(db, run, options.stepOutside);
+  if (cachesEnabled(db) && caches.readOutsideRuns.get(key)) return true;
+  let read = harnessOutside(run.transcript) || (!options.skipStepRead && (await stepReadOutside(db, run)));
   if (!read) {
     memo.conversation ??= await conversationReadOutside(db, run, authority, options.trigger);
     read = memo.conversation;
   }
-  if (read && cachesEnabled()) caches.readOutsideRuns.set(key, true);
+  if (read && cachesEnabled(db)) caches.readOutsideRuns.set(key, true);
   return read;
 }
 
-/** What the run read with its own calls, its conversation aside. */
-async function readOutsideItself(db: Executor, run: OutsideRun, stepOutside?: boolean): Promise<boolean> {
-  const tried = run.transcript?.harnessTried;
-  return (
-    (Array.isArray(tried) && tried.some((l) => typeof l === "string" && HARNESS_OUTSIDE.test(l))) ||
-    (stepOutside ?? stepReadOutside(db, run))
-  );
+const outsideLine = (line: unknown) => typeof line === "string" && HARNESS_OUTSIDE.test(line);
+
+function harnessOutside(transcript: OutsideRun["transcript"]) {
+  const tried = transcript?.harnessTried;
+  return transcript?.harnessReadOutside === true || (Array.isArray(tried) && tried.some(outsideLine));
 }
 
-function outsideSteps(db: Executor, runId: string | typeof agentRuns.id) {
+/** The judge gets twenty lines. A new read or one evicted from an older transcript stays marked. */
+export function recordHarnessCall(t: { harnessTried?: string[]; harnessReadOutside?: true }, line: string) {
+  t.harnessTried ??= [];
+  const tried = t.harnessTried;
+  tried.push(line);
+  const dropped = tried.length > 20 && tried.splice(0, tried.length - 20).some(outsideLine);
+  if (dropped || outsideLine(line)) t.harnessReadOutside = true;
+}
+
+function outsideSteps(db: Executor, orgId: string | typeof agentRuns.orgId, runId: string | typeof agentRuns.id) {
   return db
     .select({ id: agentRunSteps.id })
     .from(agentRunSteps)
     .where(
       and(
+        eq(agentRunSteps.orgId, orgId),
         eq(agentRunSteps.runId, runId),
         eq(agentRunSteps.kind, "tool_result"),
         sql`${agentRunSteps.data}->'data'->>'outside' = 'true'`,
@@ -172,54 +183,104 @@ function outsideSteps(db: Executor, runId: string | typeof agentRuns.id) {
 }
 
 async function stepReadOutside(db: Executor, run: OutsideRun): Promise<boolean> {
-  const [step] = await outsideSteps(db, run.id).limit(1);
+  const [step] = await outsideSteps(db, run.orgId, run.id).limit(1);
   return Boolean(step);
 }
 
-/** `readOutsideItself` by the tool context's run id: unlike `runReadOutside`, a person's new message starts clean. */
+// A known computer read needs neither the tool steps nor its potentially large call log.
+// Keep the seed array behind a scalar subquery so the plan is reusable across batch sizes.
+const runEvidence = preparedFor((db) =>
+  prepareSql(
+    db,
+    "outside_run_evidence",
+    sql`
+  select id, trigger_message_id as "triggerMessageId", background, channel_id as "channelId",
+    case when t."harnessReadOutside" = 'true'::jsonb then true
+         else exists (${outsideSteps(db, agentRuns.orgId, agentRuns.id)}) end as "direct",
+    case when t."harnessReadOutside" is distinct from 'true'::jsonb then
+      ${sessionInstant(sql`${agentRuns.createdAt}`)} end as iso,
+    case when t."harnessReadOutside" is distinct from 'true'::jsonb then
+      jsonb_build_object('steeredBy', t."steeredBy", 'harnessTried', t."harnessTried") end as transcript
+  from ${agentRuns}
+  left join lateral jsonb_to_record(transcript)
+      t("steeredBy" jsonb,"harnessReadOutside" jsonb,"harnessTried" jsonb) on true
+  where org_id=${sql.placeholder("orgId")} and id=any((select ${sql.placeholder("ids")}::uuid[])::uuid[])`,
+  ),
+);
+
+type RunEvidence = Omit<OutsideRun, "orgId"> & { channelId: string; iso: string | null; direct: boolean };
+
+async function outsideRuns(db: Executor, orgId: string, ids: string[]) {
+  const unique = [...new Set(ids.filter((id) => UUID.test(id)).map((id) => id.toLowerCase()))];
+  if (!unique.length) return [];
+  return rowsOf<RunEvidence>(await runEvidence(db).execute({ orgId, ids: `{${unique.join(",")}}` }));
+}
+
+/** A fresh request from a person counts only the run's own tools and computer calls. */
 export async function runItselfReadOutside(db: Executor, orgId: string, runId: string): Promise<boolean> {
-  const run = await outsideRun(db, orgId, runId);
-  return run ? readOutsideItself(db, run) : false;
+  const [run] = await outsideRuns(db, orgId, [runId]);
+  return !!run && (run.direct || harnessOutside(run.transcript));
 }
 
-/** `runReadOutside` by the tool context's run id (false when the run is gone). */
 export async function runReadOutsideById(db: Executor, orgId: string, runId: string): Promise<boolean> {
-  const run = await outsideRun(db, orgId, runId);
-  return run ? runReadOutside(db, run) : false;
+  return (await runsReadingOutside(db, orgId, [runId])).size > 0;
 }
 
-const outsideFields = () => ({
-  id: agentRuns.id,
-  orgId: agentRuns.orgId,
-  triggerMessageId: agentRuns.triggerMessageId,
-  background: agentRuns.background,
-  transcript: transcriptKeys("steeredBy", "harnessTried"),
-});
-
-async function outsideRun(db: Executor, orgId: string, runId: string) {
-  if (!/^[0-9a-f-]{36}$/i.test(runId)) return null;
-  const [run] = await db
-    .select(outsideFields())
-    .from(agentRuns)
-    .where(and(eq(agentRuns.orgId, orgId), eq(agentRuns.id, runId)));
-  return run ?? null;
-}
-
-/** Closed runs returning together. Each keeps its own authority, session and conversation check. */
+/** Resolve immutable parent links together. Keep each run's own conversation limit,
+ * session, steering and thread, even when several agents answered the same request. */
 export async function runsReadingOutside(db: Executor, orgId: string, ids: string[]) {
   const found = new Set<string>();
-  const unique = [...new Set(ids)];
-  if (!unique.length) return found;
-  const runs = await db
-    .select({
-      ...outsideFields(),
-      stepOutside: sql<boolean>`exists (${outsideSteps(db, agentRuns.id)})`,
-    })
-    .from(agentRuns)
-    .where(and(eq(agentRuns.orgId, orgId), inArray(agentRuns.id, unique)));
-  for (const run of runs) {
-    if (await runReadOutside(db, run, undefined, {}, { stepOutside: run.stepOutside })) found.add(run.id);
+  const cache = cachesEnabled(db);
+  const pending = (await outsideRuns(db, orgId, ids)).filter((run) => {
+    if (
+      !run.background &&
+      !run.direct &&
+      !harnessOutside(run.transcript) &&
+      !(cache && caches.readOutsideRuns.get(`${orgId}:${run.id}`))
+    )
+      return true;
+    found.add(run.id);
+    return false;
+  });
+  if (pending.length) {
+    const triggers = groupBy(
+      await db
+        .select({
+          ...triggerFields,
+          id: messages.id,
+          authorType: messages.authorType,
+          authorUserId: messages.authorUserId,
+          agentRunId: messages.agentRunId,
+          origin: messages.origin,
+        })
+        .from(messages)
+        .where(
+          and(eq(messages.orgId, orgId), inArray(messages.id, [...new Set(pending.map((r) => r.triggerMessageId))])),
+        ),
+      (m) => m.id,
+    );
+    const candidates = pending.flatMap((run) => {
+      const matches = triggers.get(run.triggerMessageId);
+      const trigger = matches?.[0];
+      if (!trigger) return [];
+      // A partitioned id can name two rows. Neither proves that the input was clean.
+      if ((matches?.length ?? 0) > 1 || markedOutside(trigger.meta)) {
+        found.add(run.id);
+        return [];
+      }
+      return [
+        { ...run, orgId, trigger, iso: trigger.channelId === run.channelId ? (run.iso ?? undefined) : undefined },
+      ];
+    });
+    for (const id of await runsFedByRoutine(db, orgId, candidates)) found.add(id);
+    for (const { id } of await markedHistory(
+      db,
+      orgId,
+      candidates.filter((r) => !found.has(r.id)),
+    ))
+      found.add(id);
   }
+  if (cache) for (const id of found) caches.readOutsideRuns.set(`${orgId}:${id}`, true);
   return found;
 }
 
@@ -302,9 +363,11 @@ function hostsIn(text: string, anyTld = false): string[] {
 }
 
 /** Whether `text` holds an email address or a phone number: someone's contact details. */
-export const hasContact = (text: string) =>
-  [...text.matchAll(EMAIL)].length > 0 ||
-  [...text.replace(EMAIL, " ").matchAll(PHONE)].some((m) => digits(m[0]).length >= 8);
+export function hasContact(text: string) {
+  if (text.search(EMAIL) >= 0) return true;
+  for (const match of text.matchAll(PHONE)) if (digits(match[0]).length >= 8) return true;
+  return false;
+}
 
 /**
  * The first address in `text` (a URL's host, a bare domain, an IP address, an email address, an @handle, a phone
@@ -319,11 +382,15 @@ export function unaskedDestination(text: string, words: string): string | null {
     ...hostsIn(said, true),
     ...[...said.matchAll(EMAIL)].map((m) => (m[1] ?? "").toLowerCase()),
   ]);
-  const hostSaid = (host: string) => [...saidHosts].some((h) => host === h || host.endsWith(`.${h}`));
-  const saidEmails = new Set([...said.matchAll(EMAIL)].map((m) => m[0].toLowerCase()));
-  for (const m of rule.matchAll(EMAIL)) {
-    if (!saidEmails.has(m[0].toLowerCase()) && !hostSaid((m[1] ?? "").toLowerCase())) return m[0];
+  // Every email already contributed its domain. Only full label suffixes can match.
+  function hostSaid(host: string) {
+    for (let i = 0; ; ) {
+      if (saidHosts.has(host.slice(i))) return true;
+      i = host.indexOf(".", i) + 1;
+      if (!i) return false;
+    }
   }
+  for (const m of rule.matchAll(EMAIL)) if (!hostSaid((m[1] ?? "").toLowerCase())) return m[0];
   for (const host of hostsIn(rule)) if (!hostSaid(host)) return host;
   const noEmails = rule.replace(EMAIL, " ");
   const saidNames = new Set(said.toLowerCase().split(/[^\w-]+/));

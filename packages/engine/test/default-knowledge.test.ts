@@ -24,7 +24,7 @@ import {
   withMatchingDefaultKnowledge,
 } from "../src";
 import { cliAgent, post, scriptedCli, statusOf } from "./cli-session-fixtures";
-import { type Fixture, setup } from "./fixtures";
+import { type Fixture, setupEach } from "./fixtures";
 
 /**
  * What the model reads as the API brain sends it: the system, then the turn's notes after the trigger, where the skills
@@ -36,12 +36,7 @@ const promptOf = (request: ModelRequest | undefined) => {
   return [systemText(sent.system), JSON.stringify(sent.messages.at(-1)?.content ?? "")].join("\n\n");
 };
 
-let f: Fixture;
-afterEach(async () => {
-  const current = f;
-  f = undefined as unknown as Fixture;
-  await current?.close();
-});
+const setup = setupEach(afterEach);
 
 const SCRAPING_PROMPTS = [
   "extrai todos os produtos de https://loja.com.br",
@@ -68,13 +63,13 @@ const OTHER_PROMPTS = [
 ];
 
 /** The tool results of every run, in order. */
-const toolResults = async () =>
+const toolResults = async (f: Fixture) =>
   (await f.db.select().from(schema.agentRunSteps))
     .filter((s) => s.kind === "tool_result")
     .map((s) => s.data as { name: string; content: string; isError: boolean });
 
 /** A workspace skill with this slug, on for the fixture's agent. */
-async function workspaceSkill(slug: string, body = "Regras do workspace para coletar.") {
+async function workspaceSkill(f: Fixture, slug: string, body = "Regras do workspace para coletar.") {
   const [s] = await f.db
     .insert(schema.skills)
     .values({ orgId: f.org.id, slug, name: slug, description: "Do workspace.", body, source: "custom" } as never)
@@ -182,7 +177,7 @@ describe("merging with the workspace's skills", () => {
 describe("the skill tools", () => {
   test("any agent with skills:read loads it with no skill installed; it is never a workspace skill", async () => {
     let step = 0;
-    f = await setup({
+    const f = await setup({
       skillTools: true,
       reply: () => {
         step++;
@@ -214,7 +209,7 @@ describe("the skill tools", () => {
     expect(prompt).toContain("# Skills for this request");
     expect(prompt).toContain("- web-scraping:");
 
-    const [loaded, file, update] = await toolResults();
+    const [loaded, file, update] = await toolResults(f);
     expect(loaded).toMatchObject({ name: "load_skill", isError: false });
     expect(loaded?.content).toContain('Built-in knowledge "web-scraping" loaded.');
     expect(loaded?.content).toContain("## Integração com o DougBot");
@@ -235,14 +230,14 @@ describe("the skill tools", () => {
 
   test("a workspace skill named web-scraping wins on load_skill and in the list", async () => {
     let step = 0;
-    f = await setup({
+    const f = await setup({
       skillTools: true,
       reply: () =>
         ++step === 1
           ? { chunks: [], toolUses: [{ name: "load_skill", input: { name: "web-scraping" } }] }
           : { chunks: ["ok"] },
     });
-    await workspaceSkill("web-scraping");
+    await workspaceSkill(f, "web-scraping");
     await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
       body: "@dev raspa os preços da loja https://loja.example",
     });
@@ -250,14 +245,14 @@ describe("the skill tools", () => {
     const prompt = systemText(f.provider.calls[0]?.request.system ?? "");
     expect(prompt.match(/^- web-scraping:/gm)?.length).toBe(1);
     expect(prompt).toContain("- web-scraping: Do workspace.");
-    const [loaded] = await toolResults();
+    const [loaded] = await toolResults(f);
     expect(loaded?.content).toContain('Skill "web-scraping" (v1) loaded.');
     expect(loaded?.content).toContain("Regras do workspace para coletar.");
     expect(loaded?.content).not.toContain("Built-in knowledge");
   });
 
   test("without skills:read there is no load_skill, so no built-in knowledge", async () => {
-    f = await setup({ skillTools: true, reply: () => ({ chunks: ["ok"] }) });
+    const f = await setup({ skillTools: true, reply: () => ({ chunks: ["ok"] }) });
     await setAgentScopes(f.db, f.owner.id, f.org.id, f.agent.id, [{ connectionId: null, scope: "drive:read" }]);
     await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
       body: "@dev raspa os preços da loja https://loja.example",
@@ -271,7 +266,7 @@ describe("the skill tools", () => {
 
 describe("in a run", () => {
   test("an API run lists it only when the conversation calls for it, a follow-up included", async () => {
-    f = await setup({ skillTools: true, reply: () => ({ chunks: ["ok"] }) });
+    const f = await setup({ skillTools: true, reply: () => ({ chunks: ["ok"] }) });
     const say = async (body: string) => {
       await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, { body });
       await drainOutbox(f.db, f.handlers);
@@ -287,7 +282,7 @@ describe("in a run", () => {
   });
 
   test("a CLI session gets it as a skill folder, and a line in the turn only when the words call for it", async () => {
-    f = await setup({ chatTools: true, skillTools: true });
+    const f = await setup({ chatTools: true, skillTools: true });
     await cliAgent(f, { model: "auto" });
     const { brain, seen } = scriptedCli(() => [{ type: "done", text: "ok" }]);
     const handlers = createJobHandlers({
@@ -397,7 +392,7 @@ describe("image and video direction", () => {
 
   test("a plain agent can read the direction behind a short request without installing anything", async () => {
     let step = 0;
-    f = await setup({
+    const f = await setup({
       skillTools: true,
       reply: () =>
         ++step === 1
@@ -409,7 +404,7 @@ describe("image and video direction", () => {
     const first = promptOf(f.provider.calls[0]?.request);
     expect(first).toContain(`- ${guide.slug}:`);
     expect(first).not.toContain("- video-frame-craft:");
-    expect((await toolResults())[0]?.content).toContain(guide.body);
+    expect((await toolResults(f))[0]?.content).toContain(guide.body);
     expect(await enabledSkills(f.db, f.org.id, f.agent.id)).toEqual([]);
   });
 });
@@ -471,11 +466,11 @@ describe("video frame craft triggers and delivery", () => {
   });
 
   test("98 enabled DB skills plus standing video workspace keeps video-frame-craft inside SKILLS_MAX_PER_AGENT and preserves # Available skills", async () => {
-    f = await setup({ chatTools: true, skillTools: true });
+    const f = await setup({ chatTools: true, skillTools: true });
     await cliAgent(f, { model: "auto" });
     await f.db.update(schema.agents).set({ role: "Editora de vídeo" }).where(eq(schema.agents.id, f.agent.id));
     for (let i = 0; i < 98; i++) {
-      await workspaceSkill(`studio-skill-${String(i).padStart(2, "0")}`, `Regra ${i}.`);
+      await workspaceSkill(f, `studio-skill-${String(i).padStart(2, "0")}`, `Regra ${i}.`);
     }
     const { brain, seen } = scriptedCli(() => [{ type: "done", text: "ok" }]);
     const handlers = createJobHandlers({

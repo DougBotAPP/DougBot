@@ -1,7 +1,7 @@
 // The server's performance benchmark (`bun run bench:perf`): eight numbers for one busy workspace, measured through
 // the real code. The server runs in a process of its own, wired as `start.ts` wires it (the Hono app, Better Auth,
 // the realtime sockets, the workers and their outbox pump, the per-process caches), on the built-in database (PGlite,
-// in memory, taking the event loop's turns as the built-in database does: `takeTurns`), with a model provider that
+// in memory, taking the event loop's turns as the built-in database does: `FairPGlite`), with a model provider that
 // answers at once and the fake judge. The load comes from this process, over
 // real HTTP and WebSocket on 127.0.0.1, so its own work never counts as the server's. Nothing leaves the machine: the
 // server refuses any request to an address that isn't this machine's, and no real credential is read.
@@ -34,7 +34,6 @@
 import { cpus, freemem, loadavg, totalmem } from "node:os";
 import { monitorEventLoopDelay } from "node:perf_hooks";
 import type { ModelProvider, ModelRequest } from "@dougbot/providers";
-import type { PGlite, QueryOptions, Transaction } from "@electric-sql/pglite";
 
 const ORIGIN = "http://localhost:3000";
 const PASSWORD = "correct horse battery staple";
@@ -131,52 +130,6 @@ function guardNetwork() {
   return blocked;
 }
 
-/**
- * The built-in database's turns (`FolderPGlite` in packages/db/src/pglite.ts, which `start.ts` opens): each query and
- * transaction starts a turn of the event loop after the one before it, and so does each query inside a transaction.
- * The tests' in-memory PGlite answers within the same turn, so a chain of queries would hold every timer and socket of
- * the server until its last one, which the built-in database never does. While PGlite starts, its own queries (its
- * types) and any made meanwhile run as they come, as the built-in database's do: queued, the first one would wait for
- * a start that waits for the queries behind it.
- */
-function takeTurns(pg: PGlite) {
-  const nextTurn = () => new Promise<void>((resolve) => setImmediate(resolve));
-  let last: Promise<unknown> = Promise.resolve();
-  let started = false;
-  pg.waitReady.then(
-    () => {
-      started = true;
-    },
-    () => undefined,
-  );
-  const inTurn = <T>(work: () => Promise<T>): Promise<T> => {
-    if (!started) return work();
-    const run = last.then(nextTurn).then(work);
-    last = run.catch(() => undefined);
-    return run;
-  };
-  const query = pg.query.bind(pg);
-  const exec = pg.exec.bind(pg);
-  const transaction = pg.transaction.bind(pg);
-  Object.assign(pg, {
-    query: <T>(q: string, p?: unknown[], o?: QueryOptions) => inTurn(() => query<T>(q, p, o)),
-    exec: (q: string, o?: QueryOptions) => inTurn(() => exec(q, o)),
-    transaction: <T>(callback: (tx: Transaction) => Promise<T>) =>
-      inTurn(() =>
-        transaction((tx) =>
-          callback(
-            Object.create(tx, {
-              query: {
-                value: <R>(q: string, p?: unknown[], o?: QueryOptions) => nextTurn().then(() => tx.query<R>(q, p, o)),
-              },
-              exec: { value: (q: string, o?: QueryOptions) => nextTurn().then(() => tx.exec(q, o)) },
-            }) as Transaction,
-          ),
-        ),
-      ),
-  });
-}
-
 const REPLY = "Certo, vou olhar isso agora e já te digo o que encontrei no relatório de ontem, com os números.";
 
 /**
@@ -212,101 +165,36 @@ async function serve(mode: Mode) {
   const plan = PLANS[mode];
   const blocked = guardNetwork();
   // Imported after the guard, so a module that keeps `fetch` when it loads keeps the guarded one.
-  const adaptersPkg = await import("@dougbot/adapters");
-  const { loadConfig } = await import("@dougbot/config");
-  const { ensureMessagePartitions, queryTotals } = await import("@dougbot/db");
-  const { createTestDatabase } = await import("@dougbot/db/testing");
+  const { benchmarkServer } = await import("./benchmark-server");
+  const { queryTotals } = await import("@dougbot/db");
   const enginePkg = await import("@dougbot/engine");
-  const { PROVIDER_IDS } = await import("@dougbot/providers");
-  const { createApp } = await import("../src/app");
-  const { createAuth } = await import("../src/auth");
-  const { buildEngine } = await import("../src/engine");
   const { createRouteTimings } = await import("../src/http/route-timings");
-  const { createLogger } = await import("../src/logger");
   const { createLiveSockets } = await import("../src/realtime/live");
   const { createMachineSockets } = await import("../src/realtime/machines");
   const { createStreamSockets } = await import("../src/realtime/streams");
   const { createRealtime } = await import("../src/realtime/ws");
-  const { applyBootSwitches } = await import("../src/start");
   const { startWorkers } = await import("../src/workers");
 
-  const { db, close, pglite } = await createTestDatabase();
-  if (pglite) takeTurns(pglite);
-  await ensureMessagePartitions(db);
-  const config = loadConfig({
-    NODE_ENV: "production",
-    DATABASE_URL: "pglite:///bench",
-    DOUGBOT_SECRET: "bench-secret-".padEnd(48, "x"),
-    PUBLIC_URL: ORIGIN,
-    ROUTER_ENABLED: "false",
-    FEEDBACK_RELAY: "false",
-    WALLET_RELAY_URL: "off",
-    COMPOSIO_RELAY_URL: "off",
-    PUSH_SENDER: "off",
-    TELEMETRY: "off",
-    SERVER_UPDATE_CHECK: "off",
-    SERVER_BROWSER: "off",
-    LOG_LEVEL: "error",
-  });
-  const log = createLogger("error");
-  const keyWrapper = enginePkg.createLocalKeyWrapper(config.DOUGBOT_SECRET);
-  const platformBlobs = adaptersPkg.createMemoryBlobStore();
-  const adapters = {
-    search: adaptersPkg.createPostgresSearchResolver(db),
-    pubsub: adaptersPkg.createMemoryPubSub(),
-    presence: adaptersPkg.createMemoryPresence(),
-    rateLimiter: adaptersPkg.createMemoryRateLimiter(),
-    keyWrapper,
-    legacyKeyWrappers: [],
-    platformCredentials: adaptersPkg.noPlatformCredentials,
-    email: adaptersPkg.createFakeEmailSender(),
-    platformBlobs,
-    push: adaptersPkg.createFakePushSender(),
-    webPush: adaptersPkg.createFakeWebPushSender(),
-    liveActivities: null,
-    databases: null,
-    humanCheck: null,
-    gifs: null,
-    whatsapp: null,
-    meeting: null,
-    // The installation's own approval portal, as `start.ts` makes it with no bridge.
-    approvalPortal: enginePkg.createWorkspacePortals({
-      db,
-      own: (orgId) =>
-        enginePkg.createEmbeddedApprovalPortal({
-          db,
-          blobs: platformBlobs,
-          publicUrl: config.PUBLIC_URL,
-          secret: config.DOUGBOT_SECRET,
-          orgId,
-        }),
-    }),
-    approvalPortalEmbedded: true,
-    zimMedia: null,
-    walletRelay: null,
-  };
-  const provider = instantProvider();
-  const judge = enginePkg.createFakeJudge();
-  const engine = buildEngine({
+  const {
     db,
+    close,
     config,
     adapters,
-    modelProviders: Object.fromEntries(PROVIDER_IDS.map((id) => [id, provider])),
+    engine,
     judge,
-    schedules: enginePkg.createFakeScheduleReader({}),
-    routerQuietMs: 0,
     log,
-  });
+    auth,
+    app: buildApp,
+    prepare,
+  } = await benchmarkServer(ORIGIN, instantProvider());
   await engine.jevKey.ready();
   await engine.githubApp.ready();
   await engine.speech.ready();
   // As `start.ts` sets them before anything serves.
   enginePkg.allowPrivateOutbound(enginePkg.allowsPrivateEndpoints(config));
   enginePkg.setServerLending(config.MACHINE_PROVISIONING !== "external");
-  enginePkg.enableCaches();
   enginePkg.enableAccountStandIns(config.AI_ACCOUNT_STAND_IN);
-  enginePkg.shareCacheInvalidations(adapters.pubsub);
-  applyBootSwitches(config);
+  prepare();
   enginePkg.enableAccountContacts(config.PUBLIC_URL, adapters.email);
   // The fakes keep what they were asked and sent, for tests to read: here nobody reads it.
   const forget = setInterval(() => {
@@ -338,61 +226,8 @@ async function serve(mode: Mode) {
     liveActivities: null,
     log,
   });
-  const auth = createAuth({
-    db,
-    config,
-    log,
-    emailDelivers: adapters.email.delivers,
-    rateLimiter: adapters.rateLimiter,
-    humanCheck: adapters.humanCheck,
-    pubsub: adapters.pubsub,
-  });
   const routeTimings = createRouteTimings();
-  const app = createApp({
-    routeTimings,
-    edition: "selfhost",
-    version: "bench",
-    modules: [],
-    client: null,
-    draining: () => false,
-    pingDatabase: async () => {},
-    services: {
-      db,
-      auth,
-      config,
-      adapters,
-      wakeWorkers: () => workers.wakeAll(),
-      firecrawlLocal: null,
-      extras: {
-        embed: engine.gateway.embed,
-        storage: engine.storage,
-        artifacts: engine.artifacts,
-        context: engine.context,
-        sandbox: engine.sandbox,
-        browserLive: engine.browserLive,
-        streams: engine.streams,
-        router: engine.router,
-        jevKey: engine.jevKey,
-        githubApp: engine.githubApp,
-        speech: engine.speech,
-        voice: engine.voice,
-        liveVoice: engine.liveVoice,
-        house: engine.house,
-        wallet: engine.wallet,
-        walletRelayServices: engine.walletRelayServices,
-        fixedIp: engine.fixedIp,
-        phone: engine.phone,
-        meetings: engine.meetings,
-        meetingsHub: engine.meetingsHub,
-        videoReviews: engine.videoReviews,
-        whatsappAgent: engine.whatsappAgent,
-        gitProxy: engine.gitProxy,
-        live: engine.live,
-        liveDeps: engine.liveDeps,
-      },
-    },
-    log,
-  });
+  const app = buildApp(routeTimings, () => workers.wakeAll());
   const live = createLiveSockets({
     db,
     auth,

@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { VideoReviewNote } from "@dougbot/client";
+import { designNotes, designZipUrl } from "@dougbot/client/lib/design-review";
 import {
   canDownloadDesignSlide,
   canDownloadDesignZip,
@@ -10,15 +11,10 @@ import {
   DESIGN_THUMB_WIDTH,
   designCoverUrl,
   designDownloadFileName,
-  designNotesOf,
   designPrefetchTargets,
   designSlideState,
   designZipFileName,
-  designZipUrl,
   editable,
-  openOn,
-  pinNumbers,
-  pinsOn,
   replaceFileExtension,
   reviewThumbnailKind,
   sniffImageFormat,
@@ -54,9 +50,9 @@ describe("design review on the phone", () => {
   ];
 
   test("notes go by slide, the whole piece last, and pins are numbered in that order", () => {
-    const shown = designNotesOf(notes, 1);
+    const { notes: shown, numbers } = designNotes(notes, 1, "last");
     expect(shown.map((n) => n.id)).toEqual(["a", "b", "c", "w"]);
-    expect([...pinNumbers(shown)]).toEqual([
+    expect([...numbers]).toEqual([
       ["a", 1],
       ["b", 2],
       ["c", 3],
@@ -64,8 +60,9 @@ describe("design review on the phone", () => {
   });
 
   test("a slide's pins need a point; its count is what was not sent", () => {
-    expect(pinsOn(notes, 2).map((n) => n.id)).toEqual(["b"]);
-    expect(openOn(notes, 2)).toBe(1);
+    const { pins, pending } = designNotes(notes, 1, "last");
+    expect(pins.get(2)?.map((n) => n.id)).toEqual(["b"]);
+    expect(pending.get(2)).toBe(1);
   });
 
   test("only the newest version in review or approved, with its page, opens in the editor", () => {

@@ -1,6 +1,5 @@
-import { type QueryClient, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useApiMutation, useApiQuery } from "../api/api-hooks";
-import type { ApiClient } from "../api/client";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useApiQuery, useFormChange } from "../api/api-hooks";
 import { useApi } from "../api/context";
 import { keys } from "../api/keys";
 import type { AddCliMcpInput, CliMcpEngineId, CliMcpWriteView, MachineMcpsView, SyncCliMcpInput } from "./types";
@@ -25,11 +24,10 @@ export function useMachineMcps(orgId: string, machineId: string | null | undefin
 
 /** "Verificar estado": each CLI's own list run on the computer now. */
 export function useCheckMachineMcps(orgId: string, machineId: string | null | undefined) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    mutationFn: () => api.cliMcps.check(orgId, machineId as string),
-    meta: { silent: true },
-    onSuccess: (view) => qc.setQueryData(keys.machineMcps(orgId, machineId ?? ""), view),
-  }));
+  return useFormChange(
+    (api) => api.cliMcps.check(orgId, machineId as string),
+    (qc, view) => qc.setQueryData(keys.machineMcps(orgId, machineId ?? ""), view),
+  );
 }
 
 /** A server on or off for the workspace's turns, shown at once and put back if the server refuses. */

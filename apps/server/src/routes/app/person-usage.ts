@@ -15,13 +15,13 @@ import { z } from "@hono/zod-openapi";
 import {
   type AppDeps,
   body,
-  createAppRouter,
+  described,
   errors,
-  json,
-  noContent,
   OrgParams,
-  requireSession,
-  sessionRoutes,
+  objectBody,
+  organizationRoutes,
+  returns,
+  scalar,
 } from "./context";
 import { PromptCache } from "./plan-usage";
 
@@ -42,63 +42,63 @@ const Place = z
       description:
         "`private`: a DM with the agent, never its content; `hidden`: a private channel the viewer isn't in.",
     }),
-    channelId: z.uuid().optional(),
-    channelName: z.string().optional(),
-    routineName: z.string().optional(),
+    channelId: scalar.optionalUuid,
+    channelName: scalar.optionalText,
+    routineName: scalar.optionalText,
   })
   .openapi("UsagePlace");
 
 const LimitState = z.object({
-  percent: z.number().nullable(),
+  percent: scalar.nullableNumber,
   state: z.enum(["none", "ok", "near", "at"]),
-  requested: z.boolean().openapi({ description: "The person asked for more this month and nobody answered yet." }),
-  reachedAt: z.string().nullable(),
+  requested: described.boolean("The person asked for more this month and nobody answered yet."),
+  reachedAt: scalar.nullableText,
 });
 const LimitMoney = LimitState.extend({
-  monthUsd: z.number(),
-  limitUsd: z.number().nullable(),
+  monthUsd: scalar.number,
+  limitUsd: scalar.nullableNumber,
   limitFrom: z.enum(["raised", "person", "role", "default", "owner", "none"]),
-  limitRoleId: z.string().nullable(),
-  raiseToUsd: z.number().nullable().openapi({ description: "What “Aumentar para US$ X este mês” offers." }),
+  limitRoleId: scalar.nullableText,
+  raiseToUsd: described.nullableNumber("What “Aumentar para US$ X este mês” offers."),
 });
 
 const LiveWork = z
   .object({
-    personId: z.string().nullable(),
-    agentId: z.uuid(),
-    routine: z.boolean(),
+    personId: scalar.nullableText,
+    agentId: scalar.uuid,
+    routine: scalar.boolean,
     place: Place,
-    title: z.string().nullable(),
-    startedAt: z.string(),
+    title: scalar.nullableText,
+    startedAt: scalar.text,
   })
   .openapi("LiveWork");
 
 const PeopleUsage = z
   .object({
-    month: z.string(),
-    since: z.string(),
-    until: z.string(),
-    totalUsd: z.number(),
-    plansOnly: z.boolean().openapi({ description: "Only plans were used: amounts are API equivalents." }),
-    limitsOn: z.boolean(),
+    month: scalar.text,
+    since: scalar.text,
+    until: scalar.text,
+    totalUsd: scalar.number,
+    plansOnly: described.boolean("Only plans were used: amounts are API equivalents."),
+    limitsOn: scalar.boolean,
     cache: PromptCache,
     people: z.array(
       LimitMoney.extend({
-        userId: z.string(),
-        name: z.string(),
-        image: z.string().nullable(),
-        owner: z.boolean(),
-        roleIds: z.array(z.string()),
-        runs: z.number(),
-        costUsd: z.number(),
-        estimated: z.boolean(),
-        agents: z.array(z.object({ agentId: z.uuid(), share: z.number() })),
-        caresFor: z.array(z.uuid()),
-        created: z.number(),
-        lastActiveAt: z.string().nullable(),
+        userId: scalar.text,
+        name: scalar.text,
+        image: scalar.nullableText,
+        owner: scalar.boolean,
+        roleIds: z.array(scalar.text),
+        runs: scalar.number,
+        costUsd: scalar.number,
+        estimated: scalar.boolean,
+        agents: z.array(z.object({ agentId: scalar.uuid, share: scalar.number })),
+        caresFor: z.array(scalar.uuid),
+        created: scalar.number,
+        lastActiveAt: scalar.nullableText,
         cache: PromptCache,
         now: z
-          .object({ agentId: z.uuid(), place: Place, title: z.string().nullable(), startedAt: z.string() })
+          .object({ agentId: scalar.uuid, place: Place, title: scalar.nullableText, startedAt: scalar.text })
           .nullable(),
       }),
     ),
@@ -109,39 +109,38 @@ const PeopleUsage = z
 const Recent = z
   .object({
     kind: z.enum(["work", "private", "hidden"]),
-    agentId: z.uuid(),
+    agentId: scalar.uuid,
     place: Place.optional(),
     title: z.string().nullable().optional(),
-    startedAt: z.string().optional(),
-    minutes: z.number().optional(),
-    runs: z.number().optional(),
-    lastAt: z.string().optional(),
-    amount: z.number(),
+    startedAt: scalar.optionalText,
+    minutes: scalar.optionalNumber,
+    runs: scalar.optionalNumber,
+    lastAt: scalar.optionalText,
+    amount: scalar.number,
   })
   .openapi("PersonUsageRecent");
 
 const PersonUsage = z
   .object({
-    userId: z.string(),
-    name: z.string(),
-    image: z.string().nullable(),
-    roleIds: z.array(z.string()),
-    owner: z.boolean(),
-    money: z.boolean().openapi({ description: "Amounts are US$; false: percentages of the person's limit." }),
-    estimated: z.boolean().openapi({
-      description:
-        "Some of the period's use was on a plan: that part is priced at the API's list price, which nobody pays.",
-    }),
-    renewsAt: z.string(),
-    since: z.string(),
-    until: z.string(),
+    userId: scalar.text,
+    name: scalar.text,
+    image: scalar.nullableText,
+    roleIds: z.array(scalar.text),
+    owner: scalar.boolean,
+    money: described.boolean("Amounts are US$; false: percentages of the person's limit."),
+    estimated: described.boolean(
+      "Some of the period's use was on a plan: that part is priced at the API's list price, which nobody pays.",
+    ),
+    renewsAt: scalar.text,
+    since: scalar.text,
+    until: scalar.text,
     limit: z.union([LimitMoney, LimitState]),
-    total: z.number(),
-    days: z.array(z.object({ date: z.string(), agents: z.record(z.string(), z.number()) })),
-    agents: z.array(z.object({ agentId: z.uuid(), runs: z.number(), amount: z.number() })),
+    total: scalar.number,
+    days: z.array(z.object({ date: scalar.text, agents: z.record(scalar.text, scalar.number) })),
+    agents: z.array(z.object({ agentId: scalar.uuid, runs: scalar.number, amount: scalar.number })),
     cache: PromptCache,
     recent: z.array(Recent),
-    created: z.array(z.object({ agentId: z.uuid(), createdAt: z.string() })),
+    created: z.array(z.object({ agentId: scalar.uuid, createdAt: scalar.text })),
   })
   .openapi("PersonUsage");
 
@@ -149,11 +148,11 @@ const Limits = z
   .object({
     defaultUsd: z.number().positive().nullable(),
     roles: z
-      .record(z.string(), z.number().positive().nullable())
+      .record(scalar.text, z.number().positive().nullable())
       .openapi({ description: "A role not here: the default." }),
-    people: z.record(z.string(), z.number().positive().nullable()),
+    people: z.record(scalar.text, z.number().positive().nullable()),
     onLimit: z.enum(["block", "notify"]),
-    warn: z.boolean(),
+    warn: scalar.boolean,
   })
   .openapi("PersonLimits");
 
@@ -176,35 +175,27 @@ const limitsView = (l: PersonLimits): z.infer<typeof Limits> => ({
 export function personUsageRoutes(deps: AppDeps) {
   const { db } = deps;
   const notices = { db, pubsub: deps.adapters.pubsub };
-  const app = createAppRouter(deps);
-  const endpoints = sessionRoutes(app, tags);
-  app.use("/organizations/*", requireSession(deps.auth));
+  const { app, workspace } = organizationRoutes(deps, tags);
 
-  endpoints.get(
-    "/organizations/{orgId}/usage/people",
+  workspace.get(
+    "/usage/people",
     {
       summary: "Each person's AI use in the period, their limit this month and what they do now (view_usage)",
-      request: { params: OrgParams, query: Period },
-      responses: { 200: json(PeopleUsage), ...errors },
+      query: Period,
+      responses: returns.ok(PeopleUsage),
     },
-    async (c) =>
-      c.json(await peopleUsage(db, c.get("user").id, c.req.valid("param").orgId, periodOf(c.req.valid("query"))), 200),
+    async (c, { orgId }, userId) => c.json(await peopleUsage(db, userId, orgId, periodOf(c.req.valid("query"))), 200),
   );
 
-  endpoints.get(
-    "/organizations/{orgId}/usage/people.csv",
+  workspace.get(
+    "/usage/people.csv",
     {
       summary: "One row per person per day: requests, tokens, cost, a plan's API estimate, agents (view_usage)",
-      request: { params: OrgParams, query: Period },
-      responses: { 200: { description: "CSV", content: { "text/csv": { schema: z.string() } } }, ...errors },
+      query: Period,
+      responses: { 200: { description: "CSV", content: { "text/csv": { schema: scalar.text } } }, ...errors },
     },
-    async (c) => {
-      const csv = await peopleUsageCsv(
-        db,
-        c.get("user").id,
-        c.req.valid("param").orgId,
-        periodOf(c.req.valid("query")),
-      );
+    async (c, { orgId }, userId) => {
+      const csv = await peopleUsageCsv(db, userId, orgId, periodOf(c.req.valid("query")));
       const day = new Date().toISOString().slice(0, 10);
       return c.body(csv, 200, {
         "content-type": "text/csv; charset=utf-8",
@@ -213,41 +204,39 @@ export function personUsageRoutes(deps: AppDeps) {
     },
   );
 
-  endpoints.get(
-    "/organizations/{orgId}/usage/people/{userId}",
+  workspace.get(
+    "/usage/people/{userId}",
     {
       summary: "A person's month: limit, use per day by agent, agents, recent work, agents they created",
       description:
         "Anyone's with `view_usage`, in US$; one's own, in percentages. A DM's work is a count, never a title.",
-      request: { params: OrgParams.extend({ userId: z.string().min(1) }), query: Period },
-      responses: { 200: json(PersonUsage), ...errors },
+      params: OrgParams.extend({ userId: z.string().min(1) }),
+      query: Period,
+      responses: returns.ok(PersonUsage),
     },
-    async (c) => {
-      const { orgId, userId } = c.req.valid("param");
-      return c.json(await personUsageDetail(db, c.get("user").id, orgId, userId, periodOf(c.req.valid("query"))), 200);
-    },
+    async (c, { orgId, userId }, viewerId) =>
+      c.json(await personUsageDetail(db, viewerId, orgId, userId, periodOf(c.req.valid("query"))), 200),
   );
 
-  endpoints.get(
-    "/organizations/{orgId}/usage/limits",
+  workspace.get(
+    "/usage/limits",
     {
       summary: "The monthly AI limits per person: the default, per role and per person (view_usage)",
-      request: { params: OrgParams },
-      responses: { 200: json(Limits), ...errors },
+      responses: returns.ok(Limits),
     },
-    async (c) => c.json(limitsView(await getPersonLimits(db, c.get("user").id, c.req.valid("param").orgId)), 200),
+    async (c, { orgId }, userId) => c.json(limitsView(await getPersonLimits(db, userId, orgId)), 200),
   );
 
-  endpoints.put(
-    "/organizations/{orgId}/usage/limits",
+  workspace.put(
+    "/usage/limits",
     {
       summary: "Saves the monthly AI limits per person (configure and view_usage); audited",
-      request: { params: OrgParams, body: body(Limits) },
-      responses: { 200: json(Limits), ...errors },
+      body: body(Limits),
+      responses: returns.ok(Limits),
     },
-    async (c) => {
+    async (c, { orgId }, userId) => {
       const input = c.req.valid("json");
-      const saved = await setPersonLimits(db, c.get("user").id, c.req.valid("param").orgId, {
+      const saved = await setPersonLimits(db, userId, orgId, {
         default: toNano(input.defaultUsd),
         roles: mapValues(input.roles, toNano),
         people: mapValues(input.people, toNano),
@@ -258,43 +247,38 @@ export function personUsageRoutes(deps: AppDeps) {
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/usage/limits/request",
+  workspace.post(
+    "/usage/limits/request",
     {
       summary: "“Pedir mais”: the caller, at their limit, asks who decides for more this month",
-      request: { params: OrgParams },
-      responses: { 200: json(z.object({ requestedAt: z.string() })), ...errors },
+      responses: returns.object({ requestedAt: scalar.text }),
     },
-    async (c) => c.json(await requestMoreUsage(notices, c.get("user").id, c.req.valid("param").orgId), 200),
+    async (c, { orgId }, userId) => c.json(await requestMoreUsage(notices, userId, orgId), 200),
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/usage/people/{userId}/raise",
+  workspace.post(
+    "/usage/people/{userId}/raise",
     {
       summary: "Raises a person's limit for this month only (configure and view_usage)",
-      request: {
-        params: OrgParams.extend({ userId: z.string().min(1) }),
-        body: body(z.object({ limitUsd: z.number().positive().max(1_000_000) })),
-      },
-      responses: { ...noContent, ...errors },
+      params: OrgParams.extend({ userId: z.string().min(1) }),
+      body: objectBody({ limitUsd: z.number().positive().max(1_000_000) }),
+      responses: returns.done,
     },
-    async (c) => {
-      const { orgId, userId } = c.req.valid("param");
-      await raisePersonLimit(notices, c.get("user").id, orgId, userId, usdToNanoUsd(c.req.valid("json").limitUsd));
+    async (c, { orgId, userId }, viewerId) => {
+      await raisePersonLimit(notices, viewerId, orgId, userId, usdToNanoUsd(c.req.valid("json").limitUsd));
       return c.body(null, 204);
     },
   );
 
-  endpoints.post(
-    "/organizations/{orgId}/usage/people/{userId}/refuse",
+  workspace.post(
+    "/usage/people/{userId}/refuse",
     {
       summary: "Refuses a person's request for more this month (configure and view_usage)",
-      request: { params: OrgParams.extend({ userId: z.string().min(1) }) },
-      responses: { ...noContent, ...errors },
+      params: OrgParams.extend({ userId: z.string().min(1) }),
+      responses: returns.done,
     },
-    async (c) => {
-      const { orgId, userId } = c.req.valid("param");
-      await refuseMoreUsage(notices, c.get("user").id, orgId, userId);
+    async (c, { orgId, userId }, viewerId) => {
+      await refuseMoreUsage(notices, viewerId, orgId, userId);
       return c.body(null, 204);
     },
   );

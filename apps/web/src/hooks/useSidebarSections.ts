@@ -1,3 +1,4 @@
+import { partOpen, setAllParts, togglePart } from "@dougbot/client/lib/lab-list";
 import { useState } from "react";
 import { STORAGE_KEYS, storage, storedStrings } from "@/lib/storage";
 
@@ -17,31 +18,15 @@ export function useSidebarSections(userId: string, orgId: string) {
   const [saved, setSaved] = useState(() => ({ key, closed: new Set(storedStrings(key)) }));
   // The sidebar stays mounted when the workspace changes: that one's own state.
   if (saved.key !== key) setSaved({ key, closed: new Set(storedStrings(key)) });
-  const change = (edit: (closed: Set<string>) => void) =>
+  const change = (edit: (stored: string[]) => string[]) =>
     setSaved((prev) => {
-      const closed = new Set(prev.closed);
-      edit(closed);
+      const closed = new Set(edit([...prev.closed]));
       storage.set(prev.key, JSON.stringify([...closed]));
       return { key: prev.key, closed };
     });
-  const openIn = (closed: Set<string>, id: SectionId, byDefault: boolean) =>
-    closed.has(id) ? false : closed.has(`+${id}`) || byDefault;
-  const toggle = (id: SectionId, byDefault = true) =>
-    change((closed) => {
-      const open = openIn(closed, id, byDefault);
-      closed.delete(id);
-      closed.delete(`+${id}`);
-      if (open) closed.add(id);
-      else if (!byDefault) closed.add(`+${id}`);
-    });
-  /** "Fechar todas" / "Abrir todas" for the channel categories and the groups of agents. */
-  const setAll = (ids: SectionId[], open: boolean) =>
-    change((closed) => {
-      for (const id of ids) {
-        closed.delete(id);
-        closed.delete(`+${id}`);
-        closed.add(open ? `+${id}` : id);
-      }
-    });
-  return { isOpen: (id: SectionId, byDefault = true) => openIn(saved.closed, id, byDefault), toggle, setAll };
+  return {
+    isOpen: (id: SectionId, byDefault = true) => partOpen(saved.closed, id, byDefault),
+    toggle: (id: SectionId, byDefault = true) => change((stored) => togglePart(stored, id, byDefault)),
+    setAll: (ids: SectionId[], open: boolean) => change((stored) => setAllParts(stored, ids, open)),
+  };
 }

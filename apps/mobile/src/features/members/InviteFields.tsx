@@ -1,5 +1,5 @@
 import { useChannels, useRoles } from "@dougbot/client";
-import type { InviteLists, RefusedPick } from "@dougbot/client/lib/invite-start";
+import { type InviteLists, inviteItem, type RefusedPick } from "@dougbot/client/lib/invite-start";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { everyoneOf, sortRoles } from "@dougbot/client/lib/roles";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
@@ -65,7 +65,7 @@ export function useStartFields(
   const channelLabel = personal ? t("shell.channelsPersonal") : t("invites.channels");
   const agentLabel = t("members.agents");
   const shownChannels = start.channelIds.flatMap((id) => {
-    const ch = channels.find((x) => x.id === id);
+    const ch = inviteItem(channels, id);
     return ch && ch.id !== general?.id ? [ch] : [];
   });
   const shownAgents = talk.off

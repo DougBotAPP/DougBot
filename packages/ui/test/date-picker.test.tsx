@@ -6,6 +6,7 @@ setupDom();
 import { act, fireEvent, render, within } from "@testing-library/react";
 import { useState } from "react";
 import { DatePicker, Field } from "../src";
+import { monthGrid, parseYmd, ymd } from "../src/components/DatePicker";
 
 const body = () => within(document.body);
 const click = (el: Element) => act(async () => fireEvent.click(el));
@@ -82,4 +83,23 @@ describe("DatePicker", () => {
     const empty = await body().findByRole("dialog", { name: "Escolher data" });
     expect(empty.querySelector(".ac-date__foot")?.textContent).toBe("Ver no calendário");
   });
+});
+
+test("picker keys round trip exactly and every valid day is reachable in both week layouts", () => {
+  for (const y of ["0000", "0001", "0099", "0100", "1900", "2000", "2026", "2100", "9999"])
+    for (const m of ["01", "02", "03", "12"]) {
+      const first = parseYmd(`${y}-${m}-01`) as Date;
+      for (const start of [0, 1] as const) {
+        const grid = monthGrid(first, start);
+        expect(grid[0]?.getDay()).toBe(start);
+        const keys = grid.map(ymd);
+        for (let d = 1; d <= 32; d++) {
+          const key = `${y}-${m}-${String(d).padStart(2, "0")}`;
+          const valid = new Date(key).toJSON()?.startsWith(key);
+          const value = parseYmd(key);
+          expect(value && ymd(value)).toBe(valid ? key : null);
+          if (valid) expect(keys).toContain(key);
+        }
+      }
+    }
 });

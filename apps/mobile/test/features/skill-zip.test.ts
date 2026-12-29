@@ -17,12 +17,12 @@ describe("Instalar skill › Enviar .zip on the phone, as on the web", () => {
     expect(install).toContain('disabled: busy || (tab === "zip" && tooBig)');
   });
 
-  test("on its way it says how much went; Cancelar in the bar and leaving the screen stop it", () => {
-    expect(install).toContain("upload: { signal: stopper.signal, onProgress: setSending }");
-    expect(install).toContain('t("skills.zipSending"');
-    expect(install).toContain('{ label: t("common.cancel"), onPress: () => stop.current?.abort() }');
-    expect(install).toContain("useEffect(() => () => stop.current?.abort(), []);");
-    // Locked from the moment the file is read for sending, not only once the request is out.
-    expect(install).toContain("const busy = action.isPending || sending !== null;");
+  test("the screen uses the shared upload, progress, lock and cancel controls", () => {
+    expect(install).toContain("useSkillInstall(action,");
+    expect(install).toContain("install.zip(zip?.size, zip ? () => new File(zip.uri).base64() : undefined)");
+    expect(install).toContain("locked={busy}");
+    expect(install).toContain("install.sending !== null");
+    expect(install).toContain('{ label: t("common.cancel"), onPress: install.cancel }');
+    expect(install).toContain("<GroupedFooter>{step}</GroupedFooter>");
   });
 });

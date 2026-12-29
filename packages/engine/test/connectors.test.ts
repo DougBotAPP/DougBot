@@ -30,10 +30,9 @@ import {
   wrapExternal,
 } from "../src";
 import { fakeGithubMcp } from "./fake-mcp";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, type Fixture, setupEach } from "./fixtures";
 
-let f: Fixture;
-afterEach(() => f?.close());
+const setup = setupEach(afterEach);
 
 const depsOf = (fx: Fixture, extra: Partial<ConnectorDeps> = {}): ConnectorDeps => ({
   db: fx.db,
@@ -52,7 +51,7 @@ test("fillTitle fills approval templates", () => {
 
 describe("connections", () => {
   test("API-key connection: sealed at rest, admins only, one active per connector", async () => {
-    f = await setup();
+    const f = await setup();
     const member = await addMember(f.db, f.org.id, "member");
     await expect(
       createApiKeyConnection(depsOf(f), member.id, f.org.id, { connector: "github", apiKey: "ghp_secret_123456" }),
@@ -88,7 +87,7 @@ describe("connections", () => {
   });
 
   test("a new connection is every agent's at Ler e escrever, each in the audit log; reconnecting keeps what people chose", async () => {
-    f = await setup();
+    const f = await setup();
     const [ops, gone] = await f.db
       .insert(schema.agents)
       .values([
@@ -147,7 +146,7 @@ describe("connections", () => {
   });
 
   test("grants must name a scope of the connection's catalog, in this org", async () => {
-    f = await setup();
+    const f = await setup();
     const c = await createApiKeyConnection(depsOf(f), f.owner.id, f.org.id, {
       connector: "github",
       apiKey: "ghp_secret_123456",
@@ -169,7 +168,7 @@ describe("connections", () => {
 
 describe("GitHub and the GitHub App's installations (ADR 0156)", () => {
   test("disconnecting an account while installations remain keeps GitHub through the app; disconnecting that ends both", async () => {
-    f = await setup();
+    const f = await setup();
     const c = await createApiKeyConnection(depsOf(f), f.owner.id, f.org.id, {
       connector: "github",
       apiKey: "ghp_secret_123456",
@@ -209,7 +208,7 @@ describe("GitHub and the GitHub App's installations (ADR 0156)", () => {
   });
 
   test("without installations, disconnecting GitHub revokes it as before", async () => {
-    f = await setup();
+    const f = await setup();
     const c = await createApiKeyConnection(depsOf(f), f.owner.id, f.org.id, {
       connector: "github",
       apiKey: "ghp_secret_123456",
@@ -223,7 +222,7 @@ describe("GitHub and the GitHub App's installations (ADR 0156)", () => {
 
 describe("MCP tools through the Tool Gateway", () => {
   test("a server that doesn't answer is skipped after its timeout, and not asked again for a while", async () => {
-    f = await setup();
+    const f = await setup();
     let dials = 0;
     // Never answers (a bridge whose far end is off): the run must not wait the MCP client's own 60 s.
     const connect = async () => {
@@ -249,7 +248,7 @@ describe("MCP tools through the Tool Gateway", () => {
   });
 
   test("only catalog tools the agent was granted are exposed; calls go over MCP with the org's key", async () => {
-    f = await setup();
+    const f = await setup();
     const mcp = fakeGithubMcp();
     const c = await createApiKeyConnection(depsOf(f), f.owner.id, f.org.id, {
       connector: "github",
@@ -365,7 +364,7 @@ describe("MCP tools through the Tool Gateway", () => {
   });
 
   test("deleting a repository and adding a ruleset ask a person; creating one, labels and discussions don't", async () => {
-    f = await setup();
+    const f = await setup();
     const mcp = fakeGithubMcp({ writes: true });
     await createApiKeyConnection(depsOf(f), f.owner.id, f.org.id, { connector: "github", apiKey: "ghp_secret_123456" });
     const source = createConnectorToolSource({ ...depsOf(f), connect: mcp.connect });
@@ -431,7 +430,7 @@ describe("MCP tools through the Tool Gateway", () => {
   test("end to end: mention → MCP read → merge approval → approve → merged over MCP with exactly the approved params", async () => {
     const mcp = fakeGithubMcp();
     let deps: ConnectorDeps | undefined;
-    f = await setup({
+    const f = await setup({
       toolSources: [
         {
           name: "lazy-connectors",
@@ -528,7 +527,7 @@ describe("OAuth (state + PKCE)", () => {
   }
 
   test("a team sign-in's return still needs its person to manage connectors", async () => {
-    f = await setup();
+    const f = await setup();
     const ana = await addMember(f.db, f.org.id, "admin", "ana");
     const token = tokenEndpoint();
     const deps = depsOf(f, {
@@ -544,7 +543,7 @@ describe("OAuth (state + PKCE)", () => {
   });
 
   test("a sign-in started as personal ends as its person's own connection", async () => {
-    f = await setup();
+    const f = await setup();
     const walter = await addMember(f.db, f.org.id, "member", "walter");
     const token = tokenEndpoint();
     const deps = depsOf(f, {
@@ -558,7 +557,7 @@ describe("OAuth (state + PKCE)", () => {
   });
 
   test("start → callback stores sealed tokens; state is single use, per person, and expires", async () => {
-    f = await setup();
+    const f = await setup();
     const token = tokenEndpoint();
     const deps = depsOf(f, { http: token.http });
     const { authorizeUrl, state } = await startOAuth(deps, f.owner.id, f.org.id, "github", {
@@ -613,7 +612,7 @@ describe("OAuth (state + PKCE)", () => {
   });
 
   test("a wrong PKCE verifier or code is refused by the provider; unconfigured OAuth is refused", async () => {
-    f = await setup();
+    const f = await setup();
     const token = tokenEndpoint();
     const deps = depsOf(f, { http: token.http });
     const { state } = await startOAuth(deps, f.owner.id, f.org.id, "github");
@@ -625,7 +624,7 @@ describe("OAuth (state + PKCE)", () => {
   });
 
   test("this server's OAuth app refused (a wrong client id or secret): misconfigured, naming the provider", async () => {
-    f = await setup();
+    const f = await setup();
     // The token endpoint refusing the client itself, never the person's code.
     expect(["invalid_client", "incorrect_client_credentials"].map(clientRefused)).toEqual([true, true]);
     // A code expired or used, a cancel, another callback address, no code at all: another try can work.
@@ -656,7 +655,7 @@ describe("OAuth (state + PKCE)", () => {
   });
 
   test("tokens about to expire are refreshed before a call", async () => {
-    f = await setup();
+    const f = await setup();
     const token = tokenEndpoint();
     const deps = depsOf(f, { http: token.http });
     const { authorizeUrl, state } = await startOAuth(deps, f.owner.id, f.org.id, "github");
@@ -669,7 +668,7 @@ describe("OAuth (state + PKCE)", () => {
   });
 
   test("a refreshed token keeps the tools as listed; a new sign-in lists them again", async () => {
-    f = await setup();
+    const f = await setup();
     const token = tokenEndpoint();
     const deps = depsOf(f, { http: token.http });
     const signIn = async () => {
@@ -719,7 +718,7 @@ describe("a sign-in that stops working", () => {
     (await fx.db.select().from(schema.connectorConnections).where(eq(schema.connectorConnections.id, id)))[0];
 
   test("a refresh the provider refuses: Precisa reconectar, no tools; a busy provider marks nothing; Reconectar heals", async () => {
-    f = await setup();
+    const f = await setup();
     let refresh: "busy" | "refused" | "ok" = "busy";
     let n = 0;
     const http = (async (_url: string, init?: RequestInit) => {
@@ -762,7 +761,7 @@ describe("a sign-in that stops working", () => {
   });
 
   test("a server that answers 401 to the connection's key: Precisa reconectar, its tools gone until a new one", async () => {
-    f = await setup();
+    const f = await setup();
     const mcp = fakeGithubMcp();
     let revoked = true;
     const connect: typeof mcp.connect = async (c, headers) => {
@@ -788,7 +787,7 @@ describe("a sign-in that stops working", () => {
   });
 
   test("an OAuth access token rejected with 401 before expiry refreshes once and recovers instead of marking needs_reconnect", async () => {
-    f = await setup();
+    const f = await setup();
     let refreshes = 0;
     let issued = 0;
     const http = (async (_url: string, init?: RequestInit) => {
@@ -826,7 +825,7 @@ describe("a sign-in that stops working", () => {
   });
 
   test("a waiting refresh stops when another process marks the connection needs_reconnect", async () => {
-    f = await setup();
+    const f = await setup();
     let refreshes = 0;
     const http = (async (_url: string, init?: RequestInit) => {
       const form = new URLSearchParams(String(init?.body));
@@ -853,7 +852,7 @@ describe("a sign-in that stops working", () => {
   });
 
   test("invalid_client during OAuth refresh throws MisconfiguredError instead of marking the connection needs_reconnect", async () => {
-    f = await setup();
+    const f = await setup();
     const http = (async (_url: string, init?: RequestInit) => {
       const form = new URLSearchParams(String(init?.body));
       if (form.get("grant_type") === "refresh_token") {
@@ -891,7 +890,7 @@ describe("listing a server's tools", () => {
     createApiKeyConnection(depsOf(fx), fx.owner.id, fx.org.id, { connector: "github", apiKey: "ghp_FAKE_123456" });
 
   test("past its minute the last list comes at once, and one refresh runs behind it", async () => {
-    f = await setup();
+    const f = await setup();
     const options: { issueWrite?: boolean } = {};
     const mcp = fakeGithubMcp(options);
     let hold: Promise<void> | null = null;
@@ -927,7 +926,7 @@ describe("listing a server's tools", () => {
   });
 
   test("a failed refresh keeps the last list", async () => {
-    f = await setup();
+    const f = await setup();
     const mcp = fakeGithubMcp();
     let down = false;
     let failures = 0;
@@ -954,7 +953,7 @@ describe("listing a server's tools", () => {
   });
 
   test("a list older than an hour isn't served: the claim waits for a new listing", async () => {
-    f = await setup();
+    const f = await setup();
     const mcp = fakeGithubMcp();
     let down = false;
     const connect: typeof mcp.connect = async (c, headers) => {
@@ -971,7 +970,7 @@ describe("listing a server's tools", () => {
   });
 
   test("a routine every 15 minutes never waits on the listing: a list up to an hour old comes at once", async () => {
-    f = await setup();
+    const f = await setup();
     const mcp = fakeGithubMcp();
     let hold: Promise<void> | null = null;
     const connect: typeof mcp.connect = async (c, headers) => {
@@ -997,7 +996,7 @@ describe("listing a server's tools", () => {
   });
 
   test("a call the server refuses for a tool it no longer has drops the list: the next turn lists again", async () => {
-    f = await setup();
+    const f = await setup();
     const mcp = fakeGithubMcp();
     let gone = false;
     let lists = 0;
@@ -1029,7 +1028,7 @@ describe("listing a server's tools", () => {
   });
 
   test("a failed listing is tried twice, believed for a short while, then asked again", async () => {
-    f = await setup();
+    const f = await setup();
     const mcp = fakeGithubMcp();
     let down = true;
     let tries = 0;
@@ -1052,7 +1051,7 @@ describe("listing a server's tools", () => {
   });
 
   test("a change to the connection lists again at once", async () => {
-    f = await setup();
+    const f = await setup();
     const mcp = fakeGithubMcp();
     const c = await github(f);
     const source = createConnectorToolSource({ ...depsOf(f), connect: mcp.connect });
@@ -1068,7 +1067,7 @@ describe("listing a server's tools", () => {
   });
 
   test("connections list at the same time: a slow server doesn't hold the others", async () => {
-    f = await setup();
+    const f = await setup();
     const mcp = fakeGithubMcp();
     await github(f);
     await createApiKeyConnection(depsOf(f), f.owner.id, f.org.id, { connector: "linear", apiKey: "lin_api_FAKE_1234" });

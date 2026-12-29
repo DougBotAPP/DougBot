@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { createFakeWhatsAppGateway } from "@dougbot/adapters";
+import { eq, schema } from "@dougbot/db";
 import { browser, createTestServer, joinByInvitation, seedOrg, signUp, type TestServer } from "./harness";
 
 /**
@@ -247,4 +248,43 @@ describe("WhatsApp mentions, files, handoff and agent call over HTTP (#661)", ()
     expect(suggested.text).toContain("Resposta sugerida");
     expect(suggested.suggestion?.agentId).toBe(f.agentId);
   }, 30_000);
+});
+
+test("WhatsApp chat and message cursors round-trip through the app API when timestamps tie", async () => {
+  const { owner, base, account, groupId, server, orgId } = await start();
+  const at = new Date("2026-12-14T12:05:00Z");
+  await server.db
+    .update(schema.whatsappChats)
+    .set({ lastAt: at })
+    .where(eq(schema.whatsappChats.accountId, account.id));
+  await server.db.insert(schema.whatsappMessages).values({
+    orgId,
+    accountId: account.id,
+    chatId: groupId,
+    senderJid: MARIA,
+    waId: "same-time",
+    fromMe: false,
+    at,
+    status: "received",
+  });
+  for (const [path, key] of [
+    ["chats", "chats"],
+    [`chats/${groupId}/messages`, "messages"],
+  ] as const) {
+    const url = `${base}/accounts/${account.id}/${path}?limit=1`;
+    const get = async (before?: string) => {
+      const res = await owner(before ? `${url}&before=${encodeURIComponent(before)}` : url);
+      expect(res.status).toBe(200);
+      return (await res.json()) as { next: string | null; chats: { id: string }[]; messages: { id: string }[] };
+    };
+    const a = await get();
+    if (!a.next) throw Error("no continuation");
+    const b = await get(a.next);
+    expect(b[key]).toHaveLength(1);
+    expect(a[key][0]?.id).not.toBe(b[key][0]?.id);
+    expect(b.next).toBeNull();
+    expect((await get(at.toISOString()))[key]).toEqual([]);
+    for (const invalid of ["invalid", "0000-01-01T00:00:00Z", `${a.next}!`])
+      expect((await owner(`${url}&before=${encodeURIComponent(invalid)}`)).status).toBe(400);
+  }
 });

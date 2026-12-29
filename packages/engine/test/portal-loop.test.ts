@@ -5,23 +5,18 @@ import { portalAuthorOf } from "../src/approval-portal";
 import { createArtifact } from "../src/artifacts";
 import { openPersonAgentDm } from "../src/dms";
 import { loopPersonOf, newVersionLine, tellNewVersionUp } from "../src/portal-loop";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, setupEach } from "./fixtures";
 
 // The client's change goes to the agent that made the art and comes back to its person in private
 // (docs/adr/doug-0105-client-portal-loop.md).
 
-let f: Fixture | undefined;
-afterEach(async () => {
-  await f?.close();
-  f = undefined;
-});
+const setup = setupEach(afterEach);
 
 const page = (title: string) => ({ title, content: { kind: "html", html: `<p>${title}</p>` } });
 
 describe("who made a post's files", () => {
   test("the agent that made the first of them, in the post's order; a person's file names nobody", async () => {
-    f = await setup();
-    const fx = f;
+    const fx = await setup();
     const max = await createAgent(fx.db, fx.owner.id, fx.org.id, { name: "Max", handle: "max" }, NEW_AGENT_DEFAULTS);
     const dm = await openPersonAgentDm(fx.db, fx.org.id, fx.owner.id, max.id);
     const byPerson = await createArtifact(
@@ -53,8 +48,7 @@ describe("who made a post's files", () => {
 
 describe("the private line once the new version is up", () => {
   test("goes to the agent's owner, from the agent, in their private conversation, and wakes nobody", async () => {
-    f = await setup();
-    const fx = f;
+    const fx = await setup();
     const max = await createAgent(fx.db, fx.owner.id, fx.org.id, { name: "Max", handle: "max" }, NEW_AGENT_DEFAULTS);
     const message = await tellNewVersionUp(
       { db: fx.db, pubsub: fx.pubsub },
@@ -82,8 +76,7 @@ describe("the private line once the new version is up", () => {
   });
 
   test("nothing is written when the run is already in that private conversation", async () => {
-    f = await setup();
-    const fx = f;
+    const fx = await setup();
     const dm = await openPersonAgentDm(fx.db, fx.org.id, fx.owner.id, fx.agent.id);
     const message = await tellNewVersionUp(
       { db: fx.db },
@@ -108,8 +101,7 @@ describe("the private line once the new version is up", () => {
   });
 
   test("an agent with no owner tells the person its run works for, else the workspace's owner", async () => {
-    f = await setup();
-    const fx = f;
+    const fx = await setup();
     const bia = await addMember(fx.db, fx.org.id, "member", "bia");
     await fx.db.update(schema.agents).set({ ownerUserId: null }).where(eq(schema.agents.id, fx.agent.id));
     expect((await loopPersonOf(fx.db, fx.org.id, fx.agent.id, bia.id))?.userId).toBe(bia.id);

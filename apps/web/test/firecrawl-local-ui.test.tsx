@@ -6,9 +6,9 @@ setupDom();
 import { FIRECRAWL_SOURCE_URL } from "@dougbot/client/lib/about";
 import { catalogLabel } from "@dougbot/client/lib/tool-labels";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
-import { createI18n } from "@/i18n";
 import { service } from "./catalog";
 import { createFakeApi, ORG_ID, seedState } from "./fake-api";
+import { createI18n } from "./i18n";
 import { renderApp, screen, settle } from "./render";
 
 afterEach(() => cleanup());

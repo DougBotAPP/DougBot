@@ -1,5 +1,5 @@
 import { and, desc, type Executor, eq, gt, gte, inArray, isNull, or, schema, sql } from "@dougbot/db";
-import { serverText } from "@dougbot/i18n";
+import { serverText } from "@dougbot/i18n/server";
 import { inSessionSql, sessionWindowAt } from "./conversation-sessions";
 import { ownTyped } from "./message-origin";
 import { messagePosition, messagePositionOf } from "./message-place";

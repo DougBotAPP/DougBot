@@ -44,11 +44,10 @@ import {
   UUID,
 } from "../authority";
 import { type CostKind, costlyGate, costlyKind, LONG_STEPS, unrequested } from "../brakes";
-import { markOrgResource } from "../cache";
 import { countToolCall } from "../connector-usage";
 import { actionLevel, nameWords, openEnded } from "../connectors/classify";
 import { activeConnections, toolPrefixOfConnection } from "../connectors/connections";
-import { undecidedToolsOf } from "../connectors/custom";
+import { toolsByConnection, undecidedToolsOf } from "../connectors/custom";
 import { missingConnectors, type ServerCatalog } from "../connectors/listing";
 import { exposedToolName } from "../connectors/mcp";
 import { diagnosisOf } from "../connectors/mcp-recovery";
@@ -171,6 +170,7 @@ import {
   freshGrantedKeys,
   grantedScopeKeys,
   grantKey,
+  heldConnections,
   holdsConnection,
   isAllowed,
   NOT_IN_ALL,
@@ -1043,6 +1043,7 @@ export function createToolGateway(deps: {
       missingPermissions(ctx),
     ]);
     const offered = new Map(missing.map((m) => [m.id, m]));
+    const held = heldConnections(keys);
     return [...all.values()].flatMap((tool): BlockedTool[] => {
       const own = toolAccess(keys, tool);
       const needs = tool.needs && { scope: tool.needs.scope, state: toolAccess(keys, tool.needs) };
@@ -1055,7 +1056,7 @@ export function createToolGateway(deps: {
       const asked = lacks.flatMap((id) => offered.get(id) ?? []);
       // A connector the agent holds with less access than this tool needs: only an admin changes that.
       if (asked.length < lacks.length) {
-        return !isAllowed(own) && holdsConnection(keys, tool.connectionId) ? [{ tool, permissions: [] }] : [];
+        return !isAllowed(own) && tool.connectionId && held.has(tool.connectionId) ? [{ tool, permissions: [] }] : [];
       }
       // The computer's scopes ("all tools" never covers them) say what they give, for the person approving.
       const permissions = asked.map((m) => {
@@ -1096,10 +1097,9 @@ export function createToolGateway(deps: {
     ]);
     // "All tools" reaches the team's connections, never a person's own.
     const everything = keys.has(grantKey(null, ALL_TOOLS));
-    const team = new Set(connections.filter((c) => !c.ownerUserId).map((c) => c.id));
-    return problems
-      .filter((p) => holdsConnection(keys, p.connectionId) || (everything && team.has(p.connectionId)))
-      .map((p) => p.message);
+    const held = heldConnections(keys);
+    if (everything) for (const c of connections) if (!c.ownerUserId) held.add(c.id);
+    return problems.filter((p) => held.has(p.connectionId)).map((p) => p.message);
   }
 
   /**
@@ -1114,21 +1114,20 @@ export function createToolGateway(deps: {
       reviewed.some((c) => c.ownerUserId) ? ownerOnlyPerson(ctx) : null,
     ]);
     const everything = keys.has(grantKey(null, ALL_TOOLS));
+    const grants = heldConnections(keys);
     const held = reviewed.filter((c) =>
-      c.ownerUserId
-        ? c.ownerUserId === person && holdsConnection(keys, c.id)
-        : everything || holdsConnection(keys, c.id),
+      c.ownerUserId ? c.ownerUserId === person && grants.has(c.id) : everything || grants.has(c.id),
     );
     const undecided = await undecidedToolsOf(
       ctx.db,
       held.map((c) => c.id),
     );
+    const byConnection = toolsByConnection(undecided);
     return held.flatMap((c) => {
-      const names = undecided.filter((t) => t.connectionId === c.id).map((t) => t.name);
+      const names = byConnection.get(c.id);
+      if (!names) return [];
       const prefix = toolPrefixOfConnection(c);
-      return names.length > 0
-        ? [{ id: c.id, label: c.label, names: names.map((n) => exposedToolName(prefix, n)) }]
-        : [];
+      return [{ id: c.id, label: c.label, names: names.map(({ name }) => exposedToolName(prefix, name)) }];
     });
   }
 
@@ -1497,7 +1496,6 @@ export function createToolGateway(deps: {
       })
       .returning();
     if (!approval) throw new Error("approval insert returned nothing");
-    markOrgResource(ctx.orgId, "approvals");
     if (unasked) {
       const [routine] = await ctx.db
         .select({ timezone: routines.timezone })
@@ -2961,7 +2959,6 @@ export function createToolGateway(deps: {
           })
           .onConflictDoNothing()
           .returning();
-        if (approval) markOrgResource(ctx.orgId, "approvals");
         // The same call asked again (a retried job) finds the first request: no second one to count.
         if (approval && tool.connector && !rule) {
           const { orgId, agentId } = ctx;

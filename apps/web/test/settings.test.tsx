@@ -747,7 +747,7 @@ describe("Configurações do workspace", () => {
 
 describe("a plan account's agents (IA e uso › Contas)", () => {
   /** The shared account with more agents than the list shows: Ada and Atlas, and five made-up colleagues. */
-  const crowded = () => {
+  const crowded = (usedPercent = 41) => {
     const api = createFakeApi(seedLegacyState());
     const plain = api.orgs.planUsage;
     api.orgs.planUsage = async (...args) => {
@@ -762,12 +762,25 @@ describe("a plan account's agents (IA e uso › Contas)", () => {
         { agentId: "ag-bia", name: "Bia", percent: 0.6, tokens: 200_000 },
       ];
       const week = acct.usage.windows.find((w) => w.kind === "seven_day");
-      if (week?.agents) week.agents.push(...crew.map(({ tokens: _t, ...a }) => a));
+      if (week?.agents) {
+        week.usedPercent = usedPercent;
+        week.agents.push(...crew.map(({ tokens: _t, ...a }) => a));
+      }
       acct.agents.push(...crew.map(({ percent: _p, ...a }) => ({ ...a, now: false })));
       return usage;
     };
     return api;
   };
+
+  test("estimates inside the weekly total retain their exact widths", async () => {
+    await renderApp(`/org/${ORG_ID}/settings/usage`, { api: crowded(50) });
+    await settle(5);
+    const plans = screen().getByRole("region", { name: "Contas" });
+    await click(within(plans).getByRole("button", { name: /^A conta que os seus agentes dividem/ }));
+    const week = within(plans).getByRole("meter", { name: "Semana" });
+    const segs = [...week.querySelectorAll<HTMLElement>(".ac-meter__seg")];
+    expect(segs.map((s) => s.style.width)).toEqual(["30%", "11%", "2%", "1.5%", "1.2%"]);
+  });
 
   test("the bar split in each agent's color, then one list biggest share first, then when it renews and the month", async () => {
     await renderApp(`/org/${ORG_ID}/settings/usage`, { api: crowded() });
@@ -777,7 +790,11 @@ describe("a plan account's agents (IA e uso › Contas)", () => {
     const week = within(plans).getByRole("meter", { name: "Semana" });
     const segs = [...week.querySelectorAll<HTMLElement>(".ac-meter__seg")];
     // Colours only for the agents the list shows: the folded ones stay the plain use under them.
-    expect(segs.map((s) => s.style.width)).toEqual(["30%", "11%", "2%", "1.5%", "1.2%"]);
+    const widths = segs.map((s) => Number.parseFloat(s.style.width));
+    expect(widths).toHaveLength(5);
+    // All seven estimates total 47.2%. The folded agents retain 1.5 of those 47.2 parts.
+    for (const [i, share] of [30, 11, 2, 1.5, 1.2].entries()) expect(widths[i]).toBeCloseTo((41 * share) / 47.2, 9);
+    expect(41 - widths.reduce((sum, width) => sum + width, 0)).toBeCloseTo((41 * 1.5) / 47.2, 9);
     expect(segs.every((s) => s.style.getPropertyValue("--seg-deep").startsWith("#"))).toBe(true);
     // The total stays at the bar's right.
     expect(plans.textContent).toContain("Semana41%");

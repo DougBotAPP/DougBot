@@ -1,10 +1,10 @@
-import { and, type Database, eq, schema } from "@dougbot/db";
+import { and, type Database, eq, schema, sql } from "@dougbot/db";
 import { fileRefOf } from "./artifacts";
 import { UUID } from "./authority";
 import { NotFoundError } from "./errors";
-import { canSee } from "./issues";
 import { type MessageCard, messageCard } from "./message-links";
 import { requirePermission } from "./organizations";
+import { taskSeenSql } from "./task-access";
 
 const { issues, agentRuns, agentWorks } = schema;
 
@@ -27,17 +27,10 @@ export async function idRef(db: Database, userId: string, orgId: string, id: str
   if (file) return { kind: "file", ...file };
   const taskRef = async (taskId: string): Promise<IdRef | null> => {
     const [task] = await db
-      .select({
-        id: issues.id,
-        number: issues.number,
-        title: issues.title,
-        channelId: issues.channelId,
-        restricted: issues.restricted,
-        audienceUserIds: issues.audienceUserIds,
-      })
+      .select({ id: issues.id, number: issues.number, title: issues.title })
       .from(issues)
-      .where(and(eq(issues.orgId, orgId), eq(issues.id, taskId)));
-    if (!task || !(await canSee(db, { type: "person", userId }, orgId, task))) return null;
+      .where(and(eq(issues.orgId, orgId), eq(issues.id, taskId), taskSeenSql("issues", sql`${userId}::text`)));
+    if (!task) return null;
     return { kind: "task", id: task.id, number: task.number, title: task.title };
   };
   const task = await taskRef(id);

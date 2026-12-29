@@ -87,3 +87,32 @@ test("0a0e1d9166 79c1f54440: split app names and repeated account prefixes prese
     }
   }
 });
+
+// cb969b4491, 83f16039b8. A refresh can tighten the allowed levels after a choice was made.
+test("a refreshed restriction never submits an obsolete choice or changes another tool", () => {
+  const t = translate("en");
+  for (const name of ["ordinary", ...Object.getOwnPropertyNames(Object.prototype)]) {
+    for (const access of ["read", "write", "approval", "off"] as const) {
+      const row = reviewTool(t, {
+        name,
+        access,
+        sensitive: true,
+        pending: true,
+        label: name,
+        description: "",
+        firstSeenAt: "",
+        readOnlyHint: true,
+      });
+      const sibling = { ...row, name: "sibling", level: "off" as const };
+      for (const choice of ["read", "write", "approval", "off"] as const) {
+        const levels = { [name]: choice };
+        const decisions = reviewDecisions([row, sibling], levels, new Set([name]));
+        expect(decisions.map((x) => [x.name, x.access, x.confirmed])).toEqual([
+          [name, choice === "off" || choice === "approval" ? choice : access === "off" ? "off" : "approval", true],
+          ["sibling", "off", false],
+        ]);
+        expect(levels[name]).toBe(choice);
+      }
+    }
+  }
+});

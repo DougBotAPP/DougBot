@@ -1,12 +1,12 @@
 import { expect, test } from "bun:test";
-import { createMemoryPubSub } from "@dougbot/adapters";
+import { createMemoryPubSub, type PubSub } from "@dougbot/adapters";
 import { createTestDatabase } from "@dougbot/db/testing";
 import { MachineRequestError } from "@dougbot/engine";
 import type { ModuleContext } from "@dougbot/modules";
 import { createApp } from "../src/app";
 import { createLogger } from "../src/logger";
 import { createMemoryHealth, SECOND_BRAIN_UNAVAILABLE_REPROBE_MS, workerHealth } from "../src/routes/health";
-import { idlePace, SLOW_BACKGROUND_JOB_MS, startWorkers } from "../src/workers";
+import { idlePace, outboxWakes, SLOW_BACKGROUND_JOB_MS, startWorkers, WAKE_TOPIC } from "../src/workers";
 import { createTestServer } from "./harness";
 
 test("health reports database state", async () => {
@@ -268,5 +268,58 @@ test("startWorkers logs a structured warning when a background tick exceeds slow
   } finally {
     await workers?.stop();
     await close();
+  }
+});
+
+test("65bac48201 an outbox broadcast wakes its sender once and every other listener, even after reordering", async () => {
+  for (const n of [1, 2, 5]) {
+    const bus = createMemoryPubSub();
+    const pending: (() => Promise<void>)[] = [];
+    const queued: PubSub = {
+      subscribe: bus.subscribe,
+      async publish(topic, event) {
+        pending.push(() => bus.publish(topic, event));
+      },
+    };
+    const calls = Array.from({ length: n }, () => 0);
+    const listeners = calls.map((_, i) =>
+      outboxWakes(queued, () => {
+        calls[i] = (calls[i] ?? 0) + 1;
+      }),
+    );
+    for (const listener of listeners) {
+      listener.wakeAll();
+      listener.wakeAll();
+    }
+    expect(calls).toEqual(Array(n).fill(2));
+    expect(pending).toHaveLength(2 * n);
+    for (const deliver of pending.reverse()) await deliver();
+    expect(calls).toEqual(Array(n).fill(2 * n));
+
+    // Untagged messages from an older server still wake every subscriber.
+    await bus.publish(WAKE_TOPIC, { type: "wake" });
+    expect(calls).toEqual(Array(n).fill(2 * n + 1));
+    for (const listener of listeners) listener.offWake();
+    await bus.publish(WAKE_TOPIC, { type: "wake" });
+    expect(calls).toEqual(Array(n).fill(2 * n + 1));
+  }
+});
+
+test("a worker wakes locally even when publishing fails, and synchronous delivery adds no second wake", async () => {
+  for (const failed of [false, true]) {
+    const bus = createMemoryPubSub();
+    if (failed)
+      bus.publish = async () => {
+        throw Error("offline");
+      };
+    let calls = 0;
+    const listener = outboxWakes(bus, () => {
+      calls++;
+    });
+    for (let i = 1; i <= 20; i++) {
+      listener.wakeAll();
+      expect(calls).toBe(i);
+    }
+    listener.offWake();
   }
 });

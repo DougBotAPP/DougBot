@@ -1,18 +1,8 @@
 import { afterEach, expect, test } from "bun:test";
-import { MACHINE_PROTOCOL_VERSION } from "@dougbot/adapters";
-import { eq, schema } from "@dougbot/db";
-import {
-  activeRunsIn,
-  type Brain,
-  createJobHandlers,
-  drainOutbox,
-  keepRunPlan,
-  type MachineStatus,
-  postPersonMessage,
-  runPlanFromStep,
-} from "../src";
+import { schema } from "@dougbot/db";
+import { activeRunsIn, type Brain, drainOutbox, keepRunPlan, postPersonMessage, runPlanFromStep } from "../src";
 import { type Fixture, setup } from "./fixtures";
-import { pairMachine } from "./machine-fixtures";
+import { onComputer } from "./machine-fixtures";
 
 /**
  * A run's plan (docs/adr/doug-0055-redesign-vidro.md): what a computer brain says it will do comes as a `plan` event,
@@ -25,41 +15,6 @@ afterEach(() => f?.close());
 
 const post = (body: string) =>
   postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, { body });
-
-const onComputer = async (brain: Brain) => {
-  f = await setup({ contextTools: true });
-  const deps = { db: f.db, pubsub: f.pubsub, publicUrl: "https://agentes.chat" };
-  const paired = await pairMachine(deps, f.owner.id, f.org.id, {
-    name: "MacBook",
-    hostname: "mac",
-    os: "darwin",
-    arch: "arm64",
-    version: "0.8.0",
-    protocol: MACHINE_PROTOCOL_VERSION,
-    workspace: "/Users/w/agentes",
-    exec: true,
-  });
-  await f.db
-    .update(schema.agents)
-    .set({ machineId: paired.machineId, brain: "claude_code" })
-    .where(eq(schema.agents.id, f.agent.id));
-  return createJobHandlers({
-    ...f.jobDeps,
-    brains: { claude_code: () => brain },
-    machines: {
-      status: async (id): Promise<MachineStatus> => ({
-        id,
-        orgId: f.org.id,
-        name: "MacBook",
-        online: true,
-        execAllowed: true,
-        os: "darwin",
-        protocol: 8,
-        executors: { claude: { version: "2.1.300", loggedIn: true }, detectedAt: new Date().toISOString() },
-      }),
-    },
-  });
-};
 
 const PLAN = (now: number) =>
   [
@@ -87,7 +42,8 @@ test("a computer brain's plan: told live whole on each change, kept, and the lat
       yield { type: "done", text: "Pronto." };
     },
   };
-  const handlers = await onComputer(brain);
+  f = await setup({ contextTools: true });
+  const handlers = await onComputer(f, brain);
   const events = f.listen(f.general.id);
   await post("@dev monta o relatório da semana?");
   await drainOutbox(f.db, handlers);
@@ -121,7 +77,8 @@ test("a run that said no plan shows none (as every run on the API); a background
       yield { type: "done", text: "Pronto." };
     },
   };
-  const handlers = await onComputer(brain);
+  f = await setup({ contextTools: true });
+  const handlers = await onComputer(f, brain);
   await post("@dev oi");
   await drainOutbox(f.db, handlers);
   // No plan event, no plan: nothing invented.

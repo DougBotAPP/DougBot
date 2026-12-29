@@ -1,6 +1,7 @@
-import { ApiError, useDecideDougCentral, useDelegateDougCentral } from "@dougbot/client";
-import { delegateItems, sendOutcome } from "@dougbot/client/lib/doug-central";
-import { delegateGroups, dougCentralClientId } from "@dougbot/client/lib/doug-central-view";
+import { useDecideDougCentral, useDelegateDougCentral } from "@dougbot/client";
+import { codeText } from "@dougbot/client/lib/central-command";
+import { useDelegation } from "@dougbot/client/lib/central-triage";
+import { sendOutcome } from "@dougbot/client/lib/doug-central";
 import { errorText } from "@dougbot/client/lib/errors";
 import { Button, Dialog, DialogBody, DialogFooter, DougTileLogo, Field, Icon, Textarea } from "@dougbot/ui";
 import { useRef, useState } from "react";
@@ -19,11 +20,13 @@ export type DecisionSheet =
  * nothing sensitive. Each act goes to the decision's own workspace with the person's permissions there.
  */
 export function DecisionDialogs({
+  eligible,
   sheet,
   workspaces,
   onClose,
   onDone,
 }: {
+  eligible: ReadonlySet<string>;
   sheet: DecisionSheet | null;
   workspaces: CentralWorkspace[];
   onClose: () => void;
@@ -31,7 +34,15 @@ export function DecisionDialogs({
 }) {
   if (!sheet) return null;
   if (sheet.kind === "delegate")
-    return <DelegateSheet decisions={sheet.decisions} workspaces={workspaces} onClose={onClose} onDone={onDone} />;
+    return (
+      <DelegateSheet
+        eligible={eligible}
+        decisions={sheet.decisions}
+        workspaces={workspaces}
+        onClose={onClose}
+        onDone={onDone}
+      />
+    );
   return <DecideSheet sheet={sheet} workspaces={workspaces} onClose={onClose} onDone={onDone} />;
 }
 
@@ -178,11 +189,13 @@ function SheetSubject({ decision, workspace }: { decision: CentralDecision; work
  * person's words. The sheet lists how many go to each Doug before anything goes, and says delegating is no yes.
  */
 function DelegateSheet({
+  eligible,
   decisions,
   workspaces,
   onClose,
   onDone,
 }: {
+  eligible: ReadonlySet<string>;
   decisions: CentralDecision[];
   workspaces: CentralWorkspace[];
   onClose: () => void;
@@ -192,11 +205,9 @@ function DelegateSheet({
   const delegate = useDelegateDougCentral();
   const toast = useToast();
   const [words, setWords] = useState("");
-  const [clientId] = useState(dougCentralClientId);
-  const groups = delegateGroups(decisions, workspaces);
-  const items = delegateItems(decisions);
+  const { clientId, groups, items, error } = useDelegation(t, decisions, eligible, workspaces, words);
   const submit = () => {
-    if (items.length === 0 || delegate.isPending) return;
+    if (error || items.length === 0 || delegate.isPending) return;
     delegate.mutate(
       { items, clientId, ...(words.trim() ? { instruction: words.trim() } : {}) },
       {
@@ -254,6 +265,11 @@ function DelegateSheet({
               onChange={(e) => setWords(e.target.value)}
             />
           </Field>
+          {error && (
+            <p className="dgc-hint" role="alert">
+              {error}
+            </p>
+          )}
           <p className="dgc-notice" role="note">
             <Icon name="lock" size={16} />
             <span>{t("dougCentral.confirm.delegateNote")}</span>
@@ -268,7 +284,7 @@ function DelegateSheet({
             variant="primary"
             icon="doug"
             loading={delegate.isPending}
-            disabled={items.length === 0 || delegate.isPending}
+            disabled={!!error || items.length === 0 || delegate.isPending}
           >
             {t("dougCentral.confirm.delegateSend")}
           </Button>
@@ -276,9 +292,4 @@ function DelegateSheet({
       </form>
     </Dialog>
   );
-}
-
-/** A per-workspace refusal's words, from its code (`doug_central.*`, `org.deleting`…). */
-export function codeText(t: Parameters<typeof errorText>[0], code: string, locale: string): string {
-  return errorText(t, new ApiError(400, code, ""), locale);
 }

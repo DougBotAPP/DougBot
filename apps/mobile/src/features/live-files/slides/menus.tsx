@@ -1,8 +1,11 @@
 import { THEME_IDS, type ThemeId, themeOf } from "@dougbot/live/slides";
 import type { TFunction } from "i18next";
+import { useCallback } from "react";
+import { useTranslation } from "react-i18next";
 import { Alert, StyleSheet, View } from "react-native";
-import { type IconName, useTheme } from "@/ui";
+import { type IconName, useTheme, useToast } from "@/ui";
 import { pickOne, showActionSheet } from "../../shared/PickerSheet";
+import { errorHaptic } from "../../shared/parts";
 
 /**
  * A presentation's menus on the phone (ADR 0196 §9), in the app's own sheets: a slide's or an element's actions, the
@@ -56,3 +59,19 @@ const styles = StyleSheet.create({
   swatchTitle: { width: "70%", height: 4, borderRadius: 2 },
   swatchLine: { width: "40%", height: 3, borderRadius: 2 },
 });
+
+export function useSlideAttempt() {
+  const { t } = useTranslation();
+  const toast = useToast();
+  return useCallback(
+    (run: () => void) => {
+      try {
+        run();
+      } catch {
+        errorHaptic();
+        toast({ title: t("live.slides.errors.invalid"), icon: "x" });
+      }
+    },
+    [toast, t],
+  );
+}

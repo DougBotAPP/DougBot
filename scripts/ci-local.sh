@@ -37,6 +37,11 @@ step "boundaries check's own test" "bun test scripts/check-boundaries.test.ts"
 step "geometry check's own test" "bun test scripts/geometry/check.test.ts"
 step "every test file has a CI job, and the other scripts' own tests" "bun test scripts/check-ci-tests.test.ts scripts/doug-texts-from-image.test.ts scripts/i18n*.test.ts scripts/source-offer.test.ts"
 step "invariants verifier and dead-code auditor" "bun test scripts/verify-invariants.test.ts scripts/dead-code-report.test.ts && bun run check:invariants"
+if python3 -c 'import sys, ctypes.util; sys.exit(not ctypes.util.find_library("z3"))'; then
+  step "formal models" "bun run check:proofs"
+else
+  results+=("SKIP  formal models (requires Python 3 and libz3)")
+fi
 step "dependency licenses" "bun test scripts/check-licenses.test.ts && bun run check:licenses"
 step "typecheck" "bun run typecheck"
 step "build web and server" "bun run build"

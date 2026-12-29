@@ -24,28 +24,24 @@ import {
   setCompanyStatus,
 } from "@dougbot/engine";
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
-import { requestLimitIp } from "../../http/client-ip";
 import { apiError, errorResponse } from "../../http/errors";
-import { humanCheckRefusal } from "../../http/human-check";
+import { formLimit, formOk, formRefusal, landingChecks, linkErrors, linkRequest } from "../landing-forms";
 import {
   type AppDeps,
-  allowedOrigins,
-  body,
   createAppRouter,
+  described,
   errors,
   iso,
   json,
+  objectBody,
+  pathUuid,
   requireSession,
+  scalar,
   security,
 } from "./context";
 
 const tags = ["Companies"];
 
-/** A form per address per hour, and in total per hour (each may mail). */
-const JOIN_PER_IP = { limit: 10, windowMs: 3600_000 };
-const JOIN_TOTAL = { limit: 200, windowMs: 3600_000 };
-/** Confirmation attempts per address per hour (tokens are 192 bits; this only stops noise). */
-const CONFIRM_PER_IP = { limit: 30, windowMs: 3600_000 };
 /** The team's own reads and writes through this route. */
 const ADMIN_WRITES = { limit: 60, windowMs: 60_000 };
 /** A few emails an address a day, over every form and resend of it: one flood meets a wall, not a row's window. */
@@ -64,26 +60,25 @@ const Locale = z.string().max(35).openapi("CompanyLocale", {
 
 const CompanyRequest = z
   .object({
-    id: z.uuid(),
-    name: z.string(),
-    email: z.string(),
-    whatsapp: z.string(),
-    company: z.string(),
-    teamSize: z.string(),
-    interests: z.array(z.string()),
-    message: z.string(),
+    id: scalar.uuid,
+    name: scalar.text,
+    email: scalar.text,
+    whatsapp: scalar.text,
+    company: scalar.text,
+    teamSize: scalar.text,
+    interests: z.array(scalar.text),
+    message: scalar.text,
     locale: Locale,
     status: z.enum(COMPANY_STATUSES),
-    clientCode: z.string().nullable().openapi({ description: "Three digits once the company is a client." }),
-    notes: z.string().openapi({ description: "The team's own notes about it." }),
-    confirmedAt: z.string().nullable().openapi({ description: "When the address confirmed itself (double opt-in)." }),
-    pendingResendAt: z
-      .string()
-      .nullable()
-      .openapi({ description: "A confirmed second form waiting for its link to be opened: when it was sent." }),
-    invitedAt: z.string().nullable(),
-    createdAt: z.string(),
-    updatedAt: z.string(),
+    clientCode: described.nullableText("Three digits once the company is a client."),
+    notes: described.text("The team's own notes about it."),
+    confirmedAt: described.nullableText("When the address confirmed itself (double opt-in)."),
+    pendingResendAt: described.nullableText(
+      "A confirmed second form waiting for its link to be opened: when it was sent.",
+    ),
+    invitedAt: scalar.nullableText,
+    createdAt: scalar.text,
+    updatedAt: scalar.text,
   })
   .openapi("CompanyRequest");
 
@@ -96,7 +91,7 @@ const requestJson = (r: Awaited<ReturnType<typeof companyRequestById>>) => ({
   updatedAt: r.updatedAt.toISOString(),
 });
 
-const IdParams = z.object({ requestId: z.uuid().openapi({ param: { name: "requestId", in: "path" } }) });
+const IdParams = z.object({ requestId: pathUuid("requestId") });
 
 const join = createRoute({
   method: "post",
@@ -106,38 +101,26 @@ const join = createRoute({
   description:
     "Public, from this server's own page (`/empresas`, JSON only). Writes a company's request, or asks the address to confirm what a second form changes. The request is `unconfirmed` until the link in its email is opened, so the installation's owner never hears of it before; a consent is required (LGPD), and without `consent: true` nothing is kept. Answers 202 whether it was new or an update, so the list can't be probed. Guarded by the bot check when this server has one. Not served on DougBot's own servers (404).",
   request: {
-    body: {
-      required: true,
-      content: {
-        "application/json": {
-          schema: z.object({
-            name: z.string().max(COMPANY_NAME_MAX).openapi({ example: "Ana Souza" }),
-            email: z.string().max(254).openapi({ example: "ana@company.com" }),
-            whatsapp: z.string().max(40).openapi({ example: "+5511912345678" }),
-            company: z.string().max(COMPANY_COMPANY_MAX).openapi({ example: "Aurora Bakery" }),
-            teamSize: TeamSize,
-            interests: z.array(Interest).max(COMPANY_INTERESTS.length).optional(),
-            message: z.string().max(COMPANY_MESSAGE_MAX).optional(),
-            locale: Locale.optional(),
-            consent: z.boolean().openapi({ description: "The Privacy Policy was accepted (`true`)." }),
-          }),
-        },
-      },
-    },
+    body: objectBody({
+      name: z.string().max(COMPANY_NAME_MAX).openapi({ example: "Ana Souza" }),
+      email: z.string().max(254).openapi({ example: "ana@company.com" }),
+      whatsapp: z.string().max(40).openapi({ example: "+5511912345678" }),
+      company: z.string().max(COMPANY_COMPANY_MAX).openapi({ example: "Aurora Bakery" }),
+      teamSize: TeamSize,
+      interests: z.array(Interest).max(COMPANY_INTERESTS.length).optional(),
+      message: z.string().max(COMPANY_MESSAGE_MAX).optional(),
+      locale: Locale.optional(),
+      consent: described.boolean("The Privacy Policy was accepted (`true`)."),
+    }),
   },
   responses: {
-    202: {
-      description: "With us",
-      content: { "application/json": { schema: z.object({ ok: z.literal(true) }) } },
-    },
+    202: formOk("With us"),
     400: errorResponse(
       "A field is missing or wrong (`invalid_email`, `invalid_name`, `invalid_whatsapp`, `invalid_company`, `invalid_team_size`, `invalid_interests`, `invalid_message`, `invalid_request`), or the consent is missing (`consent_required`)",
     ),
-    403: errorResponse(
-      "Not from our origin (`bad_origin`), or the bot check refused (`human_check`, `human_check_blocked`)",
-    ),
+    403: formRefusal,
     404: errorResponse("DougBot's own servers (`not_found`): the form is self-hosting's."),
-    429: errorResponse("Too many attempts (`rate_limited`)"),
+    429: formLimit,
   },
 });
 
@@ -148,21 +131,12 @@ const confirm = createRoute({
   summary: "Confirm a company's request",
   description:
     "Public, from the page the confirmation link opens (POST, so mail scanners that only fetch the URL don't confirm). Confirms the address, and only then is the installation's owner told; a confirmed request's second form is applied, and a `discarded` one comes back to `new`. Not served on DougBot's own servers (404).",
-  request: {
-    body: {
-      required: true,
-      content: { "application/json": { schema: z.object({ token: z.string().max(64) }) } },
-    },
-  },
+  request: linkRequest,
   responses: {
-    200: {
-      description: "Confirmed",
-      content: { "application/json": { schema: z.object({ ok: z.literal(true) }) } },
-    },
-    400: errorResponse("Unknown or expired link (`invalid_token`) or bad body (`invalid_request`)"),
-    403: errorResponse("Not from our origin (`bad_origin`)"),
+    200: formOk("Confirmed"),
+    ...linkErrors,
     404: errorResponse("DougBot's own servers (`not_found`): the form is self-hosting's."),
-    429: errorResponse("Too many attempts (`rate_limited`)"),
+    429: formLimit,
   },
 });
 
@@ -173,21 +147,12 @@ const erase = createRoute({
   summary: "Erase a company's request from its own delete link",
   description:
     "Public, from the page the delete link in the confirmation email opens (POST, so a mail scanner that only fetches the link deletes nothing). The link is the person's own token, good for longer than the confirmation's and spent once: it erases the request and everything it holds, the consent included, and every notice about it. An unknown or expired link (`invalid_token`) erases nothing. Not served on DougBot's own servers (404).",
-  request: {
-    body: {
-      required: true,
-      content: { "application/json": { schema: z.object({ token: z.string().max(64) }) } },
-    },
-  },
+  request: linkRequest,
   responses: {
-    200: {
-      description: "Erased",
-      content: { "application/json": { schema: z.object({ ok: z.literal(true) }) } },
-    },
-    400: errorResponse("Unknown or expired link (`invalid_token`) or bad body (`invalid_request`)"),
-    403: errorResponse("Not from our origin (`bad_origin`)"),
+    200: formOk("Erased"),
+    ...linkErrors,
     404: errorResponse("DougBot's own servers (`not_found`): the form is self-hosting's."),
-    429: errorResponse("Too many attempts (`rate_limited`)"),
+    429: formLimit,
   },
 });
 
@@ -212,21 +177,13 @@ export function registerCompanyRequests(api: OpenAPIHono, deps: AppDeps) {
   const { config } = deps;
   // DougBot's own servers offer the form nowhere (no route, no page), except the one that shows the landing.
   if (isAgentesCloud(config.PUBLIC_URL) && !landingPageOn(config)) return;
-  const { rateLimiter, humanCheck } = deps.adapters;
+  const { rateLimiter } = deps.adapters;
+  const check = landingChecks(deps);
 
   api.openapi(join, async (c) => {
-    const origin = c.req.header("origin");
-    if (!origin || !allowedOrigins(config).has(origin))
-      return apiError(c, 403, "bad_origin", "Cross-origin request refused");
-    const ip = requestLimitIp(c.req.raw.headers, config.TRUSTED_PROXIES);
-    if (!(await rateLimiter.consume(`company-request:${ip}`, JOIN_PER_IP)).allowed)
-      return apiError(c, 429, "rate_limited", "Too many requests. Try again later.");
-    // Before the total, so refused bots don't spend it.
-    const refused = await humanCheckRefusal(humanCheck, c.req.raw.headers, "waitlist", config.TRUSTED_PROXIES);
-    if (refused) return apiError(c, 403, refused.code, refused.message);
+    const denied = await check(c, "company-request");
+    if (denied) return denied;
     const input = c.req.valid("json");
-    if (!(await rateLimiter.consume("company-request:all", JOIN_TOTAL)).allowed)
-      return apiError(c, 429, "rate_limited", "Too many requests. Try again later.");
     // One address a few emails a day, whichever form or resend asks: the count spans every request of it, so a flood
     // meets a wall even across several requests. Checked on the address as it will be stored, before any email goes;
     // a form that still lands (a confirmed request's resend keeps apart) has spent one. The answer is the same either
@@ -242,12 +199,8 @@ export function registerCompanyRequests(api: OpenAPIHono, deps: AppDeps) {
   });
 
   api.openapi(confirm, async (c) => {
-    const origin = c.req.header("origin");
-    if (!origin || !allowedOrigins(config).has(origin))
-      return apiError(c, 403, "bad_origin", "Cross-origin request refused");
-    const ip = requestLimitIp(c.req.raw.headers, config.TRUSTED_PROXIES);
-    if (!(await rateLimiter.consume(`company-request-confirm:${ip}`, CONFIRM_PER_IP)).allowed)
-      return apiError(c, 429, "rate_limited", "Too many requests. Try again later.");
+    const denied = await check(c, "company-request-confirm");
+    if (denied) return denied;
     const ownerUserId = await pinnedOwner(deps.db);
     const result = await confirmCompanyRequest(deps.db, c.req.valid("json").token, notifyOf(deps, ownerUserId));
     if (!result.confirmed)
@@ -256,12 +209,8 @@ export function registerCompanyRequests(api: OpenAPIHono, deps: AppDeps) {
   });
 
   api.openapi(erase, async (c) => {
-    const origin = c.req.header("origin");
-    if (!origin || !allowedOrigins(config).has(origin))
-      return apiError(c, 403, "bad_origin", "Cross-origin request refused");
-    const ip = requestLimitIp(c.req.raw.headers, config.TRUSTED_PROXIES);
-    if (!(await rateLimiter.consume(`company-request-delete:${ip}`, CONFIRM_PER_IP)).allowed)
-      return apiError(c, 429, "rate_limited", "Too many requests. Try again later.");
+    const denied = await check(c, "company-request-delete");
+    if (denied) return denied;
     const erased = await deleteCompanyRequestByToken(deps.db, c.req.valid("json").token);
     if (!erased)
       return apiError(c, 400, "invalid_token", "This link is unknown or expired. The request is already gone.");
@@ -335,7 +284,7 @@ export function companyRequestRoutes(deps: AppDeps) {
                 deployed: Count,
                 discarded: Count,
               }),
-              next: z.string().nullable().openapi({ description: "`cursor` for the next page; null on the last one." }),
+              next: described.nullableText("`cursor` for the next page; null on the last one."),
             })
             .openapi("CompanyRequestPage"),
         ),
@@ -403,7 +352,7 @@ export function companyRequestRoutes(deps: AppDeps) {
       description:
         "The team's own step: `new`, `talking`, `invited`, `deployed` (the company is a client) or `discarded`. Moving it resolves its notice in the owner's inbox. 404 for everyone but the installation's owner, and on DougBot itself.",
       security,
-      request: { params: IdParams, body: body(z.object({ status: z.enum(COMPANY_STATUSES) })) },
+      request: { params: IdParams, body: objectBody({ status: z.enum(COMPANY_STATUSES) }) },
       responses: { 200: json(CompanyRequest), ...errors, 404: errors[404], 429: errorResponse("`rate_limited`") },
     }),
     async (c) => {
@@ -426,7 +375,7 @@ export function companyRequestRoutes(deps: AppDeps) {
       summary: "Save the team's notes about a request",
       description: "404 for everyone but the installation's owner, and on DougBot itself.",
       security,
-      request: { params: IdParams, body: body(z.object({ notes: z.string().max(4000) })) },
+      request: { params: IdParams, body: objectBody({ notes: z.string().max(4000) }) },
       responses: { 200: json(CompanyRequest), ...errors, 404: errors[404], 429: errorResponse("`rate_limited`") },
     }),
     async (c) => {
@@ -452,7 +401,7 @@ export function companyRequestRoutes(deps: AppDeps) {
       security,
       request: {
         params: IdParams,
-        body: body(z.object({ clientCode: z.string().max(8).nullable() })),
+        body: objectBody({ clientCode: z.string().max(8).nullable() }),
       },
       responses: {
         200: json(CompanyRequest),

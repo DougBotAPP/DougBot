@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { schema } from "@dougbot/db";
 import {
   addChannelMember,
   createContextToolSource,
@@ -9,7 +8,7 @@ import {
   type ToolContext,
   type ToolDefinition,
 } from "../src";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, type Fixture, mentionContext, setup } from "./fixtures";
 
 let f: Fixture;
 afterEach(async () => {
@@ -20,30 +19,7 @@ afterEach(async () => {
 
 /** A run of @dev on `triggerId` in `channelId`, as the dispatcher starts one. */
 async function runOn(channelId: string, triggerId: string, background = false): Promise<ToolContext> {
-  const [run] = await f.db
-    .insert(schema.agentRuns)
-    .values({
-      orgId: f.org.id,
-      agentId: f.agent.id,
-      channelId,
-      threadRootId: triggerId,
-      triggerMessageId: triggerId,
-      trigger: "mention",
-      hop: 1,
-      status: "running",
-      background,
-    })
-    .returning();
-  if (!run) throw new Error("no run");
-  return {
-    db: f.db,
-    orgId: f.org.id,
-    agentId: f.agent.id,
-    runId: run.id,
-    channelId,
-    threadRootId: triggerId,
-    triggerMessageId: triggerId,
-  };
+  return mentionContext(f, triggerId, { channelId, status: "running", background });
 }
 
 async function call(ctx: ToolContext, name: string, input: Record<string, unknown>) {

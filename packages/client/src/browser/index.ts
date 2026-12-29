@@ -1,7 +1,6 @@
 import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { useApiMutation, useApiQuery } from "../api/api-hooks";
-import type { ApiClient } from "../api/client";
+import { useApiQuery, useFormChange } from "../api/api-hooks";
 import { useApi } from "../api/context";
 import { keys } from "../api/keys";
 import type { Agent, AgentBrowserSettings, BrowserHandoff, DesktopStatus, PageTarget, ScreenKind } from "../api/types";
@@ -238,11 +237,10 @@ export const useAgentBrowserSettings = (orgId: string, agentId: string, enabled 
 
 /** Saves the sites an agent's browser may open (null: any site). */
 export function useUpdateAgentBrowserSettings(orgId: string, agentId: string) {
-  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
-    mutationFn: (allowedDomains: string[] | null) => api.browser.setDomains(orgId, agentId, allowedDomains),
-    meta: { silent: true },
-    onSuccess: (saved: AgentBrowserSettings) => qc.setQueryData(keys.agentBrowser(orgId, agentId), saved),
-  }));
+  return useFormChange(
+    (api, allowedDomains: string[] | null) => api.browser.setDomains(orgId, agentId, allowedDomains),
+    (qc, saved: AgentBrowserSettings) => qc.setQueryData(keys.agentBrowser(orgId, agentId), saved),
+  );
 }
 
 /**

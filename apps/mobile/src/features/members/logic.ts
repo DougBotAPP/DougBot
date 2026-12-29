@@ -12,7 +12,6 @@ import type {
   Person,
 } from "@dougbot/client";
 import {
-  daysBetween,
   formatInt,
   formatShortDate,
   joinNames,
@@ -26,23 +25,32 @@ import {
   INVITE_LINK_TTL,
   type InviteLists,
   type InviteStart,
+  inviteItem,
+  inviteSources,
   inviteStart,
   type LinkChoices,
+  missingPicks,
 } from "@dougbot/client/lib/invite-start";
-import { askedLabel, emailNotOut, sendingNews } from "@dougbot/client/lib/join-requests";
+import {
+  askedLabel,
+  chipsFrom,
+  emailNotOut,
+  type InviteAddress,
+  invitationExpired,
+  rejectedAddresses,
+  sendingNews,
+  whenWords,
+} from "@dougbot/client/lib/join-requests";
 import { personalHelperRole, personalRoleKey } from "@dougbot/client/lib/personal-view";
 import { everyoneOf, grants, isEveryone, rolesOf, sortRoles } from "@dougbot/client/lib/roles";
-import { addressesIn } from "@dougbot/client/lib/text";
+
+export { listedPlainLink } from "@dougbot/client/lib/invite-start";
+export { addressState, type InviteAddress, invitationExpired, whenWords } from "@dougbot/client/lib/join-requests";
+
 import { matchesWords } from "@dougbot/ui/search";
 import type { TFunction } from "i18next";
 import { channelGroups, channelMatches } from "../roles/logic";
 import type { InviteDraft } from "./draft";
-
-/** "agora", "há 2 h", "ontem", "em 22 out": when something happened, to follow a verb. */
-export function whenWords(t: TFunction, locale: string, iso: string, now = new Date()) {
-  if (daysBetween(iso, now) > 1) return t("members.when.on", { date: formatShortDate(locale, iso) });
-  return relativeTime(t, locale, iso, now);
-}
 
 /**
  * A request to join's chips, as on the web: "Not verified" only where nobody proved the address (a server without
@@ -87,7 +95,9 @@ export function focusedFirst<R extends { id: string }>(requests: readonly R[], f
 
 /** The people of the workspace as Membros lists them: by name, in the person's language's order. */
 export function membersByName<M extends { name: string }>(members: readonly M[], locale?: string): M[] {
-  return [...members].sort((a, b) => a.name.localeCompare(b.name, locale, { sensitivity: "base" }));
+  if (members.length < 2) return [...members];
+  const { compare } = new Intl.Collator(locale, { sensitivity: "base" });
+  return [...members].sort((a, b) => compare(a.name, b.name));
 }
 
 /**
@@ -140,22 +150,7 @@ export function memberActions(
   ];
 }
 
-/** The people who may invite here (ADR 0085): the owners, and whoever holds a role that gives it. */
-export function invitersOf(people: readonly Pick<Person, "name" | "role" | "roleIds">[], roles: readonly OrgRole[]) {
-  return people
-    .filter((p) => p.role === "owner" || rolesOf(p, roles).some((r) => grants(r.permissions).has("invite_people")))
-    .map((p) => p.name);
-}
-
-/** The invitations that still work, the newest first; past its date one no longer opens, whatever the list says. */
-export function pendingInvitations<I extends Pick<InvitationWithStatus, "status" | "expiresAt" | "createdAt">>(
-  invitations: readonly I[],
-  now = new Date(),
-): I[] {
-  return invitations
-    .filter((i) => i.status === "pending" && new Date(i.expiresAt).getTime() > now.getTime())
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-}
+export { invitersOf } from "@dougbot/client/lib/roles";
 
 /** The names of an invitation's roles ("Admin, Financeiro"), "Membro" with none. */
 export function invitationRoles(
@@ -179,12 +174,6 @@ export function invitationSender(
     ? t("members.invitations.mine")
     : t("members.invitations.by", { name: invitation.invitedBy });
 }
-
-/** An invitation that no longer opens: the list says so, or its date passed. */
-export const invitationExpired = (
-  invitation: Pick<InvitationWithStatus, "expiresAt"> & { status?: InvitationWithStatus["status"] },
-  now = new Date(),
-) => invitation.status === "expired" || new Date(invitation.expiresAt).getTime() <= now.getTime();
 
 /** A sent invitation's line: its roles, who sent it (on its sheet), then when it stops working or when it did. */
 export function invitationLine(
@@ -240,16 +229,9 @@ export function cargoWords(t: TFunction, roles: readonly OrgRole[], roleIds: rea
   );
 }
 
-/** An address on Convidar pessoas: what was typed, and whether it reads as an e-mail. */
-export interface InviteAddress {
-  email: string;
-  valid: boolean;
-}
-
 /** The addresses with the new ones in `text` after them, once each, read the way mail apps and spreadsheets paste them. */
 export function withAddresses(addresses: readonly InviteAddress[], text: string): InviteAddress[] {
-  const seen = new Set(addresses.map((a) => a.email));
-  return [...addresses, ...addressesIn(text).filter((a) => !seen.has(a.email))];
+  return [...addresses, ...chipsFrom(text, addresses)];
 }
 
 // ── What someone gets on joining (ADR 0184) ────────────────────────────────
@@ -264,19 +246,7 @@ export function draftFrom(
 ): Pick<InviteDraft, "roleIds" | "added" | "removed"> {
   const roleIds = [...(given.roleIds ?? [])];
   const own = inviteStart(roles, roleIds, NO_START, NO_START);
-  const channelIds = given.channelIds ?? [];
-  const agentIds = given.agentIds ?? [];
-  return {
-    roleIds,
-    added: {
-      channelIds: channelIds.filter((id) => !own.channelIds.includes(id)),
-      agentIds: agentIds.filter((id) => !own.agentIds.includes(id)),
-    },
-    removed: {
-      channelIds: own.channelIds.filter((id) => !channelIds.includes(id)),
-      agentIds: own.agentIds.filter((id) => !agentIds.includes(id)),
-    },
-  };
+  return { roleIds, added: missingPicks(given, own), removed: missingPicks(own, given) };
 }
 
 const NO_START: InviteStart = { channelIds: [], agentIds: [] };
@@ -294,17 +264,6 @@ export function linkChoicesOf(
 ): LinkChoices {
   return { roleIds: d.roleIds, ...startOf(roles, d), expiresIn: d.expiresIn ?? INVITE_LINK_TTL, maxUses: d.maxUses };
 }
-
-/**
- * The workspace's own link as listed, its address known: the one renewing it gives back (the newest), at the same
- * address, so Link mode shows it while it is renewed. One past its date since the list was read would come back as a
- * new address, so it isn't. A link from a server without `plain` is one.
- */
-export const listedPlainLink = (links: readonly InviteLink[] | undefined, now = new Date()) =>
-  links?.find(
-    (l): l is InviteLink & { url: string } =>
-      l.plain !== false && Boolean(l.url) && new Date(l.expiresAt).getTime() > now.getTime(),
-  );
 
 /**
  * Taking one channel or agent in or out of a form: one of its cargos' own goes to `removed` and comes back from it;
@@ -368,10 +327,10 @@ export function givesLine(
 ): string[] {
   const roles = sortRoles(known.roles.filter((r) => (given.roleIds ?? []).includes(r.id))).map((r) => r.name);
   const channels = (given.channelIds ?? []).flatMap((id) => {
-    const c = known.channels.find((x) => x.id === id);
+    const c = inviteItem(known.channels, id);
     return c ? [`#${c.name}`] : [];
   });
-  const agents = (given.agentIds ?? []).flatMap((id) => known.agents.find((a) => a.id === id)?.name ?? []);
+  const agents = (given.agentIds ?? []).flatMap((id) => inviteItem(known.agents, id)?.name ?? []);
   return [
     roles.length ? namesText(t, roles, 2) : "",
     channels.length ? namesText(t, channels, 2) : "",
@@ -475,8 +434,8 @@ export function channelPicks(
       (c.name === "general" || c.visibility === "public" || c.isMember || viaCargo(c)) &&
       channelMatches(c.name, args.query ?? ""),
   );
-  const own = inviteStart(roles, draft.roleIds, NO_START, NO_START).channelIds;
-  const on = startOf(roles, draft).channelIds;
+  const own = new Set(inviteStart(roles, draft.roleIds, NO_START, NO_START).channelIds);
+  const on = new Set(startOf(roles, draft).channelIds);
   const pick = (c: (typeof offered)[number]): ChannelPick => {
     const general = c.name === "general";
     const cargo = c.visibility === "private" && !c.isMember ? viaCargo(c) : undefined;
@@ -487,10 +446,10 @@ export function channelPicks(
         : c.visibility === "private"
           ? t("members.dialog.where.private")
           : undefined;
-    return { channel: c, on: general || on.includes(c.id), fixed: general, ...(sub ? { sub } : {}) };
+    return { channel: c, on: general || on.has(c.id), fixed: general, ...(sub ? { sub } : {}) };
   };
-  const mine = offered.filter((c) => own.includes(c.id));
-  const rest = offered.filter((c) => !own.includes(c.id));
+  const mine = offered.filter((c) => own.has(c.id));
+  const rest = offered.filter((c) => !own.has(c.id));
   return [
     ...(mine.length ? [{ title: fromCargosTitle(t, roles, draft.roleIds), picks: mine.map(pick) }] : []),
     ...channelGroups(rest, args.categories).map((g) => ({ title: g.name, picks: g.channels.map(pick) })),
@@ -525,19 +484,18 @@ export function agentPicks(
   },
 ): { fromCargo: AgentPick[]; others: AgentPick[] } {
   const { roles, draft } = args;
-  const own = inviteStart(roles, draft.roleIds, NO_START, NO_START).agentIds;
-  const on = startOf(roles, draft).agentIds;
-  const picked = sortRoles(roles.filter((r) => draft.roleIds.includes(r.id)));
+  const sources = inviteSources(roles, draft.roleIds, "agentIds");
+  const on = new Set(startOf(roles, draft).agentIds);
   const pick = (a: Agent): AgentPick => {
-    const cargo = picked.find((r) => r.agentIds?.includes(a.id));
-    return { agent: a, sub: cargo ? t("invites.agent.byRole", { role: cargo.name }) : a.role, on: on.includes(a.id) };
+    const cargo = sources.get(a.id);
+    return { agent: a, sub: cargo ? t("invites.agent.byRole", { role: cargo.name }) : a.role, on: on.has(a.id) };
   };
   const listed = args.agents
     .filter((a) => agentMatches(a, args.query ?? ""))
     .sort((a, b) => a.name.localeCompare(b.name));
   return {
-    fromCargo: listed.filter((a) => own.includes(a.id)).map(pick),
-    others: listed.filter((a) => !own.includes(a.id)).map(pick),
+    fromCargo: listed.filter((a) => sources.has(a.id)).map(pick),
+    others: listed.filter((a) => !sources.has(a.id)).map(pick),
   };
 }
 
@@ -589,20 +547,9 @@ export function readTyped(before: string, after: string): { add: string; keep: s
   return pasted || /[\s,;]$/.test(after) ? { add: after, keep: "" } : { add: "", keep: after };
 }
 
-/** What becomes of an address: goes out, needs fixing, or is left out for being in or invited already. */
-export function addressState(
-  address: Pick<InviteAddress, "email" | "valid">,
-  members: ReadonlySet<string>,
-  invited: ReadonlySet<string>,
-): "ok" | "bad" | "member" | "invited" {
-  if (!address.valid) return "bad";
-  return members.has(address.email) ? "member" : invited.has(address.email) ? "invited" : "ok";
-}
-
 /** Who stays after sending: only addresses to fix (someone in or invited already was just said). */
 export function addressesLeft(addresses: readonly InviteAddress[], results: readonly BatchInviteResult[]) {
-  const fix = new Set(results.filter((r) => r.status === "invalid_email").map((r) => r.email));
-  return addresses.filter((a) => !a.valid || fix.has(a.email));
+  return rejectedAddresses(results).remaining(addresses);
 }
 
 /** The one toast of a batch (the phone shows one at a time): what went out, then whatever was refused and why. */
@@ -642,15 +589,4 @@ export function offeredChannels<C extends Pick<Channel, "id" | "name" | "visibil
   };
 }
 
-/** What a suggestion's refusal says, about the person suggested (the server's codes, ADR 0090 §7). */
-export function suggestRefusal(code: string | null | undefined) {
-  return SUGGEST_REFUSALS[code ?? ""];
-}
-
-const SUGGEST_REFUSALS: Record<string, "member" | "invited" | "waiting" | "full" | "invalid" | undefined> = {
-  "join.member": "member",
-  "join.invited": "invited",
-  "join.waiting": "waiting",
-  "join.full": "full",
-  "join.invalid_email": "invalid",
-};
+export { suggestRefusal } from "@dougbot/client/lib/join-requests";

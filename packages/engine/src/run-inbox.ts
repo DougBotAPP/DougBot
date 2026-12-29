@@ -8,14 +8,15 @@ import {
   gte,
   inArray,
   isNull,
-  ne,
-  or,
+  prepareSql,
   rowsOf,
+  type SQL,
   schema,
   sql,
 } from "@dougbot/db";
 import { scalarParams } from "./approvals";
 import { runAuthorityById, transcriptKeys } from "./authority";
+import { preparedFor } from "./cache";
 import { mayJoin, type RunTrigger, startOrJoinRun } from "./dispatch";
 import { isAgentOnlyDm } from "./dms";
 import { publishChannelEvent } from "./events";
@@ -23,9 +24,10 @@ import { cutText } from "./format";
 import type { Message } from "./messages";
 import { type NoticeKind, SELF_REPORT_NOTICES } from "./notices";
 import { stripSentinel } from "./reply-policy";
-import { holdsMessages } from "./run-hold";
-import { inChannelRun, inCurrentSession, inSessionOf, mainTimelineSql } from "./run-scope";
-import { type AgentRun, addRunStep, replyThreadOf } from "./runs";
+import { holdsMessages, holdsSibling } from "./run-hold";
+import { inChannelRun, inCurrentSession, inSessionOf, mainTimelineSql, runInstant, sameSessionAt } from "./run-scope";
+import { type AgentRun, addRunStep, replyThreadOf, runStateColumns } from "./runs";
+import { taskText } from "./steer-framing";
 
 const { agentConsultations, agentRunSteps, agentRuns, agentWorks, agents, approvals, channels, messages, users } =
   schema;
@@ -159,6 +161,26 @@ export const withoutInboxMessage = (id: string) => ({
   afterMessageIds: sql`array_remove(${agentRuns.afterMessageIds}, ${id}::uuid)`,
 });
 
+/** Claim one unread message before releasing it or moving it to a sibling. */
+export async function removeUnread(tx: Executor, run: Pick<AgentRun, "id" | "orgId">, messageId: string) {
+  const released = await tx
+    .update(agentRuns)
+    .set({
+      ...withoutInboxMessage(messageId),
+      updatedAt: new Date(),
+    })
+    .where(
+      and(
+        eq(agentRuns.id, run.id),
+        eq(agentRuns.orgId, run.orgId),
+        inArray(agentRuns.status, [...ACTIVE_RUN_STATUSES]),
+        sql`(${messageId}::uuid = any(${agentRuns.pendingMessageIds}) or ${messageId}::uuid = any(${agentRuns.afterMessageIds}))`,
+      ),
+    )
+    .returning({ id: agentRuns.id });
+  return released.length > 0;
+}
+
 /**
  * A message that went into the run's task (either `pending_message_ids` or `after_message_ids`) but isn't for its
  * agent (`isMessageForSomeoneElse`, docs/adr/doug-0091-steer-like-lab.md): out of its inbox while still unread, and
@@ -171,21 +193,7 @@ export async function releaseFromRun(
   message: { id: string; createdAt: Date },
 ): Promise<boolean> {
   return db.transaction(async (tx) => {
-    const released = await tx
-      .update(agentRuns)
-      .set({
-        ...withoutInboxMessage(message.id),
-        updatedAt: new Date(),
-      })
-      .where(
-        and(
-          eq(agentRuns.id, run.id),
-          inArray(agentRuns.status, [...ACTIVE_RUN_STATUSES]),
-          sql`(${message.id}::uuid = any(${agentRuns.pendingMessageIds}) or ${message.id}::uuid = any(${agentRuns.afterMessageIds}))`,
-        ),
-      )
-      .returning({ id: agentRuns.id });
-    if (released.length === 0) return false;
+    if (!(await removeUnread(tx, run, message.id))) return false;
     const runs = sql`coalesce(${messages.meta}->'steeredRunIds', '[]'::jsonb) - ${run.id}::text`;
     await tx
       .update(messages)
@@ -199,7 +207,7 @@ export async function releaseFromRun(
 }
 
 /** Bounds a statement on one message to its month's partition (its date in the app is the database's, cut to ms). */
-const sentSince = (message: { createdAt: Date }) =>
+export const sentSince = (message: { createdAt: Date }) =>
   gte(messages.createdAt, new Date(message.createdAt.getTime() - 1000));
 
 /**
@@ -238,7 +246,7 @@ const underTriage = sql<boolean>`exists (select 1 from ${messages} tm where tm.o
 export async function takeInbox(
   db: Executor,
   runId: string,
-  options: { awaitTriage?: boolean } = {},
+  options: { awaitTriage?: boolean } = { awaitTriage: true },
 ): Promise<string[]> {
   return (await claimInbox(db, runId, options, false)) ?? [];
 }
@@ -304,6 +312,11 @@ export async function inboxNow(db: Executor, runId: string, options: { awaitTria
   }
 }
 
+export type InboxRun = Pick<
+  AgentRun,
+  "id" | "orgId" | "agentId" | "channelId" | "threadRootId" | "triggerMessageId" | "replyInThread" | "trigger"
+>;
+
 /**
  * A run ended without reading some messages: they get a run of their own (the last person's
  * message is its trigger; it reads the conversation, so the earlier ones too), or join the agent's run already
@@ -314,10 +327,7 @@ export async function inboxNow(db: Executor, runId: string, options: { awaitTria
 export async function releaseInbox(
   db: Database,
   pubsub: PubSub | undefined,
-  run: Pick<
-    AgentRun,
-    "id" | "orgId" | "agentId" | "channelId" | "threadRootId" | "triggerMessageId" | "replyInThread" | "trigger"
-  >,
+  run: InboxRun,
   options: { reason: ReleaseReason; exclude?: string[] },
 ): Promise<{ runId: string; messageIds: string[] } | null> {
   const taken = await takeToHandOn(db, run).catch(() => [] as string[]);
@@ -333,10 +343,7 @@ export async function releaseInbox(
 export async function handOnMessages(
   db: Database,
   pubsub: PubSub | undefined,
-  run: Pick<
-    AgentRun,
-    "id" | "orgId" | "agentId" | "channelId" | "threadRootId" | "triggerMessageId" | "replyInThread" | "trigger"
-  >,
+  run: InboxRun,
   messageIds: string[],
 ): Promise<{ runId: string; messageIds: string[] } | null> {
   if (messageIds.length === 0) return null;
@@ -350,27 +357,24 @@ export async function handOnMessages(
  * another agent among them is no longer this run's to answer: its row waits on no run until the run that takes it
  * adopts it (`handOn`), and past its deadline it expires (ADR 0095).
  */
-async function takeToHandOn(db: Database, run: Pick<AgentRun, "id" | "orgId">, only?: string[]) {
+async function takeToHandOn(db: Database, run: Pick<AgentRun, "id" | "orgId">, only?: string[], guard?: SQL) {
   return db.transaction(async (tx) => {
+    const match = and(eq(agentRuns.id, run.id), eq(agentRuns.orgId, run.orgId), guard);
     const [row] = await tx
       .select({ pending: agentRuns.pendingMessageIds, after: agentRuns.afterMessageIds })
       .from(agentRuns)
-      .where(eq(agentRuns.id, run.id))
+      .where(match)
       .for("update");
-    const pending = row?.pending ?? [];
-    const afterAll = row?.after ?? [];
-    const afterDedup = afterAll.filter((id) => !pending.includes(id));
-    const ids = only
-      ? [...pending.filter((id) => only.includes(id)), ...afterDedup.filter((id) => only.includes(id))]
-      : [...pending, ...afterDedup];
+    if (!row) return [];
+    const wanted = only && new Set(only);
+    const all = [...new Set([...row.pending, ...row.after])];
+    const ids = wanted ? all.filter((id) => wanted.has(id)) : all;
     if (ids.length === 0) return [];
+    const remaining = (queue: string[]) => (wanted ? queue.filter((id) => !wanted.has(id)) : []);
     await tx
       .update(agentRuns)
-      .set({
-        pendingMessageIds: pending.filter((id) => !ids.includes(id)),
-        afterMessageIds: only ? afterAll.filter((id) => !ids.includes(id)) : [],
-      })
-      .where(eq(agentRuns.id, run.id));
+      .set({ pendingMessageIds: remaining(row.pending), afterMessageIds: remaining(row.after) })
+      .where(match);
     await tx
       .update(agentConsultations)
       .set({ targetRunId: null })
@@ -386,23 +390,40 @@ async function takeToHandOn(db: Database, run: Pick<AgentRun, "id" | "orgId">, o
   });
 }
 
+const heldInbox = preparedFor((db) =>
+  db
+    .select({
+      ...runStateColumns,
+      transcript: sql<AgentRun["transcript"]>`case when ${agentRuns.status} = 'waiting_input'
+      then ${transcriptKeys("pending", "waitingForBrain")} end`,
+    })
+    .from(agentRuns)
+    .where(
+      and(
+        eq(agentRuns.id, sql.placeholder("id")),
+        inArray(agentRuns.status, ["waiting_input", "waiting_approval"]),
+        sql`cardinality(${agentRuns.pendingMessageIds}) + cardinality(${agentRuns.afterMessageIds}) > 0`,
+      ),
+    )
+    .prepare("held_inbox"),
+);
+
 /**
  * The run just paused on something a message can't move (`holdsMessages`): what it hadn't read yet gets
  * a run of its own instead of waiting behind the decision. A no-op for any other pause. What was passed on to its
  * background work stays: the work reads it once the decision comes, or its end takes it (`endWork`).
  */
 export async function releaseHeldInbox(db: Database, pubsub: PubSub | undefined, runId: string) {
-  const [row] = await db.select().from(agentRuns).where(eq(agentRuns.id, runId));
-  // What waits for after its task waits no longer behind the decision either (`releaseInbox` takes it).
-  if (!row || row.pendingMessageIds.length + row.afterMessageIds.length === 0 || !(await holdsMessages(db, row)))
-    return null;
-  const kept = row.workId ? await passedOnTo(db, row.orgId, row.workId, row.pendingMessageIds) : [];
-  if (kept.length === 0) return releaseInbox(db, pubsub, row, { reason: "held" });
+  const [row] = await heldInbox(db).execute({ id: runId });
+  if (!row || !(await holdsMessages(db, row))) return null;
+  const ids = [...row.pendingMessageIds, ...row.afterMessageIds];
+  const kept = new Set(row.workId ? await passedOnTo(db, row.orgId, row.workId, ids) : []);
+  // Only release the ids just classified. A new steer for the work can arrive during the lookup.
   return handOnMessages(
     db,
     pubsub,
     row,
-    row.pendingMessageIds.filter((id) => !kept.includes(id)),
+    ids.filter((id) => !kept.has(id)),
   );
 }
 
@@ -422,6 +443,12 @@ export async function passedOnTo(db: Executor, orgId: string, workId: string, id
   return rows.map((m) => m.id);
 }
 
+export type SiblingRef = Pick<
+  AgentRun,
+  "id" | "orgId" | "agentId" | "channelId" | "threadRootId" | "triggerMessageId"
+> &
+  Partial<Pick<AgentRun, "replyInThread" | "createdAt">>;
+
 /**
  * What this agent's other runs in the same conversation still wait on (a person's approval). A run waiting
  * on a decision takes no new message (`holdsMessages`: the decision may take hours), so a message sent
@@ -430,115 +457,147 @@ export async function passedOnTo(db: Executor, orgId: string, workId: string, id
  * conversation is the one `startOrJoinRun` finds a run by: its thread (a run asked in the main timeline
  * also answers the replies under its trigger), plus the main timeline for a run asked there.
  */
-export async function heldHere(
-  db: Executor,
-  run: Pick<
-    AgentRun,
-    "id" | "orgId" | "agentId" | "channelId" | "threadRootId" | "triggerMessageId" | "replyInThread"
-  > & {
-    createdAt?: Date;
-  },
-): Promise<string | null> {
-  return (await othersHere(db, run)).held;
+export async function heldHere(db: Executor, run: SiblingRef): Promise<string | null> {
+  return (await siblingContext(db, run, "approvals")).held;
 }
+
+export const MAX_PARALLEL_RUNS = 3;
 
 export type SiblingHeader = Pick<
   AgentRun,
   "id" | "orgId" | "channelId" | "agentId" | "triggerMessageId" | "createdAt" | "background" | "status" | "transcript"
->;
+> & { task?: string | null };
+
+export const siblingColumns = (tasksOnly = sql`false`) => ({
+  id: agentRuns.id,
+  orgId: agentRuns.orgId,
+  channelId: agentRuns.channelId,
+  agentId: agentRuns.agentId,
+  triggerMessageId: agentRuns.triggerMessageId,
+  createdAt: agentRuns.createdAt,
+  background: agentRuns.background,
+  status: agentRuns.status,
+  // The prompt only needs requests. Full headers keep unresolved calls without their completed siblings.
+  transcript: sql<Record<string, unknown> | null>`case
+          when ${agentRuns.background} or ${agentRuns.status} = 'waiting_approval' then null
+          when ${agentRuns.status} = 'waiting_input' and not ${tasksOnly} then (
+            select jsonb_build_object('request', t.request, 'waitingForBrain', t."waitingForBrain",
+              'pending',jsonb_build_object('calls',jsonb_path_query_array(t.pending,
+                '$.calls[*] ? (!exists(@.result) || @.result == null)')))
+            from jsonb_to_record(${agentRuns.transcript}) t(request jsonb, "waitingForBrain" jsonb, pending jsonb))
+          else ${transcriptKeys("request")} end`,
+});
 
 /**
  * The agent's other active runs in this run's conversation, read in one statement: `held`, what they wait on a
  * person's decision for (`heldHere`'s block), and `runs`, their headers in this channel, oldest first, which
  * parallel work reads (`alongsideHere`, docs/adr/doug-0038-parallel-work.md). One statement for both: the context
- * pays for the conversation's other runs once (the query budget, `budget-queries.test.ts`).
+ * pays for the conversation's other runs once. Only the first three reachable tasks carry a `task` field.
+ * The prompt asks for those alone. The header view fills up to twenty slots with the remaining runs.
  */
-export async function othersHere(
-  db: Executor,
-  run: Pick<
-    AgentRun,
-    "id" | "orgId" | "agentId" | "channelId" | "threadRootId" | "triggerMessageId" | "replyInThread"
-  > & {
-    createdAt?: Date;
-  },
-): Promise<{ held: string | null; runs: SiblingHeader[] }> {
-  // Narrow first on the (org_id, status) index in a single statement so 0 sibling runs skip the approvals join,
-  // session window subquery, and transcript jsonb projection while keeping a constant 1-query footprint.
-  const active = db.$with("active").as(
-    db
-      .select({ id: agentRuns.id })
-      .from(agentRuns)
-      .where(
-        and(
-          eq(agentRuns.orgId, run.orgId),
-          inArray(agentRuns.status, [...ACTIVE_RUN_STATUSES]),
-          eq(agentRuns.agentId, run.agentId),
-          ne(agentRuns.id, run.id),
-        ),
-      ),
-  );
-  const rows = await db
-    .with(active)
+export function othersHere(db: Executor, run: SiblingRef, selection: "headers" | "tasks" = "headers") {
+  return siblingContext(db, run, selection);
+}
+
+type Card = Pick<typeof approvals.$inferSelect, "title" | "params" | "status">;
+
+function siblingQueries(db: Database, includeRuns: boolean) {
+  const org = sql.placeholder("orgId");
+  const agent = sql.placeholder("agentId");
+  const channel = sql.placeholder("channelId");
+  const root = sql.placeholder("threadRootId");
+  const main = sql`${sql.placeholder("main")}::boolean`;
+  const id = sql`${sql.placeholder("id")}::uuid`;
+  const at = sql`${sql.placeholder("at")}::timestamptz`;
+  const instant = runInstant(at, id, sql`${org}`, sql`${channel}`);
+  const local = sql`(thread_root_id = ${root} or (${main} and ${inChannelRun(sql`${agentRuns}`)}))
+    and (${at} is null or ${inSessionOf(sql`${agentRuns}`, instant, id)})`;
+  // A consultation may ask in a different channel. The posted card, not the agents' private DM,
+  // determines the visible thread and session. Before posting, use the request's root and instant.
+  const postedHere = sql`(${approvals.threadRootId} = ${root} or
+    case when ${main} then ${messages.threadId} is null else ${messages.threadId} = ${root} end)
+    and (${at} is null or ${messages.threadId} is not null or ${sameSessionAt(
+      sql`${approvals}`,
+      sql`coalesce(${messages.createdAt}, ${approvals.createdAt})`,
+      sql`coalesce(${messages.agentRunId}, ${approvals.runId})`,
+      instant,
+      id,
+    )})`;
+  const active = sql`with active as (
+    select id, created_at, status, background, channel_id from ${agentRuns}
+    where org_id = ${org} and agent_id = ${agent} and id <> ${id}
+      and ${includeRuns ? inArray(agentRuns.status, [...ACTIVE_RUN_STATUSES]) : inArray(agentRuns.status, ["waiting_input", "waiting_approval"])}
+      and (channel_id <> ${channel} or (${local})))`;
+  const cards = sql`select ${approvals.title}, ${approvals.params}, ${approvals.status}, ${approvals.createdAt}, ${approvals.id}
+    from active join ${approvals} on ${approvals.runId} = active.id
+    left join ${messages} on active.channel_id <> ${channel} and ${messages.id} = ${approvals.messageId}
+      and ${messages.orgId} = ${approvals.orgId} and ${messages.channelId} = ${approvals.channelId}
+    where active.status in ('waiting_approval','waiting_input')
+      and ${approvals.orgId} = ${org} and ${approvals.agentId} = ${agent} and ${approvals.channelId} = ${channel}
+      and (active.channel_id = ${channel} or (${postedHere}))
+      and (${approvals.status} = 'pending' or (${approvals.status} = 'approved'
+        and ${approvals.result} is null and ${approvals.runAt} is null))
+    order by ${approvals.createdAt}, ${approvals.id} limit 10`;
+  if (!includeRuns) return prepareSql(db, "sibling_approvals", sql`${active} ${cards}`);
+  // Decide which tasks can take messages before either limit. Never let a long
+  // sequence of blocked waits crowd out the first three reachable tasks. Materialize those IDs once per read.
+  // OFFSET 0 keeps the wait check above the sort so a full prefix stops further transcript reads.
+  const tasksOnly = sql`${sql.placeholder("tasksOnly")}::boolean`;
+  const tasks = sql`select a.id from (
+    select id,status,created_at from active where channel_id=${channel} and not background
+      and status <> 'waiting_approval' order by created_at,id offset 0
+    ) a where case when a.status='waiting_input' then not exists (
+      select 1 from ${agentRuns} r where r.id=a.id and ${holdsSibling(sql`r.org_id`, sql`r.id`, sql`r.transcript`)})
+    else true end order by a.created_at,a.id limit ${MAX_PARALLEL_RUNS}`;
+  const { transcript, ...header } = siblingColumns(tasksOnly);
+  // A letter or digit before the first '<' survives both trimming and note removal.
+  // Leave ambiguous requests to taskText. Project once to avoid decompressing a large history again.
+  const hasText = sql`jsonb_typeof(p.data->'request')='string'
+    and (p.data->>'request') collate "C" ~ '^[^<]*[[:alnum:]]'`;
+  return db
     .select({
-      run: {
-        id: agentRuns.id,
-        orgId: agentRuns.orgId,
-        channelId: agentRuns.channelId,
-        agentId: agentRuns.agentId,
-        triggerMessageId: agentRuns.triggerMessageId,
-        createdAt: agentRuns.createdAt,
-        background: agentRuns.background,
-        status: agentRuns.status,
-        // The join can repeat a run once per card. Only taskOf and holdsMessages
-        // use this projection. Quote routing reads its own complete run.
-        transcript: sql<Record<string, unknown> | null>`case
-          when ${agentRuns.background} or ${agentRuns.status} = 'waiting_approval' then null
-          when ${agentRuns.status} = 'waiting_input' then ${transcriptKeys("request", "waitingForBrain", "pending")}
-          else ${transcriptKeys("request")} end`,
-      },
-      title: approvals.title,
-      params: approvals.params,
-      status: approvals.status,
+      run: { ...header, transcript: sql<Record<string, unknown> | null>`p.data` },
+      task: sql<boolean>`picked.task`,
+      body: sql<string | null>`case when picked.task and (${hasText}) is not true then (select m.body from ${messages} m
+        where m.org_id=${org} and m.id=${agentRuns.triggerMessageId} limit 1) end`,
+      title: sql<string | null>`picked.title`,
+      params: sql<Card["params"]>`picked.params`,
+      status: sql<Card["status"]>`picked.status`,
     })
-    .from(active)
-    .innerJoin(agentRuns, eq(agentRuns.id, active.id))
-    .leftJoin(
-      approvals,
-      and(
-        eq(approvals.runId, agentRuns.id),
-        eq(approvals.orgId, run.orgId),
-        eq(approvals.agentId, run.agentId),
-        eq(approvals.channelId, run.channelId),
-        // Waiting for a person, or approved and waiting its turn behind a request asked before it (ADR 0182).
-        or(
-          eq(approvals.status, "pending"),
-          and(eq(approvals.status, "approved"), isNull(approvals.result), isNull(approvals.runAt)),
-        ),
-      ),
-    )
-    .where(
-      and(
-        or(eq(agentRuns.channelId, run.channelId), sql`${approvals.id} is not null`),
-        or(
-          eq(agentRuns.threadRootId, run.threadRootId),
-          replyThreadOf(run) ? undefined : inChannelRun(sql`${agentRuns}`),
-        ),
-        // Only its own session's: a run from before a "Nova sessão" (or after it) is another conversation's work.
-        run.createdAt ? inSessionOf(sql`${agentRuns}`, run.createdAt, run.id) : undefined,
-      ),
-    )
-    .orderBy(sql`${approvals.createdAt} asc nulls last`, asc(agentRuns.createdAt))
-    .limit(20);
-  const seen = new Set<string>();
-  const runs = rows.flatMap((r) => {
-    if (r.run.channelId !== run.channelId || seen.has(r.run.id)) return [];
-    seen.add(r.run.id);
-    return [r.run];
-  });
-  runs.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
-  const held = rows
-    .filter((r) => r.title !== null && (r.run.status === "waiting_approval" || r.run.status === "waiting_input"))
-    .slice(0, 10);
+    .from(sql`(${active}, tasks as materialized (${tasks})
+      select c.*, null::uuid as run_id,false as task from (${cards}) c
+      union all
+      (select null,null,null,a.created_at,a.id,a.id,t.id is not null
+       from active a left join tasks t on t.id=a.id
+       where a.channel_id=${channel} and (not ${tasksOnly} or t.id is not null)
+       order by (t.id is null), (a.background or a.status='waiting_approval'),a.created_at,a.id limit 20)) picked`)
+    .leftJoin(agentRuns, eq(agentRuns.id, sql`picked.run_id`))
+    .leftJoin(sql`lateral (select ${transcript} as data offset 0) p`, sql`true`)
+    .orderBy(sql`picked.created_at, picked.id`)
+    .prepare("sibling_context");
+}
+
+const siblingRead = preparedFor((db) => siblingQueries(db, true));
+const approvalRead = preparedFor((db) => siblingQueries(db, false));
+
+async function siblingContext(db: Executor, run: SiblingRef, selection: "approvals" | "headers" | "tasks") {
+  const args = {
+    ...run,
+    tasksOnly: selection === "tasks",
+    main: !replyThreadOf(run),
+    at: run.createdAt?.toISOString() ?? null,
+  };
+  const runs: SiblingHeader[] = [];
+  const held: Card[] = [];
+  const result = await (selection === "approvals" ? approvalRead : siblingRead)(db).execute(args);
+  for (const { run: header, task, body, title, params, status } of rowsOf<
+    Card & { run?: SiblingHeader | null; task?: boolean; body: string | null }
+  >(result)) {
+    if (header?.id) {
+      if (task) header.task = taskText(header.transcript?.request, body);
+      runs.push(header);
+    } else if (title !== null) held.push({ title, params, status });
+  }
   if (held.length === 0) return { held: null, runs };
   const lines = held.map((r) => {
     const params = Object.entries(scalarParams(r.params ?? {}))
@@ -558,91 +617,137 @@ export async function othersHere(
   };
 }
 
-/**
- * What the agent's other runs did in this conversation while this one waited on a decision (`holdsMessages`):
- * the messages that started them (handed on from here, or sent meanwhile), what they posted and what they
- * still wait on (`heldHere`). The run resumes from its own transcript, so without this it would answer as if
- * the conversation had stopped when it paused: restating what another run of its own already said, or
- * redoing it. Read once, when it resumes; null when nothing happened.
- */
+// Check the largest instants first. ORDER BY seq would be wrong for concurrent
+// writers. OFFSET 0 keeps the JSON test above the sort, off old tool results.
+const pauseRead = preparedFor((db) =>
+  prepareSql(
+    db,
+    "inbox_pause",
+    sql`
+    select p.created_at::text as at, w.id as work, w.requested_by_user_id as asker
+    from (select created_at, data from ${agentRunSteps}
+      where run_id=${sql.placeholder("id")} and org_id=${sql.placeholder("orgId")}
+      order by created_at desc offset 0) p
+    left join ${agentWorks} w on w.org_id=${sql.placeholder("orgId")} and w.id=${sql.placeholder("workId")}
+    where not (p.data ? 'redispatchedMessageIds') order by p.created_at desc limit 1`,
+  ),
+);
+
+// Keep the two index ranges separate. A message handed on after the pause
+// may have been written before it. A reply can itself be another run's trigger.
+const catchUpPage = preparedFor((db) => {
+  const org = sql`${sql.placeholder("orgId")}::uuid`;
+  const agent = sql`${sql.placeholder("agentId")}::uuid`;
+  const channel = sql`${sql.placeholder("channelId")}::uuid`;
+  const id = sql`${sql.placeholder("id")}::uuid`;
+  const since = sql`${sql.placeholder("since")}::timestamptz`;
+  const at = runInstant(sql`${sql.placeholder("at")}::timestamptz`, id, org, channel);
+  const local = sql`select id, created_at from ${messages} where org_id=${org} and channel_id=${channel} and deleted_at is null
+    and (thread_id=${sql.placeholder("threadRootId")} or (${sql.placeholder("main")}::boolean and ${mainTimelineSql()}))
+    and (created_at,id) > (${sql.placeholder("cursor")}::timestamptz,${sql.placeholder("last")}::uuid)`;
+  const bound = sql`order by created_at,id limit ${sql.placeholder("size")}`;
+  return prepareSql(
+    db,
+    "inbox_catch_up",
+    sql`
+    with page as (
+      (${local} and author_agent_id=${agent} and agent_run_id<>${id} and created_at>${since}
+        and (select ${inSessionOf(sql`r`, at, id)} from ${agentRuns} r
+          where r.id=${messages.agentRunId} and r.org_id=${org}) ${bound})
+      union
+      (${local} and id in (select r.trigger_message_id from ${agentRuns} r
+        where r.org_id=${org} and r.channel_id=${channel} and r.agent_id=${agent} and r.id<>${id}
+          and r.created_at>${since} and ${inSessionOf(sql`r`, at, id)}) ${bound})
+      ${bound})
+    select p.id,p.created_at::text as at,
+      case when ${sql.placeholder("work")}::uuid is null then m.body end as body,
+      m.agent_run_id as "runId",m.author_user_id as "userId",
+      a.name as agent,u.name as person from page p
+    join ${messages} m on m.id=p.id and m.created_at=p.created_at and m.org_id=${org}
+    left join ${agents} a on a.id=m.author_agent_id left join ${users} u on u.id=m.author_user_id
+    order by p.created_at,p.id`,
+  );
+});
+
+// Match the exact partition key and source again. A deletion between the
+// two reads can only remove a line. Never load a whole page of long bodies.
+const workReplies = preparedFor((db) =>
+  prepareSql(
+    db,
+    "inbox_work_replies",
+    sql`
+  select m.body,p.agent,p.person from jsonb_to_recordset(${sql.placeholder("rows")}::jsonb)
+    p(id uuid, at timestamptz, agent text, person text, "runId" uuid, "userId" text)
+  cross join lateral (select body from ${messages} where id=p.id and created_at=p.at
+    and org_id=${sql.placeholder("orgId")} and channel_id=${sql.placeholder("channelId")} and deleted_at is null
+    and agent_run_id is not distinct from p."runId" and author_user_id is not distinct from p."userId" limit 1) m
+  order by p.at,p.id`,
+  ),
+);
+
+type CatchUp = {
+  id: string;
+  body: string | null;
+  at: string;
+  person: string | null;
+  agent: string | null;
+  userId: string | null;
+  runId: string | null;
+};
+
+/** What sibling runs said or still wait on since the pause, so a resumed task doesn't answer twice. */
 export async function whileHeld(
   db: Executor,
-  run: Pick<
-    AgentRun,
-    | "id"
-    | "orgId"
-    | "agentId"
-    | "channelId"
-    | "threadRootId"
-    | "triggerMessageId"
-    | "replyInThread"
-    | "workId"
-    | "createdAt"
-  >,
+  run: SiblingRef & Pick<AgentRun, "workId" | "createdAt" | "replyInThread">,
 ): Promise<string | null> {
-  // The pause: its last step of its own. Handing its inbox on (`handOn`) writes a step after the run it
-  // started, which would hide that run and its trigger.
-  const [paused] = await db
-    .select({ at: sql<string | null>`max(${agentRunSteps.createdAt})::text` })
-    .from(agentRunSteps)
-    .where(and(eq(agentRunSteps.runId, run.id), sql`not (${agentRunSteps.data} ? 'redispatchedMessageIds')`));
-  if (!paused?.at) return null;
-  // Keep the database instant: a Date would also admit messages from just before the pause.
-  const since = sql`${paused.at}::timestamptz`;
-  const threadId = replyThreadOf(run);
-  const rows = await db
-    .select({
-      body: messages.body,
-      person: users.name,
-      userId: messages.authorUserId,
-      agent: agents.name,
-      runId: messages.agentRunId,
-    })
-    .from(messages)
-    .leftJoin(users, eq(users.id, messages.authorUserId))
-    .leftJoin(agents, eq(agents.id, messages.authorAgentId))
-    .where(
-      and(
-        eq(messages.orgId, run.orgId),
-        eq(messages.channelId, run.channelId),
-        // Its conversation, as `startOrJoinRun` finds the run: its thread (a run asked in the main timeline
-        // answers there and in the replies under its trigger).
-        or(eq(messages.threadId, run.threadRootId), threadId ? undefined : mainTimelineSql()),
-        isNull(messages.deletedAt),
-        // Only its own session's (docs/adr/doug-0056-conversation-sessions.md): what came after a "Nova sessão" is the
-        // new session's, which a run of the one before never reads (`inSessionOf`, run-scope.ts).
-        or(
-          and(
-            eq(messages.authorAgentId, run.agentId),
-            ne(messages.agentRunId, run.id),
-            sql`${messages.createdAt} > ${since}`,
-            sql`exists (select 1 from agent_runs mr where mr.id = ${messages.agentRunId}
-              and ${inSessionOf(sql`mr`, run.createdAt, run.id)})`,
-          ),
-          // A run started since: its trigger may be older (queued here while it ran, then handed on).
-          sql`${messages.id} in (select r.trigger_message_id from agent_runs r where r.org_id = ${run.orgId}::uuid
-            and r.agent_id = ${run.agentId}::uuid and r.channel_id = ${run.channelId}::uuid and r.id <> ${run.id}::uuid
-            and r.created_at > ${since} and ${inSessionOf(sql`r`, run.createdAt, run.id)})`,
-        ),
-      ),
-    )
-    .orderBy(asc(messages.createdAt), asc(messages.id))
-    .limit(10);
-  // Background work reads only what was said for its asker: anyone else's ask runs after it, as them (`steerWork`), so
-  // neither their words nor the agent's answers to them reach it.
-  const [work] = run.workId
-    ? await db.select({ asker: agentWorks.requestedByUserId }).from(agentWorks).where(eq(agentWorks.id, run.workId))
-    : [];
-  const forAsker = new Map<string, boolean>();
-  for (const m of rows)
-    if (work && m.agent && m.runId && !forAsker.has(m.runId))
-      forAsker.set(m.runId, (await runAuthorityById(db, run.orgId, m.runId)).personId === work.asker);
-  const lines = rows.flatMap((m) => {
-    if (work && (m.agent ? !m.runId || !forAsker.get(m.runId) : m.userId !== work.asker)) return [];
-    const text = cutText(stripSentinel(m.body), 1500);
-    if (!text) return [];
-    return [m.agent ? `[You, in another run]: ${text}` : `[${m.person ?? "Someone"}]: ${text}`];
-  });
+  const [pause] = rowsOf<{ at: string; work: string | null; asker: string | null }>(
+    await pauseRead(db).execute({ ...run }),
+  );
+  if (!pause) return null;
+  // Count visible lines, not raw candidates. Work reads only its asker's words
+  // and replies. Resolve delegated messages through the same authority walk.
+  const allowed = new Map<string, boolean>();
+  const lines: string[] = [];
+  const args = {
+    ...run,
+    main: !replyThreadOf(run),
+    at: run.createdAt.toISOString(),
+    since: pause.at,
+    cursor: "-infinity",
+    last: run.id,
+    work: pause.work,
+    size: pause.work ? 32 : 10,
+  };
+  function append(rows: Pick<CatchUp, "agent" | "person" | "body">[]) {
+    for (const m of rows) {
+      const text = m.body && cutText(stripSentinel(m.body), 1500);
+      if (text) lines.push(m.agent ? `[You, in another run]: ${text}` : `[${m.person ?? "Someone"}]: ${text}`);
+      if (lines.length === 10) break;
+    }
+  }
+  while (lines.length < 10) {
+    const page = rowsOf<CatchUp>(await catchUpPage(db).execute(args));
+    const last = page.at(-1);
+    if (!last) break;
+    const more = page.length === args.size;
+    if (pause.work) {
+      const ids = new Set(page.flatMap((m) => (m.agent && m.runId && !allowed.has(m.runId) ? [m.runId] : [])));
+      await Promise.all(
+        [...ids].map(async (id) => {
+          allowed.set(id, (await runAuthorityById(db, run.orgId, id)).personId === pause.asker);
+        }),
+      );
+      const keep = page.filter((m) => (m.agent ? m.runId && allowed.get(m.runId) : m.userId === pause.asker));
+      for (let i = 0; i < keep.length && lines.length < 10; i += 10) {
+        append(rowsOf(await workReplies(db).execute({ ...run, rows: JSON.stringify(keep.slice(i, i + 10)) })));
+      }
+      // Widen only the metadata read when a whole page belonged to other people.
+      args.size = keep.length ? 32 : 192;
+    } else append(page);
+    if (!more) break;
+    args.cursor = last.at;
+    args.last = last.id;
+  }
   const pending = await heldHere(db, run);
   if (lines.length === 0 && !pending) return null;
   return [
@@ -661,10 +766,7 @@ export async function whileHeld(
 async function handOn(
   db: Database,
   pubsub: PubSub | undefined,
-  run: Pick<
-    AgentRun,
-    "id" | "orgId" | "agentId" | "channelId" | "threadRootId" | "triggerMessageId" | "replyInThread" | "trigger"
-  >,
+  run: InboxRun,
   taken: string[],
   options: { reason: ReleaseReason; exclude?: string[] },
 ): Promise<{ runId: string; messageIds: string[] } | null> {
@@ -833,6 +935,37 @@ export const INBOX_SWEEP_GRACE_MS = 30_000;
  */
 export const INBOX_SWEEP_MAX_AGE_MS = 60 * 60_000;
 
+// The selection and the later claim must enforce the same time boundaries.
+function sweepWindow(cutoff: string | SQL, before: string | SQL) {
+  // Match the partial index. Never transfer transcripts just to clear stale queues.
+  // Lock the bounded batch before clearing, so concurrent sweeps cannot count the same stale row.
+  const ended = sql`status in ('done','failed','canceled')
+    and cardinality(pending_message_ids) + cardinality(after_message_ids) > 0
+    and coalesce(finished_at,updated_at) < ${cutoff}::timestamptz`;
+  const stale = sql`coalesce(finished_at,updated_at) < ${before}::timestamptz`;
+  return { ended, stale };
+}
+
+const sweepRead = preparedFor((db) => {
+  const { ended, stale } = sweepWindow(sql`${sql.placeholder("cutoff")}`, sql`${sql.placeholder("before")}`);
+  return prepareSql(
+    db,
+    "inbox_sweep",
+    sql`
+    with candidates as materialized (
+      select id, org_id as "orgId", agent_id as "agentId", channel_id as "channelId",
+        thread_root_id as "threadRootId", trigger_message_id as "triggerMessageId",
+        reply_in_thread as "replyInThread", trigger, updated_at, ${stale} as stale
+      from ${agentRuns} where ${ended}
+      order by updated_at,id limit ${sql.placeholder("limit")} for update skip locked
+    ), cleared as (
+      update ${agentRuns} r set pending_message_ids='{}', after_message_ids='{}'
+      from candidates c where c.stale and r.id=c.id and r.org_id=c."orgId"
+    )
+    select * from candidates order by updated_at,id`,
+  );
+});
+
 /**
  * Safety net: ended runs (done, failed, canceled) still holding unread messages, finished more
  * than `graceMs` ago (whatever ended them didn't hand them on: a crash between the end and the
@@ -844,31 +977,20 @@ export async function sweepEndedInboxes(
   options: { now?: Date; graceMs?: number; maxAgeMs?: number; limit?: number } = {},
 ): Promise<number> {
   const now = options.now ?? new Date();
-  const cutoff = new Date(now.getTime() - (options.graceMs ?? INBOX_SWEEP_GRACE_MS));
-  const stale = now.getTime() - (options.maxAgeMs ?? INBOX_SWEEP_MAX_AGE_MS);
-  const ended = await deps.db
-    .select()
-    .from(agentRuns)
-    .where(
-      and(
-        inArray(agentRuns.status, ["done", "failed", "canceled"]),
-        // Unread, or left for after its task.
-        sql`cardinality(${agentRuns.pendingMessageIds}) + cardinality(${agentRuns.afterMessageIds}) > 0`,
-        sql`coalesce(${agentRuns.finishedAt}, ${agentRuns.updatedAt}) < ${cutoff.toISOString()}::timestamptz`,
-      ),
-    )
-    .orderBy(asc(agentRuns.updatedAt))
-    .limit(options.limit ?? 100);
+  const cutoff = new Date(now.getTime() - (options.graceMs ?? INBOX_SWEEP_GRACE_MS)).toISOString();
+  const before = new Date(now.getTime() - (options.maxAgeMs ?? INBOX_SWEEP_MAX_AGE_MS)).toISOString();
+  const batch = rowsOf<InboxRun & { stale: boolean }>(
+    await sweepRead(deps.db).execute({ cutoff, before, limit: options.limit ?? 100 }),
+  );
   let swept = 0;
-  for (const run of ended) {
-    // Nobody waits for an answer this late: the inbox is just emptied (an archived agent's always is, `handOn`).
-    const endedAt = (run.finishedAt ?? run.updatedAt).getTime();
-    if (endedAt < stale)
-      await deps.db
-        .update(agentRuns)
-        .set({ pendingMessageIds: [], afterMessageIds: [] })
-        .where(eq(agentRuns.id, run.id));
-    else await releaseInbox(deps.db, deps.pubsub, run, { reason: "swept" });
+  for (const run of batch) {
+    if (!run.stale) {
+      // The selection lock ended with the statement. Check the state again when claiming the inbox.
+      const { ended, stale } = sweepWindow(cutoff, before);
+      const ids = await takeToHandOn(deps.db, run, undefined, sql`${ended} and not (${stale})`);
+      if (!ids.length) continue;
+      await handOn(deps.db, deps.pubsub, run, ids, { reason: "swept" });
+    }
     swept++;
   }
   return swept;

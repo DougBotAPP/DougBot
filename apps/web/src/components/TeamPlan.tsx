@@ -4,7 +4,6 @@ import {
   useApplyTeamTemplate,
   useDougTemplate,
   useDougUnavailable,
-  useFormerAgents,
   useMessages,
   useTeamCard,
   useTeamTemplates,
@@ -15,21 +14,18 @@ import { can } from "@dougbot/client/lib/permissions";
 import { isRightHand, RIGHT_HAND_DEFAULT } from "@dougbot/client/lib/right-hand";
 import {
   answerAfter,
-  answerPicks,
-  answerText,
-  managesTeamAgents,
   pickerFaces,
   pickerTeams,
   renamedHandles,
   replyChipsOf,
   teamColumns,
-  teamCounts,
+  teamCountsText,
   teamFailureText,
   teamInDms,
   teamRoutines,
   teamStatus,
-  teamUndoable,
 } from "@dougbot/client/lib/team-plan";
+import { type AnswerChipProps, useAnswerChips, useTeamUndoable } from "@dougbot/client/lib/use-team-plan";
 import { isPersonal, modeKey } from "@dougbot/client/lib/workspace-mode";
 import {
   AgentSticker,
@@ -46,7 +42,6 @@ import {
   WAVE_SECONDS,
 } from "@dougbot/ui";
 import { useNavigate } from "@tanstack/react-router";
-import type { TFunction } from "i18next";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { MESSAGE_STICKER } from "@/chat/ChatMedia";
@@ -72,35 +67,10 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
  * Answers to tap (ADR 0137 §10): each one, or several with "Enviar N", goes as the person's own message, and typing
  * works all along. Answered (a message of theirs came after), only the picks stay, checked, and nothing is tappable.
  */
-export function AnswerChips({
-  choices,
-  multiple,
-  answer,
-  onSend,
-  step,
-}: {
-  choices: readonly string[];
-  multiple: boolean;
-  /** Their answer, once they gave one. */
-  answer: string | null;
-  onSend: (choice: string) => void;
-  /** "Pergunta 2 de 3". */
-  step?: { step: number; of: number };
-}) {
+export function AnswerChips(props: AnswerChipProps) {
   const { t } = useTranslation();
-  const [picked, setPicked] = useState<Set<string>>(new Set());
-  const answered = answer !== null;
-  const shown = answered ? new Set(answerPicks(choices, answer)) : picked;
-  const tap = (c: string) => {
-    if (!multiple) return onSend(c);
-    setPicked((p) => {
-      const next = new Set(p);
-      if (next.has(c)) next.delete(c);
-      else next.add(c);
-      return next;
-    });
-  };
-  const listed = answered ? choices.filter((c) => shown.has(c)) : choices;
+  const { multiple, step } = props;
+  const { listed, answered, shown, tap, send } = useAnswerChips(props);
   if (listed.length === 0 && !(step && step.of > 1)) return null;
   return (
     <div className="tp-chips">
@@ -123,9 +93,9 @@ export function AnswerChips({
       )}
       {((step && step.of > 1) || (multiple && !answered)) && (
         <div className="tp-chips__foot">
-          {multiple && !answered && picked.size > 0 && (
-            <Button size="sm" variant="primary" onClick={() => onSend(answerText(choices, picked))}>
-              {t("teamPlan.send", { count: picked.size })}
+          {multiple && !answered && shown.size > 0 && (
+            <Button size="sm" variant="primary" onClick={send}>
+              {t("teamPlan.send", { count: shown.size })}
             </Button>
           )}
           {step && step.of > 1 && (
@@ -256,18 +226,6 @@ export function TeamPlanBody({
   );
 }
 
-/** "3 agents · 2 new channels · 3 routines"; a personal workspace counts no channels (ADR 0159). */
-const countsText = (t: TFunction, plan: TeamPlan, personal: boolean) => {
-  const n = teamCounts(plan);
-  return [
-    t("teamPlan.card.agents", { count: n.agents }),
-    n.newChannels > 0 && !personal ? t("teamPlan.card.newChannels", { count: n.newChannels }) : "",
-    n.routines > 0 ? t("teamPlan.card.routineCount", { count: n.routines }) : "",
-  ]
-    .filter(Boolean)
-    .join(" · ");
-};
-
 /**
  * The right hand's team card (`meta.actionCard.kind = team_proposal`, ADR 0137 §10). Open: the team, "Criar o time"
  * (everything at once as whoever clicks, or nothing and the step that failed), "Ajustar" per agent, "Ver como mapa"
@@ -281,8 +239,7 @@ export function TeamPlanCardView({ message, card }: { message: Message; card: Te
   const connect = useConnectAi();
   const held = usePlanHold() !== null;
   const team = useTeamCard(org.id, { channelId: message.channelId, messageId: message.id });
-  // The agents no longer in the team, each archived one saying whether I manage it: Undo archives them all.
-  const former = useFormerAgents(org.id).data;
+  const undoable = useTeamUndoable(org.id, org, me.user.id, card, dir.agents);
   // Made here and now, on a hold: the new agents wave, once.
   const [wave, setWave] = useState(false);
   const [adjusting, setAdjusting] = useState<TeamAgentDraft | null>(null);
@@ -316,10 +273,6 @@ export function TeamPlanCardView({ message, card }: { message: Message; card: Te
   // Desfazer where its buttons were.
   const open = status === "open";
   const by = card.decidedByUserId === me.user.id ? null : dir.memberById.get(card.decidedByUserId ?? "")?.name;
-  // Undoing archives its agents: anyone but who created it needs to manage every one it made, archived ones too (the
-  // server's `undoTeam`, ADR 0085 addendum of 2026-11-17), so a private agent stays out of reach of who only holds
-  // "Edit agents".
-  const managesTeam = managesTeamAgents(org, card.created?.agentIds ?? [], dir.agents, former);
   const answer: RequestAnswer | undefined = open
     ? undefined
     : status === "created"
@@ -329,7 +282,7 @@ export function TeamPlanCardView({ message, card }: { message: Message; card: Te
             ? t(modeKey(org, "teamPlan.card.created"), { name: by })
             : t(modeKey(org, "teamPlan.card.createdYou")),
           time: card.decidedAt ? whenAt(t, i18n.language, card.decidedAt) : undefined,
-          action: teamUndoable(card, { userId: me.user.id, admin: managesTeam }) ? (
+          action: undoable ? (
             <Button
               size="sm"
               variant="ghost"
@@ -421,7 +374,7 @@ export function TeamPlanCardView({ message, card }: { message: Message; card: Te
             </>
           )
         }
-        end={open && <span className="small muted">{countsText(t, plan, personal)}</span>}
+        end={open && <span className="small muted">{teamCountsText(t, plan, personal)}</span>}
         what={names}
       />
       {status === "created" && (
@@ -848,7 +801,7 @@ export function TeamTemplatesDialog({
           ) : chosen ? (
             // In the footer, in sight before the click on a phone too, where the preview is under the list.
             <>
-              {countsText(t, chosen.team, personal)}
+              {teamCountsText(t, chosen.team, personal)}
               {renamed && (
                 <span className="tp-gallery__renamed">{t("teamPlan.templates.renamed", { handles: renamed })}</span>
               )}

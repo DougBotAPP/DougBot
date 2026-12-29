@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
 import { join } from "node:path";
+import { exhaust, product } from "@dougbot/ui/testing/property";
 import { Glob } from "bun";
+import { atRule, builtCss, rules, sourceRules } from "./built-css";
 
 const REPO = join(import.meta.dir, "../../..");
 const ROOTS = ["apps/web/src", "packages/ui/src"];
@@ -31,36 +33,32 @@ async function dialogClasses() {
 test("a dialog sets where it sits by --ac-dialog-place, never by transform", async () => {
   const classes = await dialogClasses();
   const mine = (compound: string) =>
-    [...classes].some((c) => new RegExp(`\\.${c}(?![\\w-])|\\.${c}--[\\w-]+`).test(compound));
+    [...compound.matchAll(/\.([\w-]+)/g)].some(
+      ([, name = ""]) => classes.has(name) || classes.has(name.split("--")[0] ?? ""),
+    );
   const found: string[] = [];
   for (const { path, text } of await files("**/*.css")) {
-    const css = text.replace(/\/\*[\s\S]*?\*\//g, "");
-    for (const m of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-      const subjects = (m[1] ?? "")
-        .split(",")
-        .map((s) => s.trim())
-        .filter((s) => mine(s.split(/[\s>+~]+/).pop() ?? ""));
-      if (!subjects.length) continue;
-      for (const d of (m[2] ?? "").split(";")) {
-        const at = d.indexOf(":");
-        if (d.slice(0, at).trim() !== "transform") continue;
-        const value = d.slice(at + 1).trim();
-        if (value !== "var(--ac-dialog-place)") found.push(`${path}: ${subjects.join(", ")} { transform: ${value} }`);
+    if (!text.includes("transform")) continue;
+    for (const { selectors, declarations } of sourceRules(text)) {
+      for (const [p, value] of declarations) {
+        if (p !== "transform" || value === "var(--ac-dialog-place)") continue;
+        const subjects = selectors.filter((s) => mine(s.split(/[\s>+~]+/).pop() ?? ""));
+        if (subjects.length) found.push(`${path}: ${subjects.join(", ")} { transform: ${value} }`);
       }
     }
   }
   expect(found).toEqual([]);
 });
 
-test("the kit's dialog entrance and exit start and end where the dialog sits", async () => {
-  const css = (await Bun.file(join(REPO, "packages/ui/src/styles/components.css")).text()).replace(
-    /\/\*[\s\S]*?\*\//g,
-    "",
-  );
-  for (const name of ["ac-dialog-in", "ac-dialog-out"]) {
-    const block = css.match(new RegExp(`@keyframes ${name}\\s*\\{([\\s\\S]*?\\})\\s*\\}`))?.[1] ?? "";
-    const transforms = [...block.matchAll(/transform:\s*([^;]+);/g)].map((m) => m[1] ?? "");
+test("b583874878: both dialog motions preserve placement at every transform stop", async () => {
+  const sheets = {
+    source: await Bun.file(join(REPO, "packages/ui/src/styles/components.css")).text(),
+    built: await builtCss(),
+  };
+  exhaust(product(["source", "built"] as const, ["in", "out"]), ([version, direction]) => {
+    const frames = rules(atRule(sheets[version], `@keyframes ac-dialog-${direction}`));
+    const transforms = frames.flatMap((r) => r.declarations).filter(([p]) => p === "transform");
     expect(transforms.length).toBeGreaterThan(0);
-    for (const t of transforms) expect(t.startsWith("var(--ac-dialog-place)")).toBe(true);
-  }
+    for (const [, value] of transforms) expect(value).toStartWith("var(--ac-dialog-place)");
+  });
 });

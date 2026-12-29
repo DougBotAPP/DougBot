@@ -5,13 +5,13 @@ import type { RolePermission } from "@dougbot/client/lib/permissions";
 import {
   COMPUTERS_ROW,
   channelLeavers,
+  customRoles,
   holdersAfter,
-  isEveryone,
+  isAdmin,
   levelOn,
   ROLES_SEARCH_FROM,
   rowChanges,
   rowHolders,
-  sortRoles,
   writableRoles,
 } from "@dougbot/client/lib/roles";
 import {
@@ -34,8 +34,6 @@ import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import { Names } from "./parts";
-
-const isAdmin = (r: OrgRole) => !isEveryone(r) && r.permissions.includes("administrator");
 
 /**
  * What a dialog opened with, kept while it closes (its exit plays over the same words), and which opening it is: each
@@ -197,7 +195,7 @@ function WhoCan({
   const { org } = useOrg();
   const save = useSetRowHolders(org.id, true);
   const [c, setChoice] = useState({ everyone: s.everyone, ticked: new Set(s.ticked) });
-  const roles = sortRoles(data.roles.filter((r) => !isEveryone(r)));
+  const roles = customRoles(data.roles);
   const computers = s.row === COMPUTERS_ROW;
   const holders = rowHolders(data.roles, s.row, c, { keep: s.keep, low: s.low, from: s.from });
   const changes = rowChanges(data.roles, s.row, holders);
@@ -366,7 +364,7 @@ function WhoSees({
   });
   const members = useQuery(channelMembersQuery(api, org.id, c.id));
   const memberIds = (members.data ?? []).filter((m) => m.type === "person").map((m) => m.id);
-  const roles = sortRoles(data.roles.filter((r) => !isEveryone(r)));
+  const roles = customRoles(data.roles);
   // Administrador sees every channel (ADR 0151). Any other cargo is the viewer's to tick: a channel's cargos have no
   // rank rule, as its own "Quem pode entrar" has none.
   const picked = roles.filter((r) => ticked.has(r.id) && !isAdmin(r)).map((r) => r.id);

@@ -1,4 +1,5 @@
 import { type Database, rowsOf, schema, sql } from "@dougbot/db";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { anchorsSql } from "./agent-work";
 import { replyExcerpt } from "./messages";
 import { requirePermission } from "./organizations";
@@ -13,46 +14,9 @@ export const MAX_WORKING_RUNS = 100;
 export const WORKING_LABEL_LENGTH = 80;
 
 /** A long work's step as the apps show it: its words, where it is, and what it found or uses. */
-export interface WorkingStep {
-  text: string;
-  state: "todo" | "doing" | "done";
-  detail: string | null;
-}
+export type WorkingStep = AppApi.WorkingStep;
 
-export interface WorkingRun {
-  runId: string;
-  agentId: string;
-  channelId: string;
-  channelKind: "channel" | "dm";
-  /** Null for a DM. */
-  channelName: string | null;
-  /** Null: the main timeline (DMs are flat). */
-  threadId: string | null;
-  status: "queued" | "running" | "waiting_approval" | "waiting_input";
-  startedAt: string | null;
-  createdAt: string;
-  /** What it works on, in a few words: the thread's title, never the words of its first message (null: say where). */
-  label: string | null;
-  /** Messages sent to it while it works that it hasn't read yet. */
-  pendingMessageIds: string[];
-  /** A routine's work in the background: it holds no conversation (people's messages never go to it). */
-  background: boolean;
-  /**
-   * Long work (ADR 0121): what it is, its plan's progress and steps (the agent's own words, with what each found or
-   * uses) and since when. Null: a conversation's run.
-   */
-  work: {
-    id: string;
-    title: string;
-    plan: { done: number; total: number } | null;
-    steps: WorkingStep[];
-    since: string;
-  } | null;
-  /** Work another agent handed it (`tell_agent`, `ask_agent`): that agent. Its place is where it was handed off. */
-  forAgentId: string | null;
-  /** The reply that handed it off, once posted (null for the agent's own work). */
-  anchorMessageId: string | null;
-}
+export type WorkingRun = AppApi.WorkingRun;
 
 /**
  * "Trabalhando agora" for any member: agent runs in progress (queued,

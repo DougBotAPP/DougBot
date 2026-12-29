@@ -14,17 +14,19 @@ import {
   onlyForOwner,
   toMailLevel,
 } from "@dougbot/client/lib/mail";
-import { Alert, Button, Card, Chip, InfoHint, Switch } from "@dougbot/ui";
+import { rowIndex } from "@dougbot/client/lib/row-lookup";
+import { Button, Card, Chip, InfoHint, Switch } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
-import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { LevelRow, RulesToggle } from "@/components/AccessLevels";
+import { LevelRow, RuleLevelRow, useRuleDraft } from "@/components/AccessLevels";
 import { MailIcon } from "@/components/MailConnect";
 import { MailRulesPanel, rulesCount } from "@/components/MailRules";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useToast } from "@/lib/toast";
 import { CardHead, useAgentEdit } from "./context";
+
+const byAccount = rowIndex<AgentMailbox>((m) => m.accountId, "first");
 
 /**
  * Ferramentas e acesso → Email (ADR 0038): one row per mailbox of the
@@ -49,6 +51,7 @@ export function MailAccessCard() {
   );
   // A server without email, or none connected: nothing to show here.
   if (list.length === 0) return null;
+  const grants = list.length >= 48 ? byAccount(mail.data) : undefined;
   const title = t("mail.agent.title");
   return (
     <Card as="section" className="agp-card" aria-labelledby="ac-mail">
@@ -85,7 +88,7 @@ export function MailAccessCard() {
               key={account.id}
               account={account}
               name={name}
-              saved={mail.data?.find((m) => m.accountId === account.id) ?? null}
+              saved={(grants ? grants.get(account.id) : mail.data?.find((row) => row.accountId === account.id)) ?? null}
               loading={mail.isLoading}
               owner={
                 account.ownerUserId === me.user.id ? null : (dir.memberById.get(account.ownerUserId ?? "")?.name ?? "")
@@ -152,26 +155,9 @@ function MailboxRow({
   const { org } = useOrg();
   const { agent } = useAgentEdit();
   const toast = useToast();
-  const rulesId = useId();
-  const [rulesOpen, setRulesOpen] = useState(false);
   const set = useSetAgentMail(org.id);
-  const base = JSON.stringify(draftOf(saved));
-  const [edit, setEdit] = useState<{ from: string; draft: Draft } | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  // Remounts the rules (their typed-but-invalid text) after "Cancelar" or a save.
-  const [round, setRound] = useState(0);
-  const reset = () => {
-    setEdit(null);
-    setError(null);
-    setRound((n) => n + 1);
-  };
-  // Edits stay until saved; a new server answer resets them.
-  const draft = edit && edit.from === base ? edit.draft : draftOf(saved);
-  const change = (next: Partial<Draft>) => {
-    setError(null);
-    setEdit({ from: base, draft: { ...draft, ...next } });
-  };
-  const dirty = JSON.stringify(draft) !== base;
+  const editor = useRuleDraft(draftOf(saved));
+  const { draft, change, reset, setError } = editor;
   const asks =
     draft.level === "write" && !draft.policy.sendWithoutAsking
       ? MAIL_ACTIONS.approval.map((a) => t(`mail.action.${a}.name`))
@@ -208,7 +194,7 @@ function MailboxRow({
   const on = draft.level !== "none";
   const delId = `mail-del-${account.id}`;
   return (
-    <LevelRow
+    <RuleLevelRow
       icon={<MailIcon choice={choiceOf(account)} />}
       name={name}
       tag={
@@ -216,17 +202,6 @@ function MailboxRow({
           <Chip icon="alert" tone="waiting">
             {t("mail.status.needs_reconnect")}
           </Chip>
-        ) : undefined
-      }
-      side={
-        on ? (
-          <RulesToggle
-            label={t("mail.agent.rulesOf", { address: name })}
-            count={count}
-            open={rulesOpen}
-            controls={rulesId}
-            onToggle={() => setRulesOpen((v) => !v)}
-          />
         ) : undefined
       }
       extra={
@@ -274,44 +249,18 @@ function MailboxRow({
       value={draft.level}
       onChange={editable && !loading ? (level) => change({ level }) : undefined}
       locked
-      changed={dirty}
-      belowHidden={!(rulesOpen && on) && !dirty && !error}
-      below={
-        on || dirty || error ? (
-          <div className="mail-agent">
-            {/* Kept in the page while closed: what was typed in it stays, and the toggle's `aria-controls` resolves. */}
-            {on && (
-              <div id={rulesId} className="level-row__rulespanel" hidden={!rulesOpen}>
-                <MailRulesPanel
-                  key={round}
-                  account={account}
-                  policy={draft.policy}
-                  onChange={(policy) => change({ policy })}
-                  disabled={!editable}
-                />
-              </div>
-            )}
-            {error && <Alert>{error}</Alert>}
-            {dirty && editable && (
-              <div className="mail-agent__save">
-                <span className="small muted">{t("mail.agent.unsaved")}</span>
-                <Button size="sm" onClick={reset}>
-                  {t("common.cancel")}
-                </Button>
-                <Button
-                  size="sm"
-                  variant="primary"
-                  disabled={set.isPending}
-                  loading={set.isPending}
-                  onClick={() => save()}
-                >
-                  {t("mail.agent.save")}
-                </Button>
-              </div>
-            )}
-          </div>
-        ) : undefined
-      }
-    />
+      editor={editor}
+      label={t("mail.agent.rulesOf", { address: name })}
+      count={count}
+      pending={set.isPending}
+      save={editable ? save : undefined}
+    >
+      <MailRulesPanel
+        account={account}
+        policy={draft.policy}
+        onChange={(policy) => change({ policy })}
+        disabled={!editable}
+      />
+    </RuleLevelRow>
   );
 }

@@ -1,7 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { applyReceiptEvent, receiptTicks } from "@dougbot/client";
+import { applyReceiptEvent, applyUserEvent, keys, receiptTicks } from "@dougbot/client";
+import { seekPage } from "@dougbot/client/lib/chat";
+import { exhaust, product } from "@dougbot/ui/testing/property";
+import { QueryClient } from "@tanstack/react-query";
+import { applyToCache } from "../../src/features/chat/live-cache";
 import { dayInView } from "../../src/features/chat/logic";
 import { appColors, toastGlow, toastToneOf, toneColor, withAlpha } from "../../src/ui/palette";
 import { message } from "./fixtures";
@@ -112,14 +116,24 @@ describe("nobody will answer: the receipt's sheet, never a line", () => {
 
 describe("a reply heard live", () => {
   test("too big for its event, it still refreshes its thread's link and header", () => {
-    expect(src("features/chat/live.ts")).toContain("const threadId = repliedThread(event);");
-    expect(src("features/chat/live.ts")).toContain("refreshRepliedThread(qc, orgId, threadId)");
+    const qc = new QueryClient();
+    const key = keys.threadInfo("o", "thread");
+    qc.setQueryData(key, {});
+    applyToCache(qc, "o", "c", { type: "message.created", channelId: "c", threadId: "thread", messageId: "m" });
+    expect(qc.getQueryState(key)?.isInvalidated).toBe(true);
+    qc.clear();
   });
 });
 
 describe("a reply in a task's conversation", () => {
   test("the task lists read again, as the web's", () => {
-    expect(src("features/shared/userEvents.ts")).toContain("applyIssueEvent(qc, orgId, event);");
+    expect(src("features/shared/userEvents.ts")).toContain("applyUserEvent(qc, orgId, event);");
+    const qc = new QueryClient();
+    const list = keys.issueList("o", "");
+    qc.setQueryData(list, []);
+    applyUserEvent(qc, "o", { type: "issue.updated" });
+    expect(qc.getQueryState(list)?.isInvalidated).toBe(true);
+    qc.clear();
   });
 });
 
@@ -178,13 +192,27 @@ describe("a conversation with a pinned message", () => {
 });
 
 describe("going to a message", () => {
+  test("9283409381: exhaustion never rules out a cached refresh or the last older request", () => {
+    const flag = [true, false];
+    exhaust(product([10, 25], flag, flag, flag, flag, flag), ([limit, loading, refreshing, thread, done, failed]) => {
+      for (let issued = 0; issued <= limit; issued++) {
+        const terminal = thread || done || failed || issued >= limit;
+        const step = seekPage(loading, refreshing, terminal);
+        expect(step === "load").toBe(!loading && !terminal);
+        expect(step === "stop").toBe(!loading && !refreshing && terminal);
+        if (step === "load") expect(issued + 1).toBeLessThanOrEqual(limit);
+      }
+    });
+  });
+
   test("out of pages, it waits for a cached page refreshing before saying the message can't be reached", () => {
     const screen = src("features/chat/ChatScreen.tsx");
     const missing = screen.indexOf('toast({ title: t("channel.jumpMissing")');
     expect(missing).toBeGreaterThan(0);
-    expect(screen.lastIndexOf("if (seekRefreshing) return;", missing)).toBeGreaterThan(
-      screen.lastIndexOf("seekPages.current >= SEEK_MAX_PAGES", missing),
-    );
+    const step = screen.indexOf("const step = seekPage(");
+    expect(step).toBeGreaterThan(0);
+    expect(screen.slice(step, missing)).toMatch(/seekPage\(\s*loadingOlder,\s*seekRefreshing,/);
+    expect(screen.slice(step, missing)).toContain('if (step === "wait") return;');
     expect(screen).toContain("const seekRefreshing = isThread ? threadMessages.isFetching : top.isFetching;");
   });
 });

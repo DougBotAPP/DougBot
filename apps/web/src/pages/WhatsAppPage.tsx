@@ -37,7 +37,6 @@ import {
   type WhatsAppMessageMention,
   type WhatsAppMessagePix,
   type WhatsAppMessageStatus,
-  type WhatsAppQuote,
   whatsappFileUrl,
   whatsappMessageKey,
   whatsappPhotoUrl,
@@ -47,6 +46,14 @@ import { canTalk } from "@dougbot/client/lib/audience";
 import { formatBytes } from "@dougbot/client/lib/files";
 import { clockAt, dayLabel, formatTime } from "@dougbot/client/lib/format";
 import { shownName } from "@dougbot/client/lib/shown-name";
+import {
+  chatCounts,
+  kindName,
+  matchesChatFilter,
+  quoteOf,
+  waitsForPerson,
+  waitsOnPerson,
+} from "@dougbot/client/lib/whatsapp-chats";
 import { documentAsMedia, mediaKindOf } from "@dougbot/client/lib/whatsapp-media-kind";
 import { whatsappSender } from "@dougbot/client/lib/whatsapp-runs";
 import {
@@ -197,25 +204,8 @@ function SharedNumberBar({ orgId, account, manage }: { orgId: string; account: W
 const tickIconOf = (status: WhatsAppMessageStatus): IconName =>
   status === "failed" ? "alert" : status === "sending" ? "clock" : status === "sent" ? "check" : "checks";
 
-/** Builds a lightweight quote preview from an existing message for optimistic reply bubbles. */
-const quoteOfMessage = (m: WhatsAppMessage): WhatsAppQuote => ({
-  id: m.id,
-  fromMe: m.fromMe,
-  senderName: m.senderName,
-  senderPhone: m.senderPhone,
-  kind: m.kind,
-  body: m.body.slice(0, 300),
-});
-
-const kindIconOf = (kind: string) => (kind in KIND_ICONS ? KIND_ICONS[kind as keyof typeof KIND_ICONS] : null);
-const kindName = (kind: string, w: WhatsAppWords) =>
-  kind in w.kind ? w.kind[kind as keyof WhatsAppWords["kind"]] : w.kind.other;
-
-/** The agent left it to a person. A server that doesn't say so apart tells it by where the agent stands. */
-const waitsForPerson = (chat: WhatsAppChat) => chat.needsPerson ?? chat.agent === "person";
-
-/** What waits on the person: a conversation the agent left to them, or one with a reply ready to send. */
-const waitsOnPerson = (chat: WhatsAppChat) => waitsForPerson(chat) || Boolean(chat.suggestion);
+const kindIconOf = (kind: string) =>
+  Object.hasOwn(KIND_ICONS, kind) ? KIND_ICONS[kind as keyof typeof KIND_ICONS] : null;
 
 /** A count as a badge shows it. */
 const shownCount = (n: number) => (n > 99 ? "99+" : n);
@@ -499,7 +489,7 @@ function FileView({
   const asMedia = documentAsMedia(message);
   const gone = failed && !asMedia;
   const kind = (asMedia && failed ? message.kind : mediaKindOf(message)) as keyof typeof KIND_ICONS;
-  const name = message.media?.fileName ?? w.kind[kind as keyof WhatsAppWords["kind"]];
+  const name = message.media?.fileName ?? kindName(kind, w);
   if (message.file && !gone && (kind === "image" || kind === "sticker")) {
     return (
       <button type="button" className="wa-bubble__pic" data-kind={kind} aria-label={w.openPicture} onClick={onOpen}>
@@ -749,7 +739,7 @@ function Bubble({
   w: WhatsAppWords;
 }) {
   const { i18n } = useTranslation();
-  const file = message.kind !== "text" && message.kind in KIND_ICONS;
+  const file = message.kind !== "text" && Object.hasOwn(KIND_ICONS, message.kind);
   const failed = message.status === "failed";
   const tickStatus: WhatsAppMessageStatus = message.local === "pending" ? "sending" : message.status;
   const tick = message.fromMe ? w.tick[tickStatus] : "";
@@ -801,7 +791,7 @@ function Bubble({
           <span className="wa-bubble__file">
             <Icon name={KIND_ICONS[message.kind as keyof typeof KIND_ICONS]} />
             <span>
-              <strong>{w.kind[message.kind as keyof WhatsAppWords["kind"]]}</strong>
+              <strong>{kindName(message.kind, w)}</strong>
             </span>
           </span>
         )}
@@ -1443,7 +1433,7 @@ function Conversation({
           chatId,
           text: compiled.text,
           replyToId: capturedReplyToId,
-          quote: capturedQuote ? quoteOfMessage(capturedQuote) : null,
+          quote: capturedQuote ? quoteOf(capturedQuote) : null,
           ...(compiled.mentions.length > 0 ? { mentions: compiled.mentions } : {}),
           ...(canRetry ? { keepFailed: true } : {}),
         })
@@ -2188,26 +2178,6 @@ function readDossierPref(): boolean {
 /** The latest conversation first, as the server lists them. */
 const byLatest = (a: WhatsAppChat, b: WhatsAppChat) => (b.lastAt ?? "").localeCompare(a.lastAt ?? "");
 
-function matchesChatFilter(chat: WhatsAppChat, chatFilter: WhatsAppChatFilter): boolean {
-  if (chatFilter === "ignored" || chat.ignored) return chatFilter === "ignored" && !!chat.ignored;
-  switch (chatFilter) {
-    case "suggestions":
-      return Boolean(chat.suggestion);
-    case "needs_person":
-      return waitsForPerson(chat);
-    case "unread":
-      return chat.unread > 0;
-    case "awaiting_reply":
-      return chat.awaitingReply === true || (!chat.lastFromMe && Boolean(chat.lastAt));
-    case "clients":
-      return Boolean(chat.client);
-    case "groups":
-      return chat.group;
-    default:
-      return true;
-  }
-}
-
 interface WhatsAppPlace {
   accountId?: string;
   chatId?: string;
@@ -2337,48 +2307,45 @@ function WhatsAppNumbers({ accountId, chatId, onPick, onConnect }: WhatsAppPlace
   // Shares React Query cache with Conversation so deep-linked chats populate the dossier immediately.
   const openMessages = useWhatsAppMessages(org.id, mine, chatId);
 
-  const all = chats.data?.pages.flatMap((page) => page.chats) ?? [];
+  const all = useMemo(() => chats.data?.pages.flatMap((page) => page.chats) ?? [], [chats.data]);
   const needle = filter.trim().toLowerCase();
-  const digits = needle.replace(/\D/g, "");
   const answered = needle !== "" && needle === debouncedQ.toLowerCase();
-  const shown = all.filter((chat) => {
-    if (!matchesChatFilter(chat, chatFilter)) return false;
-    // A server that searches (it tells `tags`) looked through every message: what it answered isn't searched again.
-    if (!needle || (answered && chat.tags !== undefined)) return true;
-    return (
-      chat.name.toLowerCase().includes(needle) ||
-      chat.lastText.toLowerCase().includes(needle) ||
-      (digits.length > 0 && Boolean(chat.phone?.includes(digits)))
-    );
-  });
-  /**
-   * With no search and no filter the list opens on what waits on the person, then every other conversation. The
-   * list comes a page at a time, the latest first, so an older conversation that waits may be past what is loaded:
-   * those are asked for apart, and only while the number's own counts say some are missing.
-   */
+  const shown = useMemo(() => {
+    const digits = needle.replace(/\D/g, "");
+    return all.filter((chat) => {
+      if (!matchesChatFilter(chat, chatFilter)) return false;
+      // A server with tags searches all messages. Keep its results once the debounced query catches up.
+      if (!needle || (answered && chat.tags !== undefined)) return true;
+      return (
+        chat.name.toLowerCase().includes(needle) ||
+        chat.lastText.toLowerCase().includes(needle) ||
+        (digits.length > 0 && Boolean(chat.phone?.includes(digits)))
+      );
+    });
+  }, [all, chatFilter, needle, answered]);
+  // Load older waiting conversations only if the active pages cannot explain the number's counts.
   const plain = chatFilter === "all" && !needle && !debouncedQ;
-  const settled = plain && chats.data !== undefined;
-  const missesTurn = settled && (account?.needsPersonCount ?? 0) > all.filter(waitsForPerson).length;
-  const missesReady = settled && (account?.suggestionsCount ?? 0) > all.filter((chat) => chat.suggestion).length;
+  const counts = useMemo(() => (plain ? chatCounts(all) : null), [plain, all]);
+  const missesTurn = chats.data && counts && (account?.needsPersonCount ?? 0) > counts.needs_person;
+  const missesReady = chats.data && counts && (account?.suggestionsCount ?? 0) > counts.suggestions;
   const turn = useWhatsAppChats(org.id, missesTurn ? mine : null, { filter: "needs_person" });
   const ready = useWhatsAppChats(org.id, missesReady ? mine : null, { filter: "suggestions" });
-  const loadedIds = new Set(all.map((chat) => chat.id));
-  // A server that doesn't know a filter answers with every conversation: only what waits is taken from it. What
-  // the loaded pages don't hold is older than all of them, so it goes after theirs, each conversation once.
-  const beyond = plain
-    ? [
-        ...new Map(
-          [
-            ...(turn.data?.pages.flatMap((page) => page.chats) ?? []).filter(waitsForPerson),
-            ...(ready.data?.pages.flatMap((page) => page.chats) ?? []).filter((chat) => Boolean(chat.suggestion)),
-          ]
-            .filter((chat) => !loadedIds.has(chat.id))
-            .map((chat) => [chat.id, chat]),
-        ).values(),
-      ].sort(byLatest)
-    : [];
-  const waitingRows = plain ? [...shown.filter(waitsOnPerson), ...beyond] : [];
-  const restRows = waitingRows.length > 0 ? shown.filter((chat) => !waitsOnPerson(chat)) : shown;
+  const { waitingRows, restRows } = useMemo(() => {
+    if (!plain) return { waitingRows: [], restRows: shown };
+    const loadedIds = turn.data || ready.data ? new Set(all.map((chat) => chat.id)) : null;
+    const older = new Map<string, WhatsAppChat>();
+    // Older servers can ignore the filter. Never bring an ignored chat back into the inbox.
+    for (const [data, key] of [
+      [turn.data, "needs_person"],
+      [ready.data, "suggestions"],
+    ] as const) {
+      for (const page of data?.pages ?? [])
+        for (const chat of page.chats)
+          if (!loadedIds?.has(chat.id) && matchesChatFilter(chat, key)) older.set(chat.id, chat);
+    }
+    const waitingRows = shown.filter(waitsOnPerson).concat([...older.values()].sort(byLatest));
+    return { waitingRows, restRows: waitingRows.length ? shown.filter((chat) => !waitsOnPerson(chat)) : shown };
+  }, [plain, all, shown, turn.data, ready.data]);
 
   if (overview.isError && !overview.data) {
     return <ErrorState error={overview.error} onRetry={() => void overview.refetch()} />;

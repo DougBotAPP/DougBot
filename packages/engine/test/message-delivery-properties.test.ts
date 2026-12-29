@@ -6,13 +6,18 @@ import {
   clearCaches,
   consumeRunsStarted,
   createAgent,
+  createChannel,
   createFakeJudge,
+  createIssue,
+  createOrganization,
   enableCaches,
   INBOX_JOB,
   insertMessage,
+  insertMessageWithRuns,
   listMessages,
   type OutboxJob,
   openDm,
+  openTaskConversation,
   postPersonMessage,
   setWorkspaceBusyMessageMode,
   takeInbox,
@@ -329,5 +334,132 @@ test("a7da073588 fd99f45dce concurrent deliveries cannot queue an agent behind i
     const run = await onlyRun(message.id);
     expect(run).toMatchObject({ status: "queued", pendingMessageIds: [], afterMessageIds: [] });
     await cancel(run.id);
+  }
+}, 30000);
+
+test("7ad9798edc 489e57e7a8 57f2440723 a mention wins over a quote and an ambiguous follow-up reaches neither inbox", async () => {
+  const { db, owner, org, general, agent } = f;
+  const qa = await createAgent(db, owner.id, org.id, { name: "QA", handle: "qa" }, { model: agent.model });
+  await addChannelMember(db, owner.id, org.id, general.id, { agentId: qa.id });
+  const channelId = general.id;
+  const orgId = org.id;
+  const root = await post(channelId, "@dev @qa revisem o texto");
+  const runs = await runsFor(root.id);
+  expect(runs).toHaveLength(2);
+  const speakers = await Promise.all(
+    runs.map(async (run) => {
+      const reply = await insertMessage(db, {
+        orgId,
+        channelId,
+        threadId: root.id,
+        body: "Vou revisar",
+        author: { type: "agent", agentId: run.agentId, runId: run.id, hop: 1 },
+      });
+      return {
+        run,
+        handle: run.agentId === agent.id ? agent.handle : qa.handle,
+        quote: { messageId: reply.id, author: { type: "agent", id: run.agentId } },
+      };
+    }),
+  );
+  for (const kind of [undefined, "channel"] as const)
+    for (const threadId of [undefined, root.id])
+      for (const named of [undefined, ...speakers])
+        for (const quoted of [undefined, ...speakers]) {
+          const selected = named ?? quoted;
+          const targets = selected ? [selected] : threadId ? speakers : [];
+          const sent = await insertMessageWithRuns(
+            db,
+            {
+              orgId,
+              channelId,
+              threadId,
+              author: { type: "person", userId: owner.id },
+              body: named ? `@${named.handle} veja também` : "veja também",
+              meta: quoted ? { replyTo: quoted.quote } : {},
+            },
+            { startRuns: true, kind },
+          );
+          expect(sent.runs).toEqual([]);
+          expect(sent.steered.map((r) => r.id).sort()).toEqual(targets.map((s) => s.run.id).sort());
+          for (const speaker of speakers) {
+            expect(await takeInbox(db, speaker.run.id)).toEqual(targets.includes(speaker) ? [sent.message.id] : []);
+          }
+        }
+}, 30000);
+
+test("c167c590c5 4cbe5d449c only an admitted task agent gets a plain status or a quote of its own reply", async () => {
+  const { db, owner, org, general, agent } = f;
+  const orgId = org.id;
+  const author = { type: "person", userId: owner.id } as const;
+  const other = await createAgent(db, owner.id, orgId, { name: "QA", handle: "qa" }, { model: agent.model });
+  const issue = await createIssue(f, { type: "agent", agentId: other.id, channelId: general.id }, orgId, {
+    title: "Revisar",
+    assignees: [{ type: "agent", id: agent.id }],
+  });
+  const { channelId, rootId: threadId } = await openTaskConversation(db, author, orgId, issue.id);
+  const quotes = await Promise.all(
+    [agent, other].map(async (who) => {
+      const reply = await insertMessage(db, {
+        orgId,
+        channelId,
+        threadId,
+        body: "Como ficou?",
+        author: { type: "agent", agentId: who.id, runId: null, hop: 1, stretchId: null },
+      });
+      return { messageId: reply.id, author: { type: "agent", id: who.id } };
+    }),
+  );
+  await db.delete(schema.channelMembers).where(eq(schema.channelMembers.channelId, channelId));
+  for (const admitted of [false, true]) {
+    if (admitted) await db.insert(schema.channelMembers).values({ orgId, channelId, agentId: agent.id });
+    for (const kind of [undefined, "task"] as const)
+      for (const quote of [undefined, ...quotes])
+        for (const body of ["ok", "feito", "pago"]) {
+          const sent = await insertMessageWithRuns(
+            db,
+            {
+              orgId,
+              channelId,
+              threadId,
+              author,
+              body,
+              meta: quote ? { replyTo: quote } : {},
+            },
+            { startRuns: true, kind, deliver: false },
+          );
+          const forTask = admitted && (!quote || quote.author.id === agent.id);
+          expect(sent.message.meta.forTask).toBe(forTask ? true : undefined);
+          expect(sent.runs.map((r) => r.agentId)).toEqual(forTask ? [agent.id] : []);
+        }
+  }
+}, 30000);
+
+test("81262423f1 channel links never disclose private or other workspace IDs even when names coincide", async () => {
+  const { db, owner, org } = f;
+  const { organization: other } = await createOrganization(db, owner.id, { name: "Other" });
+  for (const workspace of [org, other]) {
+    const orgId = workspace.id;
+    const shared = await createChannel(db, owner.id, orgId, { name: "shared" });
+    const secret = await createChannel(db, owner.id, orgId, { name: "secret", visibility: "private" });
+    const hidden = await createChannel(db, owner.id, orgId, { name: "hidden", visibility: "private" });
+    const agent = await createAgent(db, owner.id, orgId, { name: "Alex", handle: "alex" }, { model: f.agent.model });
+    for (const { id: channelId } of [shared, secret, hidden]) {
+      await addChannelMember(db, owner.id, orgId, channelId, { agentId: agent.id });
+      for (const author of [
+        { type: "person", userId: owner.id },
+        { type: "agent", agentId: agent.id, runId: null, hop: 1, stretchId: null },
+      ] as const)
+        for (const kind of [undefined, "channel"] as const)
+          for (const body of ["#shared #SECRET #hidden #secret", "#hidden, #secret e #Shared"]) {
+            const { message } = await insertMessageWithRuns(
+              db,
+              { orgId, channelId, author, body },
+              { kind, startRuns: true },
+            );
+            const visible = [shared, secret, hidden].filter((c) => c.id === channelId || c.id === shared.id);
+            expect(message.meta.channelRefs).toEqual(Object.fromEntries(visible.map((c) => [c.name, c.id])));
+          }
+    }
   }
 }, 30000);

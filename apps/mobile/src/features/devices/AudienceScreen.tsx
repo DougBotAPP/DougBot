@@ -1,5 +1,6 @@
 import type { DeviceAudience } from "@dougbot/client";
 import { useRoles } from "@dougbot/client";
+import { sameAudience } from "@dougbot/client/lib/devices";
 import { errorText } from "@dougbot/client/lib/errors";
 import { firstName } from "@dougbot/client/lib/format";
 import { isEveryone, sortRoles } from "@dougbot/client/lib/roles";
@@ -86,12 +87,14 @@ function AudienceForm({
   const ownerName = firstName(ownerId ? (dir.memberById.get(ownerId)?.name ?? "") : "");
   // Someone else's device: only what narrows its rule as it stands.
   const allowed = (a: DeviceAudience) => mine || narrowsAudience(saved, a);
-  const canAdd = (kind: "userIds" | "roleIds", id: string) =>
-    mine || saved.mode === "everyone" || saved[kind].includes(id) || audience[kind].includes(id);
+  const selected = { userIds: new Set(audience.userIds), roleIds: new Set(audience.roleIds) };
+  const limit =
+    mine || saved.mode === "everyone" ? null : { userIds: new Set(saved.userIds), roleIds: new Set(saved.roleIds) };
+  const canAdd = (kind: "userIds" | "roleIds", id: string) => !limit || limit[kind].has(id) || selected[kind].has(id);
   const roleList = sortRoles((roles.data?.roles ?? []).filter((r) => !isEveryone(r)));
   const people = [...dir.memberById.values()].filter((m) => m.userId !== ownerId);
   const valid = audience.mode !== "people" || audience.userIds.length + audience.roleIds.length > 0;
-  const changed = JSON.stringify(audience) !== JSON.stringify(saved);
+  const changed = !sameAudience(audience, saved);
   const pick = (mode: DeviceAudience["mode"]) => {
     tapHaptic();
     setAudience((a) => ({ ...a, mode }));
@@ -158,7 +161,7 @@ function AudienceForm({
                 key={r.id}
                 leading={<RoleMark color={r.color} icon={r.icon} size={22} />}
                 label={r.name}
-                checked={audience.roleIds.includes(r.id)}
+                checked={selected.roleIds.has(r.id)}
                 {...(canAdd("roleIds", r.id)
                   ? { onPress: () => flip("roleIds", r.id) }
                   : { faint: true, disabled: true })}
@@ -169,7 +172,7 @@ function AudienceForm({
                 key={m.userId}
                 leading={<Face who={{ type: "person", id: m.userId }} size={26} live={false} />}
                 label={m.name}
-                checked={audience.userIds.includes(m.userId)}
+                checked={selected.userIds.has(m.userId)}
                 {...(canAdd("userIds", m.userId)
                   ? { onPress: () => flip("userIds", m.userId) }
                   : { faint: true, disabled: true })}

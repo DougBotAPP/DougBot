@@ -1,5 +1,6 @@
-import type { QueryClient } from "@tanstack/react-query";
-import { keys } from "../api/keys";
+import type { QueryClient, QueryKey } from "@tanstack/react-query";
+import { invalidate, keys } from "../api/keys";
+import { chatList, overview } from "./cache";
 
 /**
  * Scope carried by `whatsapp.changed` realtime user events so the apps only refetch what actually changed instead
@@ -15,22 +16,18 @@ export interface WhatsAppChangedEvent {
   scope?: WhatsAppChangedScope;
 }
 
-/**
- * Matches only `keys.whatsappChats(orgId, accountId, ...)` list queries:
- * - `["org", orgId, "whatsapp", accountId, "chats"]` (length 5)
- * - `["org", orgId, "whatsapp", accountId, "chats", { q, filter }]` (length 6 with an object filter)
- * Never matches nested `whatsappMessages`, `whatsappChatDetails`, or `whatsappChatMedia` queries whose index 5 is
- * a string `chatId`.
- */
-export function isWhatsAppChatsListKey(queryKey: readonly unknown[], orgId: string, accountId: string): boolean {
-  return (
-    queryKey[0] === "org" &&
-    queryKey[1] === orgId &&
-    queryKey[2] === "whatsapp" &&
-    queryKey[3] === accountId &&
-    queryKey[4] === "chats" &&
-    (queryKey.length === 5 || (queryKey.length === 6 && typeof queryKey[5] === "object" && queryKey[5] !== null))
-  );
+export function isWhatsAppChatsListKey(queryKey: QueryKey, orgId: string, accountId: string): boolean {
+  return chatList({ queryKey }) && keys.whatsappChats(orgId, accountId).every((part, i) => part === queryKey[i]);
+}
+
+export const chatLists = (orgId: string, accountId: string) => ({
+  queryKey: keys.whatsappChats(orgId, accountId),
+  predicate: chatList,
+});
+
+// Match the logical key, even for custom hashes. Do not refresh nested details or media on a text receipt.
+export function refreshChatKey(qc: QueryClient, queryKey: QueryKey) {
+  void qc.invalidateQueries({ queryKey, predicate: (q) => q.queryKey.length === queryKey.length });
 }
 
 /** Invalidates only the React Query caches affected by a change in one WhatsApp conversation. */
@@ -45,23 +42,22 @@ export function invalidateWhatsAppChat(
     void qc.invalidateQueries({ queryKey: keys.whatsapp(orgId) });
     return;
   }
-  void qc.invalidateQueries({ queryKey: keys.whatsappFunnel(orgId, accountId) });
-  void qc.invalidateQueries({ queryKey: keys.whatsappOverview(orgId), exact: true });
-  void qc.invalidateQueries({
-    predicate: (query) => isWhatsAppChatsListKey(query.queryKey, orgId, accountId),
-  });
-  void qc.invalidateQueries({ queryKey: keys.whatsappMessages(orgId, accountId, chatId), exact: true });
+  invalidate(qc, keys.whatsappFunnel(orgId, accountId));
+  void qc.invalidateQueries({ queryKey: keys.whatsappOverview(orgId), predicate: overview });
+  void qc.invalidateQueries(chatLists(orgId, accountId));
+  refreshChatKey(qc, keys.whatsappMessages(orgId, accountId, chatId));
+  if (scope === "message") return;
+  refreshChatKey(qc, keys.whatsappChatDetails(orgId, accountId, chatId));
   if (scope === "media") {
-    void qc.invalidateQueries({ queryKey: keys.whatsappChatDetails(orgId, accountId, chatId), exact: true });
-    void qc.invalidateQueries({ queryKey: ["org", orgId, "whatsapp", accountId, "chats", chatId, "media"] });
-    void qc.invalidateQueries({ queryKey: ["org", orgId, "whatsapp", accountId, "files"] });
-    void qc.invalidateQueries({ queryKey: keys.whatsappStickers(orgId, accountId), exact: true });
-  } else if (scope === "meta") {
-    void qc.invalidateQueries({ queryKey: keys.whatsappChatDetails(orgId, accountId, chatId), exact: true });
+    invalidate(
+      qc,
+      [...keys.whatsappMessages(orgId, accountId, chatId), "media"],
+      keys.whatsappAccountFiles(orgId, accountId),
+    );
+    refreshChatKey(qc, keys.whatsappStickers(orgId, accountId));
   } else if (scope === "group") {
-    void qc.invalidateQueries({ queryKey: keys.whatsappChatDetails(orgId, accountId, chatId), exact: true });
-    void qc.invalidateQueries({ queryKey: keys.whatsappGroupConfig(orgId, chatId), exact: true });
-    void qc.invalidateQueries({ queryKey: keys.whatsappGroupInfo(orgId, chatId), exact: true });
+    refreshChatKey(qc, keys.whatsappGroupConfig(orgId, chatId));
+    refreshChatKey(qc, keys.whatsappGroupInfo(orgId, chatId));
   }
 }
 
@@ -79,10 +75,7 @@ export function applyWhatsAppEvent(qc: QueryClient, orgId: string, event: { type
     e.scope === "message" || e.scope === "media" || e.scope === "meta" || e.scope === "group" || e.scope === "account"
       ? e.scope
       : "message";
-  if (!accountId || !chatId || scope === "account") {
-    void qc.invalidateQueries({ queryKey: keys.whatsapp(orgId) });
-    return true;
-  }
-  invalidateWhatsAppChat(qc, orgId, accountId, chatId, scope);
+  if (accountId && chatId) invalidateWhatsAppChat(qc, orgId, accountId, chatId, scope);
+  else invalidate(qc, keys.whatsapp(orgId));
   return true;
 }

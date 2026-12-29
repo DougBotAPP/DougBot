@@ -28,13 +28,18 @@ import {
   type ToolContext,
   updateAgent,
 } from "../src";
-import { addMember, everyoneWithout, type Fixture, makeAdmin, setup, withAgentGoal } from "./fixtures";
+import {
+  addMember,
+  everyoneWithout,
+  type Fixture,
+  makeAdmin,
+  mentionContext,
+  setupEach,
+  withAgentGoal,
+} from "./fixtures";
 import { pairMachine } from "./machine-fixtures";
 
-let f: Fixture;
-afterEach(async () => {
-  await f?.close();
-});
+const setup = setupEach(afterEach);
 
 /** A run of @dev on a message `userId` wrote in #general (or in `channelId`). */
 async function runFor(fx: Fixture, userId: string, body: string, channelId = fx.general.id): Promise<ToolContext> {
@@ -44,29 +49,7 @@ async function runFor(fx: Fixture, userId: string, body: string, channelId = fx.
     author: { type: "person", userId },
     body,
   });
-  const [run] = await fx.db
-    .insert(schema.agentRuns)
-    .values({
-      orgId: fx.org.id,
-      agentId: fx.agent.id,
-      channelId,
-      threadRootId: trigger.id,
-      triggerMessageId: trigger.id,
-      trigger: "mention",
-      hop: 1,
-      status: "done",
-    })
-    .returning();
-  if (!run) throw new Error("no run");
-  return {
-    db: fx.db,
-    orgId: fx.org.id,
-    agentId: fx.agent.id,
-    runId: run.id,
-    channelId,
-    threadRootId: trigger.id,
-    triggerMessageId: trigger.id,
-  };
+  return mentionContext(fx, trigger.id, { channelId, status: "done" });
 }
 
 /** Through the Tool Gateway, as a run calls it: the scope and the input's schema apply. */
@@ -131,7 +114,7 @@ const createAs = (fx: Fixture, userId: string, input: { name: string; handle: st
 
 describe("propose_agent", () => {
   test("a card where the run replies, with the draft as the create-agent screen takes it; it creates nothing", async () => {
-    f = await setup();
+    const f = await setup();
     const github = await connect(f, "github", "GitHub");
     const ctx = await runFor(f, f.owner.id, "quero um bot de design");
     const agents = await agentCount(f);
@@ -176,7 +159,7 @@ describe("propose_agent", () => {
   });
 
   test("checked like the create-agent API: nothing is posted for a bad draft", async () => {
-    f = await setup();
+    const f = await setup();
     const priv = await f.db
       .insert(schema.channels)
       .values({ orgId: f.org.id, name: "board", visibility: "private" })
@@ -204,7 +187,7 @@ describe("propose_agent", () => {
   });
 
   test("an agent like it already on the team: no card until the person says to make another", async () => {
-    f = await setup();
+    const f = await setup();
     const ada = await createAgent(
       f.db,
       f.owner.id,
@@ -242,7 +225,7 @@ describe("propose_agent", () => {
   });
 
   test("starting over: an agent the person asked to remove doesn't stop the one that replaces it", async () => {
-    f = await setup();
+    const f = await setup();
     await createAgent(
       f.db,
       f.owner.id,
@@ -268,7 +251,7 @@ describe("propose_agent", () => {
   });
 
   test("apps by name or by service: a Stripe account is 'stripe'; with two, its name says which", async () => {
-    f = await setup();
+    const f = await setup();
     const acme = await connect(f, `custom:${crypto.randomUUID()}`, "Stripe (Acme)", "stripe");
     const accessFor = async (connector: string) => {
       const ctx = await runFor(f, f.owner.id, "cria um agente de cobrança");
@@ -289,7 +272,7 @@ describe("propose_agent", () => {
   });
 
   test("only where someone who may create agents can open the conversation and decide it", async () => {
-    f = await setup();
+    const f = await setup();
     const bia = await addMember(f.db, f.org.id, "member", "bia");
     await everyoneWithout(f.db, f.org.id, "create_agents");
     // Bia's DM with @dev, and a private channel of hers: no admin or owner can read either.
@@ -311,7 +294,7 @@ describe("propose_agent", () => {
 
 describe("the AI it suggests", () => {
   test("an account of the person's that thinks for no agent, else the workspace's model, else none", async () => {
-    f = await setup();
+    const f = await setup();
     const bia = await addMember(f.db, f.org.id, "member", "bia");
     await everyoneWithout(f.db, f.org.id, "create_agents");
     const { machineId } = await pairMachine({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, {
@@ -373,7 +356,7 @@ describe("the AI it suggests", () => {
 
 describe("deciding", () => {
   test("creating it: the edited agent, by someone who may create agents, once; the card says so and the agent hears it", async () => {
-    f = await setup();
+    const f = await setup();
     const id = await proposed(f);
     const bia = await addMember(f.db, f.org.id, "member", "bia");
     await everyoneWithout(f.db, f.org.id, "create_agents");
@@ -452,7 +435,7 @@ describe("deciding", () => {
   });
 
   test("saying no: the card stays, marked denied, nothing is made and the agent is told", async () => {
-    f = await setup();
+    const f = await setup();
     const id = await proposed(f);
     const agents = await agentCount(f);
     const denied = await denyAgentProposal(deps(f), f.owner.id, f.org.id, id);
@@ -468,7 +451,7 @@ describe("deciding", () => {
   });
 
   test("the decision reaches the conversation through Postgres NOTIFY, however long the instructions", async () => {
-    f = await setup();
+    const f = await setup();
     // The server's pub/sub across replicas, looped back: it refuses a payload over the NOTIFY limit.
     let deliver: ((payload: string) => void) | null = null;
     const pg = await createPostgresPubSub({
@@ -501,7 +484,7 @@ describe("deciding", () => {
   });
 
   test("expired after a day: nobody decides it any more", async () => {
-    f = await setup();
+    const f = await setup();
     const id = await proposed(f);
     await f.db
       .update(schema.messages)
@@ -563,7 +546,7 @@ const CAIO = {
 
 describe("one request, one card: channels, mailboxes and a routine", () => {
   test("a private channel of the asker's that everyone here is in, their own mailbox, a routine read now", async () => {
-    f = await setup();
+    const f = await setup();
     const github = await connect(f, "github", "GitHub");
     const inbox = await mailbox(f, f.owner.id, "ana@acme.com");
     const bia = await addMember(f.db, f.org.id, "member", "bia");
@@ -601,7 +584,7 @@ describe("one request, one card: channels, mailboxes and a routine", () => {
   });
 
   test("what it can't name is refused with everything it can, so the next call is right", async () => {
-    f = await setup();
+    const f = await setup();
     await connect(f, "github", "GitHub");
     await mailbox(f, f.owner.id, "ana@acme.com");
     const bia = await addMember(f.db, f.org.id, "member", "bia");
@@ -638,7 +621,7 @@ describe("one request, one card: channels, mailboxes and a routine", () => {
   });
 
   test("Criar in one click: every line the person may give, the rest on the card for who may; the agent hears both", async () => {
-    f = await setup();
+    const f = await setup();
     const github = await connect(f, "github", "GitHub");
     const inbox = await mailbox(f, f.owner.id, "ana@acme.com");
     const priv = await createChannel(f.db, f.owner.id, f.org.id, { name: "private", visibility: "private" });
@@ -706,7 +689,7 @@ describe("one request, one card: channels, mailboxes and a routine", () => {
   });
 
   test("Editar antes: created with the person's words and without the lines they left out, the card keeping that draft", async () => {
-    f = await setup();
+    const f = await setup();
     const github = await connect(f, "github", "GitHub");
     const priv = await createChannel(f.db, f.owner.id, f.org.id, { name: "private", visibility: "private" });
     const ctx = await runFor(f, f.owner.id, "cria um agente que checa meus emails todo dia meio dia", priv.id);
@@ -744,7 +727,7 @@ describe("one request, one card: channels, mailboxes and a routine", () => {
   });
 
   test("Criar: an app the proposal doesn't name starts at Ler e escrever, as every agent has it; the agent hears it", async () => {
-    f = await setup();
+    const f = await setup();
     const github = await connect(f, "github", "GitHub");
     const linear = await connect(f, "linear", "Linear");
     const ctx = await runFor(f, f.owner.id, "cria um agente que lê o GitHub");
@@ -771,7 +754,7 @@ describe("one request, one card: channels, mailboxes and a routine", () => {
   });
 
   test("an admin who doesn't own the mailbox, a member who can't give apps: what waits, and for whom", async () => {
-    f = await setup();
+    const f = await setup();
     const github = await connect(f, "github", "GitHub");
     await mailbox(f, f.owner.id, "ana@acme.com");
     const ctx = await runFor(f, f.owner.id, "cria um agente que lê meus emails");
@@ -855,7 +838,7 @@ describe("one request, one card: channels, mailboxes and a routine", () => {
   });
 
   test("a member who only creates agents gives the new agent her own mailbox in one click", async () => {
-    f = await setup();
+    const f = await setup();
     const bia = await addMember(f.db, f.org.id, "member", "bia");
     await f.db.insert(schema.channelMembers).values({ orgId: f.org.id, channelId: f.general.id, userId: bia.id });
     const makers = await createRole(f.db, f.owner.id, f.org.id, { name: "Makers", permissions: ["create_agents"] });
@@ -869,7 +852,7 @@ describe("one request, one card: channels, mailboxes and a routine", () => {
   });
 
   test("created from the review, its routine comes once it is where it reports: once", async () => {
-    f = await setup();
+    const f = await setup();
     const ctx = await runFor(f, f.owner.id, "cria um agente que resume o dia");
     const out = await propose(f, ctx, { ...CAIO, routine: NOON });
     const id = (out.data as { agentProposal: { messageId: string } }).agentProposal.messageId;
@@ -899,7 +882,7 @@ describe("an agent's role says what it does, in as many words as it takes", () =
   const LONG_ROLE = "Assistente de e-mails, agenda e reuniões";
 
   test("a 40-character role is taken when it is set or changed", async () => {
-    f = await setup();
+    const f = await setup();
     expect(LONG_ROLE).toHaveLength(40);
     const caio = await createAgent(
       f.db,
@@ -914,7 +897,7 @@ describe("an agent's role says what it does, in as many words as it takes", () =
   });
 
   test("propose_agent takes a 40-character role, and the agent made from the card has it", async () => {
-    f = await setup();
+    const f = await setup();
     const out = await propose(f, await runFor(f, f.owner.id, "cria um agente"), { ...CAIO, role: LONG_ROLE });
     expect(out.isError).toBeUndefined();
     const id = (out.data as { agentProposal: { messageId: string } }).agentProposal.messageId;
@@ -943,7 +926,7 @@ describe("the right hand's agent cards (ADR 0137)", () => {
   }
 
   test("Criar e testar opens the clicker's DM with it and sends nothing for them", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     const ctx = await lodiRun(f, f.owner.id);
     const out = await propose(f, ctx, { ...ADA, first_task: "Desenha a tela de login." });
     const messageId = (out.data as { agentProposal: { messageId: string } }).agentProposal.messageId;
@@ -962,7 +945,7 @@ describe("the right hand's agent cards (ADR 0137)", () => {
   });
 
   test("a newer card for the same handle takes the older one's place; another handle's stays", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     const ctx = await lodiRun(f, f.owner.id);
     const first = (await propose(f, ctx, ADA)).data as { agentProposal: { messageId: string } };
     const other = (await propose(f, ctx, { ...ADA, name: "Lia", handle: "lia" })).data as typeof first;
@@ -972,7 +955,7 @@ describe("the right hand's agent cards (ADR 0137)", () => {
   });
 
   test("in a member's DM the card is posted all the same; they send it, and an admin creates it from the inbox", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     const bia = await addMember(f.db, f.org.id, "member", "Bia Rocha");
     await everyoneWithout(f.db, f.org.id, "create_agents");
     const ctx = await lodiRun(f, bia.id);
@@ -1001,7 +984,7 @@ describe("the right hand's agent cards (ADR 0137)", () => {
   });
 
   test("a sent card that runs out leaves the admins' inbox", async () => {
-    f = await setup({ rightHand: true });
+    const f = await setup({ rightHand: true });
     const bia = await addMember(f.db, f.org.id, "member", "Bia Rocha");
     await everyoneWithout(f.db, f.org.id, "create_agents");
     const out = await propose(f, await lodiRun(f, bia.id), ADA);

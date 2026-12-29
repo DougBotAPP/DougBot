@@ -1,4 +1,5 @@
 import { and, asc, eq, isNull, or, schema } from "@dougbot/db";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { ConflictError, NotFoundError, ValidationError } from "../errors";
 import { can, requireActiveMembership } from "../organizations";
 import { requireWhatsAppUse, type WhatsAppDeps } from "./accounts";
@@ -13,16 +14,7 @@ export const WHATSAPP_QUICK_REPLY_MAX = { shortcut: 40, title: 120, body: 4096, 
 type Deps = Pick<WhatsAppDeps, "db">;
 type Row = typeof schema.whatsappQuickReplies.$inferSelect;
 
-export interface WhatsAppQuickReplyView {
-  id: string;
-  /** Null: every number of the workspace. */
-  accountId: string | null;
-  shortcut: string;
-  title: string;
-  body: string;
-  createdBy: string | null;
-  createdAt: string;
-}
+export type WhatsAppQuickReplyView = AppApi.WhatsAppQuickReply;
 
 const replyView = (row: Row): WhatsAppQuickReplyView => ({
   id: row.id,

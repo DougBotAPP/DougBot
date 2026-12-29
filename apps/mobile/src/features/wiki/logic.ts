@@ -1,6 +1,6 @@
 import type { WikiPageSummary } from "@dougbot/client";
-import { parseWikiToken, type TableAlign, tableAt } from "@dougbot/client/lib/markdown";
-import { type WikiFolder, wikiTree } from "@dougbot/client/lib/wiki";
+import { foldWiki as fold, parseWikiToken, type TableAlign, tableAt } from "@dougbot/client/lib/markdown";
+import { bySnapshot, wikiIndex } from "@dougbot/client/lib/wiki";
 import { opensWithBigNumber } from "@dougbot/ui/markdown";
 
 /**
@@ -9,34 +9,13 @@ import { opensWithBigNumber } from "@dougbot/ui/markdown";
  * and tasks. Pure: the screens draw it.
  */
 
-/** Pages under "Editadas recentemente" on the home. */
+export { foldersIn } from "@dougbot/client/lib/wiki";
 export const RECENT_COUNT = 5;
-
-export interface WikiHome {
-  pinned: WikiPageSummary[];
-  /** Only when the wiki has more pages than this list shows. */
-  recent: WikiPageSummary[];
-  folders: { name: string; path: string; count: number }[];
-  /** Pages with no folder. */
-  pages: WikiPageSummary[];
-}
-
-/** Pages in a folder and in every folder under it. */
-const countOf = (f: WikiFolder<WikiPageSummary>): number =>
-  f.pages.length + f.folders.reduce((n, sub) => n + countOf(sub), 0);
-
-/** A folder of the tree by its path ("" = the root), or null when no page lives there any more. */
-function folderAt(pages: WikiPageSummary[], path: string): WikiFolder<WikiPageSummary> | null {
-  let node: WikiFolder<WikiPageSummary> | undefined = wikiTree(pages);
-  for (const part of path.split("/").filter(Boolean)) {
-    node = node?.folders.find((f) => f.name === part);
-  }
-  return node ?? null;
-}
+export type WikiHome = NonNullable<ReturnType<typeof wikiHome>>;
 
 /** The home, or a folder's screen (`folder`): its folders with how many pages each holds, then its pages. */
-export function wikiHome(pages: WikiPageSummary[], folder = ""): WikiHome | null {
-  const node = folderAt(pages, folder);
+export function wikiHome(pages: WikiPageSummary[], folder = "") {
+  const node = wikiIndex(pages).at(folder.split("/").filter(Boolean).join("/"));
   if (!node) return null;
   const top = folder === "";
   return {
@@ -45,35 +24,65 @@ export function wikiHome(pages: WikiPageSummary[], folder = ""): WikiHome | null
       top && pages.length > RECENT_COUNT
         ? [...pages].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, RECENT_COUNT)
         : [],
-    folders: node.folders.map((f) => ({ name: f.name, path: f.path, count: countOf(f) })),
+    count: node.count,
+    folders: node.folders.map(({ name, path, count }) => ({ name, path, count })),
     pages: node.pages,
   };
 }
 
 const byTitle = (a: WikiPageSummary, b: WikiPageSummary) => a.title.localeCompare(b.title);
 
-const fold = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+// Normalize once per immutable result. A miss does not need a sorted list.
+function searchIndex(includeBody: boolean) {
+  return bySnapshot((pages: readonly WikiPageSummary[]) => {
+    const rows = pages.map((page) => ({
+      page,
+      title: fold(page.title),
+      text: includeBody ? fold([page.title, page.folder, page.tags.join(" "), page.excerpt ?? ""].join(" ")) : "",
+    }));
+    let sorted = false;
+    return (matches: (row: (typeof rows)[number]) => boolean) => {
+      if (!sorted) {
+        if (!rows.some(matches)) return [];
+        rows.sort((a, b) => byTitle(a.page, b.page));
+        sorted = true;
+      }
+      return rows;
+    };
+  });
+}
+const searchable = searchIndex(true);
+const titles = searchIndex(false);
 
 /** Pages whose title, folder, tags or opening text have every word typed (case and accents ignored). */
 export function searchWiki(pages: WikiPageSummary[], q: string): WikiPageSummary[] {
   const words = fold(q).split(/\s+/).filter(Boolean);
   if (words.length === 0) return [];
-  const hay = (p: WikiPageSummary) => fold([p.title, p.folder, p.tags.join(" "), p.excerpt ?? ""].join(" "));
-  const titleHit = (p: WikiPageSummary) => words.every((w) => fold(p.title).includes(w));
-  return pages
-    .filter((p) => {
-      const h = hay(p);
-      return words.every((w) => h.includes(w));
-    })
-    .sort((a, b) => Number(titleHit(b)) - Number(titleHit(a)) || byTitle(a, b));
+  const direct: WikiPageSummary[] = [],
+    related: WikiPageSummary[] = [];
+  const matches = ({ text }: { text: string }) => words.every((w) => text.includes(w));
+  for (const row of searchable(pages)(matches)) {
+    if (!matches(row)) continue;
+    if (words.every((w) => row.title.includes(w))) direct.push(row.page);
+    else related.push(row.page);
+  }
+  return direct.concat(related);
 }
 
 /** Pages whose title starts with (then contains) what follows `[[`, for the editor's suggestions. */
 export function suggestPages(pages: WikiPageSummary[], query: string, limit = 5): WikiPageSummary[] {
   const q = fold(query.trim());
-  const starts = pages.filter((p) => fold(p.title).startsWith(q));
-  const has = q ? pages.filter((p) => !fold(p.title).startsWith(q) && fold(p.title).includes(q)) : [];
-  return [...starts.sort(byTitle), ...has.sort(byTitle)].slice(0, limit);
+  const starts: WikiPageSummary[] = [],
+    has: WikiPageSummary[] = [];
+  if (!limit) return [];
+  for (const { page, title } of titles(pages)((row) => row.title.includes(q))) {
+    const at = title.indexOf(q);
+    if (at === 0) {
+      starts.push(page);
+      if (starts.length === limit) return starts;
+    } else if (at > 0 && (limit < 0 || has.length < limit)) has.push(page);
+  }
+  return starts.concat(has).slice(0, limit);
 }
 
 /** A run of a line: plain words (with the chat's marks), or a `[[link]]` with its target and label. */
@@ -181,10 +190,6 @@ export function wikiSlugOf(raw: unknown): string | null {
     return null;
   }
 }
-
-/** The page's folders for "Nova página" and "Renomear ou mover": every folder path in use, sorted. */
-export const foldersIn = (pages: WikiPageSummary[]) =>
-  [...new Set(pages.map((p) => p.folder).filter(Boolean))].sort((a, b) => a.localeCompare(b));
 
 /** How many pages "Continuar lendo" shows, and how many this phone remembers per workspace. */
 export const CONTINUE_COUNT = 3;

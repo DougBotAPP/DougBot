@@ -154,6 +154,8 @@ export async function nativeEnv(
   const files = nativeFiles(dir);
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   chmodSync(dir, 0o700);
+  // loadConfig treats blank settings as absent. The native status and the listener must agree.
+  for (const key of ["PORT", "PUBLIC_URL", "INSTALL_MODE"]) if (env[key] === "") delete env[key];
   if (!existsSync(files.env)) {
     const entries = {
       DOUGBOT_SECRET: randomBytes(48).toString("base64"),
@@ -162,9 +164,9 @@ export async function nativeEnv(
     writeFileSync(files.env, upsertEnv(ENV_HEADER, entries), { mode: 0o600, flag: "wx" });
   }
   for (const [key, value] of envEntries(readFileSync(files.env, "utf8"))) env[key] ??= value;
-  env.PORT ??= String(NATIVE_PORTS.first);
-  env.PUBLIC_URL ??= `http://127.0.0.1:${env.PORT}`;
-  env.INSTALL_MODE ??= "native";
+  env.PORT ||= String(NATIVE_PORTS.first);
+  env.PUBLIC_URL ||= `http://127.0.0.1:${env.PORT}`;
+  env.INSTALL_MODE ||= "native";
   env.WEB_DIR ??= join(PACKAGE, "web");
   env.DATABASE_URL = pgliteUrl(files.db);
   env.FILES_DIR = files.files;

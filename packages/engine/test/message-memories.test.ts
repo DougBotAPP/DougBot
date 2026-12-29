@@ -9,14 +9,9 @@ import {
   listMessages,
   postPersonMessage,
 } from "../src";
-import { type Fixture, setup } from "./fixtures";
+import { type Fixture, setupEach } from "./fixtures";
 
-let f: Fixture;
-afterEach(async () => {
-  const current = f;
-  f = undefined as unknown as Fixture;
-  await current?.close();
-});
+const setup = setupEach(afterEach);
 
 /** "lembra" saves a fact with `remember`; anything else is a short answer. */
 const reply = (req: { messages: { content: unknown }[] }) => {
@@ -27,14 +22,14 @@ const reply = (req: { messages: { content: unknown }[] }) => {
   return { chunks: ["ok"] };
 };
 
-const post = (body: string, channelId?: string) =>
+const post = (f: Fixture, body: string, channelId?: string) =>
   postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, channelId ?? f.general.id, { body });
 
 describe("memory marks on people's messages", () => {
   test("remember from a person's message: the message lists the memory, live and in the list", async () => {
-    f = await setup({ contextTools: true, reply });
+    const f = await setup({ contextTools: true, reply });
     const events = f.listen(f.general.id);
-    const asked = await post("@dev lembra que os posts saem às terças");
+    const asked = await post(f, "@dev lembra que os posts saem às terças");
     await drainOutbox(f.db, f.handlers);
 
     const [item] = await f.db.select().from(schema.contextItems);
@@ -62,9 +57,9 @@ describe("memory marks on people's messages", () => {
   });
 
   test("forgotten or fixed memories update the mark; items from other channels stay out", async () => {
-    f = await setup();
+    const f = await setup();
     const events = f.listen(f.general.id);
-    const m = await post("os posts saem às terças");
+    const m = await post(f, "os posts saem às terças");
     const saved = await consolidateItem(f.db, {
       orgId: f.org.id,
       kind: "fact",

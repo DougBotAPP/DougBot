@@ -9,7 +9,7 @@ import {
 } from "@dougbot/client/lib/calendar-conflict";
 import { FIELD_LIMITS } from "@dougbot/client/lib/field-limits";
 import { dateOnly, daysBetween, toYmd } from "@dougbot/client/lib/format";
-import { zoneInstant, zoneWall } from "@dougbot/client/lib/zone-clock";
+import { zoneDayStart, zoneWall } from "@dougbot/client/lib/zone-clock";
 import {
   Button,
   DatePicker,
@@ -38,8 +38,21 @@ import { useTextLimit } from "@/hooks/useTextLimit";
 import { fromApiRule, recurrenceLabels, ruleSentence, toApiRule, upcomingLabels } from "@/lib/recurrence";
 
 /** A new event has the wall times the person chose on the calendar grid. */
-export interface EventDraft extends EventSlot {
-  allDay?: boolean;
+export interface EventDraft {
+  day: Date;
+  start: number;
+  end: number;
+}
+
+function draftFields({ day, start, end }: EventDraft) {
+  const time = (minutes: number) => new Date(minutes * 60_000).toISOString().slice(11, 16);
+  const startDay = toYmd(day);
+  return {
+    startDay,
+    startTime: time(start),
+    endDay: end === 1440 ? shiftDay(startDay, 1) : startDay,
+    endTime: time(end),
+  };
 }
 
 function fields({ start, end }: EventSlot, zone?: string) {
@@ -82,12 +95,13 @@ export function EventDialog({
   const { t, i18n } = useTranslation();
   const { me } = useOrg();
   const zone = event?.timezone || viewZone;
-  const start0 = event ? new Date(event.start) : (draft?.start ?? new Date());
-  const end0 = event ? new Date(event.end) : (draft?.end ?? new Date(start0.getTime() + 30 * 60_000));
+  const start0 = event ? new Date(event.start) : new Date();
+  const end0 = event ? new Date(event.end) : new Date(start0.getTime() + 30 * 60_000);
   const [title, setTitle] = useState(event?.title ?? "");
-  const [allDay, setAllDay] = useState(event?.allDay ?? draft?.allDay ?? false);
+  const [allDay, setAllDay] = useState(event?.allDay ?? false);
   const [initial] = useState(() => {
-    const times = fields({ start: start0, end: end0 }, event ? zone : undefined);
+    if (!event && draft) return draftFields(draft);
+    const times = fields({ start: start0, end: end0 }, zone);
     if (event?.allDay) {
       times.startDay = event.startDate ?? times.startDay;
       times.endDay = event.endDate ?? shiftDay(times.endDay, -1);
@@ -143,10 +157,10 @@ export function EventDialog({
   ]);
   const tz = syncedRule.timezone;
   const start = allDay
-    ? zoneInstant(startDay, "00:00", tz)
+    ? zoneDayStart(startDay, tz)
     : eventInstant(startDay, startTime, tz, move?.after.start ?? (event ? start0 : undefined));
   const end = allDay
-    ? zoneInstant(shiftDay(endDay, 1), "00:00", tz)
+    ? zoneDayStart(shiftDay(endDay, 1), tz)
     : eventInstant(endDay, endTime, tz, move?.after.end ?? (event ? end0 : undefined));
   const timeOk = start && end && end > start;
   const participants: Actor[] = [
@@ -325,7 +339,7 @@ export function EventDialog({
         </Locked>
         <DialogFooter>
           <Button type="button" onClick={onClose}>
-            {t("calendar.form.cancel")}
+            {t("common.cancel")}
           </Button>
           <Button
             type="submit"
@@ -333,7 +347,7 @@ export function EventDialog({
             disabled={!title.trim() || !timeOk || tooLong || saving}
             loading={saving}
           >
-            {event ? t("calendar.form.save") : t("calendar.form.create")}
+            {event ? t("common.save") : t("calendar.form.create")}
           </Button>
         </DialogFooter>
       </form>

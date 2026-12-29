@@ -1,11 +1,14 @@
+import { dateFormat } from "@dougbot/i18n/format";
+import { groupBy } from "@dougbot/ui/groups";
 import type { TFunction } from "i18next";
-import type { SearchFilterInput, SearchHas, SearchSort } from "../api/types";
+import type { Agent, Channel, DirectMessage, Member, SearchFilterInput, SearchHas, SearchSort } from "../api/types";
+import { rowLookup } from "./row-lookup";
 import { SEARCH_SORTS } from "./search-sorts";
 
 export type { SearchHas, SearchSort };
 export { SEARCH_SORTS };
 
-import { norm } from "./tool-review";
+import { norm } from "./search-fold";
 
 /**
  * Search filters (ADR 0123): what the search box understands besides words (`from:@ana in:#geral has:file
@@ -90,9 +93,16 @@ export function periodOf(value: string): { start: Date; end: Date } | null {
   const mo = m[2] ? Number(m[2]) - 1 : null;
   const d = m[3] ? Number(m[3]) : null;
   if (mo !== null && (mo < 0 || mo > 11)) return null;
-  const start = new Date(y, mo ?? 0, d ?? 1);
+  // The multi-argument Date constructor maps 0000..0099 into the 1900s.
+  const midnight = (year: number, month: number, day: number) => {
+    const date = new Date(0);
+    date.setFullYear(year, month, day);
+    date.setHours(0, 0, 0, 0);
+    return date;
+  };
+  const start = midnight(y, mo ?? 0, d ?? 1);
   if (d !== null && start.getDate() !== d) return null;
-  const end = d !== null ? new Date(y, mo ?? 0, d + 1) : mo !== null ? new Date(y, mo + 1, 1) : new Date(y + 1, 0, 1);
+  const end = d !== null ? midnight(y, mo ?? 0, d + 1) : mo !== null ? midnight(y, mo + 1, 1) : midnight(y + 1, 0, 1);
   return { start, end };
 }
 
@@ -105,14 +115,32 @@ function lookup<K extends string>(value: string, tables: Record<K, string>[]): K
   return null;
 }
 
-/** `@ana`, `Ana Lima`, `#geral`: the one person, agent or place it names (handle, then the whole name). */
-function findActor(value: string, actors: readonly SearchActor[]) {
-  const v = norm(value.replace(/^@/, ""));
-  return actors.find((a) => a.handle && norm(a.handle) === v) ?? actors.find((a) => norm(a.name) === v) ?? null;
+// Directory arrays are immutable snapshots. A single lookup still scans only as far as the first match.
+const handleOf = rowLookup<SearchActor>((a) => (a.handle ? norm(a.handle) : undefined), "first", { onReuse: true });
+const actorNamed = rowLookup<SearchActor>((a) => norm(a.name), "first", { onReuse: true });
+const placeNamed = rowLookup<SearchPlace>((p) => norm(p.name), "first", { onReuse: true });
+
+export function searchActors(members: readonly Member[] = [], agents: readonly Agent[] = []): SearchActor[] {
+  return [
+    ...members.map((m) => ({ type: "person" as const, id: m.userId, name: m.name, handle: m.handle })),
+    ...agents.map((a) => ({ type: "agent" as const, id: a.id, name: a.name, handle: a.handle })),
+  ];
 }
-function findPlace(value: string, places: readonly SearchPlace[]) {
-  const v = norm(value.replace(/^[#@]/, ""));
-  return places.find((p) => norm(p.name) === v) ?? null;
+export function searchPlaces(
+  channels: readonly Channel[] = [],
+  dms: readonly DirectMessage[] = [],
+  labels = false,
+): SearchPlace[] {
+  return [
+    ...channels
+      .filter((c) => c.isMember)
+      .map((c) => ({
+        id: c.id,
+        name: c.name,
+        ...(labels && c.displayName?.trim() ? { label: c.displayName.trim() } : {}),
+      })),
+    ...dms.map((d) => ({ id: d.channelId, name: d.with.name, dm: true })),
+  ];
 }
 
 /** Splits on spaces, keeping `"two words"` (also after `op:`) together. */
@@ -127,11 +155,12 @@ function chipFor(op: SearchOp, raw: string, dir: SearchDirectory, words: SearchW
   switch (op) {
     case "from":
     case "mentions": {
-      const actor = findActor(value, dir.actors);
+      const v = norm(value.replace(/^@/, ""));
+      const actor = handleOf(dir.actors, v) ?? actorNamed(dir.actors, v);
       return actor ? { op, actor } : null;
     }
     case "in": {
-      const place = findPlace(value, dir.places);
+      const place = placeNamed(dir.places, norm(value.replace(/^[#@]/, "")));
       return place ? { op, place } : null;
     }
     case "has": {
@@ -158,9 +187,6 @@ function chipFor(op: SearchOp, raw: string, dir: SearchDirectory, words: SearchW
 }
 
 /** The operator `word` names, in English or the person's language. */
-// Chinese, Japanese and Korean IMEs type the full-width colon by default; same length, so offsets hold.
-const asciiColon = (s: string) => s.replace(/\uFF1A/g, ":");
-
 const opOf = (word: string, words: SearchWords[]) =>
   lookup(
     word,
@@ -180,14 +206,32 @@ export function parseSearch(
   const chips: SearchChip[] = [];
   const text: string[] = [];
   for (const token of tokens(input)) {
-    const t = asciiColon(token);
-    const at = t.indexOf(":");
-    const op = at > 0 ? opOf(t.slice(0, at), words) : null;
-    const chip = op ? chipFor(op, t.slice(at + 1), dir, words) : null;
+    // A full-width colon separates the operator too. Keep punctuation in names verbatim.
+    const at = token.search(/[:\uFF1A]/);
+    const op = at > 0 ? opOf(token.slice(0, at), words) : null;
+    const chip = op ? chipFor(op, token.slice(at + 1), dir, words) : null;
     if (chip) chips.push(chip);
     else text.push(token);
   }
   return { chips: dedupe(chips), text: text.join(" ") };
+}
+
+/**
+ * What the box holds after `value` is typed: a space after a complete operator makes it a chip, unless one of them
+ * isn't offered here (`ops`), then it all stays as typed.
+ */
+export function typeSearch(
+  value: string,
+  chips: readonly SearchChip[],
+  dir: SearchDirectory,
+  words: SearchWords,
+  ops: readonly SearchOp[] = SEARCH_OPS,
+): { chips: SearchChip[]; q: string } {
+  if (!/\s$/.test(value)) return { chips: [...chips], q: value };
+  const parsed = parseSearch(value, dir, words);
+  if (parsed.chips.length === 0 || parsed.chips.some((c) => !ops.includes(c.op)))
+    return { chips: [...chips], q: value };
+  return { chips: dedupe([...chips, ...parsed.chips]), q: parsed.text ? `${parsed.text} ` : "" };
 }
 
 /** What makes two chips the same filter. */
@@ -224,8 +268,9 @@ export const inDmOnly = (chips: readonly SearchChip[], place: SearchPlace): Sear
 export function dedupe(chips: SearchChip[]): SearchChip[] {
   const byKey = new Map<string, SearchChip>();
   for (const c of chips) {
-    byKey.delete(searchChipKey(c));
-    byKey.set(searchChipKey(c), c);
+    const key = searchChipKey(c);
+    byKey.delete(key);
+    byKey.set(key, c);
   }
   return [...byKey.values()];
 }
@@ -258,7 +303,8 @@ export const searchSortFor = (sort: SearchSort | null, text: string): SearchSort
 export function searchFilterInput(chips: readonly SearchChip[], sort?: SearchSort): SearchFilterInput {
   const out: SearchFilterInput = {};
   const push = (key: "in" | "fromUsers" | "fromAgents" | "mentionsUsers" | "mentionsAgents", id: string) => {
-    out[key] = [...(out[key] ?? []), id];
+    out[key] ??= [];
+    out[key].push(id);
   };
   for (const c of chips) {
     switch (c.op) {
@@ -272,7 +318,8 @@ export function searchFilterInput(chips: readonly SearchChip[], sort?: SearchSor
         push("in", c.place.id);
         break;
       case "has":
-        out.has = [...(out.has ?? []), c.value];
+        out.has ??= [];
+        out.has.push(c.value);
         break;
       case "author":
         out.author = c.value;
@@ -312,23 +359,67 @@ export function typingOperator(
   input: string,
   local?: SearchWords,
 ): { op: SearchOp; value: string; start: number } | null {
-  const m = /(?:^|\s)([^\s:"]+):("?[^\s"]*)$/.exec(asciiColon(input));
+  const m = /(?:^|\s)([^\s:\uFF1A"]+)[:\uFF1A]("?[^\s"]*)$/.exec(input);
   if (!m?.[1]) return null;
   const op = opOf(m[1], local ? [ENGLISH_SEARCH_WORDS, local] : [ENGLISH_SEARCH_WORDS]);
   if (!op) return null;
   return { op, value: unquote(m[2] ?? ""), start: input.length - m[1].length - 1 - (m[2] ?? "").length };
 }
 
-/** People and agents (handle or name) or places whose name starts a word with `value`, at most `max`. */
+/** Bound work by the prefix needed to fill a picker. Preserve slice semantics for unusual limits. */
+export function firstMatches<T>(list: readonly T[], max: number, matches: (item: T) => boolean) {
+  if (!Number.isInteger(max) || max < 0) return list.filter(matches).slice(0, max);
+  const out: T[] = [];
+  if (max)
+    for (const item of list) {
+      if (matches(item)) out.push(item);
+      if (out.length === max) break;
+    }
+  return out;
+}
+
+/**
+ * For one mounted picker over immutable snapshots. A longer folded prefix can only
+ * remove matches. Only reuse a complete result, never a page that hit the limit.
+ */
+export function narrowingPicker<T>(matches: (row: T, folded: string) => boolean) {
+  let last: { list: readonly T[]; prefix: string; rows: T[] } | undefined;
+  return (list: readonly T[], q: string, max = 8) => {
+    if (!q) {
+      last = undefined;
+      return list.slice(0, max);
+    }
+    const test = (row: T) => matches(row, q);
+    if (last?.list === list && q.startsWith(last.prefix)) return firstMatches(last.rows, max, test);
+    const rows = firstMatches(list, max, test);
+    // Keep at most one short query and a private copy (callers may sort the results).
+    last =
+      Number.isInteger(max) && rows.length < max && rows.length <= 32 && q.length <= 128
+        ? { list, prefix: q, rows: rows.slice() }
+        : undefined;
+    return rows;
+  };
+}
+
+/** People and agents (handle or name) or places whose name starts a word with the query. */
+export function createSuggestions() {
+  const people = narrowingPicker<SearchActor>(
+    (a, q) => (!!a.handle && norm(a.handle).startsWith(q)) || a.name.split(/\s+/).some((w) => norm(w).startsWith(q)),
+  );
+  const rooms = narrowingPicker<SearchPlace>((p, q) => p.name.split(/[\s-]+/).some((w) => norm(w).startsWith(q)));
+  return {
+    suggestActors: (value: string, actors: readonly SearchActor[], max = 8) =>
+      people(actors, norm(value.replace(/^@/, "")), max),
+    suggestPlaces: (value: string, places: readonly SearchPlace[], max = 8) =>
+      rooms(places, norm(value.replace(/^[#@]/, "")), max),
+  };
+}
+
 export function suggestActors(value: string, actors: readonly SearchActor[], max = 8) {
-  const v = norm(value.replace(/^@/, ""));
-  return actors
-    .filter((a) => !v || [a.handle ?? "", ...a.name.split(/\s+/)].some((w) => norm(w).startsWith(v)))
-    .slice(0, max);
+  return createSuggestions().suggestActors(value, actors, max);
 }
 export function suggestPlaces(value: string, places: readonly SearchPlace[], max = 8) {
-  const v = norm(value.replace(/^[#@]/, ""));
-  return places.filter((p) => !v || p.name.split(/[\s-]+/).some((w) => norm(w).startsWith(v))).slice(0, max);
+  return createSuggestions().suggestPlaces(value, places, max);
 }
 
 /** Recent searches: the newest first, each once, at most `max`. */
@@ -343,13 +434,12 @@ export const hasSearch = (chips: readonly SearchChip[], text: string) => chips.l
 
 /** Message hits grouped by their channel, groups in the order their first hit came. */
 export function groupByChannel<H extends { channelIds: string[] }>(hits: readonly H[]): [string, H[]][] {
-  const groups = new Map<string, H[]>();
-  for (const h of hits) {
-    const id = h.channelIds[0] ?? "";
-    groups.set(id, [...(groups.get(id) ?? []), h]);
-  }
-  return [...groups];
+  return [...groupBy(hits, (h) => h.channelIds[0] ?? "")];
 }
+
+/** A thread root belongs to the timeline. Only a reply opens in a thread. */
+export const replyThread = (hit: { messageId?: string | null; threadId?: string | null }) =>
+  hit.threadId && hit.threadId !== hit.messageId ? hit.threadId : null;
 
 /** Message hits by where they were said: a thread's replies under the thread, the rest under their channel. */
 export function groupHitsByPlace<
@@ -361,7 +451,7 @@ export function groupHitsByPlace<
   >();
   for (const h of hits) {
     const channelId = h.channelIds[0] ?? "";
-    const threadId = h.threadId && h.threadId !== h.messageId ? h.threadId : null;
+    const threadId = replyThread(h);
     const key = threadId ? `thread:${threadId}` : channelId;
     const group = groups.get(key) ?? {
       key,
@@ -382,26 +472,41 @@ export const searchTerms = (text: string) =>
     .map((w) => w.replace(/"/g, ""))
     .filter(Boolean);
 
+// A fixed alphabet bounds retained strings even on long texts with no repeated characters.
+const foldedLatin: string[] = [];
+
 /**
  * `text` cut where it holds one of `terms` (any case, any accents), the found parts `mark`ed: "o Convite" with
  * ["convite"] → [{ text: "o " }, { text: "Convite", mark: true }].
  */
 export function markTerms(text: string, terms: readonly string[]): { text: string; mark?: boolean }[] {
-  // The folded text, and where each of its units came from in `text` (folding can change a character's length).
-  let folded = "";
+  const words = terms.map(norm).filter(Boolean);
+  if (!words.length) return [{ text }];
+  // Latin-1 and these Han characters fold to one unit each. Other scripts may change width.
+  let folded: string;
   const from: number[] = [];
-  for (let i = 0; i < text.length; ) {
-    const ch = String.fromCodePoint(text.codePointAt(i) ?? 0);
-    const f = norm(ch);
-    for (let k = 0; k < f.length; k++) from.push(i);
-    folded += f;
-    i += ch.length;
+  if (/^[\t\n\r -~]*$/.test(text)) folded = text.toLowerCase();
+  else if (/^[\t\n\r -\u00ff\u3400-\u9fff]*$/.test(text)) folded = norm(text);
+  else {
+    folded = "";
+    for (let i = 0; i < text.length; ) {
+      const code = text.codePointAt(i) ?? 0;
+      const ch = String.fromCodePoint(code);
+      if (code < 256) foldedLatin[code] ??= norm(ch);
+      const f = foldedLatin[code] ?? norm(ch);
+      for (let k = 0; k < f.length; k++) from.push(i);
+      folded += f;
+      i += ch.length;
+    }
+    from.push(text.length);
   }
-  from.push(text.length);
   const ranges: [number, number][] = [];
-  for (const term of terms.map(norm).filter(Boolean)) {
+  for (const term of words) {
     for (let at = folded.indexOf(term); at >= 0; at = folded.indexOf(term, at + term.length)) {
-      ranges.push([from[at] ?? 0, from[at + term.length] ?? text.length]);
+      let end = at + term.length;
+      // A match may end inside a decomposed character, e.g. one Hangul syllable.
+      while (end < from.length && from[end] === from[end - 1]) end++;
+      ranges.push([from[at] ?? at, from[end] ?? end]);
     }
   }
   ranges.sort((a, b) => a[0] - b[0]);
@@ -409,7 +514,7 @@ export function markTerms(text: string, terms: readonly string[]): { text: strin
   for (const r of ranges) {
     const last = merged.at(-1);
     if (last && r[0] <= last[1]) last[1] = Math.max(last[1], r[1]);
-    else merged.push([...r]);
+    else merged.push(r);
   }
   const out: { text: string; mark?: boolean }[] = [];
   let pos = 0;
@@ -438,7 +543,7 @@ export function periodLabel(value: string, locale: string) {
   const parts = value.split("-").length;
   const options: Intl.DateTimeFormatOptions =
     parts === 3 ? { dateStyle: "medium" } : parts === 2 ? { month: "long", year: "numeric" } : { year: "numeric" };
-  return new Intl.DateTimeFormat(locale, options).format(p.start);
+  return dateFormat(locale, options).format(p.start);
 }
 
 /** A chip as people read it: "from: Lia", "in: #geral", "has: File", "Pinned". */

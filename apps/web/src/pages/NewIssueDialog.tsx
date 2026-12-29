@@ -551,7 +551,7 @@ export function NewIssueDialog({
           )}
           {wide ? (
             <Button type="button" onClick={close}>
-              {t("issues.form.cancel")}
+              {t("common.cancel")}
             </Button>
           ) : (
             <Locked when={action.isPending}>

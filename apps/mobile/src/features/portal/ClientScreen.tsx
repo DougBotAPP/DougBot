@@ -17,7 +17,7 @@ import {
   portalWhen,
 } from "@dougbot/client/lib/portal";
 import { Stack } from "expo-router";
-import { type ReactElement, useState } from "react";
+import { type ReactElement, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   KeyboardAvoidingView,
@@ -44,7 +44,7 @@ import { showActionSheet } from "../shared/PickerSheet";
 import { RetryLine } from "../shared/TeamSkyEmpty";
 import { GlassSegment } from "./glass-parts";
 import { usePortalRights, usePortalTurnedOff, usePortalWords } from "./hooks";
-import { cardOfItem, glassBoardPaint, stageDot, toScheduleOf } from "./model";
+import { boardCards, glassBoardPaint, stageDot, toScheduleOf } from "./model";
 import { PlanBoard } from "./PlanBoard";
 import { PlanCalendar } from "./PlanCalendar";
 import { PortalTurnedOff } from "./PortalTurnedOff";
@@ -330,6 +330,7 @@ function Posted({
   const ink = glassInk(scheme);
   const insets = useSafeAreaInsets();
   const paint = glassBoardPaint(scheme === "dark");
+  const lookup = useMemo(() => boardCards(plan), [plan]);
   if (items.length === 0 && cards.length === 0) return <EmptyState size="page" icon="check" title={w.noPosted} />;
   return (
     <ScrollView refreshControl={refresh} contentContainerStyle={[styles.posted, { paddingBottom: insets.bottom + 24 }]}>
@@ -353,7 +354,7 @@ function Posted({
                     w={w}
                     client={client}
                     item={entry.item}
-                    card={cardOfItem(plan, entry.item.id)}
+                    card={lookup.forItem(entry.item.id)}
                     column="posted"
                     paint={paint}
                     numbers={numbers}

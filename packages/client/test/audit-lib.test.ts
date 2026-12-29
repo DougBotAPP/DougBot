@@ -1,9 +1,11 @@
 import { describe, expect, test } from "bun:test";
+import { exhaust, forAll, pick, tuple } from "@dougbot/ui/testing/property";
 import type { TFunction } from "i18next";
 import type { AuditRow } from "../src/api/types";
 import {
   AUDIT_HIDDEN,
   AUDIT_SHOWS,
+  auditCut,
   auditDetailEntries,
   auditDiffEntries,
   auditHint,
@@ -229,4 +231,73 @@ describe("Auditoria in words (web and phone)", () => {
     expect(auditOutcome(t, delivered)).toMatchObject({ mood: "neutral", text: "audit.outcome.delivered" });
     expect(auditOutcome(t, row({ action: "routine.created", outcome: null }))).toBeNull();
   });
+});
+
+test("ba2c7ab633: detail pairs never restore an id as a fallback or read missing fields from the prototype", () => {
+  for (const [left, right] of [
+    ["from", "to"],
+    ["before", "after"],
+    ["previous", "next"],
+  ] as const) {
+    exhaust(["id", "ids", "personId", "agentIds", "user_id", "channel_ids"], (field) => {
+      const details = { [left]: { [field]: "old" }, [right]: { [field]: "new" } };
+      expect(auditDiffEntries(details)).toEqual({ diffs: [], remaining: [] });
+      expect(auditDiffEntries({ changes: [{ field, before: "old", after: "new" }] })).toEqual({
+        diffs: [],
+        remaining: [],
+      });
+    });
+    for (const field of ["constructor", "__proto__", "valueOf", "toString"]) {
+      expect(auditDiffEntries({ [left]: {}, [right]: { [field]: "ok" } }).diffs).toEqual([
+        { field, before: undefined, after: "ok" },
+      ]);
+    }
+  }
+});
+
+test("7f15f2c24a: long names preserve whole code points and fit the row", () => {
+  forAll(
+    tuple(
+      pick(["a", "ç", "á", "🙂", "🇧🇷", "👩‍💻", "x "]),
+      pick([0, 1, 2, 10, 79, 80, 81, 822]),
+      pick([1, 2, 3, 7, 80]),
+    ),
+    ([word, n, max]) => {
+      const value = word.repeat(n);
+      const points = Array.from(value);
+      const expected =
+        points.length <= max
+          ? value
+          : `${points
+              .slice(0, max - 1)
+              .join("")
+              .trimEnd()}…`;
+      expect(auditCut(value, max)).toBe(expected);
+      expect(auditCut(expected, max)).toBe(expected);
+    },
+  );
+});
+
+test("87958e683e: only a recognized review on a hold translates the category", () => {
+  for (const category of ["phishing_impersonation", "account_takeover", "fraud", "illegal_content"]) {
+    const reason = `review.${category}`;
+    expect(auditReason(t, standing({ to: "hold", reason }))).toBe(`standing.cloud.reviewWhat.${category}`);
+    for (const other of ["active", "ended", null]) expect(auditReason(t, standing({ to: other, reason }))).toBe(reason);
+    for (const suffix of [".other", "_", "2"])
+      expect(auditReason(t, standing({ to: "hold", reason: reason + suffix }))).toBe(reason + suffix);
+  }
+});
+
+test("7cd2118b02 ba2c7ab633: every terminal status takes priority over a pending call, and only failures have technical reasons", () => {
+  const details = { reason: "diagnostic" };
+  for (const status of ["pending", "delivered", "declined", "expired", "canceled"] as const) {
+    for (const outcome of ["pending", "refused", "done", "failed"] as const) {
+      const item = row({ details, secret: { id: "s", status }, outcome });
+      const key = outcome !== "pending" ? outcome : status === "pending" ? "pendingSecret" : status;
+      expect(auditOutcome(t, item)?.text).toBe(`audit.outcome.${key}`);
+      const technical = outcome === "refused" || outcome === "failed";
+      expect(auditToolSaid(item)).toBe(technical ? details.reason : null);
+      expect(auditReason(t, item) === details.reason).toBe(!technical);
+    }
+  }
 });

@@ -1,31 +1,36 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { eq, schema } from "@dougbot/db";
 import { customModelId, MODEL_CATALOG, ProviderError } from "@dougbot/providers";
+import { exhaust } from "@dougbot/ui/testing/property";
 import {
   agentAiState,
+  aiInventory,
   allowsPrivateEndpoints,
   autoLine,
   BudgetExceededError,
   checkCredential,
   checkEndpoint,
+  cleanEndpointModels,
   createAgent,
   createCredential,
   type EndpointModel,
+  enableCaches,
   endpointAddress,
   endpointPricesFromUsd,
   listCredentials,
   listEndpoint,
   modelInfoFor,
   pickerModels,
+  RIGHT_HAND,
+  revokeCredential,
   rotateCredential,
   updateAgent,
   updateEndpointModels,
 } from "../src";
 import { newestOrgKey } from "../src/router";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, type Fixture, setupEach } from "./fixtures";
 
-let f: Fixture;
-afterEach(() => f?.close());
+const setup = setupEach(afterEach);
 
 /** DNS as a test sees it: `gw.example` is public, `inside.example` resolves to a private address. */
 const resolveHost = async (host: string) =>
@@ -88,7 +93,7 @@ describe("the address", () => {
 
 describe("the credential", () => {
   test("admins only; the endpoint is required, its models checked, the key sealed and never shown", async () => {
-    f = await setup();
+    const f = await setup();
     const member = await addMember(f.db, f.org.id, "member");
     const input = {
       provider: "custom" as const,
@@ -125,7 +130,7 @@ describe("the credential", () => {
   });
 
   test("a key-less server (a local Ollama) is saved with no key hint", async () => {
-    f = await setup();
+    const f = await setup();
     const saved = await createCredential(
       f.db,
       f.keyWrapper,
@@ -143,7 +148,7 @@ describe("the credential", () => {
   });
 
   test("the list before saving: the models, or why there are none", async () => {
-    f = await setup();
+    const f = await setup();
     const ok = (async () =>
       new Response(JSON.stringify({ data: [{ id: "a" }, { id: "b" }] }))) as unknown as typeof fetch;
     expect(
@@ -173,7 +178,7 @@ describe("the credential", () => {
 
 describe("calls", () => {
   test("an endpoint key alone repairs an Automatic agent; explicit models are preserved", async () => {
-    f = await setup();
+    const f = await setup();
     const cred = await addEndpoint(f, [{ id: "first" }, { id: "chosen" }]);
     await updateAgent(f.db, f.owner.id, f.org.id, f.agent.id, { model: "auto" });
     const connected = await updateAgent(f.db, f.owner.id, f.org.id, f.agent.id, { credentialId: cred.id });
@@ -188,7 +193,7 @@ describe("calls", () => {
   });
 
   test("an endpoint key on Automatic pins the model whose test called a tool, not the first one listed", async () => {
-    f = await setup({
+    const f = await setup({
       reply: (request) =>
         request.model.endsWith(":tools")
           ? { chunks: [], toolUses: [{ name: "report_status", input: { ok: true } }] }
@@ -201,7 +206,7 @@ describe("calls", () => {
   });
 
   test("new agents with an endpoint key use its model, while catalog keys keep Automatic", async () => {
-    f = await setup();
+    const f = await setup();
     const cred = await addEndpoint(f);
     const agent = await createAgent(
       f.db,
@@ -216,7 +221,7 @@ describe("calls", () => {
   });
 
   test("connecting an endpoint on Automatic selects its own model and can answer", async () => {
-    f = await setup();
+    const f = await setup();
     const cred = await addEndpoint(f);
     const agent = await updateAgent(f.db, f.owner.id, f.org.id, f.agent.id, {
       model: "auto",
@@ -237,7 +242,7 @@ describe("calls", () => {
   });
 
   test("an agent on an endpoint model: its key and address, the admin's prices, tokens and cost recorded", async () => {
-    f = await setup({ reply: () => ({ chunks: ["ok"], usage: { inputTokens: 1000, outputTokens: 100 } }) });
+    const f = await setup({ reply: () => ({ chunks: ["ok"], usage: { inputTokens: 1000, outputTokens: 100 } }) });
     const cred = await addEndpoint(f);
     const model = customModelId(cred.id, "llama-4");
     await updateAgent(f.db, f.owner.id, f.org.id, f.agent.id, { model, credentialId: cred.id });
@@ -258,7 +263,7 @@ describe("calls", () => {
   });
 
   test("an unpriced model: cost 0 with its tokens, so a budget never stops it; a priced one is stopped", async () => {
-    f = await setup({
+    const f = await setup({
       budgetNanoUsd: 1,
       reply: () => ({ chunks: ["ok"], usage: { inputTokens: 500, outputTokens: 50 } }),
     });
@@ -285,7 +290,7 @@ describe("calls", () => {
   });
 
   test("a model named as the endpoint lists it gets its full id; one it doesn't list says which it has", async () => {
-    f = await setup();
+    const f = await setup();
     const cred = await addEndpoint(f, [{ id: "vendor/model-a" }, { id: "model-b" }]);
     const both = await updateAgent(f.db, f.owner.id, f.org.id, f.agent.id, {
       model: "vendor/model-a",
@@ -302,7 +307,7 @@ describe("calls", () => {
   });
 
   test("a known model picked alone leaves the endpoint key, even when the endpoint lists the same id", async () => {
-    f = await setup();
+    const f = await setup();
     const openai = Object.entries(MODEL_CATALOG).find(([, m]) => m.provider === "openai")?.[0];
     if (!openai) throw new Error("no OpenAI model in the catalog");
     const cred = await addEndpoint(f, [{ id: openai }]);
@@ -316,7 +321,7 @@ describe("calls", () => {
   });
 
   test("another workspace's endpoint model is unknown here", async () => {
-    f = await setup();
+    const f = await setup();
     const cred = await addEndpoint(f);
     const model = customModelId(cred.id, "llama-4");
     expect((await modelInfoFor(f.db, model, f.org.id))?.endpoint).toBe("OpenGateway");
@@ -333,7 +338,7 @@ describe("calls", () => {
 
 describe("the test call", () => {
   test("one per model with a tool: ok, no tools, or failed in the server's words; each kept and recorded", async () => {
-    f = await setup({
+    const f = await setup({
       reply: (request) =>
         request.model.endsWith(":tools")
           ? { chunks: [], toolUses: [{ name: "report_status", input: { ok: true } }] }
@@ -377,7 +382,9 @@ describe("the test call", () => {
   });
 
   test("a new key for an endpoint clears its models' tests: the old key's answers don't vouch for it", async () => {
-    f = await setup({ reply: () => ({ chunks: [], toolUses: [{ name: "report_status", input: { ok: true } }] }) });
+    const f = await setup({
+      reply: () => ({ chunks: [], toolUses: [{ name: "report_status", input: { ok: true } }] }),
+    });
     const cred = await addEndpoint(f, [{ id: "tools" }]);
     await checkEndpoint(f.db, f.gateway, f.owner.id, f.org.id, cred.id);
     expect(await checkCredential(f.db, f.gateway, f.owner.id, f.org.id, cred.id)).toBe("ok");
@@ -398,7 +405,7 @@ describe("an endpoint whose test failed", () => {
   });
 
   test("never becomes Automático's pick while another key is there, until a test passes", async () => {
-    f = await setup();
+    const f = await setup({ rightHand: true });
     // The workspace's AI is its newest key, none made default (as one connected in a conversation).
     await f.db.delete(schema.organizationSettings).where(eq(schema.organizationSettings.orgId, f.org.id));
     const agent = { orgId: f.org.id, credentialId: null };
@@ -428,12 +435,26 @@ describe("an endpoint whose test failed", () => {
       },
       { net: cloud },
     );
-    await checkEndpoint(f.db, gateway(false), f.owner.id, f.org.id, broken.id);
-    expect(await autoLine(f.db, agent)).toMatchObject({ provider: "custom", endpoint: { credentialId: gw.id } });
+    // f7a356bea0 + d2d61577af: both endpoints have the same provider. Only one can serve Automático.
+    await f.db.update(schema.agents).set({ model: "auto", credentialId: null });
+    for (const ok of [false, true, false]) {
+      await checkEndpoint(f.db, gateway(ok), f.owner.id, f.org.id, broken.id);
+      const expected = ok ? broken : gw;
+      expect(await autoLine(f.db, agent)).toMatchObject({
+        provider: "custom",
+        endpoint: { credentialId: expected.id },
+      });
+      const listed = await listCredentials(f.db, f.owner.id, f.org.id);
+      const agents = await f.db.select().from(schema.agents);
+      exhaust(listed, (key) => expect(key.usedBy?.length).toBe(key.id === expected.id ? agents.length : 0));
+      const doug = agents.find((a) => a.builtin === RIGHT_HAND);
+      const card = (await aiInventory(f.db, f.owner.id, f.org.id)).find((a) => a.agentId === doug?.id);
+      expect(card?.credentialLabel).toBe(expected.label);
+    }
   });
 
   test("is still used when it is all the workspace has", async () => {
-    f = await setup();
+    const f = await setup();
     await f.db.delete(schema.organizationSettings).where(eq(schema.organizationSettings.orgId, f.org.id));
     await f.db.delete(schema.agents).where(eq(schema.agents.orgId, f.org.id));
     await f.db.delete(schema.providerCredentials).where(eq(schema.providerCredentials.orgId, f.org.id));
@@ -444,4 +465,108 @@ describe("an endpoint whose test failed", () => {
       endpoint: { credentialId: gw.id },
     });
   });
+});
+
+test("1700f1eb0c: accept 1 to 100 distinct ids and keep only checks previously saved for that id", () => {
+  const previous: EndpointModel[] = [
+    { id: "m1", check: "ok" },
+    { id: "m1", check: "failed" },
+    { id: "m0", check: "no_tools" },
+  ];
+  exhaust(
+    Array.from({ length: 103 }, (_, i) => i),
+    (n) => {
+      const models = Array.from({ length: n }, (_, i) => ({ id: ` m${n - 1 - i} `, check: "failed" as const }));
+      if (!n || n > 100) return expect(() => cleanEndpointModels(models, previous)).toThrow();
+      const cleaned = cleanEndpointModels(models, previous);
+      expect(cleaned.map((m) => m.id)).toEqual(models.map((m) => m.id.trim()));
+      for (const m of cleaned) expect(m.check).toBe(previous.find((p) => p.id === m.id)?.check);
+      if (n < 100) expect(() => cleanEndpointModels([...models, { id: "m0" }], previous)).toThrow();
+    },
+  );
+});
+
+for (const change of ["rotate", "edit", "revoke", "recheck"] as const) {
+  test(`56a90b1033: a late check cannot undo a concurrent ${change}`, async () => {
+    const f = await setup();
+    const { id } = await addEndpoint(f, [{ id: "before" }]);
+    const { db, owner, org } = f;
+    let changed = false;
+    const checks = await checkEndpoint(
+      db,
+      {
+        complete: async () => {
+          if (change === "rotate")
+            await rotateCredential(db, f.keyWrapper, owner.id, org.id, id, { apiKey: "gw-key-7654321" });
+          if (change === "edit") await updateEndpointModels(db, owner.id, org.id, id, [{ id: "after" }]);
+          if (change === "revoke") await revokeCredential(db, owner.id, org.id, id);
+          if (change === "recheck")
+            await checkEndpoint(db, { complete: async () => ({ content: [] }) as never }, owner.id, org.id, id);
+          changed = true;
+          return { content: [{ type: "tool_use" }] } as never;
+        },
+      },
+      owner.id,
+      org.id,
+      id,
+    );
+    expect(changed).toBe(true);
+    const saved = (await listCredentials(db, owner.id, org.id)).find((k) => k.id === id);
+    expect(saved?.endpoint?.models).toEqual(
+      change === "recheck" ? [{ id: "before", check: "no_tools" }] : [{ id: change === "edit" ? "after" : "before" }],
+    );
+    expect(checks).toEqual([]);
+  });
+}
+
+test("a cached automatic endpoint follows edits and transaction-local changes without publishing them", async () => {
+  const f = await setup();
+  const { db, owner, org } = f;
+  const { id } = await addEndpoint(f);
+  await db
+    .insert(schema.organizationSettings)
+    .values({ orgId: org.id, defaultCredentialId: id })
+    .onConflictDoUpdate({ target: schema.organizationSettings.orgId, set: { defaultCredentialId: id } });
+  const agent = { orgId: org.id, credentialId: null };
+  enableCaches();
+  try {
+    expect((await autoLine(db, agent)).endpoint?.models[0]?.id).toBe("llama-4");
+    for (const model of ["other", "third", "llama-4"]) {
+      await updateEndpointModels(db, owner.id, org.id, id, [{ id: model }]);
+      expect((await autoLine(db, agent)).endpoint?.models).toEqual([{ id: model }]);
+    }
+    await expect(
+      db.transaction(async (tx) => {
+        await tx
+          .update(schema.providerCredentials)
+          .set({ revokedAt: new Date() })
+          .where(eq(schema.providerCredentials.id, id));
+        for (const credentialId of [id, null])
+          expect((await autoLine(tx, { ...agent, credentialId })).provider).toBe("anthropic");
+        throw new Error("roll back test");
+      }),
+    ).rejects.toThrow("roll back test");
+    expect((await autoLine(db, agent)).endpoint?.credentialId).toBe(id);
+  } finally {
+    enableCaches(false);
+  }
+});
+
+test("a rotation in progress cannot replace a concurrent model edit with its old snapshot", async () => {
+  const f = await setup();
+  const { db, keyWrapper, owner, org } = f;
+  const { id } = await addEndpoint(f);
+  const paused = {
+    id: keyWrapper.id,
+    unwrap: keyWrapper.unwrap.bind(keyWrapper),
+    wrap: async (data: Uint8Array, aad: string) => {
+      await updateEndpointModels(db, owner.id, org.id, id, [{ id: "changed" }]);
+      return keyWrapper.wrap(data, aad);
+    },
+  };
+  await expect(rotateCredential(db, paused, owner.id, org.id, id, { apiKey: "gw-key-7654321" })).rejects.toThrow(
+    "changed while rotating",
+  );
+  const current = await autoLine(db, { orgId: org.id, credentialId: id });
+  expect(current.endpoint?.models).toEqual([{ id: "changed" }]);
 });

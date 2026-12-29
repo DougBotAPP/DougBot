@@ -1,7 +1,8 @@
-import { and, type Executor, eq, inArray, isNull, schema, sql } from "@dougbot/db";
+import { and, asc, type Executor, eq, inArray, isNull, schema, sql, textArray } from "@dougbot/db";
 import { canTalkTo, speakerOf } from "./audience";
 import { ValidationError } from "./errors";
 import { getMembership } from "./organizations";
+import { orderedIds } from "./positions";
 import { SIDEBAR_PIN_LIMIT, sidebarViewOf } from "./sidebar-items";
 
 const { agents, channels, channelMembers, organizationMembers } = schema;
@@ -58,6 +59,30 @@ export const inviteLinkFull = (link: { maxUses: number | null; uses: number }) =
 
 const unique = (ids: readonly string[]) => [...new Set(ids)];
 
+/** Both the invitation page and the email picture four agents (ADR 0184).
+ * Selected teammates lead in invitation order, then the oldest remaining ones. */
+export const INVITE_AGENTS = 4;
+export async function invitationTeam(db: Executor, orgId: string, first: readonly string[], count = false) {
+  const selected = unique(first.map((id) => id.toLowerCase()));
+  const place = selected.length === 1 ? sql`case when ${agents.id} = ${selected[0]} then 1 end` : sql`q.place`;
+  const query = db
+    .select({
+      id: agents.id,
+      name: agents.name,
+      appearance: agents.appearance,
+      handle: agents.handle,
+      role: agents.role,
+      chosen: selected.length ? sql<boolean>`${place} is not null` : sql<boolean>`false`,
+      total: count ? sql<number>`count(*) over ()::int` : sql<number>`0`,
+    })
+    .from(agents);
+  if (selected.length > 1) query.leftJoin(orderedIds(selected), sql`q.id=${agents.id}`);
+  return query
+    .where(and(eq(agents.orgId, orgId), isNull(agents.archivedAt), isNull(agents.builtin)))
+    .orderBy(...(selected.length ? [place] : []), asc(agents.createdAt), asc(agents.id))
+    .limit(INVITE_AGENTS);
+}
+
 type ChannelWhy = "archived" | "left" | "gone";
 
 /**
@@ -89,8 +114,9 @@ async function channelVerdicts(
     .from(channels)
     .leftJoin(channelMembers, and(eq(channelMembers.channelId, channels.id), eq(channelMembers.userId, giverId ?? "")))
     .where(and(eq(channels.orgId, orgId), inArray(channels.id, wanted)));
+  const byId = new Map(rows.map((r) => [r.id, r]));
   return wanted.map((id) => {
-    const c = rows.find((r) => r.id === id);
+    const c = byId.get(id);
     const why: ChannelWhy | null =
       c?.kind !== "channel" || c.deletedAt
         ? "gone"
@@ -140,52 +166,48 @@ export async function stillInvitableChannelIds(
 
 /** Adds the person to these channels, in the caller's transaction (ids checked by the caller). */
 export async function joinChannels(tx: Executor, orgId: string, userId: string, channelIds: readonly string[]) {
-  for (const channelId of channelIds) {
-    await tx.insert(channelMembers).values({ orgId, channelId, userId }).onConflictDoNothing();
-  }
+  if (!channelIds.length) return;
+  const channel =
+    channelIds.length === 1 ? sql`${channelIds[0]}::uuid` : sql`unnest(${textArray(unique(channelIds))}::uuid[])`;
+  await tx.execute(sql`insert into ${channelMembers} (org_id,channel_id,user_id)
+    select ${orgId}::uuid, ${channel}, ${userId} on conflict do nothing`);
 }
 
-/** The workspace's agents among `ids` that an invitation may name: still there, never the right hand (everyone has it). */
-async function namedAgents(db: Executor, orgId: string, ids: readonly string[]) {
-  if (ids.length === 0) return [];
-  return db
-    .select()
+/** Preserve invitation order, skipping builtins. Only a new invitation rejects stale choices. */
+async function namedAgents(db: Executor, orgId: string, ids: readonly string[], strict = false) {
+  if (!ids.length) return [];
+  const wanted = unique(ids);
+  const rows = await db
+    .select({
+      id: agents.id,
+      name: agents.name,
+      archivedAt: agents.archivedAt,
+      builtin: agents.builtin,
+      ownerUserId: agents.ownerUserId,
+    })
     .from(agents)
-    .where(and(eq(agents.orgId, orgId), inArray(agents.id, unique(ids))));
-}
-
-/**
- * The agents an invitation or a link starts someone with (ADR 0184), checked for whoever sends it, in `ids`' order:
- * every agent answers the whole team (docs/adr/doug-0201-agents-answer-the-whole-team.md). The right hand is left out
- * quietly: everyone has it. One no longer there refuses it all (`invitation.agent`, naming it, `why` `gone`).
- */
-export async function invitableAgentIds(db: Executor, orgId: string, ids: readonly string[]) {
-  const rows = await namedAgents(db, orgId, ids);
-  const out: string[] = [];
-  for (const id of unique(ids)) {
-    const a = rows.find((r) => r.id === id);
-    if (a?.builtin) continue;
-    if (!a || a.archivedAt) {
+    .where(and(eq(agents.orgId, orgId), inArray(agents.id, wanted)));
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  return wanted.flatMap((id) => {
+    const a = byId.get(id);
+    if (a?.builtin) return [];
+    if (a && !a.archivedAt) return [a];
+    if (strict)
       throw new ValidationError("One of these agents can't go with an invitation", "invitation.agent", {
         agentId: id,
         name: a?.name ?? null,
         why: "gone",
       });
-    }
-    out.push(id);
-  }
-  return out;
+    return [];
+  });
 }
 
-/** The ones among `ids` that `giverId` may still start someone with, the others left out (never refusing). */
+export async function invitableAgentIds(db: Executor, orgId: string, ids: readonly string[]) {
+  return (await namedAgents(db, orgId, ids, true)).map((a) => a.id);
+}
+
 export async function stillInvitableAgentIds(db: Executor, orgId: string, ids: readonly string[]) {
-  const rows = await namedAgents(db, orgId, ids);
-  const out: string[] = [];
-  for (const id of unique(ids)) {
-    const a = rows.find((r) => r.id === id);
-    if (a && !a.builtin && !a.archivedAt) out.push(id);
-  }
-  return out;
+  return (await namedAgents(db, orgId, ids)).map((a) => a.id);
 }
 
 /**
@@ -198,10 +220,7 @@ export async function startWith(tx: Executor, input: { orgId: string; userId: st
   const rows = await namedAgents(tx, orgId, input.agentIds);
   if (rows.length === 0) return;
   const speaker = speakerOf(await getMembership(tx, userId, orgId));
-  const pinned = unique(input.agentIds).filter((id) => {
-    const a = rows.find((r) => r.id === id);
-    return !!a && !a.builtin && !a.archivedAt && canTalkTo(a, userId, speaker);
-  });
+  const pinned = rows.filter((a) => canTalkTo(a, userId, speaker)).map((a) => a.id);
   if (pinned.length > 0) {
     const items = organizationMembers.sidebarItems;
     const view = {

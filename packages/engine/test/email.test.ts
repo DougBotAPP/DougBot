@@ -25,15 +25,10 @@ import {
 } from "../src";
 import { BREAK } from "../src/email/inert";
 import { EMAIL_SAMPLES } from "./email-samples";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, setupEach } from "./fixtures";
 import { ALL_GITHUB_SCOPES, fakeGithub } from "./tool-fixtures";
 
-let f: Fixture;
-afterEach(async () => {
-  const current = f;
-  f = undefined as unknown as Fixture;
-  await current?.close();
-});
+const setup = setupEach(afterEach);
 
 const art = emailArtAt("https://x.test");
 const WEB_DIR = resolve(import.meta.dir, "../../../apps/web/public");
@@ -214,7 +209,7 @@ describe("a support request's own words", () => {
   });
 
   test("it goes in their name: the queue carries their address on Reply-To", async () => {
-    f = await setup();
+    const f = await setup();
     const sender = createFakeEmailSender();
     await queueEmail(f.db, {
       orgId: f.org.id,
@@ -643,7 +638,7 @@ describe("the picture over the headline", () => {
   });
 
   test("a picture's agents are the workspace's oldest four, each with who it is, the archived left out", async () => {
-    f = await setup();
+    const f = await setup();
     const at = (minute: number) => new Date(Date.UTC(2026, 9, 1, 12, minute));
     await f.db
       .update(schema.agents)
@@ -851,7 +846,7 @@ describe("jobs queued before this look", () => {
 
 describe("outbox delivery", () => {
   test("queued once per key, sent by the job with the key as idempotency key; permanent errors don't retry", async () => {
-    f = await setup();
+    const f = await setup();
     const sender = createFakeEmailSender();
     const handlers = createJobHandlers({ ...f.jobDeps, email: sender });
     const input = {
@@ -884,7 +879,7 @@ describe("outbox delivery", () => {
   });
 
   test("budget email once per agent, month and level, with the agent's face and its budget's address", async () => {
-    f = await setup();
+    const f = await setup();
     await f.db
       .update(schema.agents)
       .set({ appearance: { color: "rose", eyes: "round", accessory: "none" } })
@@ -907,7 +902,7 @@ describe("outbox delivery", () => {
 
   test("approval digest: one email per person told for requests waiting too long, never twice, opening a lone request", async () => {
     const gh = fakeGithub();
-    f = await setup({
+    const f = await setup({
       toolSources: [gh.source],
       reply: () => ({
         chunks: [],
@@ -960,7 +955,7 @@ describe("outbox delivery", () => {
   });
 
   test("invitation: the inviter's address goes in the body, so the invitee can judge who sent it", async () => {
-    f = await setup();
+    const f = await setup();
     // The fixture's addresses end in a random hex suffix, which typed-text masking hides whenever it has 7 digits in a row.
     const inviterEmail = "ana.lima@example.com";
     await f.db.update(schema.users).set({ email: inviterEmail }).where(eq(schema.users.id, f.owner.id));

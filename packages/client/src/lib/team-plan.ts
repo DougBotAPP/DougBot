@@ -13,6 +13,7 @@ import type {
 } from "../api/types";
 import { errorText } from "./errors";
 import { can } from "./permissions";
+import { rowLookup } from "./row-lookup";
 
 /**
  * The right hand's team setup (ADR 0137 §10), platform-neutral: the business types, the answers tapped
@@ -63,14 +64,14 @@ export function dougPickList(
   crew: Record<string, DougTemplateMember[]>;
 } {
   const present = new Set(doug.present ?? []);
-  const crew = dougCrews(doug.members);
-  const free = doug.members.filter((m) => !m.rightHand && !inCrew(crew, m.handle));
-  const picks = business ? doug.picks?.[business] : undefined;
-  const first = picks ? free.filter((m) => picks.includes(m.handle)) : free;
-  const firstSet = new Set(first.map((m) => m.handle));
+  const { crew, reports } = dougCrews(doug.members);
+  const free = doug.members.filter((m) => !m.rightHand && !reports.has(m.handle));
+  const picks = business && doug.picks && Object.hasOwn(doug.picks, business) ? doug.picks[business] : undefined;
+  const on = picks && new Set(picks);
+  const first = on ? free.filter((m) => on.has(m.handle)) : free;
   const list = { present, crew };
   return {
-    members: [...first, ...free.filter((m) => !firstSet.has(m.handle))],
+    members: on ? [...first, ...free.filter((m) => !on.has(m.handle))] : free,
     checked: first.map((m) => m.handle).filter((h) => !dougLeadHere(list, h)),
     present,
     rightHand: doug.members.filter((m) => m.rightHand).map((m) => m.handle),
@@ -79,18 +80,19 @@ export function dougPickList(
 }
 
 /** Each lead's people: the members that report to another member who is not the right hand. */
-function dougCrews(members: readonly DougTemplateMember[]): Record<string, DougTemplateMember[]> {
+function dougCrews(members: readonly DougTemplateMember[]) {
   const leads = new Set(members.filter((m) => !m.rightHand).map((m) => m.handle));
-  const crew: Record<string, DougTemplateMember[]> = {};
+  const reports = new Set<string>();
+  const crew: Record<string, DougTemplateMember[]> = Object.create(null);
   for (const m of members) {
     if (m.rightHand || !m.reportsTo || !leads.has(m.reportsTo) || m.reportsTo === m.handle) continue;
-    crew[m.reportsTo] = [...(crew[m.reportsTo] ?? []), m];
+    reports.add(m.handle);
+    const group = crew[m.reportsTo];
+    if (group) group.push(m);
+    else crew[m.reportsTo] = [m];
   }
-  return crew;
+  return { crew, reports };
 }
-
-const inCrew = (crew: Record<string, DougTemplateMember[]>, handle: string) =>
-  Object.values(crew).some((c) => c.some((m) => m.handle === handle));
 
 type DougPresence = { present: ReadonlySet<string>; crew: Record<string, DougTemplateMember[]> };
 
@@ -295,22 +297,31 @@ export function replyChipsOf(meta: Record<string, unknown> | null | undefined): 
   };
 }
 
-const byTime = (a: Pick<Message, "createdAt">, b: Pick<Message, "createdAt">) =>
-  Date.parse(a.createdAt) - Date.parse(b.createdAt);
+type AnswerMessage = Pick<Message, "id" | "createdAt" | "author" | "body" | "local">;
+const answers = new WeakMap<readonly AnswerMessage[], Map<string | null, string | null>>();
 
 /**
  * The person's answer to a question: their first message after it (`afterId`; none: the conversation's first, which
  * the first run's "O que a Acme faz?" starts from). Null while nobody answered.
  */
-export function answerAfter(
-  messages: readonly Pick<Message, "id" | "createdAt" | "author" | "body" | "local">[] | undefined,
-  afterId: string | null,
-): string | null {
-  if (!messages) return null;
-  const sorted = [...messages].sort(byTime);
-  const from = afterId === null ? 0 : sorted.findIndex((m) => m.id === afterId) + 1;
-  if (afterId !== null && from === 0) return null;
-  return sorted.slice(from).find((m) => m.author.type === "person" && m.local !== "failed")?.body ?? null;
+export function answerAfter(messages: readonly AnswerMessage[] | undefined, afterId: string | null): string | null {
+  if (!messages?.length) return null;
+  let index = answers.get(messages);
+  if (!index) {
+    // All questions share one immutable query page. Walk backwards so each
+    // ID sees the next answer, including ties in the original stable order.
+    const ordered = messages.map((message) => ({ message, time: Date.parse(message.createdAt) }));
+    ordered.sort((a, b) => a.time - b.time);
+    index = new Map();
+    let next: string | null = null;
+    for (const { message: m } of ordered.reverse()) {
+      index.set(m.id, next);
+      if (m.author.type === "person" && m.local !== "failed") next = m.body;
+    }
+    index.set(null, next);
+    answers.set(messages, index);
+  }
+  return index.get(afterId) ?? null;
 }
 
 /** The answers of `choices` an answer holds: what the card shows checked once it was answered. */
@@ -330,6 +341,17 @@ export const teamCounts = (plan: TeamPlan) => ({
   newChannels: plan.newChannels.length,
   routines: plan.agents.reduce((n, a) => n + a.routines.length, 0) + (plan.weekly ? 1 : 0),
 });
+
+export const teamCountsText = (t: TFunction, plan: TeamPlan, personal: boolean) => {
+  const n = teamCounts(plan);
+  return [
+    t("teamPlan.card.agents", { count: n.agents }),
+    n.newChannels > 0 && !personal ? t("teamPlan.card.newChannels", { count: n.newChannels }) : "",
+    n.routines > 0 ? t("teamPlan.card.routineCount", { count: n.routines }) : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+};
 
 /** Every routine on the card, each with its agent and channel; the right hand's weekly check last (`agent` null). */
 export const teamRoutines = (plan: TeamPlan) => [
@@ -353,6 +375,9 @@ export const teamUndoable = (card: TeamProposalCard, viewer: { userId: string; a
   Date.parse(card.decidedAt) + TEAM_UNDO_MS > now &&
   (viewer.admin || card.decidedByUserId === viewer.userId);
 
+const currentAgent = rowLookup<Pick<Agent, "id" | "canManage">>((a) => a.id, "first");
+const formerAgent = rowLookup<Pick<FormerAgent, "id" | "deleted" | "canManage">>((a) => a.id, "first");
+
 /**
  * Whether I undo a team someone else created (`teamUndoable`'s `admin`, the server's `undoTeam`): "Edit agents" and
  * managing every agent it made, archived ones too (`canManage`, ADR 0085 addendum of 2026-11-17). One still here says so
@@ -367,9 +392,9 @@ export function managesTeamAgents(
 ): boolean {
   if (!can(org, "manage_agents")) return false;
   return agentIds.every((id) => {
-    const here = agents.find((a) => a.id === id);
+    const here = currentAgent(agents, id);
     if (here) return here.canManage === true;
-    const gone = former?.find((a) => a.id === id);
+    const gone = formerAgent(former, id);
     return gone ? gone.deleted || gone.canManage === true : can(org, "administrator");
   });
 }
@@ -386,13 +411,14 @@ export const firstTasks = (card: TeamProposalCard) =>
  * lives in its DM with the person (a personal template, ADR 0159): a column of its own, `channel` empty.
  */
 export function teamColumns(plan: TeamPlan) {
+  const fresh = new Set(plan.newChannels);
   const columns = new Map<string, { key: string; channel: string; fresh: boolean; agents: TeamPlan["agents"] }>();
   for (const a of plan.agents) {
     const key = a.channel ? `#${a.channel}` : `@${a.handle}`;
     const col = columns.get(key) ?? {
       key,
       channel: a.channel,
-      fresh: a.channel !== "" && plan.newChannels.includes(a.channel),
+      fresh: a.channel !== "" && fresh.has(a.channel),
       agents: [],
     };
     col.agents.push(a);

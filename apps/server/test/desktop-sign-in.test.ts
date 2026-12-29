@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { randomBytes } from "node:crypto";
 import { eq, schema } from "@dougbot/db";
 import { desktopChallenge } from "../src/desktop-sign-in";
-import { browser, createTestServer, signUp, type TestServer } from "./harness";
+import { browser, serverEach, signUp } from "./harness";
 
 /**
  * The Mac app's window signs in with Google or Apple through the browser (ADR 0036).
@@ -12,12 +12,7 @@ import { browser, createTestServer, signUp, type TestServer } from "./harness";
  * moves to a window the person is actually using, never to one a link chose.
  */
 
-let t: TestServer;
-afterEach(async () => {
-  const current = t;
-  t = undefined as unknown as TestServer;
-  await current?.close();
-});
+const createTestServer = serverEach(afterEach);
 
 const CODE = /^[A-Z2-9]{4}-[A-Z2-9]{4}$/;
 const pair = () => {
@@ -28,7 +23,7 @@ const open = async (b: ReturnType<typeof browser>, challenge: string) =>
   (await (await b("/api/auth/desktop/open", { json: { challenge } })).json()) as { requestId: string; code: string };
 
 test("the window gets its own session once the browser confirms the request, once", async () => {
-  t = await createTestServer();
+  const t = await createTestServer();
   const site = browser(t);
   const window = browser(t);
   await signUp(site, "ana@acme.com");
@@ -61,7 +56,7 @@ test("the window gets its own session once the browser confirms the request, onc
 });
 
 test("a handoff without a window-made request is refused and hands nothing over", async () => {
-  t = await createTestServer();
+  const t = await createTestServer();
   const site = browser(t);
   await signUp(site, "bia@acme.com");
   const { verifier, challenge } = pair();
@@ -79,7 +74,7 @@ test("a handoff without a window-made request is refused and hands nothing over"
 });
 
 test("a handoff needs a signed-in browser with a fresh sign-in", async () => {
-  t = await createTestServer();
+  const t = await createTestServer();
   const window = browser(t);
   const { challenge } = pair();
   const { requestId } = await open(window, challenge);
@@ -106,7 +101,7 @@ test("a handoff needs a signed-in browser with a fresh sign-in", async () => {
 });
 
 test("a revoked browser session cannot hand off with its old cookies", async () => {
-  t = await createTestServer();
+  const t = await createTestServer();
   const site = browser(t);
   const window = browser(t);
   await signUp(site, "eva@acme.com");
@@ -125,7 +120,7 @@ test("a revoked browser session cannot hand off with its old cookies", async () 
 });
 
 test("a pending handoff cannot be redeemed after its browser session is revoked", async () => {
-  t = await createTestServer();
+  const t = await createTestServer();
   const site = browser(t);
   const window = browser(t);
   await signUp(site, "fabi@acme.com");
@@ -138,7 +133,7 @@ test("a pending handoff cannot be redeemed after its browser session is revoked"
 });
 
 test("the browser only ever sees the code the request was opened with", async () => {
-  t = await createTestServer();
+  const t = await createTestServer();
   const window = browser(t);
   const { challenge } = pair();
   const { requestId, code } = await open(window, challenge);
@@ -157,7 +152,7 @@ test("the browser only ever sees the code the request was opened with", async ()
 });
 
 test("only well-formed keys", async () => {
-  t = await createTestServer();
+  const t = await createTestServer();
   const site = browser(t);
   await signUp(site, "dani@acme.com");
   expect((await site("/api/auth/desktop/open", { json: { challenge: "short" } })).status).toBe(400);

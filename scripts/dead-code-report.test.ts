@@ -1,10 +1,14 @@
 // biome-ignore-all lint/suspicious/noTemplateCurlyInString: the fixtures are source code holding template literals.
+
 import { describe, expect, test } from "bun:test";
+import { array, forAll, pick } from "../packages/ui/testing/property";
 import {
   applyEdits,
   builtClasses,
   classVerdict,
   cssFindings,
+  importGraph,
+  orphanModules,
   parseCss,
   type Report,
   report,
@@ -160,4 +164,110 @@ describe("the repository", () => {
       expect(item.why.length).toBeGreaterThan(0);
     }
   }, 120_000);
+});
+
+describe("conservative cleanup", () => {
+  const usage = usageFor({ "apps/web/src/app.ts": "used cq__time" });
+  const clean = (css: string) => applyEdits(css, cssFindings("sheet.css", css, usage).edits);
+
+  test("6ee7760e0b, 45e888c62e: retired thread and channel classes never take adjacent live rules with them", () => {
+    for (const gone of [
+      "thread-pop__foot",
+      "thread-kind",
+      "page__header--row",
+      "channel__status",
+      "agp-brainrows",
+      "agp-brainrows__sel",
+    ]) {
+      for (const wrap of ["", "@media (width > 1px)", "@supports (display:grid)"]) {
+        for (const gap of ["", " ", "   ", "\n", "\r\n"]) {
+          const live = ".cq__time[data-now] { color: red; }";
+          const group = (s: string) => (wrap ? `${wrap}{${s}}` : s);
+          const dead = `.${gone}{top:0}`;
+          const css = group(`${dead + gap + dead + gap}.${gone}, ${live}`);
+          const out = clean(css);
+          expect(out.trim()).toBe(group(live));
+          expect(clean(out)).toBe(out);
+        }
+      }
+    }
+  });
+
+  test("commas, dots and closing delimiters inside literals or comments have no selector semantics", () => {
+    for (const value of [".ghost", "], .ghost", " ) , .ghost", "/* .ghost */", 'x\\"], .ghost']) {
+      for (const part of [`[data-id="${value}"]`, `:is([data-id="${value}"])`]) {
+        const keep = `.used${part}/* ) , .ghost */`;
+        expect(requiredClasses(keep)).toEqual(["used"]);
+        expect(clean(`${keep}, .gone { top:0 }`)).toBe(`${keep} { top:0 }`);
+      }
+    }
+    expect(clean(String.raw`.foo\,bar, .gone { top:0 }`)).toBe(String.raw`.foo\,bar { top:0 }`);
+  });
+
+  test("literals, layer order, and nested declarations survive pruning", () => {
+    for (const [a, b] of [
+      ["a b", "a  b"],
+      ["ab", "a/**/b"],
+      ["a", " a "],
+    ]) {
+      for (const rule of [(x: string) => `.used[data-x="${x}"] {top:0}`, (x: string) => `.used {content:"${x}"}`]) {
+        const css = `${rule(a as string)}\n${rule(b as string)}`;
+        expect(clean(css)).toBe(css);
+      }
+    }
+    const layer = "@layer { .used {top:0} }";
+    expect(clean(layer + layer)).toBe(layer + layer);
+    expect(clean("@layer first {.gone{}}")).toBe("@layer first {}");
+    expect(clean(".used{@media (hover){color:red;.gone{}}}")).toBe(".used{@media (hover){color:red;}}");
+  });
+
+  test("nested specificity and quoted animations survive cleanup", () => {
+    for (const css of [
+      ".used,#id.gone{ & .used {top:0} }",
+      '@keyframes "slide" {to {left:0}}.used {animation:slide 1s}',
+    ]) {
+      expect(clean(css)).toBe(css);
+    }
+  });
+
+  test("pruning preserves live rule order, offsets and line numbers", () => {
+    forAll(
+      array(pick([".thread-kind", ".channel__status", ".used", ".used, .thread-pop__foot"]), { min: 1, max: 150 }),
+      (selectors) => {
+        const rules = selectors.map(
+          (sel, i) => `${sel} { order: ${i} }
+`,
+        );
+        const css = rules.join("");
+        const found = cssFindings("sheet.css", css, usage);
+        const expected = rules.flatMap((rule, i) =>
+          rule.startsWith(".used")
+            ? [
+                `.used { order: ${i} }
+`,
+              ]
+            : [],
+        );
+        expect(found.dead.map((d) => d.line)).toEqual(selectors.flatMap((sel, i) => (sel === ".used" ? [] : [i + 1])));
+        expect(applyEdits(css, found.edits.reverse())).toBe(expected.join(""));
+      },
+    );
+  });
+  test("Metro platform variants follow imports, including modules without a fallback", () => {
+    const root = "apps/mobile/src/";
+    const paths = [
+      "Panel.ts",
+      "Panel.ios.tsx",
+      "Panel.web.ts",
+      "Only.native.ts",
+      "Only.android.tsx",
+      "Forgotten.web.ts",
+    ];
+    const files = paths.map((name) => ({ path: root + name, text: "" }));
+    const entry = `${root}main.ts`;
+    files.push({ path: entry, text: 'import "./Panel"; import "./Only";' });
+    const graph = importGraph(files);
+    for (const name of paths.slice(0, -1)) expect(graph.get(root + name)?.has(entry)).toBe(true);
+    expect(orphanModules(files, usageOf(files), graph).orphans).toEqual([`${root}Forgotten.web.ts`]);
+  });
 });

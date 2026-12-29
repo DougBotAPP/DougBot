@@ -66,10 +66,11 @@ export function createSiteLook(deps: PublicReadDeps) {
 export function placesAbove(asked: URL): string[] {
   const parts = asked.pathname.split("/").filter(Boolean);
   const folders: string[] = [];
-  for (let n = parts.length - 1; n > 0; n--) folders.push(`${asked.origin}/${parts.slice(0, n).join("/")}`);
+  for (let n = parts.length - 1; n > 0 && folders.length < FOLDERS_MAX - 1; n--)
+    folders.push(`${asked.origin}/${parts.slice(0, n).join("/")}`);
   // The nearest ones, and the top one, which is often a section's own list.
-  const picked = folders.length > FOLDERS_MAX ? [...folders.slice(0, FOLDERS_MAX - 1), ...folders.slice(-1)] : folders;
-  return [...picked, `${asked.origin}/`];
+  if (parts.length > FOLDERS_MAX) folders.push(`${asked.origin}/${parts[0]}`);
+  return [...folders, `${asked.origin}/`];
 }
 
 /** The links of a page, in its order, each address once. Read by index: the time is the page's length. */
@@ -265,10 +266,11 @@ const isDistinctive = (name: string) => (name.includes("-") ? name.length >= 9 :
 /** One letter off (two in a long name), and never a digit: `plan-2024` and `plan-2025` are two pages. */
 function isMisspelled(a: string, b: string): boolean {
   if (a.length < 6 || Math.abs(a.length - b.length) > 2 || digitsOf(a) !== digitsOf(b)) return false;
-  return editDistance(a, b) <= (a.length >= 12 ? 2 : 1);
+  const limit = a.length >= 12 ? 2 : 1;
+  return editDistance(a, b, limit) <= limit;
 }
 
-const digitsOf = (text: string) => text.replace(/\D+/g, " ").trim();
+const digitsOf = (text: string) => text.replace(/\P{Nd}+/gu, " ").trim();
 
 /**
  * How much of the asked address a page says, 0 to 1: its name counts most, a long name about more things less. A site
@@ -343,11 +345,11 @@ const SAME_THING: readonly ReadonlySet<string>[] = [
 /** 1 the same word, 0.8 another form or name of it, 0 another word. */
 function likeness(a: string, b: string): number {
   if (a === b) return 1;
-  if (/\d/.test(a) || /\d/.test(b)) return 0;
+  if (/\p{Nd}/u.test(a) || /\p{Nd}/u.test(b)) return 0;
   const [short, long] = a.length <= b.length ? [a, b] : [b, a];
   if (short.length >= 4 && long.startsWith(short) && long.length - short.length <= 3) return 0.8;
   if (short.length >= 6 && commonStart(a, b) >= Math.max(5, long.length * 0.65)) return 0.8;
-  if (short.length >= 6 && long.length - short.length <= 1 && editDistance(a, b) === 1) return 0.8;
+  if (short.length >= 6 && long.length - short.length <= 1 && editDistance(a, b, 1) === 1) return 0.8;
   return SAME_THING.some((group) => group.has(a) && group.has(b)) ? 0.8 : 0;
 }
 

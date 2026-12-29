@@ -10,6 +10,7 @@ import {
   useBlockPipelinePlan,
 } from "@dougbot/client";
 import { can } from "@dougbot/client/lib/permissions";
+import { cardOwner, pipelineCards, reusableCard } from "@dougbot/client/lib/pipeline-cards";
 import { Avatar, Button, Checkbox, Field, Icon, Input, Select, type SelectOption, Spinner } from "@dougbot/ui";
 import {
   type BlockOpen,
@@ -475,28 +476,13 @@ function Decision({
   const cards = plan.options.existingCards;
   const picksCard = action === "attach_to_card" || (form.mode === "attach_to_card" && cards.length > 0);
   const canPutExisting = usable && makesCard && cards.length > 0;
-  const inExisting = canPutExisting && form.existingOpen;
-  const clientCards = form.client ? cards.filter((c) => c.client === form.client) : cards;
-  // Only the chosen client's: a card of another one would carry this client's work to the other's portal.
-  const existingPool = clientCards;
-  /** Whose a card is, said wherever cards of more than one client are listed. */
-  const clientNameOf = (slug: string) =>
-    plan.options.clients.length > 1 ? (plan.options.clients.find((c) => c.client === slug)?.name ?? slug) : null;
-  const normalizedQuery = form.cardQuery
-    .trim()
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "");
-  const filteredCards = normalizedQuery
-    ? existingPool.filter((c) => {
-        const hay = `${c.title} ${clientNameOf(c.client) ?? ""} ${c.listName ?? ""}`
-          .toLowerCase()
-          .normalize("NFD")
-          .replace(/[\u0300-\u036f]/g, "");
-        return hay.includes(normalizedQuery);
-      })
-    : existingPool;
-  const chosenExisting = inExisting ? (existingPool.find((c) => c.id === form.cardId) ?? null) : null;
+  const { inExisting, existingPool, filteredCards, chosenExisting, clientNameOf } = pipelineCards(
+    plan.options,
+    form.client,
+    form.existingOpen,
+    form.cardId,
+    form.cardQuery,
+  );
   const altProducers =
     !inExisting && makesCard && usable ? (r.alternativeAgents ?? []).filter((alt) => alt.id !== form.agentId) : [];
   const files = plan.options.attachableFiles;
@@ -521,43 +507,22 @@ function Decision({
     }
   })();
   const persisted = plan.persisted ?? pipe.persisted;
-  /** The client a card is on, as far as this screen knows it. */
-  const clientOfCard = (cardId: string) =>
-    [plan.linkedCard, ...cards].find((c) => c?.id === cardId)?.client ??
-    (persisted?.cardId === cardId ? persisted.client : null) ??
-    null;
-  /**
-   * The card a new card action goes on instead of making another: the one picked, else the one the block is already
-   * tied to, so approving again never makes a second card. Only on the client chosen, and never after "Novo card".
-   */
-  const reusedCard = (() => {
-    if (form.newCard) return null;
-    const id = form.cardId || persisted?.cardId || plan.linkedCard?.id || null;
-    if (!id) return null;
-    const client = clientOfCard(id);
-    return client && form.client && client !== form.client ? null : id;
-  })();
+  const targetId = form.cardId || persisted?.cardId || plan.linkedCard?.id || null;
+  const reusedCard = form.newCard || inExisting ? null : reusableCard(plan, persisted, form.client, targetId);
 
   const newList = !inExisting && form.newListOpen ? form.newListName.trim() : "";
   const ready =
     !execute.isPending &&
     label !== null &&
-    !(inExisting && !chosenExisting) &&
+    !(inExisting && (!makesCard || !chosenExisting)) &&
     !(!inExisting && form.newListOpen && !newList) &&
     !(picksBoard && !inExisting && !form.client) &&
     !(action === "attach_to_card" && (!form.cardId || form.files.length === 0)) &&
-    !(action === "send_to_client_portal" && !(form.cardId || plan.linkedCard?.id || persisted?.cardId)) &&
+    !(action === "send_to_client_portal" && !targetId) &&
     !(action === "handoff_agent_only" && !form.agentId);
 
-  const runWith = (override?: { action?: PipelineAction; agentId?: string | null }) => {
-    const nextAction = override?.action ?? action;
-    const nextAgentId = override?.agentId !== undefined ? override.agentId : form.agentId;
-    if (execute.isPending) return;
-    if (inExisting && !chosenExisting) return;
-    if (!inExisting && form.newListOpen && !newList) return;
-    if (picksBoard && !inExisting && !form.client) return;
-    if (nextAction === "attach_to_card" && (!form.cardId || form.files.length === 0)) return;
-    if (nextAction === "send_to_client_portal" && !(form.cardId || plan.linkedCard?.id || persisted?.cardId)) return;
+  const runWith = (nextAction = action, nextAgentId: string | null = form.agentId) => {
+    if (!ready) return;
     if ((nextAction === "handoff_agent_only" || nextAction === "handoff_and_card") && !nextAgentId) return;
     const isCardStep = CARD_ACTIONS.includes(nextAction);
     const input: Omit<BlockPipelineExecuteInput, "clientRequestId"> = { version: pipe.version, action: nextAction };
@@ -585,8 +550,7 @@ function Decision({
       input.artifactIds = form.files;
       input.sendToClient = form.sendToClient;
     }
-    if (nextAction === "send_to_client_portal")
-      input.cardId = form.cardId || persisted?.cardId || plan.linkedCard?.id || null;
+    if (nextAction === "send_to_client_portal") input.cardId = targetId;
     if (form.note.trim()) input.note = form.note.trim();
     const said = JSON.stringify(input);
     if (request.current?.said !== said) request.current = { said, id: newClientId() };
@@ -601,10 +565,6 @@ function Decision({
         onError: () => toast.show(w.failed, "error"),
       },
     );
-  };
-  const run = () => {
-    if (!ready) return;
-    runWith();
   };
 
   const agentOptions: SelectOption[] = [
@@ -627,7 +587,7 @@ function Decision({
     { value: "", label: x.noList },
   ];
   const cardOptions: SelectOption[] = [
-    ...cards.map((c) => ({
+    ...(picksCard ? cards : []).map((c) => ({
       value: c.id,
       label: [c.title, clientNameOf(c.client), c.listName].filter(Boolean).join(" · "),
     })),
@@ -690,11 +650,11 @@ function Decision({
               value={form.client}
               onValueChange={(v) => {
                 const next = plan.options.listsByClient[v] ?? [];
-                const keepCard = form.cardId && clientOfCard(form.cardId) === v ? form.cardId : "";
+                const keepCard = form.cardId && cardOwner(plan, persisted, form.cardId) === v ? form.cardId : "";
                 edit({
                   client: v,
                   listId: next.find((l) => l.isCurrentWeek)?.id ?? next[0]?.id ?? "",
-                  ...(inExisting ? { cardId: keepCard } : {}),
+                  ...(inExisting ? { cardId: keepCard, cardQuery: "" } : {}),
                 });
               }}
               options={clientOptions}
@@ -845,7 +805,7 @@ function Decision({
               {w.fields.newCard}
             </Button>
           </div>
-          {existingPool.length > 5 && (
+          {(existingPool.length > 5 || form.cardQuery) && (
             <Input
               value={form.cardQuery}
               placeholder={w.fields.searchCards}
@@ -922,12 +882,7 @@ function Decision({
       <div className="ac-acts sb-pipe__acts">
         {inExisting ? (
           agent ? (
-            <Button
-              variant="ghost"
-              size="sm"
-              disabled={execute.isPending || !chosenExisting}
-              onClick={() => runWith({ action: "create_card_only", agentId: null })}
-            >
+            <Button variant="ghost" size="sm" disabled={!ready} onClick={() => runWith("create_card_only", null)}>
               {w.fields.onlyPutInCard}
             </Button>
           ) : (
@@ -949,14 +904,14 @@ function Decision({
             key={alt.id}
             variant="default"
             size="sm"
-            disabled={execute.isPending || !form.client || (form.newListOpen && !newList)}
-            onClick={() => runWith({ action: "handoff_and_card", agentId: alt.id })}
+            disabled={!ready}
+            onClick={() => runWith("handoff_and_card", alt.id)}
           >
             {w.actions.handoff_and_card(alt.name)}
           </Button>
         ))}
         {label && (
-          <Button variant="primary" size="sm" loading={execute.isPending} disabled={!ready} onClick={run}>
+          <Button variant="primary" size="sm" loading={execute.isPending} disabled={!ready} onClick={() => runWith()}>
             {label}
           </Button>
         )}

@@ -1,17 +1,14 @@
 import { afterEach, expect, test } from "bun:test";
 import { schema } from "@dougbot/db";
 import { rondaGate, setRonda } from "../src";
-import { type Fixture, setup } from "./fixtures";
+import { setupEach } from "./fixtures";
 import { routineRow } from "./routine-fixtures";
 
-let f: Fixture;
-afterEach(async () => {
-  await f?.close();
-});
+const setup = setupEach(afterEach);
 
 for (const mode of ["reference", "client and document type"]) {
   test(`ronda retrieval benchmark: the right open commitment by ${mode}`, async () => {
-    f = await setup();
+    const f = await setup();
     const orgId = f.org.id;
     const personId = f.owner.id;
     const agentId = f.agent.id;

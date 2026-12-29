@@ -1,4 +1,5 @@
-import { bigint, index, pgTable, timestamp, uuid } from "drizzle-orm/pg-core";
+import { bigint, index, pgTable, uuid } from "drizzle-orm/pg-core";
+import { cascadeUuid, timestampNow, timestamptz, uuidV7PrimaryKey } from "./columns";
 import { organizations } from "./tenancy";
 
 /**
@@ -9,18 +10,14 @@ import { organizations } from "./tenancy";
 export const usageCapHolds = pgTable(
   "usage_cap_holds",
   {
-    id: uuid()
-      .primaryKey()
-      .$defaultFn(() => Bun.randomUUIDv7()),
-    orgId: uuid()
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
+    id: uuidV7PrimaryKey(),
+    orgId: cascadeUuid(() => organizations.id),
     /** Null: a call of the workspace's own. No foreign key: a row lives for one call. */
     agentId: uuid(),
     nanoUsd: bigint({ mode: "number" }).notNull(),
     tokens: bigint({ mode: "number" }).notNull(),
-    expiresAt: timestamp({ withTimezone: true }).notNull(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamptz().notNull(),
+    createdAt: timestampNow(),
   },
   (t) => [index().on(t.orgId, t.expiresAt)],
 );
