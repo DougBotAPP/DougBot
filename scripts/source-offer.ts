@@ -70,7 +70,16 @@ export const INCLUDED = [
  * the example env file, which `bun run docs:env` writes again. A new top-level entry belongs to one of the two lists
  * (a test holds it); one in neither stays out.
  */
-export const LEFT_OUT = [".claude", ".env.example", ".github", ".impeccable", "AGENTS.md", "CLAUDE.md", "SYNC-DOUG.md"];
+export const LEFT_OUT = [
+  ".claude",
+  ".env.example",
+  ".github",
+  ".impeccable",
+  "AGENTS.md",
+  "CLAUDE.md",
+  "GEMINI.md",
+  "SYNC-DOUG.md",
+];
 
 /** Folders left out wherever the lists above would let them in: the phone's design boards, drawn with sample data. */
 const LEFT_OUT_FOLDERS = ["apps/mobile/prancha/", "apps/mobile/prancha-src/"];

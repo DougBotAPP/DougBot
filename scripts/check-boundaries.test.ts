@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { CLIENT_PACKAGES, clientImports, internalNotes, isPrivate } from "./check-boundaries";
+import { agentGuideIssues, CLIENT_PACKAGES, clientImports, internalNotes, isPrivate } from "./check-boundaries";
 
 test("only the listed docs, the prototypes and the team's rules are forbidden here", () => {
   for (const path of [
@@ -176,4 +176,20 @@ test("every extension a client's folder may hold is read, not only .ts", () => {
 test("the example this repository ships keeps to the module API", async () => {
   const text = await Bun.file(new URL("../clients/000-exemplo/client.ts", import.meta.url).pathname).text();
   expect(clientImports([{ path: "clients/000-exemplo/client.ts", text }])).toEqual([]);
+});
+
+test("agent guides have a byte budget and lead to one searchable reference", () => {
+  const files: Record<string, string> = {
+    "AGENTS.md": "Read CLAUDE.md",
+    "GEMINI.md": "@CLAUDE.md",
+    "CLAUDE.md": "[Reference](.github/code-map.md)",
+    ".github/code-map.md": "## Map",
+  };
+  const check = () => agentGuideIssues((name) => files[name] ?? "");
+  expect(check()).toEqual([]);
+  files["AGENTS.md"] += "é".repeat(2048);
+  expect(check()).toHaveLength(1);
+  files["GEMINI.md"] = "@old.md";
+  files[".github/code-map.md"] = "";
+  expect(check()).toHaveLength(3);
 });

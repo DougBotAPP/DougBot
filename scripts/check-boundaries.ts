@@ -13,6 +13,7 @@
  *   projects, companies and repositories.
  */
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import * as pathPosix from "node:path/posix";
 import { Glob } from "bun";
 
@@ -222,10 +223,24 @@ export function internalNotes(text: string, privateWords = PRIVATE_WORDS): strin
   return hits;
 }
 
+/** These files enter the first turn. Keep the searchable reference out of that context. */
+export function agentGuideIssues(read: (path: string) => string): string[] {
+  const issues: string[] = [];
+  for (const path of ["AGENTS.md", "CLAUDE.md", "GEMINI.md"]) {
+    const text = read(path);
+    if (!text.trim() || Buffer.byteLength(text) > 4096) issues.push(`${path}: expected 1–4096 bytes of instructions`);
+  }
+  if (!read("AGENTS.md").includes("CLAUDE.md") || read("GEMINI.md").trim() !== "@CLAUDE.md")
+    issues.push("Point AGENTS.md and GEMINI.md at CLAUDE.md");
+  if (!read("CLAUDE.md").includes("](.github/code-map.md)") || !read(".github/code-map.md").includes("## Map"))
+    issues.push("Keep a working link to the code map");
+  return issues;
+}
+
 if (import.meta.main) {
   const forbidden =
     /(from\s+|import\s*\(\s*|require\s*\(\s*)["'](@dougbot\/(cloud|ee)(\/[^"']*)?|(\.\.\/)+(cloud|ee)(\/[^"']*)?)["']/;
-  const violations: string[] = [];
+  const violations = agentGuideIssues((path) => readFileSync(path, "utf8"));
 
   for (const dir of ["apps", "packages"]) {
     for await (const file of new Glob(`${dir}/**/*.{ts,tsx,js,mjs}`).scan({ dot: false })) {
@@ -276,9 +291,7 @@ if (import.meta.main) {
   }
 
   if (violations.length > 0) {
-    console.error(
-      `Boundaries broken (cloud/ee, or a client folder reaching past the module API):\n${violations.join("\n")}`,
-    );
+    console.error(`Repository boundaries broken:\n${violations.join("\n")}`);
   }
   if (tracked.length > 0) {
     console.error(`Private files must not be tracked here (git rm --cached them):\n${tracked.join("\n")}`);

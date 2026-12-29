@@ -81,6 +81,8 @@ const FORBIDDEN = [
   "clients/064-cliente/client.ts",
   "apps/mobile/prancha-src/telas.tsx",
   "CLAUDE.md",
+  "GEMINI.md",
+  ".github/code-map.md",
   ".claude/skills/x/SKILL.md",
   ".github/workflows/ci.yml",
   "novo-topo/segredo.txt",
