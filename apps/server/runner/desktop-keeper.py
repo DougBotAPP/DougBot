@@ -116,18 +116,26 @@ def snapshot(windows, proc, config, home):
     browser = False
     unkept = False
     by_pid = {}
+    mine_cache = {}
     for w in windows:
-        classes = set(w.get("class") or [])
+        classes = w.get("class") or ()
         if browser_class and browser_class in classes:
             browser = True
             continue
-        if classes & notes or w.get("transient"):
+        if (notes and any(c in notes for c in classes)) or w.get("transient"):
             continue
-        if "normal" not in set(w.get("types") or ["normal"]):
+        if "normal" not in (w.get("types") or ("normal",)):
             continue
         pid = w.get("pid")
-        if isinstance(pid, int) and pid > 0 and proc.mine(pid):
-            by_pid[pid] = by_pid.get(pid, 0) + 1
+        if isinstance(pid, int) and pid > 0:
+            is_mine = mine_cache.get(pid)
+            if is_mine is None:
+                is_mine = proc.mine(pid)
+                mine_cache[pid] = is_mine
+            if is_mine:
+                by_pid[pid] = by_pid.get(pid, 0) + 1
+            else:
+                unkept = True
         else:
             unkept = True
     apps = []
@@ -232,12 +240,20 @@ class XWindows:
         self.root = self.d.screen().root
         self.root.change_attributes(event_mask=X.PropertyChangeMask)
         self.atoms = {}
+        self.atom_names = {}
         self.client_list = self.atom("_NET_CLIENT_LIST")
 
     def atom(self, name):
         if name not in self.atoms:
             self.atoms[name] = self.d.intern_atom(name)
         return self.atoms[name]
+
+    def atom_name(self, atom):
+        name = self.atom_names.get(atom)
+        if name is None:
+            name = self.d.get_atom_name(atom)
+            self.atom_names[atom] = name
+        return name
 
     def prop(self, w, name):
         p = w.get_full_property(self.atom(name), self.X.AnyPropertyType)
@@ -255,7 +271,7 @@ class XWindows:
                         "xid": int(xid),
                         "pid": int(pid[0]) if pid is not None and len(pid) else None,
                         "class": list(w.get_wm_class() or ()),
-                        "types": [self.d.get_atom_name(t).replace("_NET_WM_WINDOW_TYPE_", "").lower() for t in types],
+                        "types": [self.atom_name(t).replace("_NET_WM_WINDOW_TYPE_", "").lower() for t in types],
                         "transient": w.get_wm_transient_for() is not None,
                     }
                 )
@@ -264,11 +280,23 @@ class XWindows:
         return out
 
     def wait(self, seconds):
-        """Waits up to `seconds` for the list to change; raises once the display is gone."""
-        if not self.d.pending_events() and not select.select([self.d], [], [], seconds)[0]:
-            return
-        while self.d.pending_events():
-            self.d.next_event()
+        """Waits up to `seconds` for `_NET_CLIENT_LIST` to change; raises once the display is gone."""
+        deadline = time.monotonic() + max(0.0, seconds)
+        while True:
+            changed = False
+            while self.d.pending_events():
+                ev = self.d.next_event()
+                if ev.type == self.X.PropertyNotify and getattr(ev, "atom", None) == self.client_list:
+                    changed = True
+            if changed:
+                return
+            left = deadline - time.monotonic()
+            if left <= 0:
+                return
+            if not select.select([self.d], [], [], left)[0]:
+                return
+            if not self.d.pending_events():
+                return
 
 
 def main(args):

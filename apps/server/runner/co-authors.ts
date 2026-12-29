@@ -1,4 +1,4 @@
-import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { chmodSync, linkSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { AgentScope } from "@dougbot/adapters/machine-protocol";
 
@@ -86,6 +86,24 @@ LINES
 exit 0
 `;
 
+const HOOK_BYTES = BigInt(Buffer.byteLength(HOOK_SCRIPT, "utf8"));
+const HOOK_COUNT = BigInt(GIT_HOOKS.length);
+const ANCHOR_HOOK = GIT_HOOKS[0] as string;
+const HOOK_CACHE_MAX = 64;
+
+interface HookDirStamp {
+  dirIno: bigint;
+  dirDev: bigint;
+  dirMtimeNs: bigint;
+  dirCtimeNs: bigint;
+  ino: bigint;
+  dev: bigint;
+  ctimeNs: bigint;
+  mtimeNs: bigint;
+}
+
+const verifiedHookDirs = new Map<string, HookDirStamp>();
+
 /**
  * The hooks folder where this process's agents may read it, made again on each piece of work: a hook installer run
  * in an agent's process (lefthook, simple-git-hooks, `git lfs update --force`) takes `core.hooksPath` for where to
@@ -93,7 +111,82 @@ exit 0
  * one without our setting.
  */
 export function coAuthorHooks(dir: string): string | null {
+  const key = path.resolve(dir);
   try {
+    if (process.platform !== "win32") {
+      const anchor = path.join(dir, ANCHOR_HOOK);
+      const cached = verifiedHookDirs.get(key);
+      if (cached) {
+        try {
+          const dst = lstatSync(dir, { bigint: true });
+          const fst = lstatSync(anchor, { bigint: true });
+          if (
+            dst.isDirectory() &&
+            dst.ino === cached.dirIno &&
+            dst.dev === cached.dirDev &&
+            dst.mtimeNs === cached.dirMtimeNs &&
+            dst.ctimeNs === cached.dirCtimeNs &&
+            fst.isFile() &&
+            fst.ino === cached.ino &&
+            fst.dev === cached.dev &&
+            fst.ctimeNs === cached.ctimeNs &&
+            fst.mtimeNs === cached.mtimeNs &&
+            fst.nlink === HOOK_COUNT &&
+            fst.size === HOOK_BYTES &&
+            (fst.mode & 0o777n) === 0o755n
+          ) {
+            return dir;
+          }
+        } catch {
+          // Directory or anchor vanished or changed: rebuild below.
+        }
+        verifiedHookDirs.delete(key);
+      }
+
+      mkdirSync(dir, { recursive: true, mode: 0o755 });
+      const anchorTmp = `${anchor}.new`;
+      writeFileSync(anchorTmp, HOOK_SCRIPT, { mode: 0o755 });
+      chmodSync(anchorTmp, 0o755);
+      renameSync(anchorTmp, anchor);
+
+      // Hardlink all remaining hooks to the single anchor inode so a two-lstat check verifies all 28 hooks.
+      let linkedAll = true;
+      for (let i = 1; i < GIT_HOOKS.length; i++) {
+        const file = path.join(dir, GIT_HOOKS[i] as string);
+        const tmp = `${file}.new`;
+        try {
+          try {
+            rmSync(tmp, { force: true });
+          } catch {}
+          linkSync(anchor, tmp);
+          renameSync(tmp, file);
+        } catch {
+          linkedAll = false;
+          writeFileSync(tmp, HOOK_SCRIPT, { mode: 0o755 });
+          chmodSync(tmp, 0o755);
+          renameSync(tmp, file);
+        }
+      }
+      if (linkedAll) {
+        const dst = lstatSync(dir, { bigint: true });
+        const fst = lstatSync(anchor, { bigint: true });
+        if (dst.isDirectory() && fst.isFile() && fst.nlink === HOOK_COUNT && (fst.mode & 0o777n) === 0o755n) {
+          if (verifiedHookDirs.size >= HOOK_CACHE_MAX) verifiedHookDirs.clear();
+          verifiedHookDirs.set(key, {
+            dirIno: dst.ino,
+            dirDev: dst.dev,
+            dirMtimeNs: dst.mtimeNs,
+            dirCtimeNs: dst.ctimeNs,
+            ino: fst.ino,
+            dev: fst.dev,
+            ctimeNs: fst.ctimeNs,
+            mtimeNs: fst.mtimeNs,
+          });
+        }
+      }
+      return dir;
+    }
+
     mkdirSync(dir, { recursive: true, mode: 0o755 });
     for (const name of GIT_HOOKS) {
       const file = path.join(dir, name);
@@ -110,6 +203,7 @@ export function coAuthorHooks(dir: string): string | null {
     }
     return dir;
   } catch {
+    verifiedHookDirs.delete(key);
     // Not written: the agent's commits go without the lines rather than past hooks that aren't there.
     return null;
   }

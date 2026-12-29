@@ -377,32 +377,63 @@ export function parseHttpConnect(buf: Buffer): { host: string; port: number; len
 }
 
 function serve(client: Socket, open: Open) {
-  let buf = Buffer.alloc(0);
+  let parts: Buffer[] = [];
+  let total = 0;
+  let httpTail = "";
   let stage: "first" | "greeting" | "request" | "http" | "dialing" = "first";
+  const flatten = () => {
+    const buf = parts.length === 1 ? (parts[0] as Buffer) : Buffer.concat(parts, total);
+    parts = buf.length > 0 ? [buf] : [];
+    return buf;
+  };
   client.on("error", () => undefined);
   const timer = setTimeout(() => client.destroy(), 30_000);
   const onData = (chunk: Buffer) => {
-    buf = Buffer.concat([buf, chunk]);
-    if (stage === "first") stage = buf[0] === 5 ? "greeting" : "http";
-    if (buf.length > (stage === "http" ? 8192 + 4 : 600)) return client.destroy();
+    if (chunk.length === 0) return;
+    parts.push(chunk);
+    total += chunk.length;
+    if (stage === "first") stage = (parts[0] as Buffer)[0] === 5 ? "greeting" : "http";
+    if (total > (stage === "http" ? 8192 + 4 : 600)) return client.destroy();
+    let buf: Buffer;
     let target: { host: string; port: number; length: number } | null | false;
     let reply: (code: number) => Buffer;
     if (stage === "http") {
+      // Scan only the newly arrived chunk + 3-byte boundary overlap until CRLFCRLF lands, avoiding O(N^2) Buffer.concat.
+      if (parts.length === 1) {
+        if (chunk.indexOf("\r\n\r\n") < 0 && total <= 8192) {
+          httpTail = chunk.subarray(Math.max(0, chunk.length - 3)).toString("latin1");
+          return;
+        }
+        buf = chunk;
+      } else {
+        const probe = httpTail + chunk.toString("latin1");
+        if (probe.indexOf("\r\n\r\n") < 0 && total <= 8192) {
+          httpTail = probe.length > 3 ? probe.slice(-3) : probe;
+          return;
+        }
+        buf = flatten();
+      }
       target = parseHttpConnect(buf);
       reply = httpReply;
     } else {
       if (stage === "greeting") {
-        if (buf.length < 2) return;
-        const n = buf[1] as number;
-        if (buf.length < 2 + n) return;
+        if (total < 2) return;
+        const first = parts[0] as Buffer;
+        const n = first.length >= 2 ? (first[1] as number) : ((parts[1] as Buffer)[0] as number);
+        if (total < 2 + n) return;
+        buf = flatten();
         if (!buf.subarray(2, 2 + n).includes(0)) {
           client.end(Buffer.from([5, 0xff]));
           return;
         }
         client.write(Buffer.from([5, 0]));
         buf = buf.subarray(2 + n);
+        parts = buf.length > 0 ? [buf] : [];
+        total = buf.length;
         stage = "request";
       }
+      if (total < 4) return;
+      buf = flatten();
       target = parseConnect(buf);
       reply = socksReply;
     }

@@ -2,6 +2,21 @@ import { BROWSER_DEVICE_SIZES, type BrowserViewport, isObject } from "@dougbot/a
 import type { StreamSocket } from "./browser";
 import { urlCarries } from "./vault";
 
+const HANDLED_CDP_METHODS = new Set([
+  "Target.targetCreated",
+  "Target.attachedToTarget",
+  "Fetch.requestPaused",
+  "Target.detachedFromTarget",
+  "Inspector.targetCrashed",
+  "Network.requestWillBeSentExtraInfo",
+  "Network.responseReceived",
+  "Network.dataReceived",
+  "Network.loadingFinished",
+  "Network.loadingFailed",
+  "Network.webSocketFrameSent",
+  "Network.webSocketFrameReceived",
+]);
+
 /**
  * What one agent's Chrome sends and receives (protocol 23), from its own
  * DevTools network events: one connection to its browser endpoint, attached
@@ -416,6 +431,31 @@ export function countChromeTraffic(
   };
 
   const onMessage = (raw: unknown) => {
+    // Fast-skip unhandled CDP notifications and non-ServiceWorker Network.responseReceived before JSON.parse().
+    if (
+      typeof raw === "string" &&
+      discovered &&
+      answers.size === 0 &&
+      acks.size === 0 &&
+      raw.startsWith('{"method":"')
+    ) {
+      const endQ = raw.indexOf('"', 11);
+      if (endQ > 11 && raw.charCodeAt(endQ - 1) !== 92) {
+        const method = raw.slice(11, endQ);
+        if (!HANDLED_CDP_METHODS.has(method)) return;
+        if (method === "Network.responseReceived") {
+          const sw = raw.indexOf('"fromServiceWorker"');
+          if (sw < 0) return;
+          if (
+            raw.charCodeAt(sw + 19) === 58 &&
+            raw.charCodeAt(sw + 20) === 102 &&
+            raw.indexOf('"fromServiceWorker"', sw + 20) < 0
+          ) {
+            return;
+          }
+        }
+      }
+    }
     let msg: unknown;
     try {
       msg = JSON.parse(typeof raw === "string" ? raw : Buffer.from(raw as ArrayBuffer).toString("utf8"));

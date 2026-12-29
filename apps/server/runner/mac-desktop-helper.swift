@@ -540,30 +540,58 @@ func selectOption(_ element: AXUIElement, value: String) throws {
     try confirm(selected)
 }
 
+let applicationRoots = [
+    "/Applications",
+    "/System/Applications",
+    "/System/Applications/Utilities",
+    NSHomeDirectory() + "/Applications",
+]
+let applicationKeys: Set<URLResourceKey> = [.isApplicationKey, .isSymbolicLinkKey]
+let applicationLookupKeys: Set<URLResourceKey> = [.isApplicationKey, .isSymbolicLinkKey, .nameKey]
+
+func validApplication(at url: URL, expectedName: String? = nil) -> Bool {
+    let keys = expectedName == nil ? applicationKeys : applicationLookupKeys
+    guard let properties = try? url.resourceValues(forKeys: keys),
+          expectedName == nil || properties.name == expectedName,
+          properties.isApplication == true,
+          properties.isSymbolicLink == false,
+          let identifier = Bundle(url: url)?.bundleIdentifier,
+          !reservedApps.contains(identifier.lowercased()) else { return false }
+    return true
+}
+
 func applications() -> [String: URL] {
-    let roots = ["/Applications", "/System/Applications", "/System/Applications/Utilities", NSHomeDirectory() + "/Applications"]
-    let keys: Set<URLResourceKey> = [.isApplicationKey, .isSymbolicLinkKey]
     var apps: [String: URL] = [:]
-    for root in roots {
+    for root in applicationRoots {
         guard let entries = try? FileManager.default.contentsOfDirectory(at: URL(fileURLWithPath: root),
-            includingPropertiesForKeys: Array(keys), options: [.skipsHiddenFiles]) else { continue }
+            includingPropertiesForKeys: Array(applicationKeys), options: [.skipsHiddenFiles]) else { continue }
         for url in entries where url.pathExtension == "app" {
             let name = url.deletingPathExtension().lastPathComponent
             guard apps[name] == nil, !name.hasPrefix("-"), !name.contains(":"), !name.contains("\n"),
-                  let properties = try? url.resourceValues(forKeys: keys), properties.isApplication == true,
-                  properties.isSymbolicLink == false, let identifier = Bundle(url: url)?.bundleIdentifier,
-                  !reservedApps.contains(identifier.lowercased()) else { continue }
+                  validApplication(at: url) else { continue }
             apps[name] = url
         }
     }
     return apps
 }
 
+func applicationURL(named target: String) -> URL? {
+    guard !target.isEmpty, !target.hasPrefix("."), !target.hasPrefix("-"),
+          !target.contains("/"), !target.contains(":"), !target.contains("\n"),
+          !target.contains("\r"), !target.contains("\0") else { return nil }
+    let filename = target + ".app"
+    for root in applicationRoots {
+        let url = URL(fileURLWithPath: root, isDirectory: true).appendingPathComponent(filename, isDirectory: true)
+        if validApplication(at: url, expectedName: filename) { return url }
+    }
+    return nil
+}
+
 func openTarget(_ target: String, launch: Bool) throws {
     guard !target.hasPrefix("-"), !target.contains("\n"), !target.contains("\r") else { throw invalid }
     let url: URL
     if launch {
-        guard let app = applications()[target] else { throw Failure("not_found", "Use an app id from desktop.apps.") }
+        guard let app = applicationURL(named: target) else { throw Failure("not_found", "Use an app id from desktop.apps.") }
         url = app
     } else {
         guard target.hasPrefix("/"), !target.hasPrefix("//") else { throw invalid }

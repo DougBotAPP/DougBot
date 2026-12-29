@@ -63,6 +63,38 @@ describe("AppArmor and the box's pasta", () => {
     expect(PASTA_PROFILE).toContain("profile dougbot-pasta /usr/bin/pasta{,.avx2} flags=(unconfined) {\n  userns,");
   });
 
+  test("probes dougbot-pasta directly before scanning /etc/apparmor.d, and never reads it twice on fallback", () => {
+    const reads: string[] = [];
+    let lists = 0;
+    const profiles: Record<string, string> = {
+      "usr.bin.a": "profile a /usr/bin/a {\n}\n",
+      "usr.bin.b": "profile b /usr/bin/b {\n}\n",
+      "dougbot-pasta": PASTA_PROFILE,
+    };
+    const fs: ProfileFs = {
+      read: (file) => {
+        reads.push(file);
+        if (file === APPARMOR_USERNS_FILE) return "1\n";
+        return file.startsWith(`${APPARMOR_DIR}/`) ? (profiles[file.slice(APPARMOR_DIR.length + 1)] ?? null) : null;
+      },
+      list: () => {
+        lists++;
+        return Object.keys(profiles);
+      },
+    };
+    expect(pastaRefused(fs)).toBe(false);
+    expect(lists).toBe(0);
+    expect(reads).toEqual([APPARMOR_USERNS_FILE, `${APPARMOR_DIR}/dougbot-pasta`]);
+
+    // When dougbot-pasta doesn't allow pasta, fallback scans the rest without re-reading dougbot-pasta.
+    reads.length = 0;
+    profiles["dougbot-pasta"] = "# empty\n";
+    profiles["usr.bin.pasta"] = "profile pasta /usr/bin/pasta {\n  userns,\n}\n";
+    expect(pastaRefused(fs)).toBe(false);
+    expect(lists).toBe(1);
+    expect(reads.filter((r) => r === `${APPARMOR_DIR}/dougbot-pasta`)).toHaveLength(1);
+  });
+
   test("with it refused, the box's tools alone make no box: the setup asks for the requirement again", () => {
     const here = (refused: boolean) =>
       checkRequirements({
@@ -197,7 +229,7 @@ esac`,
   copyFileSync(join(import.meta.dir, "../../../docker-compose.yml"), join(dir, "docker-compose.yml"));
   const script = `const fs = require("node:fs");
 const FAKE = ${JSON.stringify(root)};
-const moved = (p) => typeof p === "string" && p.startsWith("/home/dougbot") ? FAKE + p : p;
+const moved = (p) => typeof p === "string" && (p.startsWith("/home/dougbot") || p.startsWith("/etc/apparmor.d")) ? FAKE + p : p;
 const here = new Set(["/run/systemd/system", "/run/user/1001/bus", "/opt/google/chrome/chrome", "/usr/bin/Xtigervnc",
   "/usr/bin/xfce4-session", "/usr/local/bin/claude", "/usr/local/bin/codex", "/usr/bin/bwrap", "/usr/bin/pasta", "/usr/sbin/nft"]);
 const gone = new Set(["/home/agentes/.agentes-runner", "/var/lib/agentes-runner/config.json"]);

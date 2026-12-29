@@ -1118,9 +1118,25 @@ const invalidReply = (): AppsRunReply => ({
 
 const ourWindow = (title: unknown) => typeof title === "string" && OUR_WINDOW.test(title);
 
-function blockedApp(entry: Record<string, unknown>, name?: unknown) {
-  return [name, entry.app, entry.app_name, entry.bundle_id, entry.executable].some(
-    (field) => typeof field === "string" && (OURS.test(field) || BROWSERS.test(field)),
+const DISABLED_STATE = /^(disabled|unavailable|hidden|invisible|insensitive)$/i;
+const WINDOW_STEP = /^window:/i;
+const SNAPSHOT_ID = /^[a-z0-9]{1,40}$/;
+
+function isBlockedAppField(field: unknown, safe?: Set<string>): boolean {
+  if (typeof field !== "string") return false;
+  if (safe?.has(field)) return false;
+  if (OURS.test(field) || BROWSERS.test(field)) return true;
+  safe?.add(field);
+  return false;
+}
+
+function blockedApp(entry: Record<string, unknown>, name?: unknown, safe?: Set<string>) {
+  return (
+    isBlockedAppField(name, safe) ||
+    isBlockedAppField(entry.app, safe) ||
+    isBlockedAppField(entry.app_name, safe) ||
+    isBlockedAppField(entry.bundle_id, safe) ||
+    isBlockedAppField(entry.executable, safe)
   );
 }
 
@@ -1142,29 +1158,43 @@ function filterOwnEntries(
   return { ok: true, data: { [key]: allowed } };
 }
 
-function windowsClickTarget(node: Record<string, unknown>) {
+function windowsClickTarget(node: Record<string, unknown>, checked = false) {
   const b = node.bounds;
   if (
     !isRecord(b) ||
-    ![b.x, b.y, b.width, b.height].every(Number.isFinite) ||
-    Number(b.width) <= 0 ||
-    Number(b.height) <= 0 ||
-    isProtectedAppElement(node) ||
-    blockedApp(node) ||
+    !Number.isFinite(b.x) ||
+    !Number.isFinite(b.y) ||
+    !Number.isFinite(b.width) ||
+    !Number.isFinite(b.height) ||
+    (b.width as number) <= 0 ||
+    (b.height as number) <= 0 ||
+    (!checked && (isProtectedAppElement(node) || blockedApp(node))) ||
     node.disabled === true ||
     node.enabled === false ||
     node.visible === false ||
-    node.hidden === true ||
-    (Array.isArray(node.states) &&
-      node.states.some(
-        (s) => typeof s === "string" && /^(disabled|unavailable|hidden|invisible|insensitive)$/i.test(s),
-      ))
+    node.hidden === true
   )
     return;
+  if (Array.isArray(node.states)) {
+    for (let i = 0; i < node.states.length; i++) {
+      const s = node.states[i];
+      if (typeof s === "string" && DISABLED_STATE.test(s)) return;
+    }
+  }
   const native = isRecord(node.native_id) ? node.native_id : null;
-  return createHash("sha256")
-    .update(JSON.stringify([native?.kind, native?.value, node.role, node.name, b.x, b.y, b.width, b.height]))
-    .digest("hex");
+  // Compared only in-memory against a re-probe of the same ref, so the serialized tuple needs no SHA-256.
+  return JSON.stringify([native?.kind, native?.value, node.role, node.name, b.x, b.y, b.width, b.height]);
+}
+
+function matchesSnapshotRef(ref: string, refPrefix: string, idValid: boolean): boolean {
+  if (!idValid || !ref.startsWith(refPrefix)) return false;
+  const digits = ref.length - refPrefix.length;
+  if (digits < 1 || digits > 6) return false;
+  for (let i = refPrefix.length; i < ref.length; i++) {
+    const c = ref.charCodeAt(i);
+    if (c < 48 || c > 57) return false;
+  }
+  return true;
 }
 
 function snapshotRefs(
@@ -1188,27 +1218,45 @@ function snapshotRefs(
     } else if (isRecord(data.match)) pending.push({ node: data.match, parent: root });
     else if (data.match !== null) return null;
   }
+  const safeAppNames = new Set<string>();
+  const idValid = SNAPSHOT_ID.test(id);
+  const refPrefix = `@${id}:e`;
   while (pending.length) {
     const item = pending.pop();
     if (!item || !isRecord(item.node)) return null;
     const { node } = item;
-    if (typeof node.role !== "string" || blockedApp(node) || isProtectedAppElement(node)) return null;
-    if (node.role.toLowerCase() === "window" && ourWindow(node.name)) return null;
+    const role = node.role;
+    if (typeof role !== "string" || blockedApp(node, undefined, safeAppNames) || isProtectedAppElement(node))
+      return null;
+    if (
+      role.length === 6 &&
+      (role === "window" || ((role.charCodeAt(0) | 32) === 119 && role.toLowerCase() === "window")) &&
+      ourWindow(node.name)
+    )
+      return null;
     if (Array.isArray(node.path)) {
-      for (const step of node.path) {
-        if (typeof step === "string" && /^window:/i.test(step) && ourWindow(step)) return null;
+      for (let i = 0; i < node.path.length; i++) {
+        const step = node.path[i];
+        if (
+          typeof step === "string" &&
+          step.length >= 7 &&
+          (step.charCodeAt(0) | 32) === 119 &&
+          WINDOW_STEP.test(step) &&
+          ourWindow(step)
+        )
+          return null;
       }
     }
     let parent = item.parent;
     const ref = node.ref_id;
     if (clickTargets && typeof ref === "string") {
-      const target = windowsClickTarget(node);
+      const target = windowsClickTarget(node, true);
       if (target) clickTargets.set(ref, target);
     }
     const rect = node.bounds;
     delete node.bounds;
     if (ref != null) {
-      if (typeof ref !== "string" || REF.exec(ref)?.[1] !== id || refs.has(ref)) return null;
+      if (typeof ref !== "string" || !matchesSnapshotRef(ref, refPrefix, idValid) || refs.has(ref)) return null;
       if (isRecord(rect)) {
         const { x, y, width, height } = rect;
         if (
@@ -1228,7 +1276,7 @@ function snapshotRefs(
       }
       if (
         lookup &&
-        node.role === "button" &&
+        role === "button" &&
         typeof node.name === "string" &&
         node.name.normalize("NFC").toLowerCase() === lookup.name
       )
@@ -1237,7 +1285,7 @@ function snapshotRefs(
       parent = ref;
     }
     if (command === "snapshot" && Array.isArray(node.children)) {
-      for (const child of node.children) pending.push({ node: child, parent });
+      for (let i = 0; i < node.children.length; i++) pending.push({ node: node.children[i], parent });
     }
   }
   return refs;

@@ -8,7 +8,7 @@ import { runAntigravityTurn } from "../../runner/brain-antigravity";
 import { type CodexBrainEvent, CodexThreads, runCodexTurn } from "../../runner/brain-codex";
 import { runCursorTurn } from "../../runner/brain-cursor";
 import { runGrokTurn } from "../../runner/brain-grok";
-import { BrainTextStream, brainExit, finishBrainProcess } from "../../runner/brain-process";
+import { BrainTextStream, brainExit, finishBrainProcess, readBrainProcess } from "../../runner/brain-process";
 import { CODEX_MCP_SERVER } from "../../runner/mcp";
 import type { Spawn } from "../../runner/scope-gate";
 import { type ChildProcess, spawn } from "../../runner/spawn";
@@ -256,4 +256,52 @@ test("a streamed delta never splits a supplementary character at the redaction b
       expect(chunks.map((s) => Buffer.from(s).toString()).join("")).toBe(text);
     }
   }
+});
+
+test("readBrainProcess splits CRLF and multi-byte UTF-8 across chunk boundaries and halts mid-chunk on breach", async () => {
+  const stdout = new PassThrough();
+  const child = Object.assign(new EventEmitter(), { stdout, stdin: new PassThrough(), stderr: new PassThrough() });
+  const seen: string[] = [];
+  const emoji = Buffer.from("ok 🧭\r\n");
+  const done = readBrainProcess(child as unknown as ChildProcess, {
+    signal: new AbortController().signal,
+    onLine(line) {
+      seen.push(line);
+      if (line === "STOP") return "blocked";
+      return undefined;
+    },
+  });
+  // Split \r and \n across two chunks, plus split a 4-byte emoji mid-codepoint.
+  stdout.write(Buffer.from("first\r"));
+  stdout.write(Buffer.from("\nsecond\n"));
+  stdout.write(emoji.subarray(0, 5));
+  stdout.write(emoji.subarray(5));
+  stdout.write(Buffer.from("trailing-no-nl"));
+  stdout.end();
+  child.emit("close", 0);
+  const exit = await done;
+  expect(exit.breach).toBeUndefined();
+  expect(seen).toEqual(["first", "second", "ok 🧭", "trailing-no-nl"]);
+
+  // Mid-chunk breach: lines buffered in the same chunk after STOP must never be delivered.
+  const stdout2 = new PassThrough();
+  const child2 = Object.assign(new EventEmitter(), {
+    stdout: stdout2,
+    stdin: new PassThrough(),
+    stderr: new PassThrough(),
+  });
+  const seen2: string[] = [];
+  const done2 = readBrainProcess(child2 as unknown as ChildProcess, {
+    signal: new AbortController().signal,
+    onLine(line) {
+      seen2.push(line);
+      return line === "STOP" ? "breach-reason" : undefined;
+    },
+  });
+  stdout2.write(Buffer.from("before\nSTOP\nafter-1\nafter-2\n"));
+  stdout2.end();
+  child2.emit("close", 0);
+  const exit2 = await done2;
+  expect(exit2.breach).toBe("breach-reason");
+  expect(seen2).toEqual(["before", "STOP"]);
 });

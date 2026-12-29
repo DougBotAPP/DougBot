@@ -207,6 +207,11 @@ test("rotating files: 5 MB by default, three files at most, newest first", () =>
   expect(readdirSync(path.join(h, "logs")).sort()).toEqual(["runner.1.log", "runner.2.log", "runner.log"]);
   expect(f.files()).toEqual([file, rotatedName(file, 1), rotatedName(file, 2)]);
   expect(tailLines(file, 1)[0]).toStartWith("line 19");
+  // Closing releases the persistent fd and a later append reopens cleanly into the active file.
+  f.close();
+  f.append("line 20 reopened\n");
+  expect(tailLines(file, 1)[0]).toBe("line 20 reopened");
+  f.close();
 });
 
 test("credentials are masked in free text", () => {

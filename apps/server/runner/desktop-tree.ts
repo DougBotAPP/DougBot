@@ -323,27 +323,29 @@ interface Tree {
   kids: Map<string, HelperNode[]>;
 }
 
-interface Context {
-  tree: Tree;
-  /** The X window the tree's top-level is. */
-  win: HelperWindow;
-  clip: HelperBox;
-  /** Some ancestor is a menu: its items may be drawn in a popup of their own. */
-  underMenu: boolean;
-  /** The role of the line the node's lines go under. */
-  parent: string;
-  inDock: boolean;
-  budget: { left: number };
-  seen: Set<string>;
-}
-
 /** Children in reading order: their place among siblings when the app says, else top to bottom, left to right. */
 function inOrder(kids: HelperNode[]): HelperNode[] {
-  if (kids.every((k) => k.index >= 0)) return [...kids].sort((a, b) => a.index - b.index);
-  const at = (k: HelperNode) => (valid(k.box) ? k.box : null);
+  if (kids.length <= 1) return kids;
+  let allIndexed = true;
+  for (let i = 0; i < kids.length; i++) {
+    if ((kids[i] as HelperNode).index < 0) {
+      allIndexed = false;
+      break;
+    }
+  }
+  if (allIndexed) {
+    let sorted = true;
+    for (let i = 1; i < kids.length; i++) {
+      if ((kids[i] as HelperNode).index < (kids[i - 1] as HelperNode).index) {
+        sorted = false;
+        break;
+      }
+    }
+    return sorted ? kids : [...kids].sort((a, b) => a.index - b.index);
+  }
   return [...kids].sort((a, b) => {
-    const pa = at(a);
-    const pb = at(b);
+    const pa = valid(a.box) ? a.box : null;
+    const pb = valid(b.box) ? b.box : null;
     if (!pa || !pb) return pa ? -1 : pb ? 1 : 0;
     return pa[1] - pb[1] || pa[0] - pb[0];
   });
@@ -365,47 +367,152 @@ export function desktopLook(snap: HelperSnapshot, refOf: DesktopRefs, options: D
   const textMax = options.textMax ?? HELPER_TEXT_MAX;
   const browser = new Set(options.browserPids ?? []);
   const windows = snap.windows;
-  const activeAt = windows.findIndex((w) => w.active);
-  const nameOf = (raw: string) => screenText(raw, secrets);
-  const appWindows = windows.filter((w) => !w.override && !w.types.some((t) => t === "dock" || t === "desktop"));
+  const nWin = windows.length;
+  const nameOf = (raw: string) => (raw ? screenText(raw, secrets) : "");
 
-  // Each X window's top-levels: its app's windows on the bus, matched by process and box.
-  const topsOf = new Map<number, { tree: Tree; top: HelperNode }[]>();
-  for (const app of snap.apps) {
-    if (!app.nodes || (app.pid !== null && browser.has(app.pid))) continue;
-    const tree: Tree = { app, kids: new Map() };
-    for (const n of app.nodes) {
-      if (n.parent === null) continue;
-      const list = tree.kids.get(n.parent) ?? [];
-      list.push(n);
-      tree.kids.set(n.parent, list);
-    }
-    for (const top of tree.kids.get(HELPER_ROOT_PATH) ?? []) {
-      if (!has(top, STATE.SHOWING) || !valid(top.box)) continue;
-      let best: HelperWindow | null = null;
-      let score = 0.5;
-      for (const w of windows) {
-        if (w.pid !== null && app.pid !== null && w.pid !== app.pid) continue;
-        const s = overlap(top.box, w.box);
-        if (s > score) [best, score] = [w, s];
-      }
-      if (best) topsOf.set(best.xid, [...(topsOf.get(best.xid) ?? []), { tree, top }]);
-    }
-  }
+  // Pre-index windows once: flags, cover boxes above each index, pid buckets, docks and unique window titles.
+  const isTooltip = new Uint8Array(nWin);
+  const isDock = new Uint8Array(nWin);
+  const isDesktop = new Uint8Array(nWin);
+  const nonTooltipBoxes: HelperBox[] = [];
+  const coverStart = new Int32Array(nWin);
+  const winIdxByPid = new Map<number, number[]>();
+  const nullPidIdxs: number[] = [];
+  const docks: { win: HelperWindow; idx: number }[] = [];
   // A panel's button stands for the window with its title. Two windows with one title (two terminals in
   // one folder) leave their buttons plain: the panel knows which is which, the title doesn't.
   const titled = new Map<string, HelperWindow | null>();
-  for (const w of appWindows) if (w.title) titled.set(w.title, titled.has(w.title) ? null : w);
+  let activeAt = -1;
+  let hasOverrideWin = false;
+
+  for (let i = 0; i < nWin; i++) {
+    const w = windows[i] as HelperWindow;
+    if (w.active && activeAt < 0) activeAt = i;
+    if (w.override) hasOverrideWin = true;
+    let tip = false;
+    let dock = false;
+    let desk = false;
+    for (let t = 0; t < w.types.length; t++) {
+      const ty = w.types[t];
+      if (ty === "tooltip") tip = true;
+      else if (ty === "dock") dock = true;
+      else if (ty === "desktop") desk = true;
+    }
+    if (tip) isTooltip[i] = 1;
+    else nonTooltipBoxes.push(w.box);
+    coverStart[i] = nonTooltipBoxes.length;
+    if (dock) {
+      isDock[i] = 1;
+      docks.push({ win: w, idx: i });
+    }
+    if (desk) isDesktop[i] = 1;
+    if (!w.override && !dock && !desk && w.title) {
+      titled.set(w.title, titled.has(w.title) ? null : w);
+    }
+    if (w.pid === null) {
+      nullPidIdxs.push(i);
+    } else {
+      let idxs = winIdxByPid.get(w.pid);
+      if (!idxs) {
+        idxs = [];
+        winIdxByPid.set(w.pid, idxs);
+      }
+      idxs.push(i);
+    }
+  }
+
+  const isCovered = (ownIdx: number, px: number, py: number): boolean => {
+    const start = coverStart[ownIdx] ?? nonTooltipBoxes.length;
+    for (let i = nonTooltipBoxes.length - 1; i >= start; i--) {
+      const b = nonTooltipBoxes[i] as HelperBox;
+      if (px >= b[0] && px < b[0] + b[2] && py >= b[1] && py < b[1] + b[3]) return true;
+    }
+    return false;
+  };
+
+  // Each X window's top-levels: its app's windows on the bus, matched by process and box.
+  const appByPid = new Map<number, HelperApp>();
+  const topsOf = new Map<number, { tree: Tree; top: HelperNode }[]>();
+  for (const app of snap.apps) {
+    if (app.pid !== null && !appByPid.has(app.pid)) appByPid.set(app.pid, app);
+    if (!app.nodes || (app.pid !== null && browser.has(app.pid))) continue;
+    const kids = new Map<string, HelperNode[]>();
+    const tree: Tree = { app, kids };
+    for (let i = 0; i < app.nodes.length; i++) {
+      const n = app.nodes[i] as HelperNode;
+      if (n.parent === null) continue;
+      let list = kids.get(n.parent);
+      if (!list) {
+        list = [];
+        kids.set(n.parent, list);
+      }
+      list.push(n);
+    }
+    const tops = kids.get(HELPER_ROOT_PATH);
+    if (!tops) continue;
+    const pidIdxs = app.pid !== null ? winIdxByPid.get(app.pid) : undefined;
+    for (let ti = 0; ti < tops.length; ti++) {
+      const top = tops[ti] as HelperNode;
+      if (!has(top, STATE.SHOWING) || !valid(top.box)) continue;
+      let best: HelperWindow | null = null;
+      let bestIdx = -1;
+      let score = 0.5;
+      if (app.pid === null) {
+        for (let wi = 0; wi < nWin; wi++) {
+          const w = windows[wi] as HelperWindow;
+          const s = overlap(top.box, w.box);
+          if (s > score) {
+            best = w;
+            bestIdx = wi;
+            score = s;
+          }
+        }
+      } else {
+        if (pidIdxs) {
+          for (let j = 0; j < pidIdxs.length; j++) {
+            const wi = pidIdxs[j] as number;
+            const w = windows[wi] as HelperWindow;
+            const s = overlap(top.box, w.box);
+            if (s > score) {
+              best = w;
+              bestIdx = wi;
+              score = s;
+            }
+          }
+        }
+        for (let j = 0; j < nullPidIdxs.length; j++) {
+          const wi = nullPidIdxs[j] as number;
+          const w = windows[wi] as HelperWindow;
+          const s = overlap(top.box, w.box);
+          if (s > score || (best !== null && s === score && wi < bestIdx)) {
+            best = w;
+            bestIdx = wi;
+            score = s;
+          }
+        }
+      }
+      if (best) {
+        let arr = topsOf.get(best.xid);
+        if (!arr) {
+          arr = [];
+          topsOf.set(best.xid, arr);
+        }
+        arr.push({ tree, top });
+      }
+    }
+  }
 
   /** The window an element is drawn in: a menu's items may be in a popup of their app, above the menu's window. */
-  const drawnIn = (point: Point, ctx: Context): HelperWindow => {
-    if (!ctx.underMenu) return ctx.win;
-    const from = windows.indexOf(ctx.win);
-    for (let i = windows.length - 1; i > from; i--) {
+  const drawnInIdx = (px: number, py: number, winIdx: number, appPid: number | null, underMenu: boolean): number => {
+    if (!underMenu || !hasOverrideWin) return winIdx;
+    for (let i = nWin - 1; i > winIdx; i--) {
       const w = windows[i] as HelperWindow;
-      if (w.override && w.pid === ctx.tree.app.pid && contains(w.box, point)) return w;
+      if (w.override && w.pid === appPid) {
+        const b = w.box;
+        if (px >= b[0] && px < b[0] + b[2] && py >= b[1] && py < b[1] + b[3]) return i;
+      }
     }
-    return ctx.win;
+    return winIdx;
   };
 
   /** A text's lines that fit the window's budget: a terminal's last ones, anything else's first. */
@@ -430,44 +537,157 @@ export function desktopLook(snap: HelperSnapshot, refOf: DesktopRefs, options: D
     return fromEnd ? out.reverse() : out;
   };
 
-  const render = (n: HelperNode, depth: number, ctx: Context): Line[] => {
-    if (SKIPPED.has(n.role) || !has(n, STATE.SHOWING) || ctx.seen.has(n.path)) return [];
-    ctx.seen.add(n.path);
+  const renderInto = (
+    out: Line[],
+    n: HelperNode,
+    depth: number,
+    tree: Tree,
+    win: HelperWindow,
+    winIdx: number,
+    clip: HelperBox,
+    underMenu: boolean,
+    parentRole: string,
+    inDock: boolean,
+    budget: { left: number },
+    seen: Set<string>,
+  ): void => {
+    if (SKIPPED.has(n.role) || !has(n, STATE.SHOWING) || seen.has(n.path)) return;
+    seen.add(n.path);
     let role = roleOf(n);
     // A menu's own unnamed list of items, right under the menu's line, adds nothing.
-    if (role === "menu" && !n.name.trim() && ctx.parent === "menu") role = null;
+    if (role === "menu" && !n.name.trim() && parentRole === "menu") role = null;
     const box = valid(n.box) ? n.box : null;
-    const center = box ? centerOf(box) : null;
-    const own = center ? drawnIn(center, ctx) : ctx.win;
-    const clip = own === ctx.win ? ctx.clip : intersect(own.box, screen);
-    const visible = !!center && contains(clip, center) && coveringWindow(windows, own, center) === null;
+    let ownIdx = winIdx;
+    let own = win;
+    let ownClip = clip;
+    let visible = false;
+    if (box) {
+      const cx = box[0] + box[2] / 2;
+      const cy = box[1] + box[3] / 2;
+      ownIdx = drawnInIdx(cx, cy, winIdx, tree.app.pid, underMenu);
+      own = ownIdx === winIdx ? win : (windows[ownIdx] as HelperWindow);
+      ownClip = ownIdx === winIdx ? clip : intersect(own.box, screen);
+      visible =
+        cx >= ownClip[0] &&
+        cx < ownClip[0] + ownClip[2] &&
+        cy >= ownClip[1] &&
+        cy < ownClip[1] + ownClip[3] &&
+        !isCovered(ownIdx, cx, cy);
+    }
 
-    const childCtx: Context = {
-      ...ctx,
-      clip: CLIPS.has(n.role) && box ? intersect(ctx.clip, box) : ctx.clip,
-      underMenu: ctx.underMenu || MENUS.has(n.role),
-      parent: role ?? ctx.parent,
-    };
-    const below = role === null ? depth : depth + 1;
-    const children = inOrder(ctx.tree.kids.get(n.path) ?? []).flatMap((k) => render(k, below, childCtx));
-    if (role === null) return children;
+    const nextClip = CLIPS.has(n.role) && box ? intersect(clip, box) : clip;
+    const nextUnderMenu = underMenu || MENUS.has(n.role);
+    const nextParent = role ?? parentRole;
+    const kids = tree.kids.get(n.path);
+
+    if (role === null) {
+      if (kids && kids.length > 0) {
+        const ordered = inOrder(kids);
+        for (let i = 0; i < ordered.length; i++) {
+          renderInto(
+            out,
+            ordered[i] as HelperNode,
+            depth,
+            tree,
+            win,
+            winIdx,
+            nextClip,
+            nextUnderMenu,
+            nextParent,
+            inDock,
+            budget,
+            seen,
+          );
+        }
+      }
+      return;
+    }
 
     const name = nameOf(n.name);
-    const window = ctx.inDock && n.role === "toggle button" ? (titled.get(n.name) ?? undefined) : undefined;
-    const element = ELEMENTS.has(role) || (role === "menu" && !!name) || n.ifaces.includes("EditableText");
-    if (!visible) {
-      if (children.length === 0) return [];
-      // Hidden or covered itself, a named node still says where its visible children are; else they take its place.
-      if (name) return [{ depth, role, name, attrs: [] }, ...children];
-      for (const c of children) c.depth--;
-      return children;
-    }
-    if (!element && !name && children.length === 0 && !n.text) return [];
+    const editable = n.ifaces.length > 0 && n.ifaces.includes("EditableText");
+    const windowRef = inDock && n.role === "toggle button" ? (titled.get(n.name) ?? undefined) : undefined;
+    const element = ELEMENTS.has(role) || (role === "menu" && !!name) || editable;
 
-    const attrs: string[] = [];
-    if (window) {
+    if (!visible) {
+      if (!kids || kids.length === 0) return;
+      const start = out.length;
+      if (name) {
+        // Hidden or covered itself, a named node still says where its visible children are.
+        out.push({ depth, role, name, attrs: [] });
+        const ordered = inOrder(kids);
+        for (let i = 0; i < ordered.length; i++) {
+          renderInto(
+            out,
+            ordered[i] as HelperNode,
+            depth + 1,
+            tree,
+            win,
+            winIdx,
+            nextClip,
+            nextUnderMenu,
+            nextParent,
+            inDock,
+            budget,
+            seen,
+          );
+        }
+        if (out.length === start + 1) out.pop();
+      } else {
+        // Unnamed hidden node: children take its place directly at `depth`.
+        const ordered = inOrder(kids);
+        for (let i = 0; i < ordered.length; i++) {
+          renderInto(
+            out,
+            ordered[i] as HelperNode,
+            depth,
+            tree,
+            win,
+            winIdx,
+            nextClip,
+            nextUnderMenu,
+            nextParent,
+            inDock,
+            budget,
+            seen,
+          );
+        }
+      }
+      return;
+    }
+
+    const selfStart = out.length;
+    const line: Line = { depth, role, name, attrs: [] };
+    out.push(line);
+    const childStart = out.length;
+    if (kids && kids.length > 0) {
+      const ordered = inOrder(kids);
+      for (let i = 0; i < ordered.length; i++) {
+        renderInto(
+          out,
+          ordered[i] as HelperNode,
+          depth + 1,
+          tree,
+          win,
+          winIdx,
+          nextClip,
+          nextUnderMenu,
+          nextParent,
+          inDock,
+          budget,
+          seen,
+        );
+      }
+    }
+    const hasChildren = out.length > childStart;
+    if (!element && !name && !hasChildren && !n.text) {
+      out.length = selfStart;
+      return;
+    }
+
+    const attrs = line.attrs;
+    if (windowRef) {
       attrs.push("window");
-      if (window.active) attrs.push("active");
+      if (windowRef.active) attrs.push("active");
     } else if (n.role === "toggle button" && (has(n, STATE.CHECKED) || has(n, STATE.PRESSED))) attrs.push("pressed");
     if (CHECKABLE.has(role) && has(n, STATE.INDETERMINATE)) attrs.push("mixed");
     else if (CHECKABLE.has(role) && has(n, STATE.CHECKED)) attrs.push("checked");
@@ -479,33 +699,43 @@ export function desktopLook(snap: HelperSnapshot, refOf: DesktopRefs, options: D
     // GTK3 and Qt set both; GTK4 sets only SENSITIVE.
     if (element && !has(n, STATE.ENABLED) && !has(n, STATE.SENSITIVE)) attrs.push("disabled");
 
-    const line: Line = { depth, role, name, attrs };
-    const lines = [line];
     // Never a password field's text, whatever the helper sent.
+    let extraTextLines: Line[] | null = null;
     if (n.text && n.role !== "password text") {
       if (n.role === "terminal" || role === "text" || has(n, STATE.MULTI_LINE)) {
-        lines.push(...textLines(n, ctx.budget).map((t) => ({ depth: depth + 1, role: "text", name: t, attrs: [] })));
+        const tl = textLines(n, budget);
+        if (tl.length > 0) extraTextLines = tl.map((t) => ({ depth: depth + 1, role: "text", name: t, attrs: [] }));
       } else {
-        const value = textLines(n, ctx.budget).join(" ");
+        const value = textLines(n, budget).join(" ");
         if (value) line.value = value;
       }
     }
     if (element && box) {
       line.target = {
-        key: `${ctx.tree.app.bus} ${n.path}`,
-        box: intersect(box, clip),
+        key: `${tree.app.bus} ${n.path}`,
+        box: intersect(box, ownClip),
         extents: box,
         ...(CHECKABLE.has(role) ? { checked: has(n, STATE.CHECKED) } : {}),
-        node: [ctx.tree.app.bus, n.path],
+        node: [tree.app.bus, n.path],
         window: own.xid,
-        app: ctx.tree.app.name || ctx.win.class[1],
-        ...(window ? { xid: window.xid } : {}),
-        ...(n.ifaces.includes("EditableText") ? { editable: true } : {}),
+        app: tree.app.name || win.class[1],
+        ...(windowRef ? { xid: windowRef.xid } : {}),
+        ...(editable ? { editable: true } : {}),
       };
     }
     // A label that only repeats its element's name (GTK4's buttons hold one).
-    const echoes = (c: Line) => c.depth === depth + 1 && c.role === "text" && c.name === name && !c.target;
-    return [...lines, ...(element && name ? children.filter((c) => !echoes(c)) : children)];
+    if (element && name && hasChildren) {
+      let writeIdx = childStart;
+      for (let readIdx = childStart; readIdx < out.length; readIdx++) {
+        const c = out[readIdx] as Line;
+        if (!(c.depth === depth + 1 && c.role === "text" && c.name === name && !c.target)) {
+          if (writeIdx !== readIdx) out[writeIdx] = c;
+          writeIdx++;
+        }
+      }
+      out.length = writeIdx;
+    }
+    if (extraTextLines) out.splice(childStart, 0, ...extraTextLines);
   };
 
   /** A popup menu with no name is named after what opened it: a pressed button or menu of its app next to it. */
@@ -528,27 +758,37 @@ export function desktopLook(snap: HelperSnapshot, refOf: DesktopRefs, options: D
   };
 
   /** A window's lines: its top-levels' children, with one text budget for the window. */
-  const contentOf = (win: HelperWindow, parent: string, inDock = false) => {
+  const appendContent = (out: Line[], win: HelperWindow, winIdx: number, parent: string, inDock = false) => {
+    const tops = topsOf.get(win.xid);
+    if (!tops) return;
     const budget = { left: WINDOW_TEXT_MAX };
     const clip = intersect(win.box, screen);
-    return (topsOf.get(win.xid) ?? []).flatMap(({ tree, top }) => {
-      const ctx: Context = { tree, win, clip, underMenu: false, parent, inDock, budget, seen: new Set([top.path]) };
-      return inOrder(tree.kids.get(top.path) ?? []).flatMap((k) => render(k, 1, ctx));
-    });
+    for (let ti = 0; ti < tops.length; ti++) {
+      const { tree, top } = tops[ti] as { tree: Tree; top: HelperNode };
+      const kids = tree.kids.get(top.path);
+      if (!kids || kids.length === 0) continue;
+      const seen = new Set<string>([top.path]);
+      const ordered = inOrder(kids);
+      for (let i = 0; i < ordered.length; i++) {
+        renderInto(out, ordered[i] as HelperNode, 1, tree, win, winIdx, clip, false, parent, inDock, budget, seen);
+      }
+    }
   };
 
   const out: Line[] = [];
   // The panels first, top to bottom: they are always there.
-  const docks = windows.filter((w) => w.types.includes("dock"));
-  docks.sort((a, b) => a.box[1] - b.box[1] || a.box[0] - b.box[0]);
-  for (const dock of docks) {
-    const content = contentOf(dock, "toolbar", true);
-    if (content.length > 0) out.push({ depth: 0, role: "toolbar", name: "Panel", attrs: [] }, ...content);
+  docks.sort((a, b) => a.win.box[1] - b.win.box[1] || a.win.box[0] - b.win.box[0]);
+  for (let i = 0; i < docks.length; i++) {
+    const { win: dock, idx } = docks[i] as { win: HelperWindow; idx: number };
+    const headerIdx = out.length;
+    out.push({ depth: 0, role: "toolbar", name: "Panel", attrs: [] });
+    appendContent(out, dock, idx, "toolbar", true);
+    if (out.length === headerIdx + 1) out.pop();
   }
   // Then the windows, front to back.
-  for (let i = windows.length - 1; i >= 0; i--) {
+  for (let i = nWin - 1; i >= 0; i--) {
+    if (isDock[i] || isDesktop[i] || isTooltip[i]) continue;
     const w = windows[i] as HelperWindow;
-    if (w.types.some((t) => t === "dock" || t === "desktop" || t === "tooltip")) continue;
     const title = nameOf(w.title);
     if (w.pid !== null && browser.has(w.pid)) {
       if (!w.override) out.push({ depth: 0, role: "window", name: title, attrs: [DESKTOP_AGENT_BROWSER] });
@@ -560,17 +800,21 @@ export function desktopLook(snap: HelperSnapshot, refOf: DesktopRefs, options: D
       if (!first) continue;
       const menu = (first.tree.kids.get(first.top.path) ?? []).some((k) => MENUS.has(k.role));
       const role = menu ? "menu" : (roleOf(first.top) ?? "group");
-      const content = contentOf(w, role);
-      if (content.length === 0) continue;
-      const name = nameOf(first.top.name) || (menu ? openerOf(first.tree, w) : "");
-      out.push({ depth: 0, role, name, attrs: [] }, ...content);
+      const headerIdx = out.length;
+      const header: Line = { depth: 0, role, name: "", attrs: [] };
+      out.push(header);
+      appendContent(out, w, i, role);
+      if (out.length === headerIdx + 1) {
+        out.pop();
+        continue;
+      }
+      header.name = nameOf(first.top.name) || (menu ? openerOf(first.tree, w) : "");
       continue;
     }
     const mapped = first ? ROLES[first.top.role] : undefined;
     const role =
       mapped === "dialog" || mapped === "alertdialog" ? mapped : w.types.includes("dialog") ? "dialog" : "window";
     const name = title || (first ? nameOf(first.top.name) : "") || nameOf(w.class[1]);
-    const content = contentOf(w, role);
     const line: Line = {
       depth: 0,
       role,
@@ -585,20 +829,25 @@ export function desktopLook(snap: HelperSnapshot, refOf: DesktopRefs, options: D
         app: first?.tree.app.name || w.class[1],
       },
     };
+    const headerIdx = out.length;
+    out.push(line);
+    appendContent(out, w, i, role);
     // In front, a window with nothing read: its app keeps no tree, or didn't answer.
-    if (content.length === 0 && i >= activeAt) {
-      const app = snap.apps.find((a) => a.pid !== null && a.pid === w.pid);
+    if (out.length === headerIdx + 1 && i >= activeAt) {
+      const app = w.pid !== null ? appByPid.get(w.pid) : undefined;
       line.note = `${app?.error === "didn't answer" ? "its app didn't answer" : "nothing readable"}: find targets on the screen image`;
     }
-    out.push(line, ...content);
   }
 
   // Refs in reading order, the text, and what the runner keeps to act on them.
   const refs: DesktopLook["refs"] = {};
   const targets: DesktopLook["targets"] = {};
   const marks: BrowserCaptureMark[] = [];
-  const text = out.map((l) => {
-    const attrs = [...l.attrs];
+  const text: string[] = new Array(out.length);
+  const maxMarkArea = width * height * MARK_MAX_SHARE;
+  for (let i = 0; i < out.length; i++) {
+    const l = out[i] as Line;
+    const attrs = l.attrs;
     if (l.target) {
       const { key, ...target } = l.target;
       const ref = refOf(key);
@@ -606,7 +855,7 @@ export function desktopLook(snap: HelperSnapshot, refOf: DesktopRefs, options: D
       refs[ref] = { role: l.role, name: l.name };
       targets[ref] = { role: l.role, name: l.name, ...target };
       const [x, y, w, h] = target.box;
-      if (!WINDOW_LINES.has(l.role) && w * h > 0 && w * h <= width * height * MARK_MAX_SHARE) {
+      if (!WINDOW_LINES.has(l.role) && w * h > 0 && w * h <= maxMarkArea) {
         marks.push({
           ref,
           number: Number(ref.slice(1)),
@@ -617,8 +866,9 @@ export function desktopLook(snap: HelperSnapshot, refOf: DesktopRefs, options: D
       }
     }
     const after = l.value !== undefined ? `: ${quote(l.value)}` : l.note ? `: ${l.note}` : "";
-    return `${"  ".repeat(l.depth)}- ${l.role}${l.name ? ` ${quote(l.name)}` : ""}${attrs.length > 0 ? ` [${attrs.join(", ")}]` : ""}${after}`;
-  });
+    text[i] =
+      `${"  ".repeat(l.depth)}- ${l.role}${l.name ? ` ${quote(l.name)}` : ""}${attrs.length > 0 ? ` [${attrs.join(", ")}]` : ""}${after}`;
+  }
 
   const active = activeAt >= 0 ? (windows[activeAt] as HelperWindow) : null;
   const activeRole = active ? ROLES[topsOf.get(active.xid)?.[0]?.top.role ?? ""] : undefined;

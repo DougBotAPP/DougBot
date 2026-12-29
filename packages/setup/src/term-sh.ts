@@ -66,10 +66,31 @@ t_style() {
 t_say() {
   t_m=$1 t_s=$2
   shift 2
-  printf '%s\\n' "$*" | t_fold | while IFS= read -r t_l; do
+  t_txt=$*
+  case $t_txt in
+    *[[:cntrl:]]*) t_one=0 ;;
+    *) if [ "$T_FOLD" != 1 ] || [ "\${#t_txt}" -le $((T_COLS - 3)) ]; then t_one=1; else t_one=0; fi ;;
+  esac
+  if [ "$t_one" = 1 ]; then
+    t_l=\${t_txt% }
+    if [ -n "$C_ACC" ]; then
+      case $t_l in
+        *http://* | *https://*)
+          if t_k=$( (printf '%s\\n' "$t_l" | sed -E "s#$T_URL#$C_ACC&$C_OFF$t_s#g") 2>/dev/null); then t_l=$t_k; fi
+          ;;
+      esac
+    fi
+    if [ -z "$t_l" ]; then printf '%s\\n' "$t_m"; else printf '%s  %s%s%s\\n' "$t_m" "$t_s" "$t_l" "\${t_s:+$C_OFF}"; fi >&"$T_FD"
+    return 0
+  fi
+  printf '%s\\n' "$t_txt" | t_fold | while IFS= read -r t_l; do
     t_l=\${t_l% }
-    if [ -n "$C_ACC" ] && t_k=$( (printf '%s\\n' "$t_l" | sed -E "s#$T_URL#$C_ACC&$C_OFF$t_s#g") 2>/dev/null); then
-      t_l=$t_k
+    if [ -n "$C_ACC" ]; then
+      case $t_l in
+        *http://* | *https://*)
+          if t_k=$( (printf '%s\\n' "$t_l" | sed -E "s#$T_URL#$C_ACC&$C_OFF$t_s#g") 2>/dev/null); then t_l=$t_k; fi
+          ;;
+      esac
     fi
     if [ -z "$t_l" ]; then printf '%s\\n' "$t_m"; else printf '%s  %s%s%s\\n' "$t_m" "$t_s" "$t_l" "\${t_s:+$C_OFF}"; fi
     t_m=$T_B

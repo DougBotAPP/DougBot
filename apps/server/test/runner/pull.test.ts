@@ -188,3 +188,35 @@ test("the same path rules as write: nothing lands outside the workspace, in .git
   expect(readdirSync(outside)).toEqual([]);
   expect(existsSync(path.join(ws, "repo/.git/config"))).toBe(false);
 });
+
+test("large multi-chunk streams coalesce cleanly across the 256 KB buffer boundary and reject oversize mid-stream", async () => {
+  // 600 KB payload delivered in mixed small, empty, and >256 KB chunks.
+  const payload = Buffer.alloc(600 * 1024);
+  for (let i = 0; i < payload.length; i++) payload[i] = (i * 31 + 7) & 0xff;
+  const cuts = [0, 1024, 1024, 18 * 1024, 270 * 1024, 271 * 1024, 550 * 1024, payload.length];
+  const { ws, ctx } = workspace(async () => {
+    let idx = 0;
+    return new Response(
+      new ReadableStream({
+        pull(controller) {
+          if (idx + 1 >= cuts.length) {
+            controller.close();
+            return;
+          }
+          controller.enqueue(payload.subarray(cuts[idx] as number, cuts[idx + 1] as number));
+          idx++;
+        },
+      }),
+    );
+  });
+  const res = await handleRequest(ctx, pull({ size: payload.length, sha256: sha(payload) }), scope());
+  expect(res).toEqual({ size: payload.length, sha256: sha(payload) });
+  expect(readFileSync(path.join(ws, "in/base.zip")).equals(payload)).toBe(true);
+
+  // Oversize stream past the buffer cap fails cleanly and leaves no temporary file.
+  const { ws: ws2, ctx: ctx2 } = workspace(serves(payload));
+  expect(await errorCode(() => handleRequest(ctx2, pull({ size: 300 * 1024, sha256: undefined }), scope()))).toBe(
+    "pull_failed",
+  );
+  expect(readdirSync(path.join(ws2, "in"))).toEqual([]);
+});
