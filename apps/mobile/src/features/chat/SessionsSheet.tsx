@@ -1,5 +1,6 @@
 import { type DmTab, keys, useApi } from "@dougbot/client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { memo, useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Text as RNText, StyleSheet, View } from "react-native";
 import { DB_FONTES } from "@/brand/tokens";
@@ -12,7 +13,6 @@ import { useSheet } from "../shared/SheetHost";
 import {
   ALL_ID,
   type ChatSession,
-  type EarlierRow,
   earlierRows,
   fetchSessions,
   reopenSession,
@@ -22,6 +22,21 @@ import {
   sessionTitle,
   startSession,
 } from "./sessions";
+
+const NO_SESSIONS: readonly ChatSession[] = [];
+
+interface SessionRowModel {
+  id: string;
+  open?: string;
+  title: string;
+  sub?: string;
+}
+
+interface SessionRecapModel {
+  id: string;
+  title: string;
+  summary: SessionSummary;
+}
 
 const sessionsKey = (orgId: string, channelId: string) => ["vidro", "sessions", orgId, channelId] as const;
 
@@ -127,26 +142,56 @@ export function SessionsSheet({
     queryKey: sessionsKey(orgId, baseId),
     queryFn: () => fetchSessions(api, orgId, baseId),
   });
-  const goTo = (id: string) => sheet.close(id === channelId ? undefined : () => onOpen(id));
+  const goTo = useCallback(
+    (id: string) => sheet.close(id === channelId ? undefined : () => onOpen(id)),
+    [sheet, channelId, onOpen],
+  );
   const reopen = useReopenSession(orgId, baseId, () => goTo(baseId));
-  const earlier = earlierRows({ sessions: view.data?.sessions ?? [], tabs, baseId, channelId });
-  /** Under a session's name: its summary's line, or that it is being written or couldn't be, then the day. */
-  const subOf = (s: EarlierRow) => {
-    const day = `${when.day(s.startedAt)} · ${when.time(s.startedAt)}`;
-    const line =
-      summaryLine(s.summary, 90) ??
-      (s.summary?.status === "pending"
-        ? t("mobile.vidro.chat.sessionSummarizing")
-        : s.summary?.status === "failed"
-          ? t("mobile.vidro.chat.sessionSummaryFailed")
-          : null);
-    return line ? `${line} · ${day}` : day;
-  };
-  const titleOf = (s: ChatSession) =>
-    sessionTitle(s) ??
-    (s.id === ALL_ID
-      ? t("mobile.vidro.chat.wholeConversation")
-      : t("mobile.vidro.chat.sessionFrom", { day: when.day(s.startedAt) }));
+  const reopenMutate = reopen.mutate;
+  const viewLocal = view.data?.local;
+  const hasViewData = Boolean(view.data);
+  const handleSelect = useCallback(
+    (id: string, open?: string) => {
+      if (open) goTo(open);
+      else if (viewLocal !== undefined) reopenMutate({ id, local: viewLocal });
+    },
+    [goTo, viewLocal, reopenMutate],
+  );
+  const { rows, recaps } = useMemo(() => {
+    const earlier = earlierRows({ sessions: view.data?.sessions ?? NO_SESSIONS, tabs, baseId, channelId });
+    const nextRows: SessionRowModel[] = [];
+    const nextRecaps: SessionRecapModel[] = [];
+    for (const s of earlier) {
+      const named = sessionTitle(s);
+      const day = s.id === ALL_ID ? "" : when.day(s.startedAt);
+      const title =
+        named ??
+        (s.id === ALL_ID ? t("mobile.vidro.chat.wholeConversation") : t("mobile.vidro.chat.sessionFrom", { day }));
+      const line = summaryLine(s.summary, 90);
+      let sub: string | undefined;
+      if (s.id !== ALL_ID) {
+        const stamp = `${day} · ${when.time(s.startedAt)}`;
+        const note =
+          line ??
+          (s.summary?.status === "pending"
+            ? t("mobile.vidro.chat.sessionSummarizing")
+            : s.summary?.status === "failed"
+              ? t("mobile.vidro.chat.sessionSummaryFailed")
+              : null);
+        sub = note ? `${note} · ${stamp}` : stamp;
+      }
+      nextRows.push({
+        id: s.id,
+        ...(s.open !== undefined ? { open: s.open } : {}),
+        title,
+        ...(sub !== undefined ? { sub } : {}),
+      });
+      if (s.summary && line) {
+        nextRecaps.push({ id: s.id, title, summary: s.summary });
+      }
+    }
+    return { rows: nextRows, recaps: nextRecaps };
+  }, [view.data?.sessions, tabs, baseId, channelId, when, t]);
   return (
     <View style={styles.sheet}>
       <RNText accessibilityRole="header" style={[styles.title, { color: ink.ink }]}>
@@ -163,33 +208,31 @@ export function SessionsSheet({
             loading={view.isFetching}
           />
         </View>
-      ) : earlier.length === 0 ? (
+      ) : rows.length === 0 ? (
         <RNText style={[styles.empty, { color: ink.ink3 }]}>
           {view.isLoading ? t("mobile.vidro.chat.sessionsLoading") : t("mobile.vidro.chat.noEarlierSessions")}
         </RNText>
       ) : (
         <GlassMenu>
-          {earlier.map((s) => (
-            <GlassMenuRow
+          {rows.map((s) => (
+            <SessionRow
               key={s.id}
-              icon="chat"
-              label={titleOf(s)}
-              {...(s.id === ALL_ID ? {} : { sub: subOf(s) })}
-              disabled={reopen.isPending || (!s.open && !view.data)}
-              onPress={() => {
-                if (s.open) goTo(s.open);
-                else if (view.data) reopen.mutate({ id: s.id, local: view.data.local });
-              }}
+              id={s.id}
+              {...(s.open !== undefined ? { open: s.open } : {})}
+              title={s.title}
+              {...(s.sub !== undefined ? { sub: s.sub } : {})}
+              disabled={reopen.isPending || (!s.open && !hasViewData)}
+              onSelect={handleSelect}
             />
           ))}
         </GlassMenu>
       )}
       {/* What each earlier session left, once its summary is written: what was decided, what is open, its files. */}
-      {earlier.some((s) => summaryLine(s.summary)) ? (
+      {recaps.length > 0 ? (
         <View style={styles.recaps}>
-          {earlier.map((s) =>
-            s.summary && summaryLine(s.summary) ? <Recap key={s.id} title={titleOf(s)} summary={s.summary} /> : null,
-          )}
+          {recaps.map((r) => (
+            <Recap key={r.id} title={r.title} summary={r.summary} />
+          ))}
         </View>
       ) : null}
       {view.data?.local === true ? (
@@ -199,16 +242,47 @@ export function SessionsSheet({
   );
 }
 
+const SessionRow = memo(function SessionRow({
+  id,
+  open,
+  title,
+  sub,
+  disabled,
+  onSelect,
+}: {
+  id: string;
+  open?: string;
+  title: string;
+  sub?: string;
+  disabled: boolean;
+  onSelect: (id: string, open?: string) => void;
+}) {
+  const onPress = useCallback(() => onSelect(id, open), [onSelect, id, open]);
+  return (
+    <GlassMenuRow
+      icon="chat"
+      label={title}
+      {...(sub !== undefined ? { sub } : {})}
+      disabled={disabled}
+      onPress={onPress}
+    />
+  );
+});
+
 /** One earlier session's recap: its title, then what was decided, what is still open and its files, a few of each. */
-function Recap({ title, summary }: { title: string; summary: SessionSummary }) {
+const Recap = memo(function Recap({ title, summary }: { title: string; summary: SessionSummary }) {
   const { t } = useTranslation();
   const { scheme } = useTheme();
   const ink = glassInk(scheme);
-  const parts = [
-    { label: t("mobile.vidro.chat.sessionDecided"), items: summary.decisions },
-    { label: t("mobile.vidro.chat.sessionStillOpen"), items: openItemsOf(summary) },
-    { label: t("mobile.vidro.chat.sessionFiles"), items: summary.files },
-  ].filter((p) => p.items.length > 0);
+  const parts = useMemo(
+    () =>
+      [
+        { label: t("mobile.vidro.chat.sessionDecided"), items: summary.decisions },
+        { label: t("mobile.vidro.chat.sessionStillOpen"), items: openItemsOf(summary) },
+        { label: t("mobile.vidro.chat.sessionFiles"), items: summary.files },
+      ].filter((p) => p.items.length > 0),
+    [t, summary],
+  );
   if (parts.length === 0) return null;
   return (
     <View style={styles.recap}>
@@ -224,7 +298,7 @@ function Recap({ title, summary }: { title: string; summary: SessionSummary }) {
       ))}
     </View>
   );
-}
+});
 
 /** How many of each part a recap names before "+N". */
 const RECAP_ITEMS = 3;

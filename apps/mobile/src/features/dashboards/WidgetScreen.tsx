@@ -7,7 +7,6 @@ import {
   useWidgetLacksAi,
   type WidgetDetail,
   type WidgetSchedule,
-  type WidgetUpdate,
   type WidgetWait,
   widgetCardStatus,
   widgetWaitFix,
@@ -18,7 +17,7 @@ import { plainInline } from "@dougbot/client/lib/markdown";
 import { can } from "@dougbot/client/lib/permissions";
 import { WIDGET_LIMITS, WIDGET_SCHEDULES } from "@dougbot/ui/widgets/spec";
 import { LinearGradient } from "expo-linear-gradient";
-import { useState } from "react";
+import { memo, useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, RefreshControl, StyleSheet, TextInput, View } from "react-native";
 import { KeyboardStickyView } from "react-native-keyboard-controller";
@@ -53,10 +52,23 @@ import { useWidgetActions, useWidgetAiWay, useWidgetWords } from "./hooks";
 import { HOME } from "./logic";
 import { WidgetCard } from "./WidgetView";
 
-/** Rows of the history shown (the server keeps the latest 20). */
+/** Rows of the history shown initially (the server keeps the latest 20). */
 const HISTORY_SHOWN = 10;
+/** Rows revealed per tap on "See more". */
+const HISTORY_PAGE = 20;
 /** The longest alert condition the server takes (ADR 0135). */
 const CONDITION_MAX = 200;
+
+interface PreparedHistoryRow {
+  id: string;
+  label: string;
+  sub: string;
+  belowText: string;
+}
+
+const HistoryRow = memo(function HistoryRow({ label, sub, belowText }: Omit<PreparedHistoryRow, "id">) {
+  return <GroupedRow label={label} labelLines={2} sub={sub} belowText={belowText} />;
+});
 
 /**
  * A widget, pushed from its board (ADR 0135): the widget big, why it didn't update (with Resolve) or what its refresh
@@ -107,6 +119,7 @@ function Detail({ widget: w, refetch }: { widget: WidgetDetail; refetch: () => P
   const [alertOn, setAlertOn] = useState(w.alert.enabled);
   const [condition, setCondition] = useState(w.alert.condition);
   const [title, setTitle] = useState(w.title);
+  const [historyLimit, setHistoryLimit] = useState(HISTORY_SHOWN);
   const home = w.dashboard.kind === "home";
   // A refresh that waits stands still: Update now on it goes on now, or says why it can't.
   const waiting = widgetWaiting(w, words.now);
@@ -172,16 +185,28 @@ function Detail({ widget: w, refetch }: { widget: WidgetDetail; refetch: () => P
   const next = w.nextRunAt
     ? t("widgets.panel.next", { name: look.name, when: upcomingAt(t, i18n.language, w.nextRunAt) })
     : t("widgets.panel.noRoutine");
-  const history = w.history.slice(0, HISTORY_SHOWN);
-  const historyLabel = (u: WidgetUpdate) =>
-    u.status === "ok" ? plainInline(u.summary ?? "") || t("widgets.panel.updated") : t("widgets.status.failed");
-  const historyNote = (u: WidgetUpdate) => {
-    const notes = [
-      u.alert ? t("widgets.panel.alerted", { text: u.alert }) : null,
-      u.change ? t("widgets.panel.changed", { text: u.change }) : null,
-    ];
-    return notes.filter(Boolean).join(" · ");
-  };
+  const historyRows = useMemo<PreparedHistoryRow[]>(
+    () =>
+      w.history.slice(0, historyLimit).map((u) => {
+        const label =
+          u.status === "ok" ? plainInline(u.summary ?? "") || t("widgets.panel.updated") : t("widgets.status.failed");
+        const belowText = [
+          u.alert ? t("widgets.panel.alerted", { text: u.alert }) : null,
+          u.change ? t("widgets.panel.changed", { text: u.change }) : null,
+        ]
+          .filter(Boolean)
+          .join(" · ");
+        return {
+          id: u.id,
+          label,
+          sub: whenAt(t, i18n.language, u.at),
+          belowText,
+        };
+      }),
+    [w.history, historyLimit, t, i18n.language],
+  );
+  const hasMoreHistory = w.history.length > historyLimit;
+  const showMoreHistory = useCallback(() => setHistoryLimit((n) => n + HISTORY_PAGE), []);
   return (
     <PushedLargeTitle
       title={shown}
@@ -400,19 +425,12 @@ function Detail({ widget: w, refetch }: { widget: WidgetDetail; refetch: () => P
 
         <GroupedHeader>{t("widgets.panel.history")}</GroupedHeader>
         <GroupedList>
-          {history.length === 0 ? (
+          {historyRows.length === 0 ? (
             <GroupedRow label={t("widgets.panel.noHistory")} faint />
           ) : (
-            history.map((u) => (
-              <GroupedRow
-                key={u.id}
-                label={historyLabel(u)}
-                labelLines={2}
-                sub={whenAt(t, i18n.language, u.at)}
-                belowText={historyNote(u)}
-              />
-            ))
+            historyRows.map((u) => <HistoryRow key={u.id} label={u.label} sub={u.sub} belowText={u.belowText} />)
           )}
+          {hasMoreHistory ? <GroupedRow key="more" label={t("widgets.seeMore")} onPress={showMoreHistory} /> : null}
         </GroupedList>
 
         {w.canEdit ? (

@@ -2,8 +2,9 @@ import { useSetDougCentralColor } from "@dougbot/client";
 import type { DougCentralWorkspace } from "@dougbot/client/lib/doug-central";
 import { dougIsDimmed, dougIsLive, dougPulse } from "@dougbot/client/lib/doug-central-view";
 import { DOUG_COLORS, type DougColor } from "@dougbot/ui/brand/doug-colors";
+import { memo, useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { ScrollView, StyleSheet, View } from "react-native";
+import { FlatList, type ListRenderItemInfo, Platform, StyleSheet, View } from "react-native";
 import { haptics, Icon, PressScale, Text, useTheme, useToast } from "@/ui";
 import { GlassCard } from "@/ui/GlassCard";
 import { glassLook } from "@/ui/glass-look";
@@ -13,6 +14,8 @@ import { TILE_GAP } from "./layout";
 import { chatOpens, dougHex } from "./logic";
 import { CentralSheet, SheetTitle, useKept } from "./Sheets";
 import { dougName, pulseText } from "./words";
+
+const workspaceKey = (w: DougCentralWorkspace) => w.orgId;
 
 /**
  * Seus Dougs (docs/adr/doug-0212-doug-central.md, addendum of the phone): one card per workspace's Doug, its face in
@@ -35,39 +38,64 @@ export function Roster({
   onActions: (orgId: string) => void;
 }) {
   const { t } = useTranslation();
-  const tiles = workspaces.map((w) => (
-    <DougTile
-      key={w.orgId}
-      w={w}
-      width={layout.roster.tileWidth}
-      chosen={chatting === w.orgId}
-      onTalk={() => onTalk(w.orgId)}
-      onActions={() => onActions(w.orgId)}
-    />
-  ));
+  const tileWidth = layout.roster.tileWidth;
+  const gutter = layout.gutter;
+  const listStyle = useMemo(() => [styles.list, { marginHorizontal: -gutter }], [gutter]);
+  const listContentStyle = useMemo(() => [styles.row, { paddingHorizontal: gutter }], [gutter]);
+  const getItemLayout = useCallback(
+    (_: ArrayLike<DougCentralWorkspace> | null | undefined, index: number) => ({
+      length: tileWidth,
+      offset: gutter + (tileWidth + TILE_GAP) * index,
+      index,
+    }),
+    [tileWidth, gutter],
+  );
+  const renderTile = useCallback(
+    ({ item }: ListRenderItemInfo<DougCentralWorkspace>) => (
+      <RosterTile w={item} width={tileWidth} chosen={chatting === item.orgId} onTalk={onTalk} onActions={onActions} />
+    ),
+    [tileWidth, chatting, onTalk, onActions],
+  );
   return (
     <View accessibilityLabel={t("dougCentral.roster.label")}>
       <Text variant="eyebrow" tone="muted" style={styles.label}>
         {t("dougCentral.yourDougs", { count: workspaces.length })}
       </Text>
       {layout.roster.scroll ? (
-        <ScrollView
+        <FlatList
+          data={workspaces}
           horizontal
           showsHorizontalScrollIndicator={false}
+          keyExtractor={workspaceKey}
+          renderItem={renderTile}
+          getItemLayout={getItemLayout}
+          initialNumToRender={5}
+          maxToRenderPerBatch={5}
+          windowSize={5}
+          removeClippedSubviews={Platform.OS === "android"}
           // The row runs to the screen's edges, its first card on the page's line.
-          style={{ marginHorizontal: -layout.gutter }}
-          contentContainerStyle={[styles.row, { paddingHorizontal: layout.gutter }]}
-        >
-          {tiles}
-        </ScrollView>
+          style={listStyle}
+          contentContainerStyle={listContentStyle}
+        />
       ) : (
-        <View style={styles.grid}>{tiles}</View>
+        <View style={styles.grid}>
+          {workspaces.map((w) => (
+            <RosterTile
+              key={w.orgId}
+              w={w}
+              width={tileWidth}
+              chosen={chatting === w.orgId}
+              onTalk={onTalk}
+              onActions={onActions}
+            />
+          ))}
+        </View>
       )}
     </View>
   );
 }
 
-function DougTile({
+const RosterTile = memo(function RosterTile({
   w,
   width,
   chosen,
@@ -77,8 +105,8 @@ function DougTile({
   w: DougCentralWorkspace;
   width: number;
   chosen: boolean;
-  onTalk: () => void;
-  onActions: () => void;
+  onTalk: (orgId: string) => void;
+  onActions: (orgId: string) => void;
 }) {
   const { t } = useTranslation();
   const { colors, scheme } = useTheme();
@@ -88,13 +116,21 @@ function DougTile({
   const name = dougName(w, t("dougCentral.dougFallback"));
   const opens = chatOpens(w);
   const pulseTone = pulse.kind === "decisions" ? colors.amber : colors.muted;
+  const handleTalk = useCallback(() => onTalk(w.orgId), [onTalk, w.orgId]);
+  const handleActions = useCallback(() => onActions(w.orgId), [onActions, w.orgId]);
+  const handleLongPress = useCallback(() => {
+    haptics.medium();
+    onActions(w.orgId);
+  }, [onActions, w.orgId]);
+  const handleAccessibilityAction = useCallback(
+    (e: { nativeEvent: { actionName: string } }) =>
+      e.nativeEvent.actionName === "longpress" ? onActions(w.orgId) : onTalk(w.orgId),
+    [onActions, onTalk, w.orgId],
+  );
   return (
     <PressScale
-      onPress={opens ? onTalk : onActions}
-      onLongPress={() => {
-        haptics.medium();
-        onActions();
-      }}
+      onPress={opens ? handleTalk : handleActions}
+      onLongPress={handleLongPress}
       delayLongPress={350}
       accessibilityRole="button"
       accessibilityLabel={`${name}, ${w.name}. ${pulseText(t, pulse)}`}
@@ -104,7 +140,7 @@ function DougTile({
         { name: "activate", label: t("dougCentral.roster.talk", { workspace: w.name }) },
         { name: "longpress", label: t("dougCentral.roster.color") },
       ]}
-      onAccessibilityAction={(e) => (e.nativeEvent.actionName === "longpress" ? onActions() : onTalk())}
+      onAccessibilityAction={handleAccessibilityAction}
       style={{ width }}
     >
       <GlassCard
@@ -123,7 +159,7 @@ function DougTile({
       </GlassCard>
     </PressScale>
   );
-}
+});
 
 /**
  * A Doug's actions, from a long press on its card: talk, enter its workspace, and its color in Doug Central (the
@@ -231,6 +267,7 @@ function ActionRow({ icon, label, onPress }: { icon: "chat" | "out"; label: stri
 const styles = StyleSheet.create({
   label: { marginBottom: 8 },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: TILE_GAP },
+  list: { flexGrow: 0, flexShrink: 0 },
   row: { gap: TILE_GAP },
   tile: { paddingVertical: 12, paddingHorizontal: 8, alignItems: "center", gap: 6, minHeight: 104 },
   // A Doug that can't act now (closed, unreadable) stays in its place, quieter, never hiding the others.

@@ -13,7 +13,7 @@ import { assigneeNames, PRIORITIES } from "@dougbot/client/lib/issues";
 import { aiStateOf } from "@dougbot/client/lib/no-ai";
 import { EVERYONE } from "@dougbot/client/lib/who-sees";
 import { useLocalSearchParams, usePreventRemove } from "expo-router";
-import { useRef, useState } from "react";
+import { memo, useCallback, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -31,6 +31,53 @@ type Open = "who" | "project" | "priority" | "due" | "sees" | null;
 
 const DESCRIPTION_LIMIT = { max: FIELD_LIMITS.issueDescription };
 const close = () => goBack("/issues");
+
+interface WhoChoiceItem {
+  key: string;
+  actor: Actor;
+  label: string;
+  role: string | undefined;
+}
+
+const WhoChoiceRow = memo(function WhoChoiceRow({
+  actor,
+  label,
+  role,
+  checked,
+  onToggle,
+}: {
+  actor: Actor;
+  label: string;
+  role: string | undefined;
+  checked: boolean;
+  onToggle: (actor: Actor) => void;
+}) {
+  const onPress = useCallback(() => onToggle(actor), [onToggle, actor]);
+  return (
+    <GroupedRow
+      label={label}
+      leading={<Face who={actor} size={OPTION_ROW.face} live={false} />}
+      value={role}
+      checked={checked}
+      onPress={onPress}
+    />
+  );
+});
+
+const ProjectChoiceRow = memo(function ProjectChoiceRow({
+  id,
+  color,
+  label,
+  onSelect,
+}: {
+  id: string | null;
+  color: string | undefined;
+  label: string;
+  onSelect: (id: string | null) => void;
+}) {
+  const onPress = useCallback(() => onSelect(id), [onSelect, id]);
+  return <GroupedRow leading={<ProjectDot color={color} />} label={label} onPress={onPress} />;
+});
 
 /**
  * "Nova tarefa", a screen pushed over Tarefas (the native bar: back, the title, "Criar"): the title, a
@@ -52,10 +99,14 @@ export function NewIssueForm() {
   const columns = useIssueColumns(orgId);
   const columnLabel = useColumnLabel();
   const { column: columnId, project: fromProject } = useLocalSearchParams<{ column?: string; project?: string }>();
-  const projects = pickableProjects(useIssueProjects(orgId).data?.projects ?? []);
+  const projectsData = useIssueProjects(orgId).data?.projects;
+  const projects = useMemo(() => pickableProjects(projectsData ?? []), [projectsData]);
   const [projectId, setProjectId] = useState<string | null>(fromProject ?? null);
-  const project = projects.find((p) => p.id === projectId) ?? null;
-  const column = columnId ? columns.data?.find((c) => c.id === columnId) : undefined;
+  const project = useMemo(() => projects.find((p) => p.id === projectId) ?? null, [projects, projectId]);
+  const column = useMemo(
+    () => (columnId ? columns.data?.find((c) => c.id === columnId) : undefined),
+    [columnId, columns.data],
+  );
   const [title, setTitle] = useState("");
   const [text, setText] = useState("");
   const [who, setWho] = useState<Actor[]>([]);
@@ -74,15 +125,36 @@ export function NewIssueForm() {
       { text: t("edit.discard"), style: "destructive", onPress: repeat },
     ]);
   });
-  const toggle = (o: Exclude<Open, null>) => setOpen((v) => (v === o ? null : o));
-  const agents = dir.agents.filter((a) => a.canTalk !== false);
-  const whoName = (a: Actor | null) =>
-    !a ? t("mobile.issues.nobody") : a.type === "person" && a.id === meId ? t("mobile.issues.you") : dir.nameOf(a);
+  const toggle = useCallback((o: Exclude<Open, null>) => setOpen((v) => (v === o ? null : o)), []);
+  const whoName = useCallback(
+    (a: Actor | null) =>
+      !a ? t("mobile.issues.nobody") : a.type === "person" && a.id === meId ? t("mobile.issues.you") : dir.nameOf(a),
+    [t, meId, dir],
+  );
   const [only] = who;
   const whoRole = who.length === 1 && only?.type === "agent" ? (dir.agentById.get(only.id)?.role ?? "") : "";
   // The first agent picked starts on the task once it exists; the others it is given to only have it.
   const starter = who.find((a) => a.type === "agent");
-  const picked = (a: Actor) => who.some((w) => w.type === a.type && w.id === a.id);
+  const pickedKeys = useMemo(() => new Set(who.map((w) => `${w.type}:${w.id}`)), [who]);
+  const toggleWho = useCallback((a: Actor) => {
+    setWho((prev) =>
+      prev.some((w) => w.type === a.type && w.id === a.id)
+        ? prev.filter((w) => !(w.type === a.type && w.id === a.id))
+        : [...prev, a],
+    );
+  }, []);
+  const selectProject = useCallback((id: string | null) => {
+    setProjectId(id);
+    setOpen(null);
+  }, []);
+  const selectPriority = useCallback((k: string) => {
+    setPriority(k as IssuePriority);
+    setOpen(null);
+  }, []);
+  const selectDue = useCallback((k: string) => {
+    setDue(k as DueChoice);
+    setOpen(null);
+  }, []);
 
   const submit = () => {
     if (!ready) return;
@@ -120,10 +192,39 @@ export function NewIssueForm() {
     );
   };
 
-  const choices: Actor[] = [
-    ...agents.map((a) => ({ type: "agent" as const, id: a.id })),
-    ...(meId ? [{ type: "person" as const, id: meId }] : []),
-  ];
+  const choices = useMemo<WhoChoiceItem[]>(() => {
+    const out: WhoChoiceItem[] = [];
+    for (const a of dir.agents) {
+      if (a.canTalk === false) continue;
+      const actor: Actor = { type: "agent", id: a.id };
+      out.push({
+        key: `agent:${a.id}`,
+        actor,
+        label: whoName(actor),
+        role: dir.agentById.get(a.id)?.role ?? undefined,
+      });
+    }
+    if (meId) {
+      const actor: Actor = { type: "person", id: meId };
+      out.push({
+        key: `person:${meId}`,
+        actor,
+        label: whoName(actor),
+        role: undefined,
+      });
+    }
+    return out;
+  }, [dir, meId, whoName]);
+  const projectChoices = useMemo(
+    () => [...projects, null].filter((p) => (p?.id ?? null) !== (project?.id ?? null)),
+    [projects, project?.id],
+  );
+  const priorityItems = useMemo(() => PRIORITIES.map((p) => ({ key: p, label: t(`issues.priority.${p}`) })), [t]);
+  const dueItems = useMemo(
+    () => DUE_CHOICES.map((d) => ({ key: d, label: t(`mobile.issues.form.dueChoice.${d}`) })),
+    [t],
+  );
+  const noneProjectLabel = t("issues.projects.none");
   return (
     <View style={[styles.screen, { backgroundColor: c.grouped }]}>
       <PushedHeader
@@ -178,16 +279,14 @@ export function NewIssueForm() {
               />
               {/* Open, every choice with a check on the picked ones: a tap adds or takes one off, and it stays open. */}
               {open === "who"
-                ? choices.map((a) => (
-                    <GroupedRow
-                      key={`${a.type}:${a.id}`}
-                      label={whoName(a)}
-                      leading={<Face who={a} size={OPTION_ROW.face} live={false} />}
-                      value={a.type === "agent" ? (dir.agentById.get(a.id)?.role ?? undefined) : undefined}
-                      checked={picked(a)}
-                      onPress={() =>
-                        setWho(picked(a) ? who.filter((w) => !(w.type === a.type && w.id === a.id)) : [...who, a])
-                      }
+                ? choices.map((cItem) => (
+                    <WhoChoiceRow
+                      key={cItem.key}
+                      actor={cItem.actor}
+                      label={cItem.label}
+                      role={cItem.role}
+                      checked={pickedKeys.has(cItem.key)}
+                      onToggle={toggleWho}
                     />
                   ))
                 : null}
@@ -217,19 +316,15 @@ export function NewIssueForm() {
                 />
               ) : null}
               {open === "project"
-                ? [...projects, null]
-                    .filter((p) => (p?.id ?? null) !== (project?.id ?? null))
-                    .map((p) => (
-                      <GroupedRow
-                        key={p?.id ?? "none"}
-                        leading={<ProjectDot color={p?.color} />}
-                        label={p?.name ?? t("issues.projects.none")}
-                        onPress={() => {
-                          setProjectId(p?.id ?? null);
-                          setOpen(null);
-                        }}
-                      />
-                    ))
+                ? projectChoices.map((p) => (
+                    <ProjectChoiceRow
+                      key={p?.id ?? "none"}
+                      id={p?.id ?? null}
+                      color={p?.color}
+                      label={p?.name ?? noneProjectLabel}
+                      onSelect={selectProject}
+                    />
+                  ))
                 : null}
               <GroupedRow
                 icon="flag"
@@ -240,14 +335,7 @@ export function NewIssueForm() {
               />
               {open === "priority" ? (
                 <View style={styles.inline}>
-                  <Filters
-                    items={PRIORITIES.map((p) => ({ key: p, label: t(`issues.priority.${p}`) }))}
-                    value={priority}
-                    onChange={(k) => {
-                      setPriority(k as IssuePriority);
-                      setOpen(null);
-                    }}
-                  />
+                  <Filters items={priorityItems} value={priority} onChange={selectPriority} />
                 </View>
               ) : null}
               <GroupedRow
@@ -259,14 +347,7 @@ export function NewIssueForm() {
               />
               {open === "due" ? (
                 <View style={styles.inline}>
-                  <Filters
-                    items={DUE_CHOICES.map((d) => ({ key: d, label: t(`mobile.issues.form.dueChoice.${d}`) }))}
-                    value={due}
-                    onChange={(k) => {
-                      setDue(k as DueChoice);
-                      setOpen(null);
-                    }}
-                  />
+                  <Filters items={dueItems} value={due} onChange={selectDue} />
                 </View>
               ) : null}
               <GroupedRow

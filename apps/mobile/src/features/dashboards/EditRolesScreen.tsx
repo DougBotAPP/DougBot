@@ -1,5 +1,5 @@
-import { roleSeesBoard } from "@dougbot/client";
-import { useEffect } from "react";
+import { type OrgRole, roleSeesBoard } from "@dougbot/client";
+import { memo, useCallback, useEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -8,6 +8,33 @@ import { goBack, PushedHeader } from "../shared/parts";
 import { updateEditRoles, useEditRolesPick } from "./edit-roles";
 import { useCustomRoles } from "./hooks";
 import { toggledEditRoles } from "./logic";
+
+const EditRoleRow = memo(function EditRoleRow({
+  role,
+  sees,
+  checked,
+  cantSeeText,
+  onToggle,
+}: {
+  role: OrgRole;
+  sees: boolean;
+  checked: boolean;
+  cantSeeText: string;
+  onToggle: (roleId: string) => void;
+}) {
+  const onPress = useCallback(() => onToggle(role.id), [onToggle, role.id]);
+  return (
+    <GroupedRow
+      leading={<RoleMark color={role.color} icon={role.icon} size={22} />}
+      label={role.name}
+      {...(sees ? {} : { sub: cantSeeText })}
+      checked={checked}
+      faint={!sees}
+      disabled={!sees}
+      onPress={onPress}
+    />
+  );
+});
 
 /**
  * "Who edits › Some roles…", pushed over Share or New dashboard (ADR 0135 §8): the workspace's roles to check; people
@@ -24,6 +51,18 @@ export function EditRolesScreen() {
   useEffect(() => {
     if (!pick) goBack();
   }, [pick]);
+  const editRoleSet = useMemo(() => new Set(pick?.editRoleIds ?? []), [pick?.editRoleIds]);
+  const visibleRoleSet = useMemo(
+    () => (pick?.audience === "roles" ? new Set(pick.roleIds) : null),
+    [pick?.audience, pick?.roleIds],
+  );
+  const editRoleIdsRef = useRef<string[] | null>(null);
+  editRoleIdsRef.current = pick?.editRoleIds ?? null;
+  const handleToggle = useCallback((roleId: string) => {
+    const ids = editRoleIdsRef.current;
+    if (ids) updateEditRoles(toggledEditRoles(ids, roleId));
+  }, []);
+  const cantSeeText = t("dashboards.edit.cantSee");
   return (
     <View style={[styles.screen, { backgroundColor: c.grouped }]}>
       <PushedHeader
@@ -48,17 +87,15 @@ export function EditRolesScreen() {
             </GroupedHeader>
             <GroupedList>
               {roles.map((r) => {
-                const sees = roleSeesBoard(pick, r.id);
+                const sees = visibleRoleSet !== null ? visibleRoleSet.has(r.id) : roleSeesBoard(pick, r.id);
                 return (
-                  <GroupedRow
+                  <EditRoleRow
                     key={r.id}
-                    leading={<RoleMark color={r.color} icon={r.icon} size={22} />}
-                    label={r.name}
-                    {...(sees ? {} : { sub: t("dashboards.edit.cantSee") })}
-                    checked={pick.editRoleIds.includes(r.id)}
-                    faint={!sees}
-                    disabled={!sees}
-                    onPress={() => updateEditRoles(toggledEditRoles(pick.editRoleIds, r.id))}
+                    role={r}
+                    sees={sees}
+                    checked={editRoleSet.has(r.id)}
+                    cantSeeText={cantSeeText}
+                    onToggle={handleToggle}
                   />
                 );
               })}
