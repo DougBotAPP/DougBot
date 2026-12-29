@@ -104,6 +104,8 @@ function onSignIn(
   return programmerOf({ brain: kind, model, account: signIn.id, effort: null });
 }
 
+type SignInResult = Awaited<ReturnType<typeof signInFor>>;
+
 /**
  * Who programs when nobody picked: Claude Code where the computer has it (then Codex, then the agent), as always; but
  * where that CLI has nothing to sign in with for this agent, the agent's own AI, which does.
@@ -113,10 +115,12 @@ export async function defaultProgrammer(
   agent: Agent,
   machine: MachineRow | null,
   executor: MissionExecutor,
+  prechecked?: Partial<Record<"claude_code" | "codex", SignInResult>>,
 ): Promise<MissionProgrammer> {
   if (executor === "agent" || !machine) return executorAlone(executor);
   const kind = KIND_OF[executor];
-  const signIn = await signInFor(db, agent, machine, kind);
+  const signIn =
+    prechecked && kind in prechecked ? (prechecked[kind] ?? null) : await signInFor(db, agent, machine, kind);
   if (signIn) return onSignIn(agent, kind, signIn);
   const own = brainOf(agent.brain);
   if (own === kind) return executorAlone(executor);
@@ -175,26 +179,35 @@ export async function missionAiSummaries(db: Database, rows: readonly Pick<Missi
     }),
   );
   const accounts = [...new Set([...picked.values()].flatMap(({ ai }) => (ai.account ? [ai.account] : [])))];
-  const { machineAccounts } = schema;
-  const providers = new Map(
-    accounts.length
-      ? (
-          await db
-            .select({ id: machineAccounts.id, provider: machineAccounts.provider })
-            .from(machineAccounts)
-            .where(inArray(machineAccounts.id, accounts))
-        ).map((a) => [a.id, a.provider] as const)
-      : [],
-  );
-  const makers = new Map<string, string | null>();
+  const modelPairs = new Map<string, { orgId: string; model: string }>();
   for (const { ai, orgId } of picked.values()) {
-    if (ai.brain !== "model" || !ai.model || isAutoModel(ai.model) || makers.has(ai.model)) continue;
-    makers.set(ai.model, (await modelInfoFor(db, ai.model, orgId).catch(() => null))?.provider ?? null);
+    if (ai.brain !== "model" || !ai.model || isAutoModel(ai.model)) continue;
+    const key = `${orgId}\0${ai.model}`;
+    if (!modelPairs.has(key)) modelPairs.set(key, { orgId, model: ai.model });
   }
+  const { machineAccounts } = schema;
+  const [accountRows, modelEntries] = await Promise.all([
+    accounts.length
+      ? db
+          .select({ id: machineAccounts.id, provider: machineAccounts.provider })
+          .from(machineAccounts)
+          .where(inArray(machineAccounts.id, accounts))
+      : Promise.resolve([]),
+    Promise.all(
+      [...modelPairs.entries()].map(
+        async ([key, { orgId, model }]) =>
+          [key, (await modelInfoFor(db, model, orgId).catch(() => null))?.provider ?? null] as const,
+      ),
+    ),
+  ]);
+  const providers = new Map(accountRows.map((a) => [a.id, a.provider] as const));
+  const makers = new Map<string, string | null>(modelEntries);
   return (row: Pick<MissionRow, "id">): MissionAiSummary | null => {
-    const ai = picked.get(row.id)?.ai;
-    if (!ai) return null;
-    const provider = ai.brain === "model" ? makers.get(ai.model ?? "") : ai.account && providers.get(ai.account);
+    const entry = picked.get(row.id);
+    if (!entry) return null;
+    const { ai, orgId } = entry;
+    const provider =
+      ai.brain === "model" ? makers.get(`${orgId}\0${ai.model ?? ""}`) : ai.account && providers.get(ai.account);
     return { brain: ai.brain, model: ai.model, provider: provider || null };
   };
 }
@@ -215,25 +228,54 @@ export async function getMissionAi(
   missionId?: string | null,
 ): Promise<MissionAiView> {
   const { db } = deps;
-  const membership = await requirePermission(db, userId, orgId, "assign_work");
-  const mission = missionId ? (await requireMission(deps, userId, orgId, missionId)).mission : null;
-  const agent = await getAgent(db, orgId, mission?.agentId ?? agentId);
+  let membership: Membership;
+  let mission: MissionRow | null;
+  let agent: Agent | null;
+  if (missionId) {
+    const [permRes, missionRes] = await Promise.allSettled([
+      requirePermission(db, userId, orgId, "assign_work"),
+      requireMission(deps, userId, orgId, missionId),
+    ]);
+    if (permRes.status === "rejected") throw permRes.reason;
+    if (missionRes.status === "rejected") throw missionRes.reason;
+    membership = permRes.value;
+    mission = missionRes.value.mission;
+    agent = await getAgent(db, orgId, mission.agentId);
+  } else {
+    [membership, agent] = await Promise.all([
+      requirePermission(db, userId, orgId, "assign_work"),
+      getAgent(db, orgId, agentId),
+    ]);
+    mission = null;
+  }
   if (!agent || agent.archivedAt) throw new NotFoundError("Agent not found");
   const fullAccess = ownsOrManagesAgent(agent, userId, membership);
   const machine = await machineOfAgent(db, orgId, agent.machineId);
   const available = machine ? missionExecutors(machine).available : [];
-  const [full, signIns] = await Promise.all([
+  const start: MissionExecutor = available.includes("claude")
+    ? "claude"
+    : available.includes("codex")
+      ? "codex"
+      : "agent";
+  const [full, signInPairs, fullDefaultNow] = await Promise.all([
     fullAccess ? getAgentBrain({ db }, userId, orgId, agent.id) : restrictedBaseView(db, userId, orgId, agent),
     // Someone else's agent: Claude Code and Codex by name alone, where they sign in for it.
     fullAccess || !machine
-      ? []
+      ? ([] as (readonly ["claude_code" | "codex", SignInResult])[])
       : Promise.all(
-          (["claude", "codex"] as const).map(async (e) =>
-            available.includes(e) && (await signInFor(db, agent, machine, KIND_OF[e])) ? KIND_OF[e] : null,
+          (["claude", "codex"] as const).map(
+            async (e) =>
+              [KIND_OF[e], available.includes(e) ? await signInFor(db, agent, machine, KIND_OF[e]) : null] as const,
           ),
         ),
+    fullAccess && !mission ? defaultProgrammer(db, agent, machine, start) : Promise.resolve(null),
   ]);
-  const offered = new Set<string | null>(signIns);
+  const prechecked: Partial<Record<"claude_code" | "codex", SignInResult>> = {};
+  const offered = new Set<string>();
+  for (const [kind, signIn] of signInPairs) {
+    prechecked[kind] = signIn;
+    if (signIn) offered.add(kind);
+  }
   const base: AgentBrainView = fullAccess
     ? full
     : {
@@ -243,11 +285,6 @@ export async function getMissionAi(
           offered.has(o.kind) ? o : (full.options.find((x) => x.kind === o.kind) ?? o),
         ),
       };
-  const start: MissionExecutor = available.includes("claude")
-    ? "claude"
-    : available.includes("codex")
-      ? "codex"
-      : "agent";
   const now: MissionProgrammer = mission
     ? {
         executor: mission.executor as MissionExecutor,
@@ -255,7 +292,7 @@ export async function getMissionAi(
         brain: isBrainKind(mission.brain) ? mission.brain : null,
         brainModel: mission.brainModel,
       }
-    : await defaultProgrammer(db, agent, machine, start);
+    : (fullDefaultNow ?? (await defaultProgrammer(db, agent, machine, start, prechecked)));
   const thinker = routineThinker(agent, now.ai);
   const brain = now.ai?.brain ?? missionBrain(now).brain;
   const own = brainOf(thinker.brain) === brain;

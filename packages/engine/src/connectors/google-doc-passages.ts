@@ -1,5 +1,8 @@
+import { and, type Database, eq, inArray, schema } from "@dougbot/db";
+import { caches, cachesEnabled } from "../cache";
 import { ConflictError, ForbiddenError } from "../errors";
-import { grantedScopeKeys } from "../tools/scopes";
+import { isRightHand, RIGHT_HAND_GRANTS } from "../right-hand";
+import { grantKey } from "../tools/scopes";
 import { mayUseDocTool, personDocsConnections } from "./composio-docs";
 import {
   conversationAgents,
@@ -48,13 +51,61 @@ interface Chosen {
   note: string;
 }
 
+/** Batch-loads granted scope keys for agents, reusing warm `caches.scopes` entries when caches are enabled. */
+async function loadAgentGrantSets(db: Database, orgId: string, agentIds: string[]): Promise<Map<string, Set<string>>> {
+  const result = new Map<string, Set<string>>();
+  if (agentIds.length === 0) return result;
+  const canCache = cachesEnabled() && !("rollback" in db);
+  const missing: string[] = [];
+  for (const id of agentIds) {
+    const cached = canCache ? (caches.scopes.get(`${orgId}:${id}`) as Set<string> | undefined) : undefined;
+    if (cached) result.set(id, cached);
+    else missing.push(id);
+  }
+  if (missing.length > 0) {
+    const [scopeRows, agentRows] = await Promise.all([
+      db
+        .select({
+          agentId: schema.agentScopes.agentId,
+          connectionId: schema.agentScopes.connectionId,
+          scope: schema.agentScopes.scope,
+        })
+        .from(schema.agentScopes)
+        .where(and(eq(schema.agentScopes.orgId, orgId), inArray(schema.agentScopes.agentId, missing))),
+      db
+        .select({ id: schema.agents.id, builtin: schema.agents.builtin })
+        .from(schema.agents)
+        .where(and(eq(schema.agents.orgId, orgId), inArray(schema.agents.id, missing))),
+    ]);
+    for (const id of missing) result.set(id, new Set());
+    for (const r of scopeRows) {
+      result.get(r.agentId)?.add(grantKey(r.connectionId, r.scope));
+    }
+    for (const a of agentRows) {
+      if (isRightHand(a)) {
+        const keys = result.get(a.id);
+        if (keys) for (const scope of RIGHT_HAND_GRANTS) keys.add(grantKey(null, scope));
+      }
+    }
+  }
+  return result;
+}
+
 /** No clipboard input on either route. Re-authorize, re-read and derive the excerpt from Google on submit. */
 async function passages(deps: ViewDeps, who: DocWho, place: DocPlace, chosen?: Chosen) {
-  const { agents } = await conversationAgents(deps, who, place);
-  const accounts = await personDocsConnections(deps.db, who.actorId, who.orgId, deps);
-  const grants = await Promise.all(
-    agents.map(async ({ id, name }) => ({ id, name, keys: await grantedScopeKeys(deps.db, who.orgId, id) })),
+  const [{ agents }, accounts] = await Promise.all([
+    conversationAgents(deps, who, place),
+    personDocsConnections(deps.db, who.actorId, who.orgId, deps),
+  ]);
+  if (!agents.length || !accounts.length) {
+    throw new ForbiddenError("No editor in this conversation", "google_doc.no_editor");
+  }
+  const grantMap = await loadAgentGrantSets(
+    deps.db,
+    who.orgId,
+    agents.map((a) => a.id),
   );
+  const grants = agents.map(({ id, name }) => ({ id, name, keys: grantMap.get(id) ?? new Set<string>() }));
   const eligible = accounts
     .map((account) => ({
       account,

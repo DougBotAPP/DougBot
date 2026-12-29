@@ -487,16 +487,21 @@ export function createArtifactToolSource(
       },
       async execute(input, ctx) {
         try {
+          const actor = actorOf(ctx);
           const since = str(input.since) ? new Date(str(input.since)) : undefined;
+          const [at, requester, call] = await Promise.all([
+            typeof input.folder === "string"
+              ? folderAtPath(deps, actor, ctx.orgId, input.folder, { create: false })
+              : Promise.resolve(undefined),
+            input.visibleToRequester === false ? Promise.resolve(null) : personBehindCall(ctx),
+            meetingScopeOf(ctx),
+          ]);
           let folder: { id: string | null; deep?: boolean } | undefined;
           if (typeof input.folder === "string") {
-            const at = await folderAtPath(deps, actorOf(ctx), ctx.orgId, input.folder, { create: false });
             if (!at) return { content: `No folder "${input.folder}". See drive_folders for the folders there are.` };
             folder = { id: at.id, deep: at.id !== null };
           }
-          const requester = input.visibleToRequester === false ? null : await personBehindCall(ctx);
-          const call = await meetingScopeOf(ctx);
-          const found = await listArtifacts(deps.db, actorOf(ctx), ctx.orgId, {
+          const found = await listArtifacts(deps.db, actor, ctx.orgId, {
             q: str(input.query) || undefined,
             kind: (input.kind as ArtifactKind | undefined) ?? undefined,
             author: input.createdByMe === true ? { type: "agent", id: ctx.agentId } : undefined,
@@ -521,8 +526,11 @@ export function createArtifactToolSource(
                 "No Drive files found (Drive only; for local workspace files/folders, use list_files). Conversations you aren't in aren't listed: if the person gave a Drive file elsewhere, ask them to attach it here.",
             };
           }
-          const names = await artifactOrigins(deps.db, ctx.orgId, list);
-          const paths = folderPaths(await listFolders(deps.db, actorOf(ctx), ctx.orgId));
+          const [names, folders] = await Promise.all([
+            artifactOrigins(deps.db, ctx.orgId, list),
+            listFolders(deps.db, actor, ctx.orgId),
+          ]);
+          const paths = folderPaths(folders);
           const lines = list.map((a) => {
             const here = a.channelId === ctx.channelId ? "here" : names.origin(a);
             const when = a.updatedAt.slice(0, 10);
@@ -552,7 +560,9 @@ export function createArtifactToolSource(
           const actor = actorOf(ctx);
           const [folders, counts] = await Promise.all([
             listFolders(deps.db, actor, ctx.orgId),
-            countByFolder(deps.db, actor, ctx.orgId, { requesterUserId: await personBehindCall(ctx) }),
+            personBehindCall(ctx).then((requesterUserId) =>
+              countByFolder(deps.db, actor, ctx.orgId, { requesterUserId }),
+            ),
           ]);
           const paths = folderPaths(folders);
           const lines = folders

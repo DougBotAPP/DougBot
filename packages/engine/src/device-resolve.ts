@@ -759,7 +759,13 @@ export async function devicesForRequester(
   const requester = await deviceRequester(ctx);
   if (!requester) return { text: "" };
   // Someone no longer in the workspace sees no devices.
-  const all = await listDevices(ctx.db, ctx.orgId, requester).catch(() => null);
+  const [all, details, tabLink] = await Promise.all([
+    listDevices(ctx.db, ctx.orgId, requester).catch(() => null),
+    machineDetails(ctx.db, ctx.orgId, options).catch(
+      () => new Map<string, { off: string; controls: string; disks: string }>(),
+    ),
+    tabLinkOf(ctx.db, ctx.orgId, requester).catch(() => null),
+  ]);
   if (!all) return { text: "" };
   const { devices } = all;
   const people = await firstNames(ctx.db, [
@@ -768,10 +774,6 @@ export async function devicesForRequester(
     ...devices.flatMap((d) => d.phones.map((p) => (p.status.kind === "in_use" ? p.status.userId : null))),
   ]);
   const forWhom = people.get(requester) ?? "the person you work for";
-  const details = await machineDetails(ctx.db, ctx.orgId, options).catch(
-    () => new Map<string, { off: string; controls: string; disks: string }>(),
-  );
-  const tabLink = await tabLinkOf(ctx.db, ctx.orgId, requester).catch(() => null);
   const personalBrowserLine = tabLink
     ? `Personal browser (${forWhom}'s own Chrome via extension panel): connected — use person_browser_* for their open browser tab (not browser_* or desktop_*).`
     : `Personal browser (${forWhom}'s own Chrome via extension panel): disconnected — to read or operate their personal browser tab, ask them to open the DougBot Chrome extension side panel beside the tab (do not use browser_* or desktop_read instead).`;

@@ -118,16 +118,20 @@ export function normalizeDatabasePolicy(input: DatabasePolicy): DatabasePolicy {
 
 /** `GET …/agents/{agentId}/databases`: one entry per connected database. */
 export async function getAgentDatabases(db: Database, actorId: string, orgId: string, agentId: string) {
-  await requirePermission(db, actorId, orgId, "read");
-  const agent = await getAgent(db, orgId, agentId);
+  const [, agent, connections] = await Promise.all([
+    requirePermission(db, actorId, orgId, "read"),
+    getAgent(db, orgId, agentId),
+    orgDbConnections(db, orgId),
+  ]);
   if (!agent) throw new NotFoundError("Agent not found");
-  const connections = await orgDbConnections(db, orgId);
-  const grants = await dbGrants(
-    db,
-    orgId,
-    connections.map((c) => c.id),
-  );
-  const policies = await agentDatabasePolicies(db, orgId, agentId, connections);
+  const [grants, policies] = await Promise.all([
+    dbGrants(
+      db,
+      orgId,
+      connections.map((c) => c.id),
+    ),
+    agentDatabasePolicies(db, orgId, agentId, connections),
+  ]);
   return connections.map(
     (c): AgentDatabase => ({
       connectionId: c.id,
@@ -149,8 +153,11 @@ export async function setAgentDatabase(
   connectionId: string,
   input: { level: DatabaseLevel; policy: DatabasePolicy },
 ): Promise<AgentDatabase> {
-  await requireAgentManager(db, actorId, orgId, agentId);
-  const connection = (await orgDbConnections(db, orgId)).find((c) => c.id === connectionId);
+  const [, connections] = await Promise.all([
+    requireAgentManager(db, actorId, orgId, agentId),
+    orgDbConnections(db, orgId),
+  ]);
+  const connection = connections.find((c) => c.id === connectionId);
   if (!connection) throw new NotFoundError("Database not found", "database.not_found");
   const policy = normalizeDatabasePolicy(input.policy);
   caches.scopes.delete(`${orgId}:${agentId}`);

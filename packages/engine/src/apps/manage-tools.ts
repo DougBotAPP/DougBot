@@ -1,4 +1,4 @@
-import { and, eq, gte, schema, sql } from "@dougbot/db";
+import { and, eq, gte, isNull, or, schema, sql } from "@dougbot/db";
 import { z } from "zod";
 import {
   type Agent,
@@ -11,7 +11,7 @@ import {
   updateAgent,
 } from "../agents";
 import { AGENT_LOOK, setAgentAppearance } from "../appearance";
-import { listsAgentTo } from "../audience";
+import { ACCESS_COLUMNS, listsAgentTo } from "../audience";
 import { recordAudit } from "../audit";
 import { actingFor } from "../audit-chain";
 import { createChannel, listChannels } from "../channels";
@@ -20,7 +20,7 @@ import { ConflictError, TooManyError, ValidationError } from "../errors";
 import { handleFromName } from "../imports";
 import { publishMachineAgentsChanged } from "../machines";
 import { notifyAppCreated } from "../notification-producers";
-import { getMembership } from "../organizations";
+import { getMembership, requirePermission } from "../organizations";
 import { createRoutine, listRoutines } from "../routines";
 import {
   listSkills,
@@ -35,7 +35,8 @@ import type { AppPrincipal } from "./grants";
 import { type AppsToolDeps, cleanUntrusted, type RegisterTool } from "./tools";
 import { appsUrls } from "./urls";
 
-const { auditLog } = schema;
+const { agents: agentsTable, auditLog } = schema;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * The tools an import needs (ADR 0119 addendum): an AI app moves the person's agents, instructions, skills, routines
@@ -131,10 +132,26 @@ export function registerManageTools(deps: AppsToolDeps, p: AppPrincipal, tool: R
 
   const resolveAgent = async (ref: string) => {
     const handle = ref.replace(/^@/, "").toLowerCase();
-    const agent = (await listAgents(deps.db, p.userId, p.orgId)).find(
-      (a) => a.id === ref || a.handle.toLowerCase() === handle,
-    );
-    if (!agent)
+    const match = UUID_RE.test(ref)
+      ? or(eq(agentsTable.id, ref), sql`lower(${agentsTable.handle}) = ${handle}`)
+      : sql`lower(${agentsTable.handle}) = ${handle}`;
+    const [membership, [agent]] = await Promise.all([
+      requirePermission(deps.db, p.userId, p.orgId, "read"),
+      deps.db
+        .select({
+          id: agentsTable.id,
+          name: agentsTable.name,
+          handle: agentsTable.handle,
+          appearance: agentsTable.appearance,
+          ...ACCESS_COLUMNS,
+        })
+        .from(agentsTable)
+        .where(
+          and(eq(agentsTable.orgId, p.orgId), isNull(agentsTable.archivedAt), isNull(agentsTable.deletedAt), match),
+        )
+        .limit(1),
+    ]);
+    if (!agent || !listsAgentTo(agent, p.userId, membership))
       throw new ValidationError(`No agent "${ref}" in this workspace. import_summary lists the agents and their ids.`);
     return agent;
   };

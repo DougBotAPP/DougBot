@@ -182,11 +182,13 @@ export async function setAgentAppearance(
   appearance: AppearanceInput | null,
   options: { pubsub?: PubSub; checked?: boolean; onResult?: (res: { changed: boolean }) => void } = {},
 ): Promise<Agent> {
-  const membership = options.checked ? null : await requirePermission(db, actorId, orgId, "read");
-  const [agent] = await db
-    .select()
-    .from(agents)
-    .where(and(eq(agents.id, agentId), eq(agents.orgId, orgId), isNull(agents.deletedAt)));
+  const [membership, [agent]] = await Promise.all([
+    options.checked ? Promise.resolve(null) : requirePermission(db, actorId, orgId, "read"),
+    db
+      .select()
+      .from(agents)
+      .where(and(eq(agents.id, agentId), eq(agents.orgId, orgId), isNull(agents.deletedAt))),
+  ]);
   if (!agent || agent.archivedAt) throw new NotFoundError("Agent not found");
   if (!options.checked && !ownsOrManagesAgent(agent, actorId, membership)) {
     throw new ForbiddenError("Only the agent's owner or an admin can change its look");
@@ -203,14 +205,16 @@ export async function setAgentAppearance(
     .returning();
   if (!updated) throw new NotFoundError("Agent not found");
   caches.agents.delete(`${orgId}:${agentId}`);
-  await recordAudit(db, {
-    orgId,
-    ...actingFor(actorId),
-    action: "agent.appearance_changed",
-    target: { type: "agent", id: agentId },
-    details: { from: agent.appearance, to: look },
-  });
-  await publishAgentsChanged(options.pubsub, orgId);
+  await Promise.all([
+    recordAudit(db, {
+      orgId,
+      ...actingFor(actorId),
+      action: "agent.appearance_changed",
+      target: { type: "agent", id: agentId },
+      details: { from: agent.appearance, to: look },
+    }),
+    publishAgentsChanged(options.pubsub, orgId),
+  ]);
   options.onResult?.({ changed: true });
   return updated;
 }
@@ -236,8 +240,10 @@ export const agentPhotoUrl = (orgId: string, agentId: string, file: string) =>
 
 /** The agent, when `actorId` may change its look: its owner or who manages agents (`setAgentAppearance`'s rule). */
 export async function lookEditableAgent(db: Database, actorId: string, orgId: string, agentId: string) {
-  const membership = await requirePermission(db, actorId, orgId, "read");
-  const agent = await getAgent(db, orgId, agentId);
+  const [membership, agent] = await Promise.all([
+    requirePermission(db, actorId, orgId, "read"),
+    getAgent(db, orgId, agentId),
+  ]);
   if (!agent || agent.archivedAt) throw new NotFoundError("Agent not found");
   if (!ownsOrManagesAgent(agent, actorId, membership)) {
     throw new ForbiddenError("Only the agent's owner or an admin can change its look");
@@ -285,10 +291,12 @@ export async function removeStoredMoods(
   agentId: string,
   moods: Record<string, string | undefined> | null | undefined,
 ) {
-  for (const url of Object.values(moods ?? {})) {
-    const file = agentPictureFile(orgId, agentId, url);
-    if (file) await blobs.delete(agentPhotoKey(orgId, agentId, file)).catch(() => undefined);
-  }
+  await Promise.all(
+    Object.values(moods ?? {}).map((url) => {
+      const file = agentPictureFile(orgId, agentId, url);
+      return file ? blobs.delete(agentPhotoKey(orgId, agentId, file)).catch(() => undefined) : null;
+    }),
+  );
 }
 
 /**
@@ -313,15 +321,17 @@ export async function setAgentPhoto(
     .set({ photo, photoMoods: photo === agent.photo ? agent.photoMoods : null, updatedAt: new Date() })
     .where(and(eq(agents.id, agentId), eq(agents.orgId, orgId)));
   caches.agents.delete(`${orgId}:${agentId}`);
-  await removeStoredAgentPhoto(deps.blobs, orgId, agentId, agent.photo, file);
-  if (photo !== agent.photo) await removeStoredMoods(deps.blobs, orgId, agentId, agent.photoMoods);
-  await recordAudit(deps.db, {
-    orgId,
-    ...actingFor(actorId),
-    action: "agent.photo_changed",
-    target: { type: "agent", id: agentId },
-  });
-  await publishAgentsChanged(deps.pubsub, orgId);
+  await Promise.all([
+    removeStoredAgentPhoto(deps.blobs, orgId, agentId, agent.photo, file),
+    photo !== agent.photo ? removeStoredMoods(deps.blobs, orgId, agentId, agent.photoMoods) : null,
+    recordAudit(deps.db, {
+      orgId,
+      ...actingFor(actorId),
+      action: "agent.photo_changed",
+      target: { type: "agent", id: agentId },
+    }),
+    publishAgentsChanged(deps.pubsub, orgId),
+  ]);
   return { photo };
 }
 
@@ -338,15 +348,17 @@ export async function removeAgentPhoto(
     .set({ photo: null, photoMoods: null, updatedAt: new Date() })
     .where(and(eq(agents.id, agentId), eq(agents.orgId, orgId)));
   caches.agents.delete(`${orgId}:${agentId}`);
-  await removeStoredAgentPhoto(deps.blobs, orgId, agentId, agent.photo, null);
-  await removeStoredMoods(deps.blobs, orgId, agentId, agent.photoMoods);
-  await recordAudit(deps.db, {
-    orgId,
-    ...actingFor(actorId),
-    action: "agent.photo_removed",
-    target: { type: "agent", id: agentId },
-  });
-  await publishAgentsChanged(deps.pubsub, orgId);
+  await Promise.all([
+    removeStoredAgentPhoto(deps.blobs, orgId, agentId, agent.photo, null),
+    removeStoredMoods(deps.blobs, orgId, agentId, agent.photoMoods),
+    recordAudit(deps.db, {
+      orgId,
+      ...actingFor(actorId),
+      action: "agent.photo_removed",
+      target: { type: "agent", id: agentId },
+    }),
+    publishAgentsChanged(deps.pubsub, orgId),
+  ]);
 }
 
 /**
@@ -362,12 +374,15 @@ export async function agentPhotoFile(
 ) {
   if (!PHOTO_FILE.test(file) || !/^[0-9a-f-]{36}$/i.test(agentId) || !/^[0-9a-f-]{36}$/i.test(orgId))
     throw new NotFoundError("Not found");
-  if (!(await getMembership(deps.db, viewerId, orgId))) throw new NotFoundError("Not found");
-  const [agent] = await deps.db
-    .select({ id: agents.id })
-    .from(agents)
-    .where(and(eq(agents.id, agentId), eq(agents.orgId, orgId)));
-  if (!agent) throw new NotFoundError("Not found");
+  const [membership, [agent]] = await Promise.all([
+    getMembership(deps.db, viewerId, orgId),
+    deps.db
+      .select({ id: agents.id })
+      .from(agents)
+      .where(and(eq(agents.id, agentId), eq(agents.orgId, orgId)))
+      .limit(1),
+  ]);
+  if (!membership || !agent) throw new NotFoundError("Not found");
   const object = await deps.blobs.get(agentPhotoKey(orgId, agentId, file));
   if (!object) throw new NotFoundError("Not found");
   return object;
@@ -387,8 +402,10 @@ export async function setAgentVoice(
   voice: string | null,
   options: { pubsub?: PubSub; engine?: "gpt-live" | "house" | "gemini" } = {},
 ): Promise<Agent> {
-  const membership = await requirePermission(db, actorId, orgId, "read");
-  const agent = await getAgent(db, orgId, agentId);
+  const [membership, agent] = await Promise.all([
+    requirePermission(db, actorId, orgId, "read"),
+    getAgent(db, orgId, agentId),
+  ]);
   if (!agent || agent.archivedAt) throw new NotFoundError("Agent not found");
   if (!ownsOrManagesAgent(agent, actorId, membership)) {
     throw new ForbiddenError("Only the agent's owner or an admin can change its voice");
@@ -406,18 +423,20 @@ export async function setAgentVoice(
   if (!updated) throw new NotFoundError("Agent not found");
   caches.agents.delete(`${orgId}:${agentId}`);
   caches.agents.delete(`${orgId}:team`);
-  await recordAudit(db, {
-    orgId,
-    ...actingFor(actorId),
-    action: "agent.voice_changed",
-    target: { type: "agent", id: agentId },
-    details: {
-      from: engine === "house" ? agent.houseVoice : engine === "gemini" ? agent.geminiVoice : agent.voice,
-      to: voice,
-      engine,
-    },
-  });
-  await publishAgentsChanged(options.pubsub, orgId);
+  await Promise.all([
+    recordAudit(db, {
+      orgId,
+      ...actingFor(actorId),
+      action: "agent.voice_changed",
+      target: { type: "agent", id: agentId },
+      details: {
+        from: engine === "house" ? agent.houseVoice : engine === "gemini" ? agent.geminiVoice : agent.voice,
+        to: voice,
+        engine,
+      },
+    }),
+    publishAgentsChanged(options.pubsub, orgId),
+  ]);
   return updated;
 }
 
@@ -433,8 +452,10 @@ export async function setAgentCallNotes(
   notes: string | null,
   options: { pubsub?: PubSub } = {},
 ): Promise<Agent> {
-  const membership = await requirePermission(db, actorId, orgId, "read");
-  const agent = await getAgent(db, orgId, agentId);
+  const [membership, agent] = await Promise.all([
+    requirePermission(db, actorId, orgId, "read"),
+    getAgent(db, orgId, agentId),
+  ]);
   if (!agent || agent.archivedAt) throw new NotFoundError("Agent not found");
   if (!ownsOrManagesAgent(agent, actorId, membership)) {
     throw new ForbiddenError("Only the agent's owner or an admin can change how it behaves on calls");
@@ -448,12 +469,14 @@ export async function setAgentCallNotes(
   if (!updated) throw new NotFoundError("Agent not found");
   caches.agents.delete(`${orgId}:${agentId}`);
   caches.agents.delete(`${orgId}:team`);
-  await recordAudit(db, {
-    orgId,
-    ...actingFor(actorId),
-    action: "agent.call_notes_changed",
-    target: { type: "agent", id: agentId },
-  });
-  await publishAgentsChanged(options.pubsub, orgId);
+  await Promise.all([
+    recordAudit(db, {
+      orgId,
+      ...actingFor(actorId),
+      action: "agent.call_notes_changed",
+      target: { type: "agent", id: agentId },
+    }),
+    publishAgentsChanged(options.pubsub, orgId),
+  ]);
   return updated;
 }

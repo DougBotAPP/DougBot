@@ -52,18 +52,37 @@ export async function providerDataFlows(
     .groupBy(month, usageRecords.provider, usageRecords.agentId);
   const agentIds = [...new Set(rows.flatMap((r) => r.agentId ?? []))];
   const reach = await loadAgentReach(db, orgId, agentIds);
-  const flows = new Map<string, ProviderDataFlow>();
+  const flows = new Map<
+    string,
+    { month: string; provider: string; calls: number; agentIds: Set<string>; classes: Set<DataClass> }
+  >();
   for (const r of rows) {
     if (!r.agentId) continue;
     const key = `${r.month}:${r.provider}`;
-    const f = flows.get(key) ?? { month: r.month, provider: r.provider, calls: 0, agentIds: [], reachableClasses: [] };
+    let f = flows.get(key);
+    if (!f) {
+      f = { month: r.month, provider: r.provider, calls: 0, agentIds: new Set(), classes: new Set() };
+      flows.set(key, f);
+    }
     f.calls += r.calls;
-    if (!f.agentIds.includes(r.agentId)) f.agentIds.push(r.agentId);
-    f.reachableClasses = sortedClasses([...f.reachableClasses, ...(reach.get(r.agentId)?.reach.classes ?? [])]);
-    flows.set(key, f);
+    f.agentIds.add(r.agentId);
+    const classes = reach.get(r.agentId)?.reach.classes;
+    if (classes) {
+      for (const c of classes) f.classes.add(c);
+    }
   }
   return {
     months: lastMonths(now, count),
-    flows: [...flows.values()].sort((a, b) => a.month.localeCompare(b.month) || a.provider.localeCompare(b.provider)),
+    flows: [...flows.values()]
+      .map(
+        (f): ProviderDataFlow => ({
+          month: f.month,
+          provider: f.provider,
+          calls: f.calls,
+          agentIds: [...f.agentIds],
+          reachableClasses: sortedClasses(f.classes),
+        }),
+      )
+      .sort((a, b) => a.month.localeCompare(b.month) || a.provider.localeCompare(b.provider)),
   };
 }

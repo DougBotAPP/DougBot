@@ -35,16 +35,18 @@ export function documentIdOf(params: Record<string, unknown>): string | null {
   }
 }
 
+async function nativeReachForConnection(native: ConnectorDeps, connection: ConnectorConnection): Promise<DocsReach> {
+  const secret = await connectionSecret(native, connection);
+  if (!secret) throw new NativeError("connector.needs_reconnect", "Reconnect Google Workspace.");
+  return nativeDocsReach({ connection, secret, http: native.http ?? fetch });
+}
+
 export async function reachFor(deps: ViewDeps, orgId: string, connectionId: string | null): Promise<DocsReach> {
   if (deps.native && connectionId) {
     const connection = (await activeConnections(deps.db, orgId)).find(
       (c) => c.id === connectionId && c.connector === "google-workspace",
     );
-    if (connection) {
-      const secret = await connectionSecret(deps.native, connection);
-      if (!secret) throw new NativeError("connector.needs_reconnect", "Reconnect Google Workspace.");
-      return nativeDocsReach({ connection, secret, http: deps.native.http ?? fetch });
-    }
+    if (connection) return nativeReachForConnection(deps.native, connection);
   }
   const client = deps.composio?.client;
   const reach = client ? await personDocsReach(client, deps.db, orgId, connectionId) : null;
@@ -82,7 +84,8 @@ export async function readByLink(
   for (const c of connections) {
     if (c.connector !== "google-workspace") continue;
     try {
-      return await read(c.id, await reachFor(deps, orgId, c.id));
+      const reach = deps.native ? await nativeReachForConnection(deps.native, c) : await reachFor(deps, orgId, c.id);
+      return await read(c.id, reach);
     } catch (error) {
       failure = error;
     }

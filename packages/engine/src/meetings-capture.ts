@@ -52,12 +52,15 @@ export async function startCapturedMeeting(
   deps: MeetingDeps,
   input: { orgId: string; userId: string; title: string; channelId?: string | null; threadId?: string | null },
 ): Promise<MeetingSessionView> {
-  const membership = await getMembership(deps.db, input.userId, input.orgId);
+  const [membership, standing, cfg] = await Promise.all([
+    getMembership(deps.db, input.userId, input.orgId),
+    orgStanding(deps.db, input.orgId),
+    readOrgMeetingSettings(deps, input.orgId),
+  ]);
   if (!membership) throw new ForbiddenError();
-  if (closedRefusal(await orgStanding(deps.db, input.orgId))) {
+  if (closedRefusal(standing)) {
     throw new ForbiddenError("Workspace is suspended or being deleted.", "meeting.workspace_closed");
   }
-  const cfg = await readOrgMeetingSettings(deps, input.orgId);
   if (!cfg.speechAvailable || speechEnginesForMeeting(deps, cfg.speechMode).length === 0) {
     throw new ValidationError("Configure a speech-to-text engine in Settings › Voice first.", "meeting.no_speech");
   }
@@ -76,18 +79,16 @@ export async function startCapturedMeeting(
   if (Number(day?.total ?? 0) >= MEETING_MAX_SECONDS_PER_DAY) {
     throw new ValidationError("Daily meeting duration limit reached (8 hours per day).", "meeting.daily_limit");
   }
-  const { agentId, channelId } = await meetingPlace(deps.db, input);
-
-  const [user] = await deps.db
-    .select({ name: schema.users.name })
-    .from(schema.users)
-    .where(eq(schema.users.id, input.userId));
-  const person = sanitizeMeetingParticipantName(user?.name);
   const sessionId = randomUUID();
   const title = cleanOutside(input.title).replace(/\s+/g, " ").trim().slice(0, 120) || "Reunião";
   const threadId = input.threadId ?? null;
   // No link to keep: the columns are the bot's, so they hold a sealed constant.
-  const sealed = await sealSecret(deps.keyWrapper, "browser", `meeting-url|${input.orgId}|${sessionId}`);
+  const [{ agentId, channelId }, [user], sealed] = await Promise.all([
+    meetingPlace(deps.db, input),
+    deps.db.select({ name: schema.users.name }).from(schema.users).where(eq(schema.users.id, input.userId)).limit(1),
+    sealSecret(deps.keyWrapper, "browser", `meeting-url|${input.orgId}|${sessionId}`),
+  ]);
+  const person = sanitizeMeetingParticipantName(user?.name);
 
   const [row] = await deps.db.transaction(async (tx) => {
     // The newest recording of a person is the one that counts: an earlier one (a tab that closed, another window) ends
@@ -165,21 +166,25 @@ export async function startCapturedMeeting(
       },
     },
   });
-  await deps.db
-    .update(schema.meetingSessions)
-    .set({ cardMessageId: card.id })
-    .where(eq(schema.meetingSessions.id, sessionId));
   const view = sessionRowToView({ ...row!, cardMessageId: card.id });
+  await Promise.all([
+    deps.db
+      .update(schema.meetingSessions)
+      .set({ cardMessageId: card.id })
+      .where(eq(schema.meetingSessions.id, sessionId)),
+    recordAudit(deps.db, {
+      orgId: input.orgId,
+      ...actingFor(input.userId),
+      action: "meeting.capture_started",
+      target: { type: "meeting_session", id: sessionId },
+    }),
+  ]);
   if (deps.pubsub) {
-    await publishMessageCreated(deps.pubsub, messageView(card));
-    await publishMeetingUpdated(deps.pubsub, { channelId, threadId, session: view });
+    await Promise.all([
+      publishMessageCreated(deps.pubsub, messageView(card)),
+      publishMeetingUpdated(deps.pubsub, { channelId, threadId, session: view }),
+    ]);
   }
-  await recordAudit(deps.db, {
-    orgId: input.orgId,
-    ...actingFor(input.userId),
-    action: "meeting.capture_started",
-    target: { type: "meeting_session", id: sessionId },
-  });
   return view;
 }
 
@@ -221,13 +226,39 @@ export async function keepCapturedMeeting(
     eq(schema.meetingSessions.id, sessionId),
     eq(schema.meetingSessions.requestedByUserId, userId),
   );
-  if (!(await getMembership(deps.db, userId, orgId))) throw new ForbiddenError();
-  const [found] = await deps.db.select().from(schema.meetingSessions).where(mine);
+  const piece = input.piece;
+  const [membership, [found], standing, kept] = await Promise.all([
+    getMembership(deps.db, userId, orgId),
+    deps.db
+      .select({
+        platform: schema.meetingSessions.platform,
+        status: schema.meetingSessions.status,
+        startedAt: schema.meetingSessions.startedAt,
+        createdAt: schema.meetingSessions.createdAt,
+        participants: schema.meetingSessions.participants,
+        speechMode: schema.meetingSessions.speechMode,
+        channelId: schema.meetingSessions.channelId,
+        threadId: schema.meetingSessions.threadId,
+      })
+      .from(schema.meetingSessions)
+      .where(mine)
+      .limit(1),
+    orgStanding(deps.db, orgId),
+    piece
+      ? deps.db
+          .select()
+          .from(schema.meetingSegments)
+          .where(and(eq(schema.meetingSegments.sessionId, sessionId), eq(schema.meetingSegments.seq, piece.seq)))
+          .limit(1)
+          .then((rows) => rows[0] ?? null)
+      : Promise.resolve(null),
+  ]);
+  if (!membership) throw new ForbiddenError();
   if (!found || found.platform !== CAPTURE_PLATFORM) throw new NotFoundError("Meeting session not found");
 
   const maxMs = (deps.maxDurationMin ?? 240) * 60_000;
   const ranMs = now.getTime() - (found.startedAt ?? found.createdAt).getTime();
-  if (found.status === "live" && (ranMs > maxMs || closedRefusal(await orgStanding(deps.db, orgId)))) {
+  if (found.status === "live" && (ranMs > maxMs || closedRefusal(standing))) {
     await deps.db
       .update(schema.meetingSessions)
       .set({
@@ -249,64 +280,63 @@ export async function keepCapturedMeeting(
       updatedAt: now,
     })
     .where(and(mine, LIVE))
-    .returning();
+    .returning({ id: schema.meetingSessions.id });
   if (!session) throw new ConflictError("This recording is over.", "meeting.capture_over");
-  const piece = input.piece;
   if (!piece) return { segment: null };
 
   const durationMs = capturedWavMs(piece.audio);
   if (!durationMs) throw new ValidationError("Send 16-bit mono WAV at 16 kHz.", "meeting.audio_invalid");
-  const [kept] = await deps.db
-    .select()
-    .from(schema.meetingSegments)
-    .where(and(eq(schema.meetingSegments.sessionId, sessionId), eq(schema.meetingSegments.seq, piece.seq)));
   if (kept) return { segment: segmentRowToView(kept) };
 
-  const person = session.participants[0]?.name ?? "Participante";
+  const person = found.participants[0]?.name ?? "Participante";
   const heard = await transcribeSequentially(
-    speechEnginesForMeeting(deps, session.speechMode === "chain" ? "chain" : "local_only"),
+    speechEnginesForMeeting(deps, found.speechMode === "chain" ? "chain" : "local_only"),
     { audio: piece.audio, contentType: "audio/wav", durationMs, terms: [person], orgId },
   );
-  if (heard && heard.costNanoUsd > 0) {
-    await deps.db
-      .update(schema.meetingSessions)
-      .set({ speechCostNanoUsd: sql`${schema.meetingSessions.speechCostNanoUsd} + ${heard.costNanoUsd}` })
-      .where(mine);
-  }
-  if (heard) {
-    await deps.db
-      .update(schema.meetingUsage)
-      .set({
-        audioSeconds: sql`${schema.meetingUsage.audioSeconds} + ${Math.max(1, Math.round(durationMs / 1000))}`,
-        speechCostNanoUsd: sql`${schema.meetingUsage.speechCostNanoUsd} + ${heard.costNanoUsd}`,
-      })
-      .where(and(eq(schema.meetingUsage.orgId, orgId), eq(schema.meetingUsage.sessionId, sessionId)));
-  }
-  if (heard && !heard.text) return { segment: null };
-
-  const [segment] = await deps.db
-    .insert(schema.meetingSegments)
-    .values({
-      id: randomUUID(),
-      orgId,
-      sessionId,
-      seq: piece.seq,
-      kind: heard ? "speech" : "gap",
-      speakerName: piece.from === "me" ? person : "Participantes",
-      speakerConfidence: heard ? (piece.from === "me" ? "high" : "medium") : "low",
-      text: heard?.text ?? "stt_failed",
-      startMs: piece.startMs,
-      endMs: piece.startMs + durationMs,
-      sttProvider: heard?.provider ?? null,
-    })
-    .onConflictDoNothing()
-    .returning();
+  const insertSegment = !heard || Boolean(heard.text);
+  const [, , segment] = await Promise.all([
+    heard && heard.costNanoUsd > 0
+      ? deps.db
+          .update(schema.meetingSessions)
+          .set({ speechCostNanoUsd: sql`${schema.meetingSessions.speechCostNanoUsd} + ${heard.costNanoUsd}` })
+          .where(mine)
+      : null,
+    heard
+      ? deps.db
+          .update(schema.meetingUsage)
+          .set({
+            audioSeconds: sql`${schema.meetingUsage.audioSeconds} + ${Math.max(1, Math.round(durationMs / 1000))}`,
+            speechCostNanoUsd: sql`${schema.meetingUsage.speechCostNanoUsd} + ${heard.costNanoUsd}`,
+          })
+          .where(and(eq(schema.meetingUsage.orgId, orgId), eq(schema.meetingUsage.sessionId, sessionId)))
+      : null,
+    insertSegment
+      ? deps.db
+          .insert(schema.meetingSegments)
+          .values({
+            id: randomUUID(),
+            orgId,
+            sessionId,
+            seq: piece.seq,
+            kind: heard ? "speech" : "gap",
+            speakerName: piece.from === "me" ? person : "Participantes",
+            speakerConfidence: heard ? (piece.from === "me" ? "high" : "medium") : "low",
+            text: heard?.text ?? "stt_failed",
+            startMs: piece.startMs,
+            endMs: piece.startMs + durationMs,
+            sttProvider: heard?.provider ?? null,
+          })
+          .onConflictDoNothing()
+          .returning()
+          .then((rows) => rows[0] ?? null)
+      : null,
+  ]);
   if (!segment) return { segment: null };
   const view = segmentRowToView(segment);
   if (deps.pubsub) {
     await publishMeetingSegment(deps.pubsub, {
-      channelId: session.channelId,
-      threadId: session.threadId,
+      channelId: found.channelId,
+      threadId: found.threadId,
       sessionId,
       segment: view,
     });

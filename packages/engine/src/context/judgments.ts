@@ -103,16 +103,6 @@ export function claimIndex(minimum: number) {
   };
 }
 
-/** Words found in more than half of `texts` (only with enough texts to tell). */
-function commonTerms(texts: string[]) {
-  const common = new Set<string>();
-  if (texts.length < 6) return common;
-  const counts = new Map<string, number>();
-  for (const t of texts) for (const w of terms(t)) counts.set(w, (counts.get(w) ?? 0) + 1);
-  for (const [w, n] of counts) if (n > texts.length / 2) common.add(w);
-  return common;
-}
-
 const shared = (ta: Set<string>, tb: Set<string>) => {
   if (ta.size === 0 || tb.size === 0) return 0;
   let inter = 0;
@@ -137,22 +127,62 @@ const textOf = (i: { title?: string | null; content: string }) => `${i.title ?? 
 export async function findCandidates(db: Executor, input: NewContextItem, limit = MAX_CANDIDATES) {
   const subjectKey = normalizeSubject(input.subject ?? input.title ?? input.content.slice(0, 120));
   const rows = await db
-    .select()
+    .select({
+      id: contextItems.id,
+      title: contextItems.title,
+      content: contextItems.content,
+      subjectKey: contextItems.subjectKey,
+    })
     .from(contextItems)
     .where(and(memoryScope(input, subjectKey), inArray(contextItems.kind, kindFamily(input.kind))))
     .orderBy(desc(contextItems.updatedAt))
     .limit(SCAN_LIMIT);
-  const text = textOf(input);
+  if (rows.length === 0) return [];
+  // Precompute token sets once per row for both common-term detection and overlap scoring.
+  const rowTerms = rows.map((row) => terms(textOf(row)));
   // Words in most of the scope's items ("the", "que", the team's name) say nothing about the topic.
-  const common = commonTerms(rows.map(textOf));
-  const own = (t: string) => new Set([...terms(t)].filter((w) => !common.has(w)));
-  const mine = own(text);
-  return rows
-    .map((row) => ({ row, score: row.subjectKey === subjectKey ? 2 : shared(mine, own(textOf(row))) }))
-    .filter((c) => c.score > 0)
-    .sort((a, b) => b.score - a.score)
-    .slice(0, limit)
-    .map((c) => c.row);
+  const common = new Set<string>();
+  if (rowTerms.length >= 6) {
+    const counts = new Map<string, number>();
+    for (const set of rowTerms) {
+      for (const w of set) counts.set(w, (counts.get(w) ?? 0) + 1);
+    }
+    const half = rowTerms.length / 2;
+    for (const [w, n] of counts) if (n > half) common.add(w);
+  }
+  const mine = new Set<string>();
+  for (const w of terms(textOf(input))) if (!common.has(w)) mine.add(w);
+  const scored: { id: string; score: number }[] = [];
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i];
+    const rt = rowTerms[i];
+    if (!row || !rt) continue;
+    let score: number;
+    if (row.subjectKey === subjectKey) {
+      score = 2;
+    } else if (mine.size === 0) {
+      score = 0;
+    } else {
+      let rtSize = 0;
+      let inter = 0;
+      for (const w of rt) {
+        if (common.has(w)) continue;
+        rtSize++;
+        if (mine.has(w)) inter++;
+      }
+      score = rtSize === 0 ? 0 : inter / Math.min(mine.size, rtSize);
+    }
+    if (score > 0) scored.push({ id: row.id, score });
+  }
+  if (scored.length === 0) return [];
+  scored.sort((a, b) => b.score - a.score);
+  const winnerIds = scored.slice(0, limit).map((c) => c.id);
+  const full = await db.select().from(contextItems).where(inArray(contextItems.id, winnerIds));
+  const byId = new Map(full.map((r) => [r.id, r]));
+  return winnerIds.flatMap((id) => {
+    const row = byId.get(id);
+    return row ? [row] : [];
+  });
 }
 
 export interface Judged {

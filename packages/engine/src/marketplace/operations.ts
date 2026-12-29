@@ -197,9 +197,9 @@ async function installTeam(
     })),
   );
   const at = new Date().toISOString();
-  await db.transaction(async (tx) => {
-    for (const a of made)
-      await insertContextItem(tx, {
+  await Promise.all(
+    made.map((a) =>
+      insertContextItem(db, {
         orgId,
         kind: "fact",
         scopeType: "agent",
@@ -214,8 +214,9 @@ async function installTeam(
         confidence: 0.95,
         createdByKind: "job",
         createdById: actorId,
-      });
-  });
+      }),
+    ),
+  );
 
   const routineIds: string[] = [];
   let pausedRoutines = 0;

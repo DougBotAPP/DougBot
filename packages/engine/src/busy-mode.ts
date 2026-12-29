@@ -3,6 +3,7 @@ import { and, type Database, type Executor, eq, schema } from "@dougbot/db";
 import { type Agent, getAgentCached } from "./agents";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
+import { caches, cachesEnabled } from "./cache";
 import { ValidationError } from "./errors";
 import { publishAgentsChanged } from "./events";
 import { requirePermission } from "./organizations";
@@ -22,13 +23,25 @@ export const DEFAULT_BUSY_MESSAGE_MODE: BusyMessageMode = "steer";
 
 export const isBusyMessageMode = (value: unknown): value is BusyMessageMode => value === "steer" || value === "queue";
 
-/** The workspace's default busy-message mode; workspaces with no settings row default to `steer`. */
-export async function workspaceBusyMessageMode(db: Executor, orgId: string): Promise<BusyMessageMode> {
+const busyModeCacheKey = (orgId: string) => `${orgId}:busyMode`;
+
+async function loadWorkspaceBusyMessageMode(db: Executor, orgId: string): Promise<BusyMessageMode> {
   const [row] = await db
     .select({ mode: organizationSettings.busyMessageMode })
     .from(organizationSettings)
-    .where(eq(organizationSettings.orgId, orgId));
+    .where(eq(organizationSettings.orgId, orgId))
+    .limit(1);
   return isBusyMessageMode(row?.mode) ? row.mode : DEFAULT_BUSY_MESSAGE_MODE;
+}
+
+/** The workspace's default busy-message mode; workspaces with no settings row default to `steer`. */
+export async function workspaceBusyMessageMode(db: Executor, orgId: string): Promise<BusyMessageMode> {
+  if (cachesEnabled() && !("rollback" in db)) {
+    return caches.orgs.getOrLoad(busyModeCacheKey(orgId), () =>
+      loadWorkspaceBusyMessageMode(db, orgId),
+    ) as Promise<BusyMessageMode>;
+  }
+  return loadWorkspaceBusyMessageMode(db, orgId);
 }
 
 /**
@@ -54,11 +67,18 @@ export async function effectiveBusyMessageModeInTx(
   agentId: string,
 ): Promise<BusyMessageMode> {
   const [row] = await tx
-    .select({ mode: agents.busyMessageMode })
+    .select({
+      agentMode: agents.busyMessageMode,
+      orgMode: organizationSettings.busyMessageMode,
+    })
     .from(agents)
+    .leftJoin(organizationSettings, eq(organizationSettings.orgId, agents.orgId))
     .where(and(eq(agents.orgId, orgId), eq(agents.id, agentId)))
     .limit(1);
-  if (row && isBusyMessageMode(row.mode)) return row.mode;
+  if (row) {
+    if (isBusyMessageMode(row.agentMode)) return row.agentMode;
+    return isBusyMessageMode(row.orgMode) ? row.orgMode : DEFAULT_BUSY_MESSAGE_MODE;
+  }
   return workspaceBusyMessageMode(tx, orgId);
 }
 
@@ -93,6 +113,7 @@ export async function setWorkspaceBusyMessageMode(
       details: { busyMessageMode: mode },
     });
   });
+  caches.orgs.delete(busyModeCacheKey(orgId));
   await publishAgentsChanged(options.pubsub, orgId);
   return { mode };
 }

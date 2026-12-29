@@ -118,15 +118,18 @@ function checklistOf(input: unknown) {
 
 /** Owner and deciders hear a delivery waits for them. */
 async function notifyDelivery(deps: Pick<MissionDeps, "db" | "pubsub">, mission: MissionRow, deliveryId: string) {
-  for (const userId of await missionAnswerers(deps.db, mission)) {
-    await publishUserEvent(deps.pubsub, mission.orgId, userId, {
-      type: "mission.needs_you",
-      kind: "delivery",
-      missionId: mission.id,
-      threadId: mission.threadRootId,
-      deliveryId,
-    });
-  }
+  const answerers = await missionAnswerers(deps.db, mission);
+  await Promise.all(
+    answerers.map((userId) =>
+      publishUserEvent(deps.pubsub, mission.orgId, userId, {
+        type: "mission.needs_you",
+        kind: "delivery",
+        missionId: mission.id,
+        threadId: mission.threadRootId,
+        deliveryId,
+      }),
+    ),
+  );
 }
 
 /**
@@ -199,16 +202,20 @@ async function createDelivery(
     await recordMissionEvent(tx, mission, "delivered", { deliveryId: row.id, auto: input.auto, taskId: input.taskId });
     return { delivery: linked ?? row, message, mission: moved ?? null };
   });
-  if (deps.pubsub) await publishMessageCreated(deps.pubsub, messageView(out.message));
   const now = out.mission ?? (await getMissionRow(deps.db, mission.id)) ?? mission;
-  if (out.mission) await publishMissionEvent(deps, now, "status", { reason: "delivered" });
-  await publishMissionEvent(deps, now, "delivery", { deliveryId: out.delivery.id });
-  await notifyDelivery(deps, now, out.delivery.id);
-  // The inbox: the agent finished; the owner concludes or asks for changes.
-  await notifyMissionEnded(deps, now, "mission_finished", { type: "agent", id: now.agentId }, input.summary).catch(
-    () => {},
-  );
-  await requestFilesSync(deps.db, now);
+  await Promise.all([
+    deps.pubsub ? publishMessageCreated(deps.pubsub, messageView(out.message)) : null,
+    (async () => {
+      if (out.mission) await publishMissionEvent(deps, now, "status", { reason: "delivered" });
+      await publishMissionEvent(deps, now, "delivery", { deliveryId: out.delivery.id });
+    })(),
+    notifyDelivery(deps, now, out.delivery.id),
+    // The inbox: the agent finished; the owner concludes or asks for changes.
+    notifyMissionEnded(deps, now, "mission_finished", { type: "agent", id: now.agentId }, input.summary).catch(
+      () => {},
+    ),
+    requestFilesSync(deps.db, now),
+  ]);
   return out.delivery;
 }
 
@@ -286,9 +293,11 @@ export async function checkMissionDone(deps: MissionDeps, missionId: string, att
         .where(and(eq(missions.id, mission.id), eq(missions.status, "active")))
         .returning();
       if (moved) {
-        await recordMissionEvent(deps.db, moved, "awaiting_close", {});
-        await publishMissionEvent(deps, moved, "status", { reason: "all_done" });
-        await requestFilesSync(deps.db, moved);
+        await Promise.all([
+          recordMissionEvent(deps.db, moved, "awaiting_close", {}),
+          publishMissionEvent(deps, moved, "status", { reason: "all_done" }),
+          requestFilesSync(deps.db, moved),
+        ]);
       }
     }
     return null;
@@ -384,14 +393,16 @@ export async function acceptDelivery(
     .where(and(eq(missionDeliveries.id, row.id), eq(missionDeliveries.status, "pending")))
     .returning();
   if (!claimed) throw new ConflictError("This delivery was already answered", "mission.delivery_decided");
-  await recordAudit(deps.db, {
-    orgId,
-    ...actingFor(userId),
-    action: "mission.delivery_accepted",
-    target: { type: "mission", id: mission.id },
-    details: { deliveryId: row.id, saveToWiki: input.saveToWiki === true },
-  });
-  await recordMissionEvent(deps.db, mission, "delivery_accepted", { deliveryId: row.id, by: userId });
+  await Promise.all([
+    recordAudit(deps.db, {
+      orgId,
+      ...actingFor(userId),
+      action: "mission.delivery_accepted",
+      target: { type: "mission", id: mission.id },
+      details: { deliveryId: row.id, saveToWiki: input.saveToWiki === true },
+    }),
+    recordMissionEvent(deps.db, mission, "delivery_accepted", { deliveryId: row.id, by: userId }),
+  ]);
   const view = await concludeMission(deps, mission, userId, isAdmin, {
     outcome: "done",
     saveToWiki: input.saveToWiki === true,
@@ -425,16 +436,18 @@ export async function requestDeliveryChanges(
     .where(and(eq(missionDeliveries.id, row.id), eq(missionDeliveries.status, "pending")))
     .returning();
   if (!claimed) throw new ConflictError("This delivery was already answered", "mission.delivery_decided");
-  await recordAudit(deps.db, {
-    orgId,
-    ...actingFor(userId),
-    action: "mission.delivery_changes",
-    target: { type: "mission", id: mission.id },
-    details: { deliveryId: row.id, chars: note.length },
-  });
-  await recordMissionEvent(deps.db, mission, "delivery_changes", { deliveryId: row.id, by: userId });
-  const live = await reactivateMission(deps, mission, "changes");
-  const name = await missionPersonName(deps.db, userId);
+  const [, , live, name] = await Promise.all([
+    recordAudit(deps.db, {
+      orgId,
+      ...actingFor(userId),
+      action: "mission.delivery_changes",
+      target: { type: "mission", id: mission.id },
+      details: { deliveryId: row.id, chars: note.length },
+    }),
+    recordMissionEvent(deps.db, mission, "delivery_changes", { deliveryId: row.id, by: userId }),
+    reactivateMission(deps, mission, "changes"),
+    missionPersonName(deps.db, userId),
+  ]);
   await tellSession(
     deps,
     live,

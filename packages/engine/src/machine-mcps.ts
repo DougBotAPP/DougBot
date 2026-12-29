@@ -10,8 +10,9 @@ import {
   type CliMcpWriteResult,
   parseCliMcpSnapshot,
 } from "@dougbot/adapters";
-import { and, type Database, eq, isNull, schema } from "@dougbot/db";
+import { and, type Database, eq, isNull, schema, sql } from "@dougbot/db";
 import { recordAudit } from "./audit";
+import { caches, cachesEnabled } from "./cache";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import type { MachineCaller } from "./machine-hub";
 import { getMachine, MachineOfflineError, type MachineRow } from "./machines";
@@ -77,11 +78,14 @@ const disabledOf = (m: MachineRow): MachineCliMcpDisabled => {
   return out;
 };
 
-async function storeSnapshot(db: Database, machineId: string, snapshot: CliMcpSnapshot) {
+const cliMcpCacheKey = (orgId: string, machineId: string) => `${orgId}:cliMcp:${machineId}`;
+
+async function storeSnapshot(db: Database, orgId: string, machineId: string, snapshot: CliMcpSnapshot) {
   await db
     .update(machines)
     .set({ cliMcpSnapshot: snapshot as unknown as Record<string, unknown> })
     .where(eq(machines.id, machineId));
+  caches.orgResources.delete(cliMcpCacheKey(orgId, machineId));
 }
 
 const viewOf = (
@@ -130,7 +134,7 @@ export async function getMachineMcps(
   const snapshot = parseCliMcpSnapshot(reply?.snapshot);
   if (!snapshot) return viewOf(machine, actorId, membership, "error", kept, online);
   if (!snapshot.supported) return viewOf(machine, actorId, membership, "system_mode", kept, online);
-  await storeSnapshot(deps.db, machine.id, snapshot);
+  await storeSnapshot(deps.db, orgId, machine.id, snapshot);
   return viewOf(machine, actorId, membership, "ready", snapshot, online);
 }
 
@@ -183,6 +187,7 @@ export async function setMachineMcpEnabled(
     await tx.update(machines).set({ cliMcpDisabled: next }).where(eq(machines.id, machine.id));
     return next;
   });
+  caches.orgResources.delete(cliMcpCacheKey(orgId, machine.id));
   await recordAudit(deps.db, {
     orgId,
     actor: { type: "person", id: actorId },
@@ -268,7 +273,7 @@ export async function addMachineMcp(
       : { url: String(input.url ?? ""), headers: input.headers ?? {} }),
   });
   const out = writeResultOf(reply, engines);
-  if (out.snapshot) await storeSnapshot(deps.db, machine.id, out.snapshot);
+  if (out.snapshot) await storeSnapshot(deps.db, orgId, machine.id, out.snapshot);
   await recordAudit(deps.db, {
     orgId,
     actor: { type: "person", id: actorId },
@@ -297,7 +302,7 @@ export async function removeMachineMcp(
   const machine = await writable(deps, actorId, orgId, machineId);
   const reply = await deps.hub.call(machine.id, { op: "cli_mcp.remove", name, engines });
   const out = writeResultOf(reply, engines);
-  if (out.snapshot) await storeSnapshot(deps.db, machine.id, out.snapshot);
+  if (out.snapshot) await storeSnapshot(deps.db, orgId, machine.id, out.snapshot);
   // A server gone from a CLI's file is no longer turned off there.
   const removed = new Set(out.results.filter((r) => r.ok).map((r) => r.engine));
   if (removed.size) {
@@ -308,6 +313,7 @@ export async function removeMachineMcp(
       else delete next[engine];
     }
     await deps.db.update(machines).set({ cliMcpDisabled: next }).where(eq(machines.id, machine.id));
+    caches.orgResources.delete(cliMcpCacheKey(orgId, machine.id));
   }
   await recordAudit(deps.db, {
     orgId,
@@ -338,7 +344,7 @@ export async function syncMachineMcp(
   const machine = await writable(deps, actorId, orgId, machineId);
   const reply = await deps.hub.call(machine.id, { op: "cli_mcp.sync", name, fromEngine, toEngines });
   const out = writeResultOf(reply, toEngines);
-  if (out.snapshot) await storeSnapshot(deps.db, machine.id, out.snapshot);
+  if (out.snapshot) await storeSnapshot(deps.db, orgId, machine.id, out.snapshot);
   await recordAudit(deps.db, {
     orgId,
     actor: { type: "person", id: actorId },
@@ -357,6 +363,12 @@ export async function syncMachineMcp(
 export const cliMcpEngineOfBrain = (kind: string): CliMcpEngine | null =>
   kind === "claude_code" ? "claude" : kind === "codex" ? "codex" : kind === "opencode" ? "opencode" : null;
 
+type CachedCliMcpPolicy = {
+  isSystem: boolean;
+  hasSnapshot: boolean;
+  cliMcpDisabled: MachineCliMcpDisabled | null;
+} | null;
+
 /**
  * What a `work` turn on the computer carries (`BrainTurnRequest.cliMcp`): undefined in system mode and on a computer
  * nobody listed nor turned anything off on, so those turns go as before.
@@ -367,18 +379,26 @@ export async function cliMcpPolicyForTurn(
   machineId: string,
   engine: CliMcpEngine,
 ): Promise<CliMcpTurnPolicy | undefined> {
-  const [row] = await db
-    .select({
-      executors: machines.executors,
-      cliMcpDisabled: machines.cliMcpDisabled,
-      cliMcpSnapshot: machines.cliMcpSnapshot,
-    })
-    .from(machines)
-    .where(and(eq(machines.id, machineId), eq(machines.orgId, orgId), isNull(machines.deletedAt)));
-  if (!row || row.executors?.mode === "system") return undefined;
+  const load = async (): Promise<CachedCliMcpPolicy> => {
+    const [row] = await db
+      .select({
+        isSystem: sql<boolean>`coalesce(${machines.executors}->>'mode' = 'system', false)`,
+        hasSnapshot: sql<boolean>`${machines.cliMcpSnapshot} is not null`,
+        cliMcpDisabled: machines.cliMcpDisabled,
+      })
+      .from(machines)
+      .where(and(eq(machines.id, machineId), eq(machines.orgId, orgId), isNull(machines.deletedAt)))
+      .limit(1);
+    return row ?? null;
+  };
+  const row =
+    cachesEnabled() && !("rollback" in db)
+      ? ((await caches.orgResources.getOrLoad(cliMcpCacheKey(orgId, machineId), load)) as CachedCliMcpPolicy)
+      : await load();
+  if (!row || row.isSystem) return undefined;
   const disabled = (row.cliMcpDisabled ?? {}) as Record<string, unknown>;
   const any = CLI_MCP_ENGINES.some((e) => Array.isArray(disabled[e]) && (disabled[e] as unknown[]).length > 0);
-  if (!row.cliMcpSnapshot && !any) return undefined;
+  if (!row.hasSnapshot && !any) return undefined;
   const list = Array.isArray(disabled[engine])
     ? (disabled[engine] as unknown[]).filter((v): v is string => typeof v === "string")
     : [];
