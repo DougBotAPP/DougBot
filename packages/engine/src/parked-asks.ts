@@ -2,6 +2,7 @@ import type { PubSub } from "@dougbot/adapters";
 import { and, type Database, type Executor, eq, gte, inArray, rowsOf, schema, sql } from "@dougbot/db";
 import { announceAgentStatus } from "./agent-status";
 import { getAgentCached } from "./agents";
+import { transcriptKeys } from "./authority";
 import { inMission } from "./auto-model";
 import { withdrawHandoff } from "./browser/handoff";
 import { caches, cachesEnabled } from "./cache";
@@ -39,7 +40,15 @@ import { withdrawQuestion } from "./questions";
 import { releaseInbox } from "./run-inbox";
 import { resumeRunWithResult } from "./run-resume";
 import { joinsRun, placeAfter } from "./run-scope";
-import { type AgentRun, addRunStep, computerWaitOf, replyThreadOf, transitionRun, usageWaitOf } from "./runs";
+import {
+  type AgentRun,
+  addRunStep,
+  computerWaitOf,
+  replyThreadOf,
+  runStateColumns,
+  transitionRun,
+  usageWaitOf,
+} from "./runs";
 import { withdrawSecretRequest } from "./secrets";
 import type { ToolDefinition, ToolSource } from "./tools/types";
 import { lineHeadLooks, usageNoteHandOn, usageWaitClosed, wakeNextInLine } from "./usage-pause";
@@ -132,6 +141,22 @@ export interface ParkedDeps {
   judge?: Judge;
 }
 
+/** Transcript keys needed by `checkParkedRun` and its checks (excludes multi-MB `messages` and `system`). */
+const CHECK_PARKED_TRANSCRIPT_KEYS = [
+  "waitingForBrain",
+  "executedCalls",
+  "interruptedTurn",
+  "usageWait",
+  "roomWaitSince",
+  "catchUpTriage",
+  "answerOwed",
+  "releasedAsks",
+  "roomAsk",
+  "pending",
+  "requestTriage",
+  "passListed",
+] as const;
+
 /**
  * The early check of a waiting run (`EARLY_CHECK_JOB`). Parked on its plan, budget or computer: the catch-up check
  * (ADR 0136) reads what it holds now, and an asker whose ask was closed is let go (`releaseAsks`). Waiting on a request
@@ -141,8 +166,18 @@ export interface ParkedDeps {
 export async function checkParkedRun(deps: ParkedDeps, runId: string, jobId?: string) {
   const { db, judge } = deps;
   if (!judge) return;
-  const [run] = await db.select().from(agentRuns).where(eq(agentRuns.id, runId));
-  if (run?.status !== "waiting_input" || run.background || run.workId) return;
+  const [run] = await db
+    .select({ ...runStateColumns, transcript: transcriptKeys(...CHECK_PARKED_TRANSCRIPT_KEYS) })
+    .from(agentRuns)
+    .where(
+      and(
+        eq(agentRuns.id, runId),
+        eq(agentRuns.status, "waiting_input"),
+        eq(agentRuns.background, false),
+        sql`${agentRuns.workId} is null`,
+      ),
+    );
+  if (!run) return;
   // Jev answers per workspace (docs/adr/doug-0135-doug-wallet.md §8.4): the small model's guesses wake nothing.
   if ((judge.nameFor?.(run.orgId) ?? judge.name) === "llm") return;
   if (await checkedElsewhere(db, run.id, jobId, !computerWaitOf(run))) return;
@@ -294,7 +329,7 @@ async function closeParked(deps: ParkedDeps, run: AgentRun, r: Release): Promise
         pending: agentRuns.pendingMessageIds,
         status: agentRuns.status,
         waitingMachineId: agentRuns.waitingMachineId,
-        transcript: agentRuns.transcript,
+        transcript: transcriptKeys("waitingForBrain"),
       })
       .from(agentRuns)
       .where(eq(agentRuns.id, run.id))
@@ -303,11 +338,18 @@ async function closeParked(deps: ParkedDeps, run: AgentRun, r: Release): Promise
     // on meanwhile and waiting on something else (a person's answer), it isn't ended either.
     if (!held || !parkedWaitOf(held) || held.pending.join() !== run.pendingMessageIds.join()) return null;
     // A waiting run ends only from `running` (ADR 0008): both moves in one transaction, so nobody sees it working.
-    if (!(await transitionRun(tx, run.id, "waiting_input", "running"))) return null;
-    return transitionRun(tx, run.id, "running", "done", {
-      error: null,
-      transcript: sql`jsonb_set(coalesce(${agentRuns.transcript}, '{}'::jsonb), '{catchUpTriage}', ${JSON.stringify(r.record)}::jsonb)`,
-    });
+    if (!(await transitionRun(tx, run.id, "waiting_input", "running", {}, "state"))) return null;
+    return transitionRun(
+      tx,
+      run.id,
+      "running",
+      "done",
+      {
+        error: null,
+        transcript: sql`jsonb_set(coalesce(${agentRuns.transcript}, '{}'::jsonb), '{catchUpTriage}', ${JSON.stringify(r.record)}::jsonb)`,
+      },
+      "state",
+    );
   });
   if (!ended) return false;
   await addRunStep(db, run, "context", {
@@ -359,15 +401,19 @@ class AsksMoved extends Error {}
  */
 async function closeAside(deps: ParkedDeps, run: AgentRun, r: Release): Promise<boolean> {
   const { db } = deps;
-  const asks = await db
-    .select({ id: messages.id, body: messages.body, threadId: messages.threadId, name: users.name })
-    .from(messages)
-    .leftJoin(users, eq(users.id, messages.authorUserId))
-    .where(and(eq(messages.orgId, run.orgId), inArray(messages.id, r.ids)))
-    .orderBy(messages.createdAt);
+  const [asks, [source]] = await Promise.all([
+    db
+      .select({ id: messages.id, body: messages.body, threadId: messages.threadId, name: users.name })
+      .from(messages)
+      .leftJoin(users, eq(users.id, messages.authorUserId))
+      .where(and(eq(messages.orgId, run.orgId), inArray(messages.id, r.ids)))
+      .orderBy(messages.createdAt),
+    // Load full transcript only when splitting out joined asks for a closed run that "Responder mesmo assim" can continue.
+    db.select({ transcript: agentRuns.transcript }).from(agentRuns).where(eq(agentRuns.id, run.id)),
+  ]);
   const last = asks.at(-1);
   if (!last) return false;
-  const t = transcriptOf(run);
+  const t = (source?.transcript ?? {}) as Partial<Transcript>;
   const released: ReleasedAsks = {
     messageIds: r.ids,
     askers: [...new Set(asks.map((a) => a.name ?? "Someone"))],
@@ -430,7 +476,7 @@ async function closeAside(deps: ParkedDeps, run: AgentRun, r: Release): Promise<
         .onConflictDoNothing()
         .returning({ id: agentRuns.id });
       if (!inserted) throw new AsksMoved();
-      return transitionRun(tx, id, "running", "done", { error: null });
+      return transitionRun(tx, id, "running", "done", { error: null }, "state");
     })
     .catch((error: unknown) => {
       if (error instanceof AsksMoved) return null;
@@ -474,7 +520,22 @@ const CLOSED_TEXT: Record<ClosedNote["reason"], (name: string) => string> = {
  * A closed note where the run had none of its own to say it on (it waited on its computer, its note went on with later
  * turns, or it let only some asks go): where the run answers, worded by the apps from `usageWait.closed`.
  */
-async function postClosedNote(deps: ParkedDeps, run: AgentRun, closed: ClosedNote) {
+async function postClosedNote(
+  deps: ParkedDeps,
+  run: Pick<
+    AgentRun,
+    | "id"
+    | "orgId"
+    | "agentId"
+    | "channelId"
+    | "threadRootId"
+    | "triggerMessageId"
+    | "replyInThread"
+    | "hop"
+    | "stretchId"
+  >,
+  closed: ClosedNote,
+) {
   const note = await insertMessage(deps.db, {
     orgId: run.orgId,
     channelId: run.channelId,
@@ -493,7 +554,7 @@ async function postClosedNote(deps: ParkedDeps, run: AgentRun, closed: ClosedNot
 /** Who hears a close: the agent's owner, once per line (`waitKey`), and each asker credited to someone else. */
 async function tellClosed(
   deps: ParkedDeps,
-  run: AgentRun,
+  run: Pick<AgentRun, "id" | "orgId" | "agentId" | "channelId">,
   r: Release,
   note: { id: string; threadId: string | null } | null,
   waitKey: string | null,
@@ -654,7 +715,14 @@ async function parkedOn(
   if (handled.length === 0) return [];
   const list = `{${handled.join(",")}}`;
   const rows = await db
-    .select({ run: agentRuns, name: agents.name, handle: agents.handle })
+    .select({
+      run: {
+        ...runStateColumns,
+        transcript: transcriptKeys("waitingForBrain", "catchUpTriage", "roomAsk"),
+      },
+      name: agents.name,
+      handle: agents.handle,
+    })
     .from(agentRuns)
     .innerJoin(agents, eq(agents.id, agentRuns.agentId))
     .where(
@@ -721,7 +789,13 @@ export async function parkedOnBlock(
 }
 
 /** The messages a run answers (`answeredBy`), and the ones that joined it already read. */
-async function handledBy(db: Executor, run: AgentRun) {
+async function handledBy(
+  db: Executor,
+  run: Pick<
+    AgentRun,
+    "id" | "orgId" | "channelId" | "threadRootId" | "triggerMessageId" | "pendingMessageIds" | "createdAt"
+  >,
+) {
   const joined = await db
     .select({ id: messages.id })
     .from(messages)
@@ -764,7 +838,19 @@ export function createReleaseAsksToolSource(deps: { pubsub?: PubSub } = {}): Too
         .trim()
         .replace(/^@/, "")
         .toLowerCase();
-      const [me] = await ctx.db.select().from(agentRuns).where(eq(agentRuns.id, ctx.runId));
+      const [me] = await ctx.db
+        .select({
+          id: agentRuns.id,
+          orgId: agentRuns.orgId,
+          agentId: agentRuns.agentId,
+          channelId: agentRuns.channelId,
+          threadRootId: agentRuns.threadRootId,
+          triggerMessageId: agentRuns.triggerMessageId,
+          pendingMessageIds: agentRuns.pendingMessageIds,
+          createdAt: agentRuns.createdAt,
+        })
+        .from(agentRuns)
+        .where(eq(agentRuns.id, ctx.runId));
       if (!me) return { content: "This run isn't known anymore: nothing was released.", isError: true };
       const handled = await handledBy(ctx.db, me);
       const found = (await parkedOn(ctx.db, me, handled)).filter(

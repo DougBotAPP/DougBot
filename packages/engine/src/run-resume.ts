@@ -1,9 +1,10 @@
 import type { PubSub } from "@dougbot/adapters";
 import { and, type Database, type Executor, eq, schema, sql } from "@dougbot/db";
+import { transcriptKeys } from "./authority";
 import { routineBriefOfRun } from "./background";
 import type { ToolResult } from "./brains/types";
 import { deliverNotice, publishDelivery } from "./delivery";
-import { cutText, pgSafeJson } from "./format";
+import { cutText, pgSafeStringify } from "./format";
 import type { Message } from "./messages";
 import type { Notice } from "./notices";
 import { enqueue } from "./outbox";
@@ -45,6 +46,39 @@ export interface StoredTranscript {
   [key: string]: unknown;
 }
 
+/** Scalar columns needed by `resumeRunWithResult` and `lateResult` (avoids shipping full `transcript` TOAST blobs). */
+export const lateResultRunColumns = {
+  id: agentRuns.id,
+  orgId: agentRuns.orgId,
+  agentId: agentRuns.agentId,
+  channelId: agentRuns.channelId,
+  threadRootId: agentRuns.threadRootId,
+  triggerMessageId: agentRuns.triggerMessageId,
+  replyInThread: agentRuns.replyInThread,
+  hop: agentRuns.hop,
+  trigger: agentRuns.trigger,
+  stretchId: agentRuns.stretchId,
+  background: agentRuns.background,
+  status: agentRuns.status,
+};
+
+export type LateResultRun = Pick<
+  AgentRun,
+  | "id"
+  | "orgId"
+  | "agentId"
+  | "channelId"
+  | "threadRootId"
+  | "triggerMessageId"
+  | "replyInThread"
+  | "hop"
+  | "trigger"
+  | "stretchId"
+  | "background"
+  | "status"
+  | "transcript"
+>;
+
 /**
  * A run paused on a wait (a mission's blocking `ask_decision` or
  * `request_review`, help in the browser, another agent's answer: the tool
@@ -82,11 +116,20 @@ export async function resumeRunWithResult(
   },
 ): Promise<{ runId: string; notice?: Message } | null> {
   const resumed = await db.transaction(async (tx) => {
-    const [row] = await tx.select().from(agentRuns).where(eq(agentRuns.id, input.runId)).for("update");
+    const [row] = await tx
+      .select({
+        ...lateResultRunColumns,
+        transcript: transcriptKeys("pending", "detachedWaits", "consulted"),
+      })
+      .from(agentRuns)
+      .where(eq(agentRuns.id, input.runId))
+      .for("update");
     if (!row) return null;
     const t = row.transcript as StoredTranscript | null;
     const waiting = row.status === "waiting_input" || row.status === "waiting_approval";
-    const call = waiting ? t?.pending?.calls.find((c) => c.waitId === input.waitId && !c.result) : undefined;
+    const calls = Array.isArray(t?.pending?.calls) ? t.pending.calls : undefined;
+    const callIdx = waiting && calls ? calls.findIndex((c) => c.waitId === input.waitId && !c.result) : -1;
+    const call = callIdx >= 0 ? calls?.[callIdx] : undefined;
     if (!t || !call) {
       if (input.waitingOnly) return null;
       // Not waiting on it (anymore): a wait it stopped waiting on gets its result as a notice, once.
@@ -98,11 +141,17 @@ export async function resumeRunWithResult(
       });
       return delivered && { runId: row.id, delivered };
     }
-    call.result = { content: input.result.content, isError: input.result.isError === true };
-    if (input.consulted) t.consulted = [...(t.consulted ?? []), input.consulted];
+    const resultJson = pgSafeStringify({ content: input.result.content, isError: input.result.isError === true });
+    const patchedPending = sql`jsonb_set(${agentRuns.transcript}, array['pending', 'calls', ${String(callIdx)}::text, 'result'], ${resultJson}::jsonb)`;
+    const nextTranscript = input.consulted
+      ? sql`jsonb_set(${patchedPending}, '{consulted}', ${pgSafeStringify([
+          ...(Array.isArray(t.consulted) ? t.consulted : []),
+          input.consulted,
+        ])}::jsonb)`
+      : patchedPending;
     await tx
       .update(agentRuns)
-      .set({ transcript: pgSafeJson(t) as Record<string, unknown>, updatedAt: new Date() })
+      .set({ transcript: nextTranscript, updatedAt: new Date() })
       .where(eq(agentRuns.id, row.id));
     await enqueue(tx, {
       orgId: row.orgId,
@@ -127,7 +176,7 @@ export async function resumeRunWithResult(
  */
 export async function lateResult(
   tx: Executor,
-  run: typeof agentRuns.$inferSelect,
+  run: LateResultRun,
   input: { waitId: string; text: string; kind?: Notice["kind"]; from?: string; nothingCame?: boolean },
 ) {
   const detached = (run.transcript as StoredTranscript | null)?.detachedWaits?.find((d) => d.waitId === input.waitId);
