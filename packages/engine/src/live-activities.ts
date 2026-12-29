@@ -23,7 +23,6 @@ import { getMembership } from "./organizations";
 import { pushLocale, pushStrings } from "./push-messages";
 import { runPlanFromStep } from "./run-plan";
 import { runProof } from "./run-proof";
-import { outageParkedSql } from "./runs";
 
 const {
   liveActivities,
@@ -272,10 +271,16 @@ async function personRuns(db: Executor, userId: string, orgId: string, since: Da
       createdAt: agentRuns.createdAt,
       startedAt: agentRuns.startedAt,
       finishedAt: agentRuns.finishedAt,
-      // Only what the activity reads of the transcript, never the whole of it.
-      pending: sql<LiveRun["pending"]>`${agentRuns.transcript} -> 'pending'`,
-      brainWait: sql<LiveRun["brainWait"]>`${agentRuns.transcript} -> 'waitingForBrain'`,
-      outage: outageParkedSql,
+      // Only waiting_input/waiting_approval runs read pending/waitingForBrain/outage from transcript; detoast at most
+      // once for those rows and never for queued/running/ended runs.
+      waitInfo: sql<{ pending: LiveRun["pending"]; brainWait: unknown; outage: unknown } | null>`case
+        when ${agentRuns.status} in ('waiting_input', 'waiting_approval') and ${agentRuns.transcript} is not null
+        then (select jsonb_build_object(
+          'pending', tr."pending",
+          'brainWait', case when ${agentRuns.status} = 'waiting_input' then tr."waitingForBrain" end,
+          'outage', case when ${agentRuns.status} = 'waiting_input' and ${agentRuns.waitingMachineId} is null
+            then tr."outage" end
+        ) from jsonb_to_record(${agentRuns.transcript}) as tr("pending" jsonb, "waitingForBrain" jsonb, "outage" jsonb)) end`,
       body: messages.body,
       issueTitle: issues.title,
       agentName: agents.name,
@@ -306,9 +311,25 @@ async function personRuns(db: Executor, userId: string, orgId: string, since: Da
     .orderBy(desc(agentRuns.createdAt))
     .limit(LIVE_RUNS);
   // A run that never started (released to another, steered away) or ended saying nothing isn't work to show.
-  return (rows as LiveRun[]).filter(
-    (r) => !(r.status === "canceled" && !r.startedAt) && !(r.status === "done" && !r.replyMessageId),
-  );
+  return rows
+    .filter((r) => !(r.status === "canceled" && !r.startedAt) && !(r.status === "done" && !r.replyMessageId))
+    .map(({ waitInfo, ...r }): LiveRun => {
+      const rawWait = r.status === "waiting_input" ? (waitInfo?.brainWait ?? null) : null;
+      const rawOutage = r.status === "waiting_input" ? (waitInfo?.outage ?? null) : null;
+      const outage =
+        r.status === "waiting_input" &&
+        !r.waitingMachineId &&
+        rawOutage !== null &&
+        typeof rawOutage === "object" &&
+        !Array.isArray(rawOutage) &&
+        rawWait == null;
+      return {
+        ...(r as Omit<LiveRun, "pending" | "brainWait" | "outage">),
+        pending: waitInfo?.pending ?? null,
+        brainWait: (rawWait as LiveRun["brainWait"]) ?? null,
+        outage,
+      };
+    });
 }
 
 /** What the activity shows now, and whether the work it follows is over. */

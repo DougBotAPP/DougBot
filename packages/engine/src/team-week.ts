@@ -399,7 +399,7 @@ export async function buildTeamWeek(db: Database, w: Window): Promise<BuiltCard 
     await db.execute(sql`select agent_id, count(distinct run_id) as n from (
         select r.agent_id, r.id::text as run_id from agent_runs r
         where ${teamRuns} and (r.error = 'budget_exceeded' or (r.status = 'waiting_input'
-          and r.transcript->'waitingForBrain'->>'code' = 'budget'))
+          and (case when r.status = 'waiting_input' then r.transcript->'waitingForBrain'->>'code' = 'budget' else false end)))
         union all
         select m.author_agent_id, coalesce(m.meta->'usageWait'->>'runId', m.id::text) from messages m
         where m.org_id = ${w.orgId} and m.created_at >= ${start}::timestamptz and m.created_at < ${end}::timestamptz
@@ -758,27 +758,28 @@ export async function buildTeamDay(
     channel_id: string;
     status: "done" | "failed" | "waiting_input";
     error: string | null;
-    wait: string | null;
-    source: string | null;
+    wait_brain: { code?: unknown; source?: unknown } | null;
     kind: string;
     dm_key: string | null;
     issue_number: number | null;
     asked: boolean;
   }>(
     await db.execute(sql`select r.id, r.agent_id, r.channel_id, r.status, r.error,
-        r.transcript->'waitingForBrain'->>'code' as wait, r.transcript->'waitingForBrain'->>'source' as source,
+        wb."waitingForBrain" as wait_brain,
         c.kind, c.dm_key, (select i.number from issues i where i.conversation_channel_id = c.id) as issue_number,
         ${theirAsk} as asked
       from agent_runs r join channels c on c.id = r.channel_id
+      left join lateral jsonb_to_record(case when r.status = 'waiting_input' then r.transcript end)
+        as wb("waitingForBrain" jsonb) on true
       where r.org_id = ${w.orgId}
         and r.agent_id in (select id from agents where org_id = ${w.orgId} and builtin is null)
         and ((r.status in ('done', 'failed')
             and r.created_at >= ${new Date(w.start.getTime() - DAY_REACH_MS).toISOString()}::timestamptz
             and ${ended} >= ${start}::timestamptz and ${ended} < ${end}::timestamptz)
           or (r.status = 'waiting_input'
-            and coalesce(r.transcript->'waitingForBrain'->>'code', 'work_queue') <> 'work_queue'
-            and coalesce(case when jsonb_typeof(r.transcript->'waitingForBrain'->'since') = 'number'
-                then (r.transcript->'waitingForBrain'->>'since')::numeric end,
+            and coalesce(wb."waitingForBrain"->>'code', 'work_queue') <> 'work_queue'
+            and coalesce(case when jsonb_typeof(wb."waitingForBrain"->'since') = 'number'
+                then (wb."waitingForBrain"->>'since')::numeric end,
               extract(epoch from r.updated_at) * 1000) <= ${w.end.getTime() - HELD_MS}))
         and ((c.kind = 'channel' and c.visibility = 'public') or ${channelReaderSql(sql`c.id`, user)})
         and (exists (select 1 from agents oa where oa.id = r.agent_id and oa.owner_user_id = ${w.userId})
@@ -812,7 +813,10 @@ export async function buildTeamDay(
           count: (doneIn.get(key)?.count ?? 0) + 1,
         });
     } else {
-      const cause = stuckCause(r.status === "failed" ? { error: r.error } : { wait: r.wait, source: r.source });
+      const wb = r.wait_brain && typeof r.wait_brain === "object" && !Array.isArray(r.wait_brain) ? r.wait_brain : null;
+      const wait = wb?.code != null ? String(wb.code) : null;
+      const source = wb?.source != null ? String(wb.source) : null;
+      const cause = stuckCause(r.status === "failed" ? { error: r.error } : { wait, source });
       if (!cause) continue;
       if (r.status === "failed") {
         at.failed++;

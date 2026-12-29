@@ -287,6 +287,8 @@ export interface LiveWork {
 
 /** "Agora": who is using which agent right now, from the runs at work (ADR 0141 §Atividade agora). */
 export async function liveWork(db: Database, orgId: string, viewerId: string): Promise<LiveWork[]> {
+  // Never select the full TOASTed `transcript` jsonb: person/routine runs don't need it at all, and unattended runs
+  // only check `transcript->>'steeredBy'` in a single small batch below.
   const runs = await db
     .select({
       id: agentRuns.id,
@@ -296,17 +298,39 @@ export async function liveWork(db: Database, orgId: string, viewerId: string): P
       threadRootId: agentRuns.threadRootId,
       triggerMessageId: agentRuns.triggerMessageId,
       background: agentRuns.background,
-      transcript: agentRuns.transcript,
       createdAt: agentRuns.createdAt,
     })
     .from(agentRuns)
     .where(and(eq(agentRuns.orgId, orgId), eq(agentRuns.status, "running")))
     .limit(100);
-  const places = await placesOf(db, orgId, viewerId, runs);
+  const [places, authorities] = await Promise.all([
+    placesOf(db, orgId, viewerId, runs),
+    Promise.all(runs.map((r) => runAuthority(db, r).catch(() => null))),
+  ]);
+  const unattendedIds = runs
+    .filter((_, i) => {
+      const auth = authorities[i];
+      return auth?.kind === "unattended" && auth.reason !== "app";
+    })
+    .map((r) => r.id);
+  const steeredByRun = new Map<string, string>();
+  if (unattendedIds.length > 0) {
+    const steered = await db
+      .select({
+        id: agentRuns.id,
+        steeredBy: sql<string | null>`${agentRuns.transcript}->>'steeredBy'`,
+      })
+      .from(agentRuns)
+      .where(and(eq(agentRuns.orgId, orgId), inArray(agentRuns.id, unattendedIds)));
+    for (const s of steered) if (s.steeredBy) steeredByRun.set(s.id, s.steeredBy);
+  }
   const out: LiveWork[] = [];
-  for (const r of runs) {
-    const authority = await runAuthority(db, r).catch(() => null);
-    const personId = authority ? accountablePerson(authority) : null;
+  for (let i = 0; i < runs.length; i++) {
+    const r = runs[i];
+    if (!r) continue;
+    const authority = authorities[i] ?? null;
+    const steeredBy = steeredByRun.get(r.id) ?? null;
+    const personId = steeredBy ?? (authority ? accountablePerson(authority) : null);
     const where = places.get(r.id) ?? { place: { kind: "private" as const }, title: null };
     out.push({
       personId,

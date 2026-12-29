@@ -102,13 +102,59 @@ export function quotaWaitOf(value: unknown): QuotaWait | null {
 }
 
 /**
+ * Single-detoast lateral join exposing the wait keys of `r.transcript` only for runs that can actually carry a
+ * transcript wait (`waiting_input`, or `running` asking its computer for room with `waiting_machine_id`).
+ */
+export const waitTranscriptJoin = (r: string, alias = "tr") =>
+  sql.raw(
+    `left join lateral jsonb_to_record(case when ${r}.status = 'waiting_input' or (${r}.status = 'running' and ${r}.waiting_machine_id is not null) then ${r}.transcript end) as ${alias}("roomWaitSince" text, "waitingForBrain" jsonb, "outage" jsonb) on true`,
+  );
+
+/** `outageIn` computed from a `waitTranscriptJoin` record alias without re-detoasting `transcript`. */
+export const outageFromRecord = (r: string, tr = "tr") =>
+  sql.raw(
+    `(${r}.status = 'waiting_input' and ${r}.waiting_machine_id is null and jsonb_typeof(${tr}."outage") is not distinct from 'object' and ${tr}."waitingForBrain" is null)`,
+  );
+
+/** `outageQuotaIn` computed from a `waitTranscriptJoin` record alias without re-detoasting `transcript`. */
+export const outageQuotaFromRecord = (r: string, tr = "tr") =>
+  sql.raw(
+    `case when ${r}.status = 'waiting_input' and ${r}.waiting_machine_id is null and jsonb_typeof(${tr}."outage") is not distinct from 'object' and ${tr}."waitingForBrain" is null then ${tr}."outage"->'quota' end`,
+  );
+
+/** `waitSinceIn` computed from a `waitTranscriptJoin` record alias without re-detoasting `transcript`. */
+export const waitSinceFromRecord = (r: string, tr = "tr") =>
+  sql.raw(`coalesce(
+    to_timestamp(coalesce((${tr}."roomWaitSince")::bigint,
+      (${tr}."waitingForBrain"->>'since')::bigint, (${tr}."outage"->>'since')::bigint) / 1000.0),
+    case ${r}.status
+      when 'waiting_approval' then (select min(pa.created_at) from approvals pa
+        where pa.org_id = ${r}.org_id and pa.run_id = ${r}.id and pa.status = 'pending')
+      when 'waiting_input' then least(
+        (select min(pq.created_at) from agent_questions pq
+          where pq.org_id = ${r}.org_id and pq.run_id = ${r}.id and pq.status = 'open'),
+        (select min(ps.created_at) from secret_requests ps
+          where ps.org_id = ${r}.org_id and ps.run_id = ${r}.id and ${secretHoldsRunIn("ps")}),
+        (select min(bh.created_at) from browser_handoffs bh
+          where bh.org_id = ${r}.org_id and bh.run_id = ${r}.id and bh.kind = 'ask'
+            and bh.status in ('pending', 'active')))
+      when 'queued' then case when ${r}.started_at is null then ${r}.created_at end
+    end,
+    ${r}.updated_at)`);
+
+/**
  * Since when a run waits, over `r`: in line for room, on its computer, plan or provider, by that wait's own clock; on a
  * person, since the oldest card it waits on; in line before it ever started, since it was made. Its last change only
  * when none says: a message queued on a waiting run moves `updated_at`, and the wait goes on.
  */
 export const waitSinceIn = (r: string) =>
-  sql.raw(`coalesce(to_timestamp(coalesce((${r}.transcript->>'roomWaitSince')::bigint,
-    (${r}.transcript->'waitingForBrain'->>'since')::bigint, (${r}.transcript->'outage'->>'since')::bigint) / 1000.0),
+  sql.raw(`coalesce(
+    case when (${r}.status = 'waiting_input' or (${r}.status = 'running' and ${r}.waiting_machine_id is not null))
+      and ${r}.transcript is not null
+      then (select to_timestamp(coalesce((tr."roomWaitSince")::bigint,
+          (tr."waitingForBrain"->>'since')::bigint, (tr."outage"->>'since')::bigint) / 1000.0)
+        from jsonb_to_record(${r}.transcript) as tr("roomWaitSince" text, "waitingForBrain" jsonb, "outage" jsonb))
+    end,
     case ${r}.status
       when 'waiting_approval' then (select min(pa.created_at) from approvals pa
         where pa.org_id = ${r}.org_id and pa.run_id = ${r}.id and pa.status = 'pending')
@@ -236,8 +282,9 @@ export async function agentWorkFor(
   const rows = rowsOf<Row>(
     await db.execute(sql`with ${anchorsSql(orgId)}
       select r.id as run_id, r.agent_id, r.status, r.waiting_machine_id is not null as on_machine,
-        ${outageIn("r")} as outage, ${outageQuotaIn("r")} as quota, r.transcript->'waitingForBrain'->>'code' as wait_code,
-        coalesce(t.handed_at, r.started_at, r.created_at) as work_since, ${waitSinceIn("r")} as wait_since,
+        ${outageFromRecord("r")} as outage, ${outageQuotaFromRecord("r")} as quota,
+        case when r.status = 'waiting_input' then tr."waitingForBrain"->>'code' end as wait_code,
+        coalesce(t.handed_at, r.started_at, r.created_at) as work_since, ${waitSinceFromRecord("r")} as wait_since,
         t.for_agent, a.id <> r.id as anchored, a.background as anchor_background,
         c.id as channel_id, c.kind as channel_kind, c.name as channel_name, a.thread_root_id, a.trigger_message_id, a.reply_in_thread,
         a.reply_message_id,
@@ -246,6 +293,7 @@ export async function agentWorkFor(
         g.builtin = 'right_hand' as right_hand
       from anchors t
       join agent_runs r on r.id = t.run_id
+      ${waitTranscriptJoin("r")}
       join agents g on g.id = r.agent_id
       join agent_runs a on a.id = t.anchor_id
       join channels c on c.id = a.channel_id
