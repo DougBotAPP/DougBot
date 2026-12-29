@@ -63,16 +63,21 @@ export function useVideoReviewOnce(orgId: string, reviewId: string, enabled = tr
   });
 }
 
+/** Refreshes the reviews list and specific review(s) in parallel without touching immutable source/timeline queries. */
+export function invalidateVideoReviews(qc: QueryClient, orgId: string, reviewIds: readonly string[] = []) {
+  return Promise.all([
+    qc.invalidateQueries({ queryKey: reviewKeys.all(orgId), exact: true }),
+    ...reviewIds.map((id) => qc.invalidateQueries({ queryKey: reviewKeys.one(orgId, id), exact: true })),
+  ]);
+}
+
 function useReviewChange<I, O>(orgId: string, reviewId: string, run: (api: ApiClient, input: I) => Promise<O>) {
   const api = useApi();
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (input: I) => run(api, input),
-    // The review's own key is under the list's: both read again.
-    onSettled: () =>
-      qc
-        .invalidateQueries({ queryKey: reviewKeys.one(orgId, reviewId) })
-        .then(() => qc.invalidateQueries({ queryKey: reviewKeys.all(orgId), exact: true })),
+    // Refresh this review and the list in parallel without refiring immutable version sources or timelines.
+    onSettled: () => invalidateVideoReviews(qc, orgId, [reviewId]),
   });
 }
 
@@ -130,7 +135,7 @@ export function useApproveManyReviews(orgId: string) {
       }
       return { ok, failed };
     },
-    onSettled: () => qc.invalidateQueries({ queryKey: reviewKeys.all(orgId) }),
+    onSettled: (_data, _error, ids) => invalidateVideoReviews(qc, orgId, ids),
   }));
 }
 
@@ -186,10 +191,11 @@ export function useSendTaskVideo(orgId: string, issueId: string) {
       if (!send) throw new Error("This server has no editor delivery");
       return send(orgId, issueId, input);
     },
-    onSettled: () =>
-      qc
-        .invalidateQueries({ queryKey: taskVideoKey(orgId, issueId) })
-        .then(() => qc.invalidateQueries({ queryKey: reviewKeys.all(orgId) })),
+    onSettled: (_data, _error, input) =>
+      Promise.all([
+        qc.invalidateQueries({ queryKey: taskVideoKey(orgId, issueId) }),
+        invalidateVideoReviews(qc, orgId, input.reviewId ? [input.reviewId] : []),
+      ]),
   }));
 }
 
@@ -201,7 +207,7 @@ export function useSendWork(orgId: string) {
       if (!send) throw new Error("This server has no team review");
       return send(orgId, input);
     },
-    onSettled: () => qc.invalidateQueries({ queryKey: reviewKeys.all(orgId) }),
+    onSettled: (_data, _error, input) => invalidateVideoReviews(qc, orgId, input.reviewId ? [input.reviewId] : []),
   }));
 }
 

@@ -1240,15 +1240,35 @@ export function voiceFailure(w: ReviewWords, error: unknown): string | null {
   return w[VOICE_FAILURES[code as keyof typeof VOICE_FAILURES]];
 }
 
+const REVIEW_LINK_RE = /\/org\/([0-9a-f-]{36})\/review\/([0-9a-f-]{36})(?![0-9a-z-])/gi;
+
 /**
  * The reviews a piece of text links to (`…/org/{org}/review/{review}`, what `send_for_review` answers and the agent
  * posts), in order, each once: the apps draw a card for each under the message and open it in place.
  */
 export function reviewLinksIn(text: string): { orgId: string; reviewId: string }[] {
+  // Minimum match is "/org/" (5) + uuid (36) + "/review/" (8) + uuid (36) = 85 chars.
+  if (text.length < 85) return [];
   const out: { orgId: string; reviewId: string }[] = [];
-  for (const m of text.matchAll(/\/org\/([0-9a-f-]{36})\/review\/([0-9a-f-]{36})(?![0-9a-z-])/gi)) {
-    const [, orgId, reviewId] = m;
-    if (orgId && reviewId && !out.some((r) => r.reviewId === reviewId)) out.push({ orgId, reviewId });
+  let seen: Set<string> | null = null;
+  REVIEW_LINK_RE.lastIndex = 0;
+  for (let m = REVIEW_LINK_RE.exec(text); m; m = REVIEW_LINK_RE.exec(text)) {
+    const orgId = m[1];
+    const reviewId = m[2];
+    if (!orgId || !reviewId) continue;
+    if (seen === null) {
+      const first = out[0];
+      if (!first) {
+        out.push({ orgId, reviewId });
+        continue;
+      }
+      if (first.reviewId === reviewId) continue;
+      seen = new Set([first.reviewId, reviewId]);
+      out.push({ orgId, reviewId });
+    } else if (!seen.has(reviewId)) {
+      seen.add(reviewId);
+      out.push({ orgId, reviewId });
+    }
   }
   return out;
 }

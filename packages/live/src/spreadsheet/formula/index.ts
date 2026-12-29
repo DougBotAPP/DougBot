@@ -352,12 +352,24 @@ export function functionHelp(name: string, locale: SheetLocale): FunctionHelp | 
   };
 }
 
+let enFnNames: { name: string; canonical: string }[] | null = null;
+let ptFnNames: { name: string; canonical: string }[] | null = null;
+
+function buildFunctionNames(pt: boolean): { name: string; canonical: string }[] {
+  const list = FUNCTION_NAMES.map((canonical) =>
+    Object.freeze({ name: pt ? ptNameOf(canonical) : canonical, canonical }),
+  ).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  return Object.freeze(list) as unknown as { name: string; canonical: string }[];
+}
+
 /** Function names as the reader types them, for autocomplete: `{ name: "SOMA", canonical: "SUM" }`, sorted. */
 export function functionNames(locale: SheetLocale): { name: string; canonical: string }[] {
-  const pt = locale.fnNames === "pt";
-  return FUNCTION_NAMES.map((canonical) => ({ name: pt ? ptNameOf(canonical) : canonical, canonical })).sort((a, b) =>
-    a.name < b.name ? -1 : a.name > b.name ? 1 : 0,
-  );
+  if (locale.fnNames === "pt") {
+    ptFnNames ??= buildFunctionNames(true);
+    return ptFnNames;
+  }
+  enFnNames ??= buildFunctionNames(false);
+  return enFnNames;
 }
 
 export interface FormulaRefSpan {

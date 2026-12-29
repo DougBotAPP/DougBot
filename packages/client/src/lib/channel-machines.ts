@@ -31,6 +31,24 @@ export function agentComputer(
   members: readonly ChannelMember[] | null | undefined,
   agentId: string,
 ): ChannelMemberMachine | null {
-  if (!spansComputers(channelComputers(members))) return null;
-  return members?.find((m) => m.type === "agent" && m.id === agentId)?.machine ?? null;
+  if (!members) return null;
+  let firstMachineId: string | null = null;
+  let spans = false;
+  let targetFound = false;
+  let target: ChannelMemberMachine | null = null;
+  for (let i = 0; i < members.length; i++) {
+    const m = members[i];
+    if (m?.type !== "agent") continue;
+    if (!targetFound && m.id === agentId) {
+      targetFound = true;
+      target = m.machine ?? null;
+      if (target === null) return null;
+    }
+    if (m.machine) {
+      if (firstMachineId === null) firstMachineId = m.machine.id;
+      else if (!spans && m.machine.id !== firstMachineId) spans = true;
+    }
+    if (spans && targetFound) return target;
+  }
+  return spans ? target : null;
 }

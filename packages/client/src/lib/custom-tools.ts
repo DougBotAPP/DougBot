@@ -56,9 +56,15 @@ export const exposedTools = (server: CustomServer) =>
 
 export const isHttpsUrl = (v: string) => /^https:\/\/[^\s/]+/.test(v.trim());
 
+function stripTrailingSlashes(value: string): string {
+  let end = value.length;
+  while (end > 0 && value.charCodeAt(end - 1) === 47) end--;
+  return end === value.length ? value : value.slice(0, end);
+}
+
 /** Same MCP address, ignoring a trailing slash and case. */
 export const sameServer = (a: string | null | undefined, b: string | null | undefined) =>
-  Boolean(a && b) && (a ?? "").replace(/\/+$/, "").toLowerCase() === (b ?? "").replace(/\/+$/, "").toLowerCase();
+  Boolean(a && b) && stripTrailingSlashes(a ?? "").toLowerCase() === stripTrailingSlashes(b ?? "").toLowerCase();
 
 /**
  * Whether a listed server is the one at `url`. Who can't manage connectors is told only a server's origin, so a
@@ -66,7 +72,7 @@ export const sameServer = (a: string | null | undefined, b: string | null | unde
  */
 export const serverCovers = (listed: string | null | undefined, url: string | null | undefined) => {
   if (sameServer(listed, url)) return true;
-  const origin = (listed ?? "").replace(/\/+$/, "").toLowerCase();
+  const origin = stripTrailingSlashes(listed ?? "").toLowerCase();
   if (!/^https:\/\/[^\s/?#]+$/.test(origin)) return false;
   const rest = (url ?? "").trim().toLowerCase();
   return rest.startsWith(origin) && /^[/?#]/.test(rest.slice(origin.length));

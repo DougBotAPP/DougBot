@@ -65,6 +65,41 @@ export function cpuBudget(dir = CGROUP, available = os.availableParallelism()): 
   return Math.max(1, available);
 }
 
+const VM_PAGE_RE = /page size of (\d+) bytes/;
+const VM_FREE_RE = /^Pages free:\s+(\d+)/m;
+const VM_INACTIVE_RE = /^Pages inactive:\s+(\d+)/m;
+const VM_SPECULATIVE_RE = /^Pages speculative:\s+(\d+)/m;
+const CGROUP_COUNTER_RE = /^(\w+) (\d+)$/gm;
+
+/** Reads one integer counter line (`<key> <digits>`) from a cgroup stat file without parsing every key. */
+function cgroupCounterValue(file: string, key: string): number | null {
+  try {
+    const text = readFileSync(file, "utf8");
+    const prefix = `${key} `;
+    let pos = 0;
+    while (pos <= text.length) {
+      if (text.startsWith(prefix, pos)) {
+        let i = pos + prefix.length;
+        const start = i;
+        while (i < text.length) {
+          const c = text.charCodeAt(i);
+          if (c >= 48 && c <= 57) i++;
+          else break;
+        }
+        if (i > start && (i === text.length || text.charCodeAt(i) === 10)) {
+          return Number(text.slice(start, i));
+        }
+      }
+      const nl = text.indexOf("\n", pos);
+      if (nl === -1) break;
+      pos = nl + 1;
+    }
+  } catch {
+    // No such cgroup file.
+  }
+  return null;
+}
+
 /**
  * The memory this process's container holds, its child processes' (a browser, ffmpeg) included, less the file cache the
  * kernel hands back first: what its limit is measured against before it kills. Null outside a container with one.
@@ -72,8 +107,9 @@ export function cpuBudget(dir = CGROUP, available = os.availableParallelism()): 
 export function cgroupMemoryHeld(dir = CGROUP): number | null {
   try {
     const held = Number(readFileSync(`${dir}/memory.current`, "utf8"));
-    const cache = cgroupCounters(`${dir}/memory.stat`)?.inactive_file ?? 0;
-    return Number.isFinite(held) && held > 0 ? Math.max(0, held - cache) : null;
+    if (!Number.isFinite(held) || held <= 0) return null;
+    const cache = cgroupCounterValue(`${dir}/memory.stat`, "inactive_file") ?? 0;
+    return Math.max(0, held - cache);
   } catch {
     return null;
   }
@@ -106,15 +142,37 @@ export function memAvailable(meminfo: string): number | null {
 
 /** A line of `/proc/meminfo` (`MemAvailable`, `SwapTotal`…), in bytes; null when it isn't there. */
 export function meminfoBytes(meminfo: string, key: string): number | null {
-  const kb = new RegExp(`^${key}:\\s+(\\d+) kB`, "m").exec(meminfo)?.[1];
-  return kb ? Number(kb) * 1024 : null;
+  const prefix = `${key}:`;
+  let pos = 0;
+  while (pos <= meminfo.length) {
+    if (meminfo.startsWith(prefix, pos)) {
+      let i = pos + prefix.length;
+      const wsStart = i;
+      while (i < meminfo.length && (meminfo.charCodeAt(i) === 32 || meminfo.charCodeAt(i) === 9)) i++;
+      if (i > wsStart) {
+        const start = i;
+        while (i < meminfo.length) {
+          const c = meminfo.charCodeAt(i);
+          if (c >= 48 && c <= 57) i++;
+          else break;
+        }
+        if (i > start && meminfo.startsWith(" kB", i)) return Number(meminfo.slice(start, i)) * 1024;
+      }
+    }
+    const nl = meminfo.indexOf("\n", pos);
+    if (nl === -1) break;
+    pos = nl + 1;
+  }
+  return null;
 }
 
 /** What macOS hands out without swapping, from `vm_stat`: free, inactive and speculative pages, in bytes. */
 export function vmStatAvailable(vmStat: string): number | null {
-  const page = Number(/page size of (\d+) bytes/.exec(vmStat)?.[1]);
-  const pages = (name: string) => Number(new RegExp(`^Pages ${name}:\\s+(\\d+)`, "m").exec(vmStat)?.[1] ?? Number.NaN);
-  const n = (pages("free") + pages("inactive") + pages("speculative")) * page;
+  const page = Number(VM_PAGE_RE.exec(vmStat)?.[1]);
+  const free = Number(VM_FREE_RE.exec(vmStat)?.[1] ?? Number.NaN);
+  const inactive = Number(VM_INACTIVE_RE.exec(vmStat)?.[1] ?? Number.NaN);
+  const speculative = Number(VM_SPECULATIVE_RE.exec(vmStat)?.[1] ?? Number.NaN);
+  const n = (free + inactive + speculative) * page;
   return Number.isFinite(n) ? n : null;
 }
 
@@ -136,8 +194,11 @@ async function memoryInUse(): Promise<number> {
 /** A cgroup's counters (`memory.events`: `name value` lines), or null where there is no such cgroup. */
 export function cgroupCounters(file: string): Record<string, number> | null {
   try {
-    const lines = readFileSync(file, "utf8").matchAll(/^(\w+) (\d+)$/gm);
-    return Object.fromEntries([...lines].map((m) => [m[1], Number(m[2])]));
+    const out: Record<string, number> = {};
+    for (const m of readFileSync(file, "utf8").matchAll(CGROUP_COUNTER_RE)) {
+      if (m[1] !== undefined) out[m[1]] = Number(m[2]);
+    }
+    return out;
   } catch {
     return null;
   }
@@ -150,18 +211,6 @@ export interface LoadSample {
   memory: number;
   /** How many processes the kernel had stopped for memory in the agents' slices so far, where there are any. */
   oomKills?: number;
-}
-
-/** What a counter rose by from each sample to the next that has it; one that went down started again (a reboot). */
-function risen(counts: readonly (number | undefined)[]): number {
-  let total = 0;
-  let prev: number | undefined;
-  for (const c of counts) {
-    if (c === undefined) continue;
-    if (prev !== undefined) total += c >= prev ? c - prev : c;
-    prev = c;
-  }
-  return total;
 }
 
 /** One sample: the 5-minute load average per logical CPU of the machine and the share of memory in use. Null on Windows. */
@@ -198,17 +247,46 @@ export class LoadWindow {
   /** `disk`: the disk's latest figures (ADR 0115), carried as they are, never averaged. */
   add(sample: Omit<LoadSample, "at"> | null, at = Date.now(), disk: DiskFigures = {}) {
     if (!sample) return;
-    this.kept = [...this.kept, { at, ...sample }].filter((s) => s.at > at - DAY_MS);
-    const n = this.kept.length;
-    const avg = (pick: (s: LoadSample) => number) => round2(this.kept.reduce((sum, s) => sum + pick(s), 0) / n);
-    const peak = (pick: (s: LoadSample) => number) => round2(Math.max(...this.kept.map(pick)));
+    const cutoff = at - DAY_MS;
+    const next: LoadSample[] = [];
+    let loadSum = 0;
+    let loadPeak = Number.NEGATIVE_INFINITY;
+    let memSum = 0;
+    let memPeak = Number.NEGATIVE_INFINITY;
+    let oomTotal = 0;
+    let oomPrev: number | undefined;
+    const trackOom = sample.oomKills !== undefined;
+    for (let i = 0; i < this.kept.length; i++) {
+      const s = this.kept[i];
+      if (!s || s.at <= cutoff) continue;
+      next.push(s);
+      loadSum += s.load;
+      if (s.load > loadPeak) loadPeak = s.load;
+      memSum += s.memory;
+      if (s.memory > memPeak) memPeak = s.memory;
+      if (trackOom && s.oomKills !== undefined) {
+        if (oomPrev !== undefined) oomTotal += s.oomKills >= oomPrev ? s.oomKills - oomPrev : s.oomKills;
+        oomPrev = s.oomKills;
+      }
+    }
+    const added: LoadSample = { at, ...sample };
+    next.push(added);
+    loadSum += added.load;
+    if (added.load > loadPeak) loadPeak = added.load;
+    memSum += added.memory;
+    if (added.memory > memPeak) memPeak = added.memory;
+    if (trackOom && added.oomKills !== undefined) {
+      if (oomPrev !== undefined) oomTotal += added.oomKills >= oomPrev ? added.oomKills - oomPrev : added.oomKills;
+    }
+    this.kept = next;
+    const n = next.length;
     this.last = {
-      loadAvg: avg((s) => s.load),
-      loadPeak: peak((s) => s.load),
-      memoryAvg: avg((s) => s.memory),
-      memoryPeak: peak((s) => s.memory),
+      loadAvg: round2(loadSum / n),
+      loadPeak: round2(loadPeak),
+      memoryAvg: round2(memSum / n),
+      memoryPeak: round2(memPeak),
       hours: hoursOf(n),
-      ...(sample.oomKills === undefined ? {} : { oomKills: risen(this.kept.map((s) => s.oomKills)) }),
+      ...(trackOom ? { oomKills: oomTotal } : {}),
       ...disk,
     };
   }
@@ -246,9 +324,22 @@ export class TrafficWindow {
   private last: BrowserTraffic | null = null;
 
   add(bytes: { up: number; down: number }, at = Date.now()) {
-    this.kept = [...this.kept, { at, up: bytes.up, down: bytes.down }].filter((s) => s.at > at - DAY_MS);
-    const sum = (pick: (s: { up: number; down: number }) => number) => this.kept.reduce((n, s) => n + pick(s), 0);
-    this.last = { up: sum((s) => s.up), down: sum((s) => s.down), hours: hoursOf(this.kept.length) };
+    const cutoff = at - DAY_MS;
+    const next: { at: number; up: number; down: number }[] = [];
+    let up = 0;
+    let down = 0;
+    for (let i = 0; i < this.kept.length; i++) {
+      const s = this.kept[i];
+      if (!s || s.at <= cutoff) continue;
+      next.push(s);
+      up += s.up;
+      down += s.down;
+    }
+    next.push({ at, up: bytes.up, down: bytes.down });
+    up += bytes.up;
+    down += bytes.down;
+    this.kept = next;
+    this.last = { up, down, hours: hoursOf(next.length) };
   }
 
   summary(): BrowserTraffic | null {

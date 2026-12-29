@@ -46,7 +46,25 @@ const portalOf = (api: ApiClient) => {
   if (!api.portal) throw new ApiError(404, "portal.off", "This server has no approval portal");
   return api.portal;
 };
-const refreshPortal = (qc: QueryClient, orgId: string) => qc.invalidateQueries({ queryKey: keys.portal(orgId) });
+const CLIENT_SCOPED_PORTAL_PARTS = new Set(["board", "plan", "history", "archived"]);
+
+const refreshPortal = (qc: QueryClient, orgId: string) =>
+  qc.invalidateQueries({
+    queryKey: keys.portal(orgId),
+    predicate: (q) => q.queryKey[3] !== "after-approve",
+  });
+
+/** Refreshes org-wide portal reads and one client's board/plan/history without refiring other clients or `after-approve`. */
+export const refreshPortalClient = (qc: QueryClient, orgId: string, client: string) =>
+  qc.invalidateQueries({
+    queryKey: keys.portal(orgId),
+    predicate: (q) => {
+      const part = q.queryKey[3];
+      if (part === "after-approve") return false;
+      if (typeof part === "string" && CLIENT_SCOPED_PORTAL_PARTS.has(part) && q.queryKey[4] !== client) return false;
+      return true;
+    },
+  });
 
 /** What an approved design piece does for each client (doug-0010 §8): `portal` unless the team set `direct`. */
 export const usePortalAfterApprove = (orgId: string, enabled = true) =>
@@ -126,7 +144,10 @@ export function useSavePortalCard(orgId: string) {
       return portalOf(api).updateCard(orgId, cardId, fields);
     },
     meta: { silent: true },
-    onSettled: () => refreshPortal(qc, orgId),
+    onSettled: (data, _error, input) => {
+      const client = data?.client ?? ("client" in input ? input.client : undefined);
+      return client ? refreshPortalClient(qc, orgId, client) : refreshPortal(qc, orgId);
+    },
   }));
 }
 
@@ -194,7 +215,7 @@ export function useArchivePortalItem(orgId: string) {
       return archive(orgId, input.client, input.itemId, input.reason);
     },
     meta: { silent: true },
-    onSettled: () => refreshPortal(qc, orgId),
+    onSettled: (_data, _error, input) => refreshPortalClient(qc, orgId, input.client),
   }));
 }
 
@@ -207,7 +228,7 @@ export function useRestorePortalItem(orgId: string) {
       return restore(orgId, input.client, input.itemId);
     },
     meta: { silent: true },
-    onSettled: () => refreshPortal(qc, orgId),
+    onSettled: (_data, _error, input) => refreshPortalClient(qc, orgId, input.client),
   }));
 }
 
@@ -217,7 +238,7 @@ export function useEditPortalItem(orgId: string) {
     mutationFn: (input: { client: string; itemId: string; edit: PortalItemEdit }) =>
       portalOf(api).editItem(orgId, input.client, input.itemId, input.edit),
     meta: { silent: true },
-    onSettled: () => refreshPortal(qc, orgId),
+    onSettled: (_data, _error, input) => refreshPortalClient(qc, orgId, input.client),
   }));
 }
 
@@ -230,7 +251,7 @@ export function useSchedulePortalItem(orgId: string) {
     mutationFn: (input: { client: string; itemId: string; scheduledFor: string }) =>
       portalOf(api).schedule(orgId, input.client, input.itemId, input.scheduledFor),
     meta: { silent: true },
-    onSettled: () => refreshPortal(qc, orgId),
+    onSettled: (_data, _error, input) => refreshPortalClient(qc, orgId, input.client),
   }));
 }
 
@@ -242,7 +263,7 @@ export function useApproveForClient(orgId: string) {
         ? portalOf(api).approveForClient(orgId, input.client, input.itemId, input.note, input.channel)
         : portalOf(api).approveForClient(orgId, input.client, input.itemId, input.note),
     meta: { silent: true },
-    onSettled: () => refreshPortal(qc, orgId),
+    onSettled: (_data, _error, input) => refreshPortalClient(qc, orgId, input.client),
   }));
 }
 
@@ -305,7 +326,7 @@ export function useMovePortalCard(orgId: string, client: string) {
     onError: (_error, _input, context) => {
       if (context?.before) qc.setQueryData(key, context.before);
     },
-    onSettled: () => refreshPortal(qc, orgId),
+    onSettled: () => refreshPortalClient(qc, orgId, client),
   });
 }
 
@@ -336,7 +357,7 @@ export function useMovePortalCardAcross(orgId: string, client: string) {
       return list;
     },
     meta: { silent: true },
-    onSettled: () => refreshPortal(qc, orgId),
+    onSettled: () => refreshPortalClient(qc, orgId, client),
   }));
 }
 
@@ -348,7 +369,7 @@ export function usePortalLists(orgId: string, client: string) {
   const api = useApi();
   const qc = useQueryClient();
   const key = keys.portalPlan(orgId, client);
-  const done = { meta: { silent: true }, onSettled: () => refreshPortal(qc, orgId) } as const;
+  const done = { meta: { silent: true }, onSettled: () => refreshPortalClient(qc, orgId, client) } as const;
   return {
     create: useMutation({
       mutationFn: (input: string | { name: string; kind: PortalListKind; week?: PortalWeek | null }) =>
@@ -416,7 +437,7 @@ export function usePortalLists(orgId: string, client: string) {
       onError: (_error: unknown, _ids: string[], context: { before?: PortalPlan } | undefined) => {
         if (context?.before) qc.setQueryData(key, context.before);
       },
-      onSettled: () => refreshPortal(qc, orgId),
+      onSettled: () => refreshPortalClient(qc, orgId, client),
     }),
   };
 }
@@ -493,7 +514,7 @@ export function useSetPortalClientName(orgId: string) {
       qc.setQueryData(keys.portalOverview(orgId), context.before);
       rememberPortalClientNames(context.before);
     },
-    onSettled: () => refreshPortal(qc, orgId),
+    onSettled: (_data, _error, input) => refreshPortalClient(qc, orgId, input.client),
   }));
 }
 
@@ -553,7 +574,7 @@ export function useSetPortalClientHidden(orgId: string) {
       if (!set) throw new ApiError(404, "portal.off", "This server has no approval portal");
       return set(orgId, client, hidden);
     },
-    onSettled: () => refreshPortal(qc, orgId),
+    onSettled: (_data, _error, input) => refreshPortalClient(qc, orgId, input.client),
   }));
 }
 
@@ -683,7 +704,7 @@ export function useMovePortalCardStage(orgId: string, client: string) {
     onError: (_error, _input, context) => {
       if (context?.before) qc.setQueryData(key, context.before);
     },
-    onSettled: () => refreshPortal(qc, orgId),
+    onSettled: () => refreshPortalClient(qc, orgId, client),
   });
 }
 
@@ -735,8 +756,11 @@ export function useSetPortalClientPolicy(orgId: string) {
       if (context.beforeBoard) qc.setQueryData(keys.portalBoard(orgId, context.client), context.beforeBoard);
       if (context.beforePlan) qc.setQueryData(keys.portalPlan(orgId, context.client), context.beforePlan);
     },
-    onSettled: () =>
-      Promise.all([refreshPortal(qc, orgId), qc.invalidateQueries({ queryKey: ["portal-clients", orgId] })]),
+    onSettled: (_data, _error, input) =>
+      Promise.all([
+        refreshPortalClient(qc, orgId, input.client),
+        qc.invalidateQueries({ queryKey: ["portal-clients", orgId] }),
+      ]),
   }));
 }
 
