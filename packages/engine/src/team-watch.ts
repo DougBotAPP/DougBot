@@ -1,14 +1,14 @@
-import { and, type Database, desc, eq, gt, inArray, isNull, lt, rowsOf, type SQL, schema, sql } from "@dougbot/db";
+import { and, type Database, eq, gt, inArray, isNull, lt, lte, or, rowsOf, type SQL, schema, sql } from "@dougbot/db";
 import { serverText } from "@dougbot/i18n";
 import { formatList } from "@dougbot/i18n/format";
-import type { AppLocale } from "@dougbot/i18n/locale";
+import { type AppLocale, appLocale } from "@dougbot/i18n/locale";
 import type { Agent } from "./agents";
 import { backgroundAiState } from "./ai-status";
+import { decidableBySql } from "./approvals";
 import { postApprovalsDigest } from "./approvals-digest";
 import { managesAgentSql } from "./audience";
 import type { JobDeps } from "./jobs";
 import {
-  inboxVisible,
   type NotificationDeps,
   type NotificationKind,
   type NotificationSource,
@@ -19,11 +19,10 @@ import {
 } from "./notifications";
 import { can, getMembership, type Membership } from "./organizations";
 import { maySql, type RolePermission } from "./permissions";
-import { personLocale } from "./requester";
 import { defineLodiLane, liveLodiSwitches } from "./right-hand-lane";
 import { lodiPrefsSql, zoneSql } from "./right-hand-prefs";
 import { lodiFor, lodiSwitches, saidKey, saidOnce } from "./right-hand-proactive";
-import { lastGoodRun, outsideRoutineFailure, routineResumeKey } from "./routine-ledger";
+import { outsideRoutineFailure, routineResumeKey } from "./routine-ledger";
 import { ROUTINE_FATIGUE_LIMIT } from "./routine-state";
 import { resumeRoutineBySystem } from "./routines";
 import { openOrg } from "./standing";
@@ -116,6 +115,7 @@ const {
   outbox,
   routineRuns,
   routines,
+  users,
 } = schema;
 
 /** A budget's month, as `agent_budget_periods.period_start` holds it. */
@@ -267,7 +267,8 @@ export async function enqueueTeamWatches(db: Database, now: Date = new Date()): 
 export async function runTeamWatch(deps: JobDeps, orgId: string, now: Date = new Date()): Promise<void> {
   const { db } = deps;
   const inbox: NotificationDeps = { db, pubsub: deps.pubsub, now: () => now };
-  const lodi = (await lodiSwitches(db, orgId)).teamWatch ? await lodiFor(db, orgId) : null;
+  const [switches, candidate] = await Promise.all([lodiSwitches(db, orgId), lodiFor(db, orgId)]);
+  const lodi = switches.teamWatch ? candidate : null;
   if (!lodi) {
     const open = await db
       .select({ id: notifications.id })
@@ -276,9 +277,11 @@ export async function runTeamWatch(deps: JobDeps, orgId: string, now: Date = new
     if (open.length) await resolveNotifications(inbox, orgId, { ids: open.map((r) => r.id) });
     return;
   }
-  await resumeCleared(deps, orgId, lodi, now);
-  await tellProblems(inbox, orgId, lodi, now);
-  await remindUnread(inbox, orgId, now);
+  await Promise.all([
+    resumeCleared(deps, orgId, lodi, now),
+    tellProblems(inbox, orgId, lodi, now),
+    remindUnread(inbox, orgId, now),
+  ]);
 }
 
 // ── Fixes ─────────────────────────────────────────────────────────────────────
@@ -304,33 +307,77 @@ async function resumeCleared(deps: JobDeps, orgId: string, lodi: Agent, now: Dat
         gt(routines.updatedAt, new Date(now.getTime() - RESUME_WITHIN_MS)),
       ),
     );
-  let resumed = 0;
-  for (const r of paused) {
-    const lastGood = await lastGoodRun(db, r.id);
-    const failures = await db
-      .select({ code: routineRuns.code, error: agentRuns.error })
-      .from(routineRuns)
-      .leftJoin(agentRuns, eq(agentRuns.id, routineRuns.agentRunId))
-      .where(
-        and(
-          eq(routineRuns.routineId, r.id),
-          eq(routineRuns.status, "failed"),
-          gt(routineRuns.finishedAt, new Date(lastGood)),
-        ),
+  if (paused.length === 0) return 0;
+  const pausedIds = paused.map((r) => r.id);
+  const pausedIdsArray = `{${pausedIds.join(",")}}`;
+  type FailureRow = {
+    routine_id: string;
+    last_good: Date | string | null;
+    code: string | null;
+    error: string | null;
+  };
+  const failureRows = rowsOf<FailureRow>(
+    await db.execute(sql`with lg as (
+        select ${routineRuns.routineId} as routine_id, max(${routineRuns.finishedAt}) as last_good
+        from ${routineRuns}
+        where ${routineRuns.routineId} = any(${pausedIdsArray}::uuid[])
+          and ${routineRuns.status} in ('reported', 'silent')
+        group by ${routineRuns.routineId}
+      ),
+      ranked as (
+        select rr.routine_id, lg.last_good, rr.code, ar.error,
+          row_number() over (partition by rr.routine_id order by rr.finished_at desc) as rn
+        from ${routineRuns} rr
+        left join ${agentRuns} ar on ar.id = rr.agent_run_id
+        left join lg on lg.routine_id = rr.routine_id
+        where rr.routine_id = any(${pausedIdsArray}::uuid[])
+          and rr.status = 'failed'
+          and rr.finished_at > coalesce(lg.last_good, '1970-01-01T00:00:00Z'::timestamptz)
       )
-      .orderBy(desc(routineRuns.finishedAt))
-      .limit(ROUTINE_FATIGUE_LIMIT);
-    if (failures.length < ROUTINE_FATIGUE_LIMIT || !failures.every((f) => outsideRoutineFailure(f.code, f.error)))
-      continue;
-    const [agent] = await db
-      .select()
-      .from(agents)
-      .where(and(eq(agents.id, r.agentId), eq(agents.orgId, orgId), isNull(agents.archivedAt)));
+      select routine_id, last_good, code, error from ranked where rn <= ${ROUTINE_FATIGUE_LIMIT}`),
+  );
+  const failuresByRoutine = new Map<
+    string,
+    { lastGood: number; list: { code: string | null; error: string | null }[] }
+  >();
+  for (const row of failureRows) {
+    let entry = failuresByRoutine.get(row.routine_id);
+    if (!entry) {
+      entry = { lastGood: row.last_good ? new Date(row.last_good).getTime() : 0, list: [] };
+      failuresByRoutine.set(row.routine_id, entry);
+    }
+    entry.list.push({ code: row.code, error: row.error });
+  }
+  const eligible = paused
+    .map((r) => ({ r, info: failuresByRoutine.get(r.id) }))
+    .filter(
+      (
+        x,
+      ): x is {
+        r: (typeof paused)[number];
+        info: { lastGood: number; list: { code: string | null; error: string | null }[] };
+      } =>
+        Boolean(
+          x.info &&
+            x.info.list.length >= ROUTINE_FATIGUE_LIMIT &&
+            x.info.list.every((f) => outsideRoutineFailure(f.code, f.error)),
+        ),
+    );
+  if (eligible.length === 0) return 0;
+  const agentIds = [...new Set(eligible.map((x) => x.r.agentId))];
+  const agentRows = await db
+    .select()
+    .from(agents)
+    .where(and(inArray(agents.id, agentIds), eq(agents.orgId, orgId), isNull(agents.archivedAt)));
+  const agentById = new Map(agentRows.map((a) => [a.id, a]));
+  let resumed = 0;
+  for (const { r, info } of eligible) {
+    const agent = agentById.get(r.agentId);
     if (!agent) continue;
     const ai = await backgroundAiState({ db, gateway: deps.gateway, machines: deps.machines ?? null }, agent);
     // Not passed yet: looked at again on the next check, for a day.
     if (ai.state !== "ready") continue;
-    if (!(await saidOnce(db, orgId, routineResumeKey(r.id, lastGood)))) continue;
+    if (!(await saidOnce(db, orgId, routineResumeKey(r.id, info.lastGood)))) continue;
     if (await resumeRoutineBySystem(deps, orgId, r.id, { type: "agent", id: lodi.id })) resumed++;
   }
   return resumed;
@@ -402,27 +449,116 @@ async function problemsOf(db: Database, orgId: string, now: Date): Promise<Probl
   const recent = (since: Date) => since.getTime() > now.getTime() - OLD_NEWS_MS;
   const out: Problem[] = [];
   const at = (d: Date) => String(d.getTime());
+  const period = periodOf(now);
+  const elapsed = monthShare(now);
+  const offlineCutoff = new Date(now.getTime() - OFFLINE_GRACE_MS).toISOString();
 
-  // A plan's sign-in ended while an agent thinks with it: only whose plan it is hears it. Since its last turn, not
-  // since its row last moved: every usage report of its computer rewrites the row of a plan that is still signed out.
-  const accounts = await db
-    .select({
-      id: machineAccounts.id,
-      name: machineAccounts.label,
-      by: machineAccounts.createdBy,
-      createdAt: machineAccounts.createdAt,
-      usedAt: machineAccounts.lastUsedAt,
-      workedAt: machineAccounts.lastSuccessAt,
-    })
-    .from(machineAccounts)
-    .where(
-      and(
-        eq(machineAccounts.orgId, orgId),
-        eq(machineAccounts.status, "signed_out"),
-        sql`(${machineAccounts.shared} or exists (select 1 from agents a where a.org_id = ${orgId}
-          and a.brain_account_id = ${machineAccounts.id} and a.archived_at is null))`,
+  const [accounts, connectors, mailboxes, databases, [settings], spends, offline] = await Promise.all([
+    // A plan's sign-in ended while an agent thinks with it: only whose plan it is hears it. Since its last turn, not
+    // since its row last moved: every usage report of its computer rewrites the row of a plan that is still signed out.
+    db
+      .select({
+        id: machineAccounts.id,
+        name: machineAccounts.label,
+        by: machineAccounts.createdBy,
+        createdAt: machineAccounts.createdAt,
+        usedAt: machineAccounts.lastUsedAt,
+        workedAt: machineAccounts.lastSuccessAt,
+      })
+      .from(machineAccounts)
+      .where(
+        and(
+          eq(machineAccounts.orgId, orgId),
+          eq(machineAccounts.status, "signed_out"),
+          sql`(${machineAccounts.shared} or exists (select 1 from agents a where a.org_id = ${orgId}
+            and a.brain_account_id = ${machineAccounts.id} and a.archived_at is null))`,
+        ),
       ),
-    );
+    // An app or a mailbox keeps no time of when it broke: its row's last change stands for it. A rename of one that
+    // still needs reconnecting reads as a new episode.
+    db
+      .select({
+        id: connectorConnections.id,
+        name: connectorConnections.label,
+        by: connectorConnections.createdByUserId,
+        owner: connectorConnections.ownerUserId,
+        since: connectorConnections.updatedAt,
+      })
+      .from(connectorConnections)
+      .where(
+        and(
+          eq(connectorConnections.orgId, orgId),
+          eq(connectorConnections.status, "needs_reconnect"),
+          isNull(connectorConnections.revokedAt),
+        ),
+      ),
+    // A mailbox is its owner's alone: nobody else hears of it, not even its address.
+    db
+      .select({
+        id: mailAccounts.id,
+        address: mailAccounts.address,
+        label: mailAccounts.label,
+        by: mailAccounts.createdByUserId,
+        since: mailAccounts.updatedAt,
+      })
+      .from(mailAccounts)
+      .where(
+        and(eq(mailAccounts.orgId, orgId), eq(mailAccounts.status, "needs_reconnect"), isNull(mailAccounts.revokedAt)),
+      ),
+    // A refused password does not heal by itself, and its row keeps no time of the refusal: told at the next look.
+    db
+      .select({
+        id: dbConnections.id,
+        name: dbConnections.label,
+        by: dbConnections.createdByUserId,
+        since: dbConnections.updatedAt,
+      })
+      .from(dbConnections)
+      .where(
+        and(
+          eq(dbConnections.orgId, orgId),
+          eq(dbConnections.status, "needs_reconnect"),
+          isNull(dbConnections.revokedAt),
+        ),
+      ),
+    db
+      .select({ budget: organizationSettings.defaultAgentBudgetNanoUsd })
+      .from(organizationSettings)
+      .where(eq(organizationSettings.orgId, orgId)),
+    db
+      .select({
+        id: agents.id,
+        name: agents.name,
+        owner: agents.ownerUserId,
+        budget: agents.monthlyBudgetNanoUsd,
+        spent: agentBudgetPeriods.spentNanoUsd,
+      })
+      .from(agentBudgetPeriods)
+      .innerJoin(agents, eq(agents.id, agentBudgetPeriods.agentId))
+      .where(
+        and(eq(agentBudgetPeriods.orgId, orgId), eq(agentBudgetPeriods.periodStart, period), isNull(agents.archivedAt)),
+      ),
+    // A computer a person brought, gone while runs wait for it. The workspace's own computers are the operator's.
+    db
+      .select({
+        id: machines.id,
+        name: machines.name,
+        by: machines.pairedByUserId,
+        seen: machines.lastSeenAt,
+        at: machines.updatedAt,
+      })
+      .from(machines)
+      .where(
+        and(
+          eq(machines.orgId, orgId),
+          eq(machines.kind, "connected"),
+          isNull(machines.deletedAt),
+          sql`coalesce(${machines.lastSeenAt}, ${machines.updatedAt}) < ${offlineCutoff}::timestamptz`,
+          sql`exists (select 1 from agent_runs r where r.waiting_machine_id = ${machines.id})`,
+        ),
+      ),
+  ]);
+
   for (const a of accounts) {
     const since = new Date(Math.max(a.createdAt.getTime(), a.usedAt?.getTime() ?? 0, a.workedAt?.getTime() ?? 0));
     out.push({
@@ -437,24 +573,6 @@ async function problemsOf(db: Database, orgId: string, now: Date): Promise<Probl
     });
   }
 
-  // An app or a mailbox keeps no time of when it broke: its row's last change stands for it. A rename of one that
-  // still needs reconnecting reads as a new episode.
-  const connectors = await db
-    .select({
-      id: connectorConnections.id,
-      name: connectorConnections.label,
-      by: connectorConnections.createdByUserId,
-      owner: connectorConnections.ownerUserId,
-      since: connectorConnections.updatedAt,
-    })
-    .from(connectorConnections)
-    .where(
-      and(
-        eq(connectorConnections.orgId, orgId),
-        eq(connectorConnections.status, "needs_reconnect"),
-        isNull(connectorConnections.revokedAt),
-      ),
-    );
   for (const { owner, ...c } of connectors)
     out.push({
       cause: "connector",
@@ -467,19 +585,6 @@ async function problemsOf(db: Database, orgId: string, now: Date): Promise<Probl
         : { to: c.by, needs: "manage_connectors" as const, orElse: "manage_connectors" as const }),
     });
 
-  // A mailbox is its owner's alone: nobody else hears of it, not even its address.
-  const mailboxes = await db
-    .select({
-      id: mailAccounts.id,
-      address: mailAccounts.address,
-      label: mailAccounts.label,
-      by: mailAccounts.createdByUserId,
-      since: mailAccounts.updatedAt,
-    })
-    .from(mailAccounts)
-    .where(
-      and(eq(mailAccounts.orgId, orgId), eq(mailAccounts.status, "needs_reconnect"), isNull(mailAccounts.revokedAt)),
-    );
   for (const m of mailboxes)
     out.push({
       cause: "mailbox",
@@ -491,18 +596,6 @@ async function problemsOf(db: Database, orgId: string, now: Date): Promise<Probl
       to: m.by,
     });
 
-  // A refused password does not heal by itself, and its row keeps no time of the refusal: told at the next look.
-  const databases = await db
-    .select({
-      id: dbConnections.id,
-      name: dbConnections.label,
-      by: dbConnections.createdByUserId,
-      since: dbConnections.updatedAt,
-    })
-    .from(dbConnections)
-    .where(
-      and(eq(dbConnections.orgId, orgId), eq(dbConnections.status, "needs_reconnect"), isNull(dbConnections.revokedAt)),
-    );
   for (const d of databases)
     out.push({
       cause: "database",
@@ -515,25 +608,6 @@ async function problemsOf(db: Database, orgId: string, now: Date): Promise<Probl
     });
 
   // A month's budget used up stops the agent. One at 80% is told only when the month's pace would end it early.
-  const period = periodOf(now);
-  const elapsed = monthShare(now);
-  const [settings] = await db
-    .select({ budget: organizationSettings.defaultAgentBudgetNanoUsd })
-    .from(organizationSettings)
-    .where(eq(organizationSettings.orgId, orgId));
-  const spends = await db
-    .select({
-      id: agents.id,
-      name: agents.name,
-      owner: agents.ownerUserId,
-      budget: agents.monthlyBudgetNanoUsd,
-      spent: agentBudgetPeriods.spentNanoUsd,
-    })
-    .from(agentBudgetPeriods)
-    .innerJoin(agents, eq(agents.id, agentBudgetPeriods.agentId))
-    .where(
-      and(eq(agentBudgetPeriods.orgId, orgId), eq(agentBudgetPeriods.periodStart, period), isNull(agents.archivedAt)),
-    );
   for (const a of spends) {
     const budget = a.budget ?? settings?.budget ?? DEFAULT_AGENT_BUDGET_NANO_USD;
     if (budget <= 0 || a.spent < BUDGET_LOW_RATIO * budget) continue;
@@ -554,25 +628,6 @@ async function problemsOf(db: Database, orgId: string, now: Date): Promise<Probl
     });
   }
 
-  // A computer a person brought, gone while runs wait for it. The workspace's own computers are the operator's.
-  const offline = await db
-    .select({
-      id: machines.id,
-      name: machines.name,
-      by: machines.pairedByUserId,
-      seen: machines.lastSeenAt,
-      at: machines.updatedAt,
-    })
-    .from(machines)
-    .where(
-      and(
-        eq(machines.orgId, orgId),
-        eq(machines.kind, "connected"),
-        isNull(machines.deletedAt),
-        sql`coalesce(${machines.lastSeenAt}, ${machines.updatedAt}) < ${new Date(now.getTime() - OFFLINE_GRACE_MS).toISOString()}::timestamptz`,
-        sql`exists (select 1 from agent_runs r where r.waiting_machine_id = ${machines.id})`,
-      ),
-    );
   for (const m of offline) {
     const since = m.seen ?? m.at;
     out.push({
@@ -611,7 +666,13 @@ export const teamWatchNames = (names: readonly string[], locale: AppLocale) =>
  */
 async function tellProblems(deps: NotificationDeps, orgId: string, lodi: Agent, now: Date): Promise<void> {
   const { db } = deps;
-  const problems = await problemsOf(db, orgId, now);
+  const [problems, open] = await Promise.all([
+    problemsOf(db, orgId, now),
+    db
+      .select()
+      .from(notifications)
+      .where(and(eq(notifications.orgId, orgId), eq(notifications.kind, "team_watch"), isNull(notifications.doneAt))),
+  ]);
   const members = new Map<string, Membership | null>();
   const memberOf = async (userId: string) => {
     if (!members.has(userId)) members.set(userId, await getMembership(db, userId, orgId));
@@ -642,13 +703,34 @@ async function tellProblems(deps: NotificationDeps, orgId: string, lodi: Agent, 
     }
     return firstManagers.get(agentId) ?? null;
   };
-  const markTold = async (userId: string, list: Problem[]) => {
-    for (const p of list) await saidOnce(db, orgId, toldKey(userId, p));
+  const markToldKeys = async (keys: readonly string[]) => {
+    if (keys.length === 0) return;
+    const atNow = new Date();
+    await db
+      .insert(outbox)
+      .values(
+        keys.map((dedupeKey) => ({
+          orgId,
+          kind: "right_hand.said",
+          payload: {},
+          status: "done" as const,
+          nextAttemptAt: atNow,
+          completedAt: atNow,
+          dedupeKey,
+        })),
+      )
+      .onConflictDoNothing();
   };
+
+  // Pre-warm unique recipient memberships in parallel.
+  const recipientIds = [...new Set(problems.map((p) => p.to).filter((id): id is string => Boolean(id)))];
+  if (recipientIds.length > 0) {
+    await Promise.all(recipientIds.map((id) => memberOf(id)));
+  }
 
   // Who each problem is told to, by person and cause. One that another notice of theirs already says is that
   // notice's: told for good, and in no row of the right hand's.
-  const groups = new Map<string, { userId: string; cause: TeamWatchCause; problems: Problem[] }>();
+  const assigned: { userId: string; p: Problem }[] = [];
   for (const p of problems) {
     const own = p.to ? await memberOf(p.to) : null;
     const userId =
@@ -659,8 +741,12 @@ async function tellProblems(deps: NotificationDeps, orgId: string, lodi: Agent, 
           : p.orElse
             ? await firstWhoMay(p.orElse)
             : null;
-    if (!userId) continue;
-    if (p.elsewhere) {
+    if (userId) assigned.push({ userId, p });
+  }
+
+  const elsewhereChecks = await Promise.all(
+    assigned.map(async ({ userId, p }) => {
+      if (!p.elsewhere) return false;
       const [other] = await db
         .select({ id: notifications.id })
         .from(notifications)
@@ -673,10 +759,17 @@ async function tellProblems(deps: NotificationDeps, orgId: string, lodi: Agent, 
           ),
         )
         .limit(1);
-      if (other) {
-        await markTold(userId, [p]);
-        continue;
-      }
+      return Boolean(other);
+    }),
+  );
+
+  const groups = new Map<string, { userId: string; cause: TeamWatchCause; problems: Problem[] }>();
+  const toldToInsert: string[] = [];
+  for (let i = 0; i < assigned.length; i++) {
+    const { userId, p } = assigned[i] as { userId: string; p: Problem };
+    if (elsewhereChecks[i]) {
+      toldToInsert.push(saidKey(orgId, toldKey(userId, p)));
+      continue;
     }
     const key = `${userId}:${p.cause}`;
     const group = groups.get(key) ?? { userId, cause: p.cause, problems: [] };
@@ -685,23 +778,58 @@ async function tellProblems(deps: NotificationDeps, orgId: string, lodi: Agent, 
   }
 
   const causeOf = (row: { latest: Record<string, unknown> }) => String(row.latest.reason ?? "");
-  const open = await db
-    .select()
-    .from(notifications)
-    .where(and(eq(notifications.orgId, orgId), eq(notifications.kind, "team_watch"), isNull(notifications.doneAt)));
   // What is no longer wrong, or is another notice's now, leaves by itself.
   const fixed = open.filter((r) => !groups.has(`${r.userId}:${causeOf(r)}`));
-  if (fixed.length) await resolveNotifications(deps, orgId, { ids: fixed.map((r) => r.id) });
+  const openByKey = new Map(open.map((r) => [`${r.userId}:${causeOf(r)}`, r]));
 
+  const allGroupKeys: string[] = [];
+  const groupUserIds = new Set<string>();
   for (const g of groups.values()) {
     g.problems.sort((a, b) => a.since.getTime() - b.since.getTime());
-    const keys = g.problems.map((p) => saidKey(orgId, toldKey(g.userId, p)));
-    const told = new Set(
-      (await db.select({ key: outbox.dedupeKey }).from(outbox).where(inArray(outbox.dedupeKey, keys))).map(
-        (r) => r.key,
-      ),
-    );
-    const fresh = g.problems.filter((p, i) => p.ripe && !told.has(keys[i] as string));
+    groupUserIds.add(g.userId);
+    for (const p of g.problems) allGroupKeys.push(saidKey(orgId, toldKey(g.userId, p)));
+  }
+
+  const uniqueGroupUsers = [...groupUserIds];
+  const [toldRows, userLocales] = await Promise.all([
+    allGroupKeys.length > 0
+      ? db.select({ key: outbox.dedupeKey }).from(outbox).where(inArray(outbox.dedupeKey, allGroupKeys))
+      : [],
+    uniqueGroupUsers.length > 0
+      ? db.select({ id: users.id, locale: users.locale }).from(users).where(inArray(users.id, uniqueGroupUsers))
+      : [],
+    fixed.length > 0 ? resolveNotifications(deps, orgId, { ids: fixed.map((r) => r.id) }) : Promise.resolve(),
+  ]);
+  const told = new Set(toldRows.map((r) => r.key));
+  const localeByUser = new Map<string, AppLocale>(userLocales.map((u) => [u.id, appLocale([u.locale], true) ?? "en"]));
+
+  // Pre-fetch today's daily row count for users who may get a new team_watch notification.
+  const newRowUsers = new Set<string>();
+  for (const g of groups.values()) {
+    if (openByKey.has(`${g.userId}:${g.cause}`)) continue;
+    if (g.problems.some((p) => p.ripe && !told.has(saidKey(orgId, toldKey(g.userId, p))))) {
+      newRowUsers.add(g.userId);
+    }
+  }
+  const todayCountByUser = new Map<string, number>();
+  if (newRowUsers.size > 0) {
+    const todayRows = await db
+      .select({ userId: notifications.userId, n: sql<number>`count(*)::int` })
+      .from(notifications)
+      .where(
+        and(
+          eq(notifications.orgId, orgId),
+          inArray(notifications.userId, [...newRowUsers]),
+          eq(notifications.kind, "team_watch"),
+          gt(notifications.createdAt, new Date(now.getTime() - DAY_MS)),
+        ),
+      )
+      .groupBy(notifications.userId);
+    for (const r of todayRows) todayCountByUser.set(r.userId, r.n);
+  }
+
+  for (const g of groups.values()) {
+    const fresh = g.problems.filter((p) => p.ripe && !told.has(saidKey(orgId, toldKey(g.userId, p))));
     const names = g.problems.map((p) => p.name);
     const only = g.problems.length === 1 ? g.problems[0] : undefined;
     const source: NotificationSource = {
@@ -709,7 +837,7 @@ async function tellProblems(deps: NotificationDeps, orgId: string, lodi: Agent, 
       ...(only && g.cause === "computer" ? { machineId: only.id } : {}),
       ...(only && g.cause === "sign_in" ? { accountId: only.id } : {}),
     };
-    const locale = await personLocale(db, g.userId);
+    const locale = localeByUser.get(g.userId) ?? "en";
     const latest = {
       reason: g.cause,
       names: names.slice(0, MAX_NAMES),
@@ -718,28 +846,18 @@ async function tellProblems(deps: NotificationDeps, orgId: string, lodi: Agent, 
         count: String(names.length),
       }),
     };
-    const row = open.find((r) => r.userId === g.userId && causeOf(r) === g.cause);
+    const row = openByKey.get(`${g.userId}:${g.cause}`);
     if (row) {
       // It lists everything of that cause at once, and comes back unread only for what is wrong for long enough.
       if (fresh.length > 0 || row.count !== names.length || row.latest.text !== latest.text)
         await rewriteNotification(deps, row.id, { count: names.length, source, latest, unread: fresh.length > 0 });
-      await markTold(g.userId, fresh);
+      for (const p of fresh) toldToInsert.push(saidKey(orgId, toldKey(g.userId, p)));
       continue;
     }
     if (fresh.length === 0) continue;
-    const [today] = await db
-      .select({ n: sql<number>`count(*)::int` })
-      .from(notifications)
-      .where(
-        and(
-          eq(notifications.orgId, orgId),
-          eq(notifications.userId, g.userId),
-          eq(notifications.kind, "team_watch"),
-          gt(notifications.createdAt, new Date(now.getTime() - DAY_MS)),
-        ),
-      );
+    const countToday = todayCountByUser.get(g.userId) ?? 0;
     // Over the day's rows: it waits, untold, for a later look.
-    if ((today?.n ?? 0) >= TEAM_WATCH_DAILY_ROWS) continue;
+    if (countToday >= TEAM_WATCH_DAILY_ROWS) continue;
     const first = fresh[0] as Problem;
     const [made] = await notify(deps, {
       orgId,
@@ -752,9 +870,14 @@ async function tellProblems(deps: NotificationDeps, orgId: string, lodi: Agent, 
       source,
       latest,
     });
-    if (made && names.length > 1) await rewriteNotification(deps, made.id, { count: names.length, source, latest });
-    await markTold(g.userId, fresh);
+    if (made) {
+      todayCountByUser.set(g.userId, countToday + 1);
+      if (names.length > 1) await rewriteNotification(deps, made.id, { count: names.length, source, latest });
+    }
+    for (const p of fresh) toldToInsert.push(saidKey(orgId, toldKey(g.userId, p)));
   }
+
+  await markToldKeys(toldToInsert);
 }
 
 // ── Reminders ─────────────────────────────────────────────────────────────────
@@ -779,66 +902,122 @@ async function remindUnread(deps: NotificationDeps, orgId: string, now: Date): P
       left join organization_settings s on s.org_id = n.org_id
       where n.org_id = ${orgId} and ${unreadAsk(at)} and ${daytime(at)}`),
   );
-  let reminded = 0;
-  for (const p of people) {
-    const mine = and(inboxVisible(orgId, p.user_id, now), eq(notifications.waiting, true));
-    const asked = and(
-      eq(notifications.waiting, true),
-      isNull(notifications.readAt),
-      inArray(notifications.kind, REMINDED_KINDS),
-      lt(notifications.createdAt, new Date(now.getTime() - UNANSWERED_MS)),
-      gt(notifications.createdAt, new Date(now.getTime() - OLD_NEWS_MS)),
-      sql`${notifications.latest}->>'reminder' is null`,
-    );
-    let rows = await db
-      .select({ id: notifications.id, kind: notifications.kind, groupKey: notifications.groupKey })
-      .from(notifications)
-      .where(and(mine, asked))
-      .orderBy(notifications.createdAt);
-    // Marked as reminded with no push: the digest's, all but the one the reminder brings back, and an approval this
-    // person may no longer decide (it is out of their inbox, and unmarked it would be looked at for ever).
-    const theirs = await db
-      .select({ id: notifications.id })
-      .from(notifications)
-      .where(
-        and(
-          eq(notifications.orgId, orgId),
-          eq(notifications.userId, p.user_id),
-          eq(notifications.kind, "approval"),
-          isNull(notifications.doneAt),
-          sql`(${notifications.snoozedUntil} is null or ${notifications.snoozedUntil} <= ${at})`,
-          asked,
-        ),
-      );
-    const quiet = theirs.map((r) => r.id).filter((id) => !rows.some((r) => r.id === id));
-    if (
-      liveLodiSwitches().includes("digest") &&
-      !p.digest_off &&
-      rows.some((r) => r.kind === "approval") &&
-      (await postApprovalsDigest(deps, orgId, { userId: p.user_id }, now))
-    ) {
-      quiet.push(...rows.filter((r) => r.kind === "approval").map((r) => r.id));
-      rows = rows.filter((r) => r.kind !== "approval");
+  if (people.length === 0) return 0;
+
+  const userIds = people.map((p) => p.user_id);
+  const allRows = await db
+    .select({
+      id: notifications.id,
+      userId: notifications.userId,
+      kind: notifications.kind,
+      groupKey: notifications.groupKey,
+      decidable: sql<boolean>`case when ${notifications.kind} <> 'approval' then true else exists (
+        select 1 from ${schema.approvals}
+        where ${schema.approvals.orgId} = ${orgId}
+          and ${schema.approvals.id} = (${notifications.source}->>'approvalId')::uuid
+          and ${decidableBySql(sql`${notifications.userId}::text`)}
+      ) end`,
+    })
+    .from(notifications)
+    .where(
+      and(
+        eq(notifications.orgId, orgId),
+        inArray(notifications.userId, userIds),
+        isNull(notifications.doneAt),
+        or(isNull(notifications.snoozedUntil), lte(notifications.snoozedUntil, now)),
+        eq(notifications.waiting, true),
+        isNull(notifications.readAt),
+        inArray(notifications.kind, REMINDED_KINDS),
+        lt(notifications.createdAt, new Date(now.getTime() - UNANSWERED_MS)),
+        gt(notifications.createdAt, new Date(now.getTime() - OLD_NEWS_MS)),
+        sql`${notifications.latest}->>'reminder' is null`,
+      ),
+    )
+    .orderBy(notifications.createdAt);
+
+  type AskRow = { id: string; kind: string; groupKey: string };
+  const visibleByUser = new Map<string, AskRow[]>();
+  const allQuiet: string[] = [];
+  for (const r of allRows) {
+    if (r.decidable) {
+      let list = visibleByUser.get(r.userId);
+      if (!list) {
+        list = [];
+        visibleByUser.set(r.userId, list);
+      }
+      list.push({ id: r.id, kind: r.kind, groupKey: r.groupKey });
+    } else if (r.kind === "approval") {
+      // Marked as reminded with no push: an approval this person may no longer decide.
+      allQuiet.push(r.id);
     }
-    const first = rows[0];
-    const once = first ? await saidOnce(db, orgId, remindKey(p.user_id, p.day)) : false;
-    if (once) quiet.push(...rows.slice(1).map((r) => r.id));
-    if (quiet.length)
-      await db
-        .update(notifications)
-        .set({ latest: sql`${notifications.latest} || '{"reminder": true}'::jsonb` })
-        .where(inArray(notifications.id, quiet));
-    if (!first || !once) continue;
-    reminded += await remindNotifications(
-      deps,
-      orgId,
-      first.groupKey,
-      { reminder: true, still: rows.length },
-      `team_watch:${p.day}`,
-      [p.user_id],
-    );
   }
-  return reminded;
+
+  const digestLive = liveLodiSwitches().includes("digest");
+  const prepared = await Promise.all(
+    people.map(async (p) => {
+      let rows = visibleByUser.get(p.user_id) ?? [];
+      const quiet: string[] = [];
+      if (
+        digestLive &&
+        !p.digest_off &&
+        rows.some((r) => r.kind === "approval") &&
+        (await postApprovalsDigest(deps, orgId, { userId: p.user_id }, now))
+      ) {
+        quiet.push(...rows.filter((r) => r.kind === "approval").map((r) => r.id));
+        rows = rows.filter((r) => r.kind !== "approval");
+      }
+      return { p, rows, quiet };
+    }),
+  );
+
+  for (const item of prepared) allQuiet.push(...item.quiet);
+
+  const candidates = prepared.filter((item) => item.rows.length > 0);
+  const saidInserted = new Set<string>();
+  if (candidates.length > 0) {
+    const atNow = new Date();
+    const inserted = await db
+      .insert(outbox)
+      .values(
+        candidates.map(({ p }) => ({
+          orgId,
+          kind: "right_hand.said",
+          payload: {},
+          status: "done" as const,
+          nextAttemptAt: atNow,
+          completedAt: atNow,
+          dedupeKey: saidKey(orgId, remindKey(p.user_id, p.day)),
+        })),
+      )
+      .onConflictDoNothing()
+      .returning({ key: outbox.dedupeKey });
+    for (const r of inserted) if (r.key) saidInserted.add(r.key);
+  }
+
+  const toRemind: { p: (typeof people)[number]; first: AskRow; count: number }[] = [];
+  for (const { p, rows } of candidates) {
+    const first = rows[0] as AskRow;
+    if (!saidInserted.has(saidKey(orgId, remindKey(p.user_id, p.day)))) continue;
+    allQuiet.push(...rows.slice(1).map((r) => r.id));
+    toRemind.push({ p, first, count: rows.length });
+  }
+
+  if (allQuiet.length > 0) {
+    await db
+      .update(notifications)
+      .set({ latest: sql`${notifications.latest} || '{"reminder": true}'::jsonb` })
+      .where(inArray(notifications.id, allQuiet));
+  }
+
+  if (toRemind.length === 0) return 0;
+  const counts = await Promise.all(
+    toRemind.map(({ p, first, count }) =>
+      remindNotifications(deps, orgId, first.groupKey, { reminder: true, still: count }, `team_watch:${p.day}`, [
+        p.user_id,
+      ]),
+    ),
+  );
+  return counts.reduce((sum, c) => sum + c, 0);
 }
 
 export const teamWatchLane = defineLodiLane({

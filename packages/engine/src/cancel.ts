@@ -39,6 +39,68 @@ import { endWork } from "./works";
 
 const { agentRuns, agents, approvals, agentQuestions, outbox, messages, channels, machines, users } = schema;
 
+/** Narrow transcript projection for stop/cancel/firing paths, avoiding multi-MB transcript wire payloads. */
+const stopRunTranscriptSql = sql<Record<
+  string,
+  unknown
+> | null>`case when ${agentRuns.transcript} is null then null else jsonb_strip_nulls(jsonb_build_object(
+  'waitingForBrain', ${agentRuns.transcript}->'waitingForBrain',
+  'outage', ${agentRuns.transcript}->'outage',
+  'heldWording', ${agentRuns.transcript}->'heldWording',
+  'queuedBehind', ${agentRuns.transcript}->'queuedBehind',
+  'roomAsk', ${agentRuns.transcript}->'roomAsk'
+)) end`;
+
+/** Explicit scalar `agent_runs` columns plus stripped transcript keys needed by `stopRun` and routine firing. */
+export const STOP_RUN_COLUMNS = {
+  id: agentRuns.id,
+  orgId: agentRuns.orgId,
+  agentId: agentRuns.agentId,
+  channelId: agentRuns.channelId,
+  threadRootId: agentRuns.threadRootId,
+  replyInThread: agentRuns.replyInThread,
+  triggerMessageId: agentRuns.triggerMessageId,
+  trigger: agentRuns.trigger,
+  hop: agentRuns.hop,
+  stretchId: agentRuns.stretchId,
+  status: agentRuns.status,
+  error: agentRuns.error,
+  replyMessageId: agentRuns.replyMessageId,
+  pendingMessageIds: agentRuns.pendingMessageIds,
+  waitingMachineId: agentRuns.waitingMachineId,
+  background: agentRuns.background,
+  workId: agentRuns.workId,
+  createdAt: agentRuns.createdAt,
+  startedAt: agentRuns.startedAt,
+  updatedAt: agentRuns.updatedAt,
+  transcript: stopRunTranscriptSql,
+};
+
+export type StopRunRow = Pick<
+  typeof agentRuns.$inferSelect,
+  | "id"
+  | "orgId"
+  | "agentId"
+  | "channelId"
+  | "threadRootId"
+  | "replyInThread"
+  | "triggerMessageId"
+  | "trigger"
+  | "hop"
+  | "stretchId"
+  | "status"
+  | "error"
+  | "replyMessageId"
+  | "pendingMessageIds"
+  | "waitingMachineId"
+  | "background"
+  | "workId"
+  | "createdAt"
+  | "startedAt"
+  | "updatedAt"
+  | "transcript"
+>;
+
 /** Cross-instance: the worker running the run aborts it (LISTEN/NOTIFY with the Postgres pub/sub). */
 export const RUN_CANCEL_TOPIC = "system:run-cancel";
 
@@ -293,7 +355,7 @@ export async function cancelRun(
   const membership = await requireActiveMembership(db, userId, orgId);
   const [row] = await db
     .select({
-      run: agentRuns,
+      run: STOP_RUN_COLUMNS,
       agent: REACH_COLUMNS,
       ownerUserId: agents.ownerUserId,
       requester: runRequester,
@@ -345,7 +407,7 @@ export async function cancelRun(
 }
 
 /** A run stopped while it waited for its AI: its note promised an answer ("I'll answer then"), which won't come. */
-async function endOutageNote(deps: { db: Database; pubsub?: PubSub }, run: typeof agentRuns.$inferSelect) {
+async function endOutageNote(deps: { db: Database; pubsub?: PubSub }, run: Pick<StopRunRow, "orgId" | "transcript">) {
   const noteId = (run.transcript as { outage?: { noteId?: string } } | null)?.outage?.noteId;
   if (!noteId) return;
   const [row] = await deps.db
@@ -371,7 +433,7 @@ async function endOutageNote(deps: { db: Database; pubsub?: PubSub }, run: typeo
 export async function stopRun(
   deps: { db: Database; pubsub?: PubSub },
   orgId: string,
-  start: typeof agentRuns.$inferSelect,
+  start: StopRunRow,
   channelKind: string | null,
   actor: StopActor,
   /** `forAll`: the person stops a conversation's catch-up for everyone in it (the agent's owner, an admin). */
@@ -380,12 +442,12 @@ export async function stopRun(
     sendMessageId?: string;
     forAll?: boolean;
     /** A delegator must own even the requests that arrived after it listed the run. */
-    beforeStop?: (tx: Transaction, current: typeof start) => Promise<void>;
+    beforeStop?: (tx: Transaction, current: typeof agentRuns.$inferSelect) => Promise<void>;
   } = {},
 ): Promise<{ id: string; status: RunStatus; previousStatus: RunStatus; joined?: string[] }> {
   const { db } = deps;
   const error = stopError(actor);
-  let run = start;
+  let run: StopRunRow = start;
   let previous: RunStatus = run.status;
   let line: string | null = null;
   for (let attempt = 0; ; attempt++) {
@@ -407,7 +469,10 @@ export async function stopRun(
         if (!current) return null;
         await options.beforeStop(tx, current);
       }
-      const moved = await transitionRun(tx, run.id, status, "canceled", { error });
+      const moved = await transitionRun(tx, run.id, status, "canceled", {
+        error,
+        transcriptExpr: stopRunTranscriptSql,
+      });
       if (!moved) return null;
       // Parked with a reply held for its wording, nobody runs its worker's stop (`stopCanceled`): that finished answer
       // is posted here, already as the run would publish it, or the person never sees it. Stopped to read a message
@@ -528,7 +593,7 @@ export async function stopRun(
       break;
     }
     if (attempt >= 3) throw new ConflictError("This task changed state. Try again.", "run.state_changed");
-    const [fresh] = await db.select().from(agentRuns).where(eq(agentRuns.id, run.id));
+    const [fresh] = await db.select(STOP_RUN_COLUMNS).from(agentRuns).where(eq(agentRuns.id, run.id));
     if (!fresh) throw new NotFoundError("Run not found");
     run = fresh;
   }
@@ -657,7 +722,7 @@ export async function stopOrgWork(
   agentId?: string,
 ) {
   const live = await deps.db
-    .select({ run: agentRuns, channelKind: channels.kind })
+    .select({ run: STOP_RUN_COLUMNS, channelKind: channels.kind })
     .from(agentRuns)
     .leftJoin(channels, eq(channels.id, agentRuns.channelId))
     .where(

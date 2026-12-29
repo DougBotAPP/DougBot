@@ -1,6 +1,6 @@
 import type { PubSub } from "@dougbot/adapters";
 import { and, type Database, desc, eq, inArray, isNull, lt, ne, schema, sql } from "@dougbot/db";
-import { stopRun } from "./cancel";
+import { STOP_RUN_COLUMNS, type StopRunRow, stopRun } from "./cancel";
 import { widgetRoutineHeld } from "./dashboards/refresh-ledger";
 import { notifyRoutineStalled, notifyRoutineWaitingPlan } from "./notification-producers";
 import { deferEventRun } from "./routine-events";
@@ -87,7 +87,7 @@ export const skipRoutineRun = (db: Database, routineRunId: string, code: string)
 async function endWithRun(
   deps: FiringDeps,
   rr: Pick<RunRow, "id" | "orgId" | "routineId">,
-  seen: AgentRunRow | null,
+  seen: StopRunRow | null,
   end: { status: "canceled" | "superseded" | "missed"; code: string; byUserId?: string | null },
 ) {
   await endRoutineRun(deps, { orgId: rr.orgId, routineId: rr.routineId, routineRunId: rr.id }, end);
@@ -126,9 +126,9 @@ async function reportStalledRoutineIncident(
 }
 
 /** The agent run a routine run started, read now. */
-async function agentRunOfRoutineRun(db: Database, routineRunId: string): Promise<AgentRunRow | null> {
+async function agentRunOfRoutineRun(db: Database, routineRunId: string): Promise<StopRunRow | null> {
   const [row] = await db
-    .select({ ar: agentRuns })
+    .select({ ar: STOP_RUN_COLUMNS })
     .from(routineRuns)
     .innerJoin(agentRuns, eq(agentRuns.id, routineRuns.agentRunId))
     .where(eq(routineRuns.id, routineRunId));
@@ -215,7 +215,18 @@ export async function makeWayForRun(
 ): Promise<string | null> {
   const { db } = deps;
   const earlier = await db
-    .select({ rr: routineRuns, ar: agentRuns, alive: routineJobAlive(routineRuns.id), work: lastWork })
+    .select({
+      rr: {
+        id: routineRuns.id,
+        orgId: routineRuns.orgId,
+        routineId: routineRuns.routineId,
+        status: routineRuns.status,
+        event: routineRuns.event,
+      },
+      ar: STOP_RUN_COLUMNS,
+      alive: routineJobAlive(routineRuns.id),
+      work: lastWork,
+    })
     .from(routineRuns)
     .leftJoin(agentRuns, eq(agentRuns.id, routineRuns.agentRunId))
     .where(
@@ -301,7 +312,22 @@ export async function makeWayForRun(
 export async function releaseStalledRoutineRuns(deps: FiringDeps, now = new Date()): Promise<number> {
   const before = new Date(now.getTime() - ROUTINE_STALL_MS);
   const rows = await deps.db
-    .select({ rr: routineRuns, ar: agentRuns, routine: routines })
+    .select({
+      rr: {
+        id: routineRuns.id,
+        orgId: routineRuns.orgId,
+        routineId: routineRuns.routineId,
+      },
+      ar: STOP_RUN_COLUMNS,
+      routine: {
+        id: routines.id,
+        orgId: routines.orgId,
+        agentId: routines.agentId,
+        createdByUserId: routines.createdByUserId,
+        name: routines.name,
+        target: routines.target,
+      },
+    })
     .from(routineRuns)
     .innerJoin(agentRuns, eq(agentRuns.id, routineRuns.agentRunId))
     .innerJoin(routines, eq(routines.id, routineRuns.routineId))
@@ -336,7 +362,16 @@ export async function missStaleRoutineRun(
   code = "stale",
 ): Promise<boolean> {
   const [row] = await deps.db
-    .select({ rr: routineRuns, ar: agentRuns })
+    .select({
+      rr: {
+        id: routineRuns.id,
+        orgId: routineRuns.orgId,
+        routineId: routineRuns.routineId,
+        trigger: routineRuns.trigger,
+        at: routineRuns.at,
+      },
+      ar: STOP_RUN_COLUMNS,
+    })
     .from(routineRuns)
     .innerJoin(agentRuns, eq(agentRuns.id, routineRuns.agentRunId))
     .where(
@@ -366,7 +401,16 @@ export async function haltRoutineRuns(
   end: { code: string; byUserId?: string | null },
 ): Promise<number> {
   const open = await deps.db
-    .select({ rr: routineRuns, ar: agentRuns })
+    .select({
+      rr: {
+        id: routineRuns.id,
+        orgId: routineRuns.orgId,
+        routineId: routineRuns.routineId,
+        status: routineRuns.status,
+        event: routineRuns.event,
+      },
+      ar: STOP_RUN_COLUMNS,
+    })
     .from(routineRuns)
     .leftJoin(agentRuns, eq(agentRuns.id, routineRuns.agentRunId))
     .where(

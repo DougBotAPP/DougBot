@@ -6,6 +6,7 @@ import {
   agentMailAddressTaken,
   agentMailAgentPart,
   agentMailNameFrom,
+  agentMailPartsTaken,
   agentMailPartTaken,
   withMailNameLock,
 } from "./agent-mailbox";
@@ -184,11 +185,14 @@ export async function claimRelayWorkspace(
   const base = agentMailNameFrom(name) ?? `w${orgId.replace(/-/g, "").slice(0, 6)}`;
   const preferred = typeof input.preferred === "string" && PART.test(input.preferred) ? input.preferred : null;
   const candidates = [
-    ...(preferred ? [preferred] : []),
-    ...Array.from({ length: 50 }, (_, i) => (i === 0 ? base : `${base}${i + 1}`)),
+    ...new Set([
+      ...(preferred ? [preferred] : []),
+      ...Array.from({ length: 50 }, (_, i) => (i === 0 ? base : `${base}${i + 1}`)),
+    ]),
   ];
+  const taken = await agentMailPartsTaken(db, candidates);
   for (const candidate of candidates) {
-    if (await agentMailPartTaken(db, candidate)) continue;
+    if (taken.has(candidate)) continue;
     if (!make) return { workspacePart: candidate, reserved: false };
     try {
       const got = await withMailNameLock(db, `part:${candidate}`, async (tx) => {

@@ -168,37 +168,47 @@ function cachedMonth(cache: Map<string, number[]>, rule: ScheduleRule, y: number
   return days;
 }
 
+type DayParts = ReturnType<typeof fromDayNumber>;
+
+type DayMatchContext = {
+  startN: number;
+  start: DayParts;
+  startMonday: number;
+  untilN: number;
+  interval: number;
+  plainDays: number[] | undefined;
+  weeklyDays: number[];
+  yearlyMonths: number[];
+  cache: Map<string, number[]>;
+};
+
 /** Whether a local day is one of the rule's days. */
-function matchesDay(rule: ScheduleRule, n: number, startN: number, cache: Map<string, number[]>) {
-  if (n < startN) return false;
-  if (rule.until && n > parseDate(rule.until)) return false;
-  const { y, m, d, weekday } = fromDayNumber(n);
-  const start = fromDayNumber(startN);
-  const interval = rule.interval ?? 1;
-  const plainDays = rule.byWeekday?.map((w) => WEEKDAYS.indexOf(w.slice(-2) as Weekday));
+function matchesDay(rule: ScheduleRule, n: number, day: DayParts, ctx: DayMatchContext) {
+  if (n < ctx.startN || n > ctx.untilN) return false;
+  const { y, m, d, weekday } = day;
   switch (rule.freq) {
     case "hourly":
     case "daily":
-      if (rule.freq === "daily" && (n - startN) % interval !== 0) return false;
-      if (plainDays && !plainDays.includes(weekday)) return false;
+      if (rule.freq === "daily" && (n - ctx.startN) % ctx.interval !== 0) return false;
+      if (ctx.plainDays && !ctx.plainDays.includes(weekday)) return false;
       if (rule.byMonthDay) {
         const dim = daysIn(y, m);
         if (!rule.byMonthDay.some((v) => (v > 0 ? v : dim + 1 + v) === d)) return false;
       }
       return true;
     case "weekly": {
-      const monday = (x: number) => x - ((fromDayNumber(x).weekday + 6) % 7);
-      if (((monday(n) - monday(startN)) / 7) % interval !== 0) return false;
-      return (plainDays ?? [start.weekday]).includes(weekday);
+      const monday = n - ((weekday + 6) % 7);
+      if (((monday - ctx.startMonday) / 7) % ctx.interval !== 0) return false;
+      return ctx.weeklyDays.includes(weekday);
     }
     case "monthly": {
-      if ((y * 12 + m - (start.y * 12 + start.m)) % interval !== 0) return false;
-      return cachedMonth(cache, rule, y, m, start.d).includes(d);
+      if ((y * 12 + m - (ctx.start.y * 12 + ctx.start.m)) % ctx.interval !== 0) return false;
+      return cachedMonth(ctx.cache, rule, y, m, ctx.start.d).includes(d);
     }
     case "yearly": {
-      if ((y - start.y) % interval !== 0) return false;
-      if (!(rule.byMonth ?? [start.m]).includes(m)) return false;
-      return cachedMonth(cache, rule, y, m, start.d).includes(d);
+      if ((y - ctx.start.y) % ctx.interval !== 0) return false;
+      if (!ctx.yearlyMonths.includes(m)) return false;
+      return cachedMonth(ctx.cache, rule, y, m, ctx.start.d).includes(d);
     }
   }
 }
@@ -206,13 +216,28 @@ function matchesDay(rule: ScheduleRule, n: number, startN: number, cache: Map<st
 /** In local order, counted from the start of the series even when the window opens later. */
 export function* ruleTimes(rule: ScheduleRule, from: Date, to?: Date) {
   const startN = parseDate(rule.start ?? localDate(from, rule.timezone));
+  const untilN = rule.until ? parseDate(rule.until) : Number.POSITIVE_INFINITY;
   const firstN = rule.count ? startN : Math.max(startN, parseDate(localDate(from, rule.timezone)));
   const lastN = Math.min(
     to ? parseDate(localDate(to, rule.timezone)) + 1 : Number.POSITIVE_INFINITY,
-    rule.until ? parseDate(rule.until) : Number.POSITIVE_INFINITY,
+    untilN,
     firstN + 366 * 12,
   );
-  const cache = new Map<string, number[]>();
+  const start = fromDayNumber(startN);
+  const startMonday = startN - ((start.weekday + 6) % 7);
+  const interval = rule.interval ?? 1;
+  const plainDays = rule.byWeekday?.map((w) => WEEKDAYS.indexOf(w.slice(-2) as Weekday));
+  const ctx: DayMatchContext = {
+    startN,
+    start,
+    startMonday,
+    untilN,
+    interval,
+    plainDays,
+    weeklyDays: plainDays ?? [start.weekday],
+    yearlyMonths: rule.byMonth ?? [start.m],
+    cache: new Map<string, number[]>(),
+  };
   const times = (rule.times ?? ["09:00"]).map((t) => t.split(":").map(Number) as [number, number]);
   times.sort(([a, b], [c, d]) => a - c || b - d);
   const hourly = rule.freq === "hourly";
@@ -221,13 +246,13 @@ export function* ruleTimes(rule: ScheduleRule, from: Date, to?: Date) {
   let seen = 0;
   let previous = Number.NEGATIVE_INFINITY;
   for (let n = firstN; n <= lastN; n++) {
-    if (!matchesDay(rule, n, startN, cache)) continue;
-    const { y, m, d } = fromDayNumber(n);
-    const clock = dayClock(y, m, d, rule.timezone);
+    const day = fromDayNumber(n);
+    if (!matchesDay(rule, n, day, ctx)) continue;
+    const clock = dayClock(day.y, day.m, day.d, rule.timezone);
     for (const [h, mi] of slots) {
       if (hourly) {
         const index = (n - startN) * 24 + h - h0;
-        if (index < 0 || index % (rule.interval ?? 1) !== 0) continue;
+        if (index < 0 || index % interval !== 0) continue;
       }
       const at = clock(h, mi);
       // Slots in the same gap merge, including for the series count.

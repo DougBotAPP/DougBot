@@ -15,6 +15,7 @@ import {
   accountToken,
   automaticChatMessages,
   gatewayForAccount,
+  hasOrgWhatsAppAccount,
   inReplyTurn,
   publishWhatsAppChanged,
   requireWhatsAppUse,
@@ -383,6 +384,7 @@ export async function mirrorAgentReply(
   if (card === null) return 0;
   const files = card ? [] : filesOf(message.meta);
   if (!card && !message.body.trim() && files.length === 0) return 0;
+  if (!(await hasOrgWhatsAppAccount(deps.db, message.orgId))) return 0;
   const { messages } = schema;
   const [asked] = await deps.db
     .select({ meta: messages.meta, at: messages.createdAt, userId: messages.authorUserId })

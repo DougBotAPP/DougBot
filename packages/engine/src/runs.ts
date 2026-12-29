@@ -659,6 +659,8 @@ interface RunPatch {
   failure?: { code: string; cause?: string | null };
   /** Skip releasing browser profile turns when the caller knows this run never invoked any tools. */
   skipReleaseProfiles?: boolean;
+  /** Narrow `transcript` returned by `RETURNING` to avoid shipping multi-MB transcripts over the wire. */
+  transcriptExpr?: SQL<Record<string, unknown> | null>;
 }
 
 /**
@@ -689,7 +691,7 @@ export async function transitionRun(
   result: "full" | "state" = "full",
 ): Promise<RunState | null> {
   if (!canTransition(from, to)) throw new InvalidRunTransitionError(from, to);
-  const { failure, skipReleaseProfiles, ...set } = patch;
+  const { failure, skipReleaseProfiles, transcriptExpr, ...set } = patch;
   const now = new Date();
   const update = db
     .update(agentRuns)
@@ -708,7 +710,45 @@ export async function transitionRun(
       ...set,
     })
     .where(and(eq(agentRuns.id, runId), eq(agentRuns.status, from)));
-  const [row] = result === "state" ? await update.returning(runStateColumns) : await update.returning();
+  const [row] =
+    result === "state"
+      ? await update.returning(runStateColumns)
+      : transcriptExpr
+        ? await update.returning({
+            id: agentRuns.id,
+            orgId: agentRuns.orgId,
+            agentId: agentRuns.agentId,
+            channelId: agentRuns.channelId,
+            threadRootId: agentRuns.threadRootId,
+            replyInThread: agentRuns.replyInThread,
+            triggerMessageId: agentRuns.triggerMessageId,
+            trigger: agentRuns.trigger,
+            hop: agentRuns.hop,
+            stretchId: agentRuns.stretchId,
+            status: agentRuns.status,
+            error: agentRuns.error,
+            replyMessageId: agentRuns.replyMessageId,
+            transcript: transcriptExpr,
+            turns: agentRuns.turns,
+            pendingMessageIds: agentRuns.pendingMessageIds,
+            afterMessageIds: agentRuns.afterMessageIds,
+            issueId: agentRuns.issueId,
+            browserProfileId: agentRuns.browserProfileId,
+            browserProfileOwn: agentRuns.browserProfileOwn,
+            browserProfileTurnAt: agentRuns.browserProfileTurnAt,
+            heartbeatAt: agentRuns.heartbeatAt,
+            workingSince: agentRuns.workingSince,
+            waitingMachineId: agentRuns.waitingMachineId,
+            brainSessionId: agentRuns.brainSessionId,
+            background: agentRuns.background,
+            brain: agentRuns.brain,
+            workId: agentRuns.workId,
+            createdAt: agentRuns.createdAt,
+            startedAt: agentRuns.startedAt,
+            finishedAt: agentRuns.finishedAt,
+            updatedAt: agentRuns.updatedAt,
+          })
+        : await update.returning();
   if (row && to === "waiting_input") {
     caches.orgResources.delete(`${row.orgId}:waitingInput`);
   }

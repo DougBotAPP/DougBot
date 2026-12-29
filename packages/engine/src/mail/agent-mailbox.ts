@@ -35,7 +35,21 @@ import {
   trimReferences,
   verifyAgentMail,
 } from "@dougbot/adapters";
-import { and, type Database, desc, type Executor, eq, gte, ilike, isNull, lt, or, schema, sql } from "@dougbot/db";
+import {
+  and,
+  type Database,
+  desc,
+  type Executor,
+  eq,
+  gte,
+  ilike,
+  inArray,
+  isNull,
+  lt,
+  or,
+  schema,
+  sql,
+} from "@dougbot/db";
 import type * as AppApi from "@dougbot/ui/app-api";
 import { requireAgentManager } from "../agents";
 import { recordAudit } from "../audit";
@@ -517,6 +531,23 @@ export function withMailNameLock<T>(db: Database, name: string, fn: (tx: Executo
   });
 }
 
+/** Which of `parts` are already held, by a workspace of this server or by an installation on its mail relay. */
+export async function agentMailPartsTaken(db: Executor, parts: readonly string[]): Promise<Set<string>> {
+  const unique = [...new Set(parts)];
+  if (unique.length === 0) return new Set();
+  const rows = await db
+    .select({ part: organizationSettings.agentMailName })
+    .from(organizationSettings)
+    .where(inArray(organizationSettings.agentMailName, unique))
+    .union(
+      db
+        .select({ part: agentMailRelayWorkspaces.workspacePart })
+        .from(agentMailRelayWorkspaces)
+        .where(inArray(agentMailRelayWorkspaces.workspacePart, unique)),
+    );
+  return new Set(rows.map((r) => r.part).filter((p): p is string => typeof p === "string"));
+}
+
 /** Whether a workspace part is held: by a workspace of this server, or by an installation on its mail relay. */
 export async function agentMailPartTaken(db: Executor, part: string): Promise<boolean> {
   const [local] = await db
@@ -587,10 +618,11 @@ async function workspaceMailName(db: Database, orgId: string, make: boolean): Pr
   if (kept?.name) return kept.name;
   const [org] = await db.select({ name: organizations.name }).from(organizations).where(eq(organizations.id, orgId));
   const base = agentMailNameFrom(org?.name ?? "") ?? `w${orgId.replace(/-/g, "").slice(0, 6)}`;
-  for (let n = 1; n <= 50; n++) {
-    const candidate = n === 1 ? base : `${base}${n}`;
+  const candidates = Array.from({ length: 50 }, (_, i) => (i === 0 ? base : `${base}${i + 1}`));
+  const taken = await agentMailPartsTaken(db, candidates);
+  for (const candidate of candidates) {
     // Another workspace here, or an installation on this server's mail relay (addendum 2026-12-11), has it.
-    if (await agentMailPartTaken(db, candidate)) continue;
+    if (taken.has(candidate)) continue;
     if (!make) return candidate;
     try {
       const name = await withMailNameLock(db, `part:${candidate}`, async (tx) => {

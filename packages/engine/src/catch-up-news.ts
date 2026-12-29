@@ -1,6 +1,6 @@
 import { and, desc, type Executor, eq, inArray, isNull, rowsOf, type SQL, schema, sql } from "@dougbot/db";
 import type { ReleasedAsks } from "./catch-up-triage";
-import { inSessionSql, sessionWindowAt } from "./conversation-sessions";
+import { inSessionSql, sessionWindowAt, sessionWindowsAt } from "./conversation-sessions";
 import { landedAfterSql } from "./message-place";
 import { mainTimelineSql } from "./run-scope";
 import { type AgentRun, replyThreadOf } from "./runs";
@@ -120,13 +120,27 @@ export async function writtenSinceEach(db: Executor, orgId: string, anchors: Anc
     return rowsOf<{ i: number; authors: string | null }>(result);
   };
   const rows = await read(input, unbounded, sql`true`);
-  const filters: SQL[] = [];
   const scoped = input.filter((a) => rows[a.i]?.authors === null);
-  for (const a of scoped) {
-    const window = await sessionWindowAt(db, orgId, a.channelId, a.createdAt ?? a.after, a.runId);
-    filters.push(sql`(q.i <> ${a.i}::int or ${window ? inSessionSql(window, a.runId) : sql`false`})`);
-  }
   if (scoped.length) {
+    // Deduplicate identical `(channelId, createdAt, runId)` session lookups and fetch boundaries in one batched query.
+    const uniqueTargets: { channelId: string; at: Date; runId?: string }[] = [];
+    const keyToIdx = new Map<string, number>();
+    const scopedIdx = scoped.map((a) => {
+      const at = a.createdAt ?? a.after;
+      const key = `${a.channelId}:${at.getTime()}:${a.runId ?? ""}`;
+      let idx = keyToIdx.get(key);
+      if (idx === undefined) {
+        idx = uniqueTargets.length;
+        keyToIdx.set(key, idx);
+        uniqueTargets.push({ channelId: a.channelId, at, runId: a.runId });
+      }
+      return idx;
+    });
+    const windows = await sessionWindowsAt(db, orgId, uniqueTargets);
+    const filters = scoped.map((a, idx) => {
+      const window = windows[scopedIdx[idx] as number] ?? null;
+      return sql`(q.i <> ${a.i}::int or ${window ? inSessionSql(window, a.runId) : sql`false`})`;
+    });
     for (const row of await read(scoped, sql`true`, and(...filters) ?? sql`false`)) rows[row.i] = row;
   }
   return rows.map(({ authors }) => {

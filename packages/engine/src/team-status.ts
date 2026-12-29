@@ -1,16 +1,17 @@
 import { and, type Database, eq, inArray, isNull, rowsOf, schema, sql } from "@dougbot/db";
 import { lineInEnglish, loadAgentStatuses } from "./agent-status";
-import { readerOfRun } from "./agents-dm-reads";
 import { listApprovals } from "./approvals";
-import { seesAgentDetails } from "./audience";
+import { ACCESS_COLUMNS, seesAgentDetails } from "./audience";
+import { MAX_AUTHORITY_CHAIN, UUID } from "./authority";
 import { publicChannelIds, readsOrMayJoin } from "./channels";
 import { proposalsWaitingFor } from "./context/proposals";
-import { listIssues, nameableIn } from "./issues";
+import { listIssues, nameableIdsIn } from "./issues";
 import { oneLine } from "./mail/text";
 import { appPageLink } from "./message-links";
 import { getMembership } from "./organizations";
 import { personBehindCall } from "./requester";
 import { isRightHandId, readsAlone, rightHandReader } from "./right-hand";
+import { routineBriefOf } from "./routine-brief";
 import { loadTeam } from "./team";
 import { incidentReader } from "./team-incident-reader";
 import type { ToolDefinition, ToolSource } from "./tools/types";
@@ -18,7 +19,7 @@ import { cleanOutside } from "./untrusted";
 import { liveWorksByAgent } from "./works";
 import { isPersonalWorkspace } from "./workspace-mode";
 
-const { agentGroups, agentQuestions, agentRuns, agents, channels } = schema;
+const { agentGroups, agentQuestions, agentRuns, agents, channels, messages, routineRuns } = schema;
 
 export const TEAM_STATUS_TOOL = "team_status";
 
@@ -49,6 +50,145 @@ export interface SupervisorScope {
 }
 
 /**
+ * Batched `readerOfRun(db, orgId, runId) === personId` over a set of run ids: walks trigger chains via
+ * `LEFT JOIN messages` and `LEFT JOIN routine_runs` (1 query per hop) and checks `steeredBy` in 1 batch only for
+ * runs that ended unattended (never detoasting transcripts for person/routine/outside runs).
+ */
+async function runsForPerson(
+  db: Database,
+  orgId: string,
+  personId: string,
+  runIds: readonly (string | null)[],
+): Promise<Set<string>> {
+  const uniqueIds = [...new Set(runIds.filter((id): id is string => Boolean(id) && UUID.test(id as string)))];
+  const matched = new Set<string>();
+  if (uniqueIds.length === 0) return matched;
+
+  type Verdict =
+    | { kind: "person"; personId: string }
+    | { kind: "outside" }
+    | { kind: "unattended" }
+    | { kind: "next"; runId: string };
+
+  const inspect = (row: {
+    authorType: string | null;
+    authorUserId: string | null;
+    agentRunId: string | null;
+    meta: Record<string, unknown> | null;
+    routineAgentRunId: string | null;
+  }): Verdict => {
+    if (!row.authorType) return { kind: "unattended" };
+    const meta = row.meta ?? {};
+    if (row.authorType === "app") {
+      const appId = (meta.app as { id?: unknown } | undefined)?.id;
+      return typeof appId === "string" ? { kind: "outside" } : { kind: "unattended" };
+    }
+    if (row.authorType === "person") {
+      if (routineBriefOf(meta) || meta.background === true) return { kind: "unattended" };
+      return row.authorUserId ? { kind: "person", personId: row.authorUserId } : { kind: "unattended" };
+    }
+    const notice = meta.notice as { kind?: unknown; refs?: Record<string, unknown> } | undefined;
+    if (notice?.kind === "routine_handoff") return { kind: "unattended" };
+    if (notice?.kind === "team_incident" && meta.incidentRetry !== true) return { kind: "unattended" };
+    const meetingSessionId = notice?.refs?.meetingSessionId;
+    if (
+      notice?.kind === "meeting_request" ||
+      (notice?.kind === "wait_result" && typeof meetingSessionId === "string" && meetingSessionId)
+    ) {
+      return { kind: "outside" };
+    }
+    if (
+      notice?.kind === "github_event" ||
+      notice?.kind === "work_follow_up" ||
+      notice?.kind === "review_decision" ||
+      notice?.kind === "portal_watch"
+    ) {
+      const pid = notice.refs?.personId;
+      return typeof pid === "string" && pid ? { kind: "person", personId: pid } : { kind: "unattended" };
+    }
+    for (const link of [notice?.refs, meta.machineTask, meta.machineAccess, meta.usageWait]) {
+      const id = (link as { runId?: unknown } | undefined)?.runId;
+      if (typeof id === "string" && UUID.test(id)) return { kind: "next", runId: id };
+    }
+    const nextRunId = row.agentRunId ?? row.routineAgentRunId;
+    return nextRunId ? { kind: "next", runId: nextRunId } : { kind: "unattended" };
+  };
+
+  // originRunId -> current runId being inspected
+  const pending = new Map<string, string>(uniqueIds.map((id) => [id, id]));
+  const needSteeredCheck: string[] = [];
+
+  for (let depth = 0; pending.size > 0 && depth <= MAX_AUTHORITY_CHAIN; depth++) {
+    const batchIds = [...new Set(pending.values())];
+    const rows = await db
+      .select({
+        id: agentRuns.id,
+        background: agentRuns.background,
+        authorType: messages.authorType,
+        authorUserId: messages.authorUserId,
+        agentRunId: messages.agentRunId,
+        meta: messages.meta,
+        routineAgentRunId: routineRuns.agentRunId,
+      })
+      .from(agentRuns)
+      .leftJoin(messages, and(eq(messages.id, agentRuns.triggerMessageId), eq(messages.orgId, agentRuns.orgId)))
+      .leftJoin(
+        routineRuns,
+        and(
+          eq(routineRuns.orgId, agentRuns.orgId),
+          sql`${messages.agentRunId} is null`,
+          sql`(${messages.meta}->'reminder' is null or ${messages.meta}->'reminder' in ('false'::jsonb, 'null'::jsonb, '""'::jsonb, '0'::jsonb))`,
+          sql`${routineRuns.id}::text = ${messages.meta}->'routine'->>'runId'`,
+        ),
+      )
+      .where(and(eq(agentRuns.orgId, orgId), inArray(agentRuns.id, batchIds)));
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    for (const [originId, curId] of [...pending.entries()]) {
+      const row = byId.get(curId);
+      if (!row) {
+        pending.delete(originId);
+        // Only check steeredBy if the origin run itself existed (depth > 0 means broken parent chain).
+        if (depth > 0) needSteeredCheck.push(originId);
+        continue;
+      }
+      if (row.background) {
+        pending.delete(originId);
+        // Depth 0 background run is a routine run (never steered); depth > 0 roots an unattended run in a routine.
+        if (depth > 0) needSteeredCheck.push(originId);
+        continue;
+      }
+      const verdict = inspect(row);
+      if (verdict.kind === "person") {
+        if (verdict.personId === personId) matched.add(originId);
+        pending.delete(originId);
+      } else if (verdict.kind === "outside") {
+        pending.delete(originId);
+      } else if (verdict.kind === "unattended") {
+        pending.delete(originId);
+        needSteeredCheck.push(originId);
+      } else {
+        pending.set(originId, verdict.runId);
+      }
+    }
+  }
+
+  if (needSteeredCheck.length > 0) {
+    const steeredRows = await db
+      .select({
+        id: agentRuns.id,
+        steeredBy: sql<string | null>`case when jsonb_typeof(${agentRuns.transcript}->'steeredBy') = 'string'
+          then ${agentRuns.transcript}->>'steeredBy' end`,
+      })
+      .from(agentRuns)
+      .where(and(eq(agentRuns.orgId, orgId), inArray(agentRuns.id, needSteeredCheck)));
+    for (const r of steeredRows) {
+      if (r.steeredBy === personId) matched.add(r.id);
+    }
+  }
+  return matched;
+}
+
+/**
  * What the team is doing, for this person, from stored data with no model call (ADR 0137 §13): only agents they see
  * (the rest a count), and work in a place they can't read says so, with no subject. `only`: a supervisor's reports,
  * still as this person sees them.
@@ -60,22 +200,27 @@ export async function teamStatus(
   now = new Date(),
   only?: SupervisorScope,
 ) {
-  const membership = await getMembership(db, personId, orgId);
-  // The department's name comes with the row: one join, never a query per agent.
-  const team = (
-    await db
-      .select({ agent: agents, groupName: agentGroups.name })
+  // Wave 1: membership + 9 agent metadata columns (omitting multi-KB instructions/personality).
+  const [membership, rawTeam] = await Promise.all([
+    getMembership(db, personId, orgId),
+    db
+      .select({
+        id: agents.id,
+        handle: agents.handle,
+        ...ACCESS_COLUMNS,
+        groupName: agentGroups.name,
+      })
       .from(agents)
       .leftJoin(agentGroups, eq(agentGroups.id, agents.groupId))
       .where(and(eq(agents.orgId, orgId), isNull(agents.archivedAt), isNull(agents.builtin)))
-      .orderBy(agents.createdAt)
-  )
-    .map((r) => ({ ...r.agent, groupName: r.groupName }))
-    .filter((a) => !only || only.agentIds.has(a.id));
+      .orderBy(agents.createdAt),
+  ]);
+  const team = rawTeam.filter((a) => !only || only.agentIds.has(a.id));
   const visible = team.filter((a) => seesAgentDetails(a, personId, membership));
   const seen = visible.slice(0, TEAM_MAX);
   const ids = seen.map((a) => a.id);
   const since = new Date(now.getTime() - LATELY_MS).toISOString();
+  // Wave 2: all independent activity, tasks, approvals, proposals and questions in parallel.
   const [statuses, works, runsNow, ended, allTasks, approvals, proposals, questions] = await Promise.all([
     loadAgentStatuses(db, orgId, now, ids),
     liveWorksByAgent(db, orgId, ids),
@@ -119,47 +264,59 @@ export async function teamStatus(
   const reportsTask = (t: (typeof allTasks)[number]) =>
     t.assignees.some((a) => a.type === "agent" && !!only?.agentIds.has(a.id));
   let tasks = only ? allTasks.filter(reportsTask) : allTasks;
-  if (only?.shared) {
-    const named = await Promise.all(tasks.map((t) => nameableIn(db, only.channelId, t)));
-    tasks = tasks.filter((_, i) => named[i]);
-  }
   const places = [
     ...runsNow.map((r) => r.channelId),
     ...[...works.values()].flat().map((w) => w.channelId),
     ...ended.map((r) => r.channel_id),
   ];
-  let reads = await readsOrMayJoin(db, orgId, personId, places);
-  if (only?.shared) {
-    const open = await publicChannelIds(db, orgId, places);
-    reads = new Set([...reads].filter((id) => open.has(id) || id === only.channelId));
-  }
-  const forThem = async (runIds: (string | null)[]) => {
-    const ids = [...new Set(runIds.filter((id): id is string => !!id))];
-    const readers = await Promise.all(ids.map((id) => readerOfRun(db, orgId, id)));
-    return new Set(ids.filter((_, i) => readers[i] === personId));
-  };
-  // What they handed on runs in the agents' DM, which no person reads: it is still theirs to hear about, not others'.
-  const theirs = await forThem(
-    only?.shared
-      ? []
-      : [...runsNow.map((r) => ({ runId: r.id, channelId: r.channelId })), ...[...works.values()].flat()]
-          .filter((r) => !reads.has(r.channelId))
-          .map((r) => r.runId),
-  );
+  // Wave 3: batched task nameability, readable channels, and public channel filter in parallel.
+  const [nameableIds, initialReads, openChannels] = await Promise.all([
+    only?.shared ? nameableIdsIn(db, only.channelId, tasks) : null,
+    readsOrMayJoin(db, orgId, personId, places),
+    only?.shared ? publicChannelIds(db, orgId, places) : null,
+  ]);
+  if (nameableIds) tasks = tasks.filter((t) => nameableIds.has(t.id));
+  const reads =
+    only?.shared && openChannels
+      ? new Set([...initialReads].filter((id) => openChannels.has(id) || id === only.channelId))
+      : initialReads;
+
+  const hiddenRunIds = only?.shared
+    ? []
+    : [...runsNow.map((r) => ({ runId: r.id, channelId: r.channelId })), ...[...works.values()].flat()]
+        .filter((r) => !reads.has(r.channelId))
+        .map((r) => r.runId);
+  const questionRunIds = questions.map((q) => q.runId);
+  // Wave 4: channel names and combined batched readerOfRun check for both hidden runs and open questions.
+  const [named, personRuns] = await Promise.all([
+    reads.size
+      ? db
+          .select({ id: channels.id, name: channels.name, kind: channels.kind })
+          .from(channels)
+          .where(and(eq(channels.orgId, orgId), inArray(channels.id, [...reads])))
+      : [],
+    runsForPerson(db, orgId, personId, [...hiddenRunIds, ...questionRunIds]),
+  ]);
+  const theirs = new Set(hiddenRunIds.filter((id): id is string => Boolean(id) && personRuns.has(id as string)));
+  const asked = new Set(questionRunIds.filter((id) => personRuns.has(id)));
   const shows = (place: { channelId: string; runId: string | null }) =>
     reads.has(place.channelId) || (!!place.runId && theirs.has(place.runId));
-  const named = reads.size
-    ? await db
-        .select({ id: channels.id, name: channels.name, kind: channels.kind })
-        .from(channels)
-        .where(and(eq(channels.orgId, orgId), inArray(channels.id, [...reads])))
-    : [];
+  const namedById = new Map(named.map((n) => [n.id, n]));
   const where = (id: string) => {
-    const c = named.find((n) => n.id === id);
+    const c = namedById.get(id);
     return c?.kind === "channel" ? ` in #${c.name}` : "";
   };
   const handle = new Map(seen.map((a) => [a.id, a.handle]));
   const statusOf = new Map(statuses.map((s) => [s.agentId, s]));
+  const runsByAgent = new Map<string, (typeof runsNow)[number][]>();
+  for (const r of runsNow) {
+    let list = runsByAgent.get(r.agentId);
+    if (!list) {
+      list = [];
+      runsByAgent.set(r.agentId, list);
+    }
+    list.push(r);
+  }
 
   const working: string[] = [];
   const quiet: string[] = [];
@@ -167,7 +324,7 @@ export async function teamStatus(
     const status = statusOf.get(a.id);
     const line = status?.status ?? null;
     const mine = works.get(a.id) ?? [];
-    const here = [...runsNow.filter((r) => r.agentId === a.id).map((r) => ({ ...r, runId: r.id })), ...mine];
+    const here = [...(runsByAgent.get(a.id) ?? []).map((r) => ({ ...r, runId: r.id })), ...mine];
     const unseen = here.some((p) => !shows(p));
     const shown = mine.find(shows);
     const plain = line && !line.text && !line.subject && !line.second;
@@ -205,7 +362,6 @@ export async function teamStatus(
         return `- @${handle.get(r.agent_id)}: ${r[key]}${seenHere ? where(r.channel_id) : " somewhere this person can't see"}`;
       });
   const waiting = approvals.filter((a) => a.canDecide);
-  const asked = await forThem(questions.map((q) => q.runId));
   const needs = [
     waiting.length ? `- ${waiting.length} approvals: offer_approvals shows them` : "",
     proposals ? `- ${proposals} proposed changes on Aprovações` : "",

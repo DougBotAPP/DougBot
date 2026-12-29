@@ -91,18 +91,31 @@ function formatter(timeZone: string) {
 
 /** Wall-clock parts of an instant in a time zone. */
 export function zonedParts(instant: Date, timeZone: string) {
-  const parts = Object.fromEntries(
-    formatter(timeZone)
-      .formatToParts(instant)
-      .map((p) => [p.type, p.value]),
-  );
-  return {
-    year: Number(parts.year),
-    month: Number(parts.month),
-    day: Number(parts.day),
-    hour: Number(parts.hour),
-    minute: Number(parts.minute),
-  };
+  let year = 0;
+  let month = 0;
+  let day = 0;
+  let hour = 0;
+  let minute = 0;
+  for (const p of formatter(timeZone).formatToParts(instant)) {
+    switch (p.type) {
+      case "year":
+        year = Number(p.value);
+        break;
+      case "month":
+        month = Number(p.value);
+        break;
+      case "day":
+        day = Number(p.value);
+        break;
+      case "hour":
+        hour = Number(p.value);
+        break;
+      case "minute":
+        minute = Number(p.value);
+        break;
+    }
+  }
+  return { year, month, day, hour, minute };
 }
 
 /** Offset (ms) of a time zone at an instant: local wall time minus UTC. */
@@ -157,13 +170,37 @@ export function zonedTimeForward(
   return at;
 }
 
+type DayClock = (h: number, mi: number) => Date | null;
+const DAY_CLOCK_CACHE_MAX = 4096;
+const dayClockCache = new Map<string, DayClock>();
+
 /** Resolve a day's sorted wall times together. Only transition days need gap and fold handling per slot. */
-export function dayClock(y: number, mo: number, d: number, zone: string) {
+export function dayClock(y: number, mo: number, d: number, zone: string): DayClock {
+  const key = `${zone}:${y}-${mo}-${d}`;
+  const hit = dayClockCache.get(key);
+  if (hit) return hit;
   const day = Date.UTC(y, mo - 1, d);
   const offset = offsetAt(day - 86_400_000, zone);
-  return offset === offsetAt(day + 2 * 86_400_000, zone)
-    ? (h: number, mi: number) => new Date(day - offset + (h * 60 + mi) * 60_000)
-    : (h: number, mi: number) => zonedTimeForward(y, mo, d, h, mi, zone);
+  const clock: DayClock =
+    offset === offsetAt(day + 2 * 86_400_000, zone)
+      ? (h: number, mi: number) => new Date(day - offset + (h * 60 + mi) * 60_000)
+      : (() => {
+          const slots = new Map<number, number | null>();
+          return (h: number, mi: number) => {
+            const slot = h * 60 + mi;
+            const cached = slots.get(slot);
+            if (cached !== undefined) return cached === null ? null : new Date(cached);
+            const at = zonedTimeForward(y, mo, d, h, mi, zone);
+            slots.set(slot, at ? at.getTime() : null);
+            return at;
+          };
+        })();
+  if (dayClockCache.size >= DAY_CLOCK_CACHE_MAX) {
+    const oldest = dayClockCache.keys().next().value;
+    if (oldest !== undefined) dayClockCache.delete(oldest);
+  }
+  dayClockCache.set(key, clock);
+  return clock;
 }
 
 /** Keep one parsed expression and one clock per matching day across a whole calendar window. */
