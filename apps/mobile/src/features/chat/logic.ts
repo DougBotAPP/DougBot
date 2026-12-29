@@ -1150,13 +1150,23 @@ function marked(text: string, out: Inline[], kind: "bold" | "italic") {
   }
 }
 
+const PARSE_INLINE_RE =
+  /(`[^`\n]+`)|(!?\[([^\]]*)\]\(([^)\s]*)\))|(\bhttps?:\/\/[^\s<>`]+)|(\*\*[^*\n]+\*\*)|(\*[^*\n]+\*)|(\b_[^_\n]+_\b)/g;
+const PARSE_INLINE_CACHE = new Map<string, Inline[]>();
+const PARSE_INLINE_CACHE_MAX = 512;
+const PARSE_INLINE_CACHE_MAX_LEN = 4096;
+
 /** Inline marks: `code`, [links](https://…) and bare https:// addresses, **bold**, *italic* / _italic_, @mentions. */
 export function parseInline(text: string): Inline[] {
+  if (text.length === 0) return [];
+  const cacheable = text.length <= PARSE_INLINE_CACHE_MAX_LEN;
+  if (cacheable) {
+    const cached = PARSE_INLINE_CACHE.get(text);
+    if (cached) return cached;
+  }
   const out: Inline[] = [];
-  const re =
-    /(`[^`\n]+`)|(!?\[([^\]]*)\]\(([^)\s]*)\))|(\bhttps?:\/\/[^\s<>`]+)|(\*\*[^*\n]+\*\*)|(\*[^*\n]+\*)|(\b_[^_\n]+_\b)/g;
   let last = 0;
-  for (const m of text.matchAll(re)) {
+  for (const m of text.matchAll(PARSE_INLINE_RE)) {
     const at = m.index ?? 0;
     let tok = m[0];
     if (m[5]) tok = trimUrl(tok);
@@ -1177,13 +1187,21 @@ export function parseInline(text: string): Inline[] {
     last = at + tok.length;
   }
   if (last < text.length) mentions(text.slice(last), out, "text");
-  return out.reduce<Inline[]>((acc, tok) => {
+  const result = out.reduce<Inline[]>((acc, tok) => {
     const prev = acc[acc.length - 1];
     if (prev && prev.kind === tok.kind && (tok.kind === "text" || tok.kind === "bold" || tok.kind === "italic"))
       prev.text += tok.text;
     else if (tok.text) acc.push({ ...tok });
     return acc;
   }, []);
+  if (cacheable) {
+    if (PARSE_INLINE_CACHE.size >= PARSE_INLINE_CACHE_MAX) {
+      const oldest = PARSE_INLINE_CACHE.keys().next().value;
+      if (oldest !== undefined) PARSE_INLINE_CACHE.delete(oldest);
+    }
+    PARSE_INLINE_CACHE.set(text, result);
+  }
+  return result;
 }
 
 /**

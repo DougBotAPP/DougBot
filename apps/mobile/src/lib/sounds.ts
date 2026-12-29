@@ -10,52 +10,52 @@ import { readValueSync, STORED, writeValue } from "./storage";
  */
 export type SoundChoice = SoundStyle | "off";
 
-/** Each sound's file, named one by one: Metro bundles only what a `require` names in full. */
-const FILES: Record<SoundStyle, Record<SoundName, number>> = {
+/** Each sound's file, lazily required on first play: Metro bundles every static literal `require` without evaluating all 35 at boot. */
+const FILES: Record<SoundStyle, Record<SoundName, () => number>> = {
   drop: {
-    reply: require("@dougbot/ui/sfx/files/drop-reply.mp3"),
-    done: require("@dougbot/ui/sfx/files/drop-done.mp3"),
-    attention: require("@dougbot/ui/sfx/files/drop-attention.mp3"),
-    approved: require("@dougbot/ui/sfx/files/drop-approved.mp3"),
-    error: require("@dougbot/ui/sfx/files/drop-error.mp3"),
-    stop: require("@dougbot/ui/sfx/files/drop-stop.mp3"),
-    mention: require("@dougbot/ui/sfx/files/drop-mention.mp3"),
+    reply: () => require("@dougbot/ui/sfx/files/drop-reply.mp3"),
+    done: () => require("@dougbot/ui/sfx/files/drop-done.mp3"),
+    attention: () => require("@dougbot/ui/sfx/files/drop-attention.mp3"),
+    approved: () => require("@dougbot/ui/sfx/files/drop-approved.mp3"),
+    error: () => require("@dougbot/ui/sfx/files/drop-error.mp3"),
+    stop: () => require("@dougbot/ui/sfx/files/drop-stop.mp3"),
+    mention: () => require("@dougbot/ui/sfx/files/drop-mention.mp3"),
   },
   harp: {
-    reply: require("@dougbot/ui/sfx/files/harp-reply.mp3"),
-    done: require("@dougbot/ui/sfx/files/harp-done.mp3"),
-    attention: require("@dougbot/ui/sfx/files/harp-attention.mp3"),
-    approved: require("@dougbot/ui/sfx/files/harp-approved.mp3"),
-    error: require("@dougbot/ui/sfx/files/harp-error.mp3"),
-    stop: require("@dougbot/ui/sfx/files/harp-stop.mp3"),
-    mention: require("@dougbot/ui/sfx/files/harp-mention.mp3"),
+    reply: () => require("@dougbot/ui/sfx/files/harp-reply.mp3"),
+    done: () => require("@dougbot/ui/sfx/files/harp-done.mp3"),
+    attention: () => require("@dougbot/ui/sfx/files/harp-attention.mp3"),
+    approved: () => require("@dougbot/ui/sfx/files/harp-approved.mp3"),
+    error: () => require("@dougbot/ui/sfx/files/harp-error.mp3"),
+    stop: () => require("@dougbot/ui/sfx/files/harp-stop.mp3"),
+    mention: () => require("@dougbot/ui/sfx/files/harp-mention.mp3"),
   },
   kalimba: {
-    reply: require("@dougbot/ui/sfx/files/kalimba-reply.mp3"),
-    done: require("@dougbot/ui/sfx/files/kalimba-done.mp3"),
-    attention: require("@dougbot/ui/sfx/files/kalimba-attention.mp3"),
-    approved: require("@dougbot/ui/sfx/files/kalimba-approved.mp3"),
-    error: require("@dougbot/ui/sfx/files/kalimba-error.mp3"),
-    stop: require("@dougbot/ui/sfx/files/kalimba-stop.mp3"),
-    mention: require("@dougbot/ui/sfx/files/kalimba-mention.mp3"),
+    reply: () => require("@dougbot/ui/sfx/files/kalimba-reply.mp3"),
+    done: () => require("@dougbot/ui/sfx/files/kalimba-done.mp3"),
+    attention: () => require("@dougbot/ui/sfx/files/kalimba-attention.mp3"),
+    approved: () => require("@dougbot/ui/sfx/files/kalimba-approved.mp3"),
+    error: () => require("@dougbot/ui/sfx/files/kalimba-error.mp3"),
+    stop: () => require("@dougbot/ui/sfx/files/kalimba-stop.mp3"),
+    mention: () => require("@dougbot/ui/sfx/files/kalimba-mention.mp3"),
   },
   crystal: {
-    reply: require("@dougbot/ui/sfx/files/crystal-reply.mp3"),
-    done: require("@dougbot/ui/sfx/files/crystal-done.mp3"),
-    attention: require("@dougbot/ui/sfx/files/crystal-attention.mp3"),
-    approved: require("@dougbot/ui/sfx/files/crystal-approved.mp3"),
-    error: require("@dougbot/ui/sfx/files/crystal-error.mp3"),
-    stop: require("@dougbot/ui/sfx/files/crystal-stop.mp3"),
-    mention: require("@dougbot/ui/sfx/files/crystal-mention.mp3"),
+    reply: () => require("@dougbot/ui/sfx/files/crystal-reply.mp3"),
+    done: () => require("@dougbot/ui/sfx/files/crystal-done.mp3"),
+    attention: () => require("@dougbot/ui/sfx/files/crystal-attention.mp3"),
+    approved: () => require("@dougbot/ui/sfx/files/crystal-approved.mp3"),
+    error: () => require("@dougbot/ui/sfx/files/crystal-error.mp3"),
+    stop: () => require("@dougbot/ui/sfx/files/crystal-stop.mp3"),
+    mention: () => require("@dougbot/ui/sfx/files/crystal-mention.mp3"),
   },
   breeze: {
-    reply: require("@dougbot/ui/sfx/files/breeze-reply.mp3"),
-    done: require("@dougbot/ui/sfx/files/breeze-done.mp3"),
-    attention: require("@dougbot/ui/sfx/files/breeze-attention.mp3"),
-    approved: require("@dougbot/ui/sfx/files/breeze-approved.mp3"),
-    error: require("@dougbot/ui/sfx/files/breeze-error.mp3"),
-    stop: require("@dougbot/ui/sfx/files/breeze-stop.mp3"),
-    mention: require("@dougbot/ui/sfx/files/breeze-mention.mp3"),
+    reply: () => require("@dougbot/ui/sfx/files/breeze-reply.mp3"),
+    done: () => require("@dougbot/ui/sfx/files/breeze-done.mp3"),
+    attention: () => require("@dougbot/ui/sfx/files/breeze-attention.mp3"),
+    approved: () => require("@dougbot/ui/sfx/files/breeze-approved.mp3"),
+    error: () => require("@dougbot/ui/sfx/files/breeze-error.mp3"),
+    stop: () => require("@dougbot/ui/sfx/files/breeze-stop.mp3"),
+    mention: () => require("@dougbot/ui/sfx/files/breeze-mention.mp3"),
   },
 };
 
@@ -66,13 +66,16 @@ const read = (): SoundChoice => {
   const saved = readValueSync(STORED.sounds);
   return saved === "off" || isSoundStyle(saved) ? saved : DEFAULT_SOUND_STYLE;
 };
-let choice: SoundChoice = read();
+let choice: SoundChoice | null = null;
 const listeners = new Set<() => void>();
 const subscribe = (cb: () => void) => {
   listeners.add(cb);
   return () => listeners.delete(cb);
 };
-const current = () => choice;
+const current = (): SoundChoice => {
+  if (choice === null) choice = read();
+  return choice;
+};
 
 export const useSoundChoice = () => useSyncExternalStore(subscribe, current, current);
 
@@ -86,12 +89,23 @@ export function setSoundChoice(next: SoundChoice) {
 
 const players = new Map<string, AudioPlayer>();
 const lastPlayed = new Map<SoundName, number>();
+let audioModeConfigured = false;
+
+function ensureAudioMode() {
+  if (audioModeConfigured) return;
+  audioModeConfigured = true;
+  void setAudioModeAsync({
+    playsInSilentMode: false,
+    interruptionMode: "mixWithOthers",
+    shouldPlayInBackground: false,
+  }).catch(() => {});
+}
 
 function playerFor(style: SoundStyle, name: SoundName) {
   const key = `${style}/${name}`;
   let player = players.get(key);
   if (!player) {
-    player = createAudioPlayer(FILES[style][name]);
+    player = createAudioPlayer(FILES[style][name]());
     player.volume = VOLUME;
     players.set(key, player);
   }
@@ -99,12 +113,14 @@ function playerFor(style: SoundStyle, name: SoundName) {
 }
 
 function play(name: SoundName) {
-  if (choice === "off") return;
+  const active = current();
+  if (active === "off") return;
   const now = Date.now();
   if (now - (lastPlayed.get(name) ?? 0) < REPEAT_MS) return;
   lastPlayed.set(name, now);
   try {
-    const player = playerFor(choice, name);
+    ensureAudioMode();
+    const player = playerFor(active, name);
     void player.seekTo(0).catch(() => {});
     player.play();
   } catch {
@@ -112,14 +128,9 @@ function play(name: SoundName) {
   }
 }
 
-/** In the signed-in app: the player for the shared code, the audio session. */
+/** In the signed-in app: registers the player for shared code; native audio session activates lazily on first play. */
 export function useSounds() {
   useEffect(() => {
-    void setAudioModeAsync({
-      playsInSilentMode: false,
-      interruptionMode: "mixWithOthers",
-      shouldPlayInBackground: false,
-    }).catch(() => {});
     setSoundPlayer(play);
     return () => setSoundPlayer(null);
   }, []);

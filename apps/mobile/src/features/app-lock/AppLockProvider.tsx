@@ -81,18 +81,27 @@ export function AppLockProvider({
   settingsRef.current = settings;
   const signedInRef = useRef(signedIn);
   signedInRef.current = signedIn;
+  const capabilityRef = useRef(capability);
+  capabilityRef.current = capability;
+  const capabilityLoadedRef = useRef(false);
+  const nativePrivacyEngagedRef = useRef(false);
   const authInFlightRef = useRef(false);
   const initialPromptDoneRef = useRef(false);
 
   const refreshCapability = useCallback(async () => {
+    capabilityLoadedRef.current = true;
     const cap = await detectBiometricCapability();
+    capabilityRef.current = cap;
     setCapability(cap);
     return cap;
   }, []);
 
+  // Detect biometric capability lazily: only on launch when App Lock is actually enabled (or when settings requests it).
   useEffect(() => {
+    if (!settings.enabled && !settings.biometricEnabled) return;
+    if (capabilityLoadedRef.current) return;
     void refreshCapability();
-  }, [refreshCapability]);
+  }, [settings.enabled, settings.biometricEnabled, refreshCapability]);
 
   // Sync lock state when sign-in status changes (signing out clears lock; cold launch signed in engages lock).
   const prevSignedInRef = useRef(signedIn);
@@ -111,16 +120,21 @@ export function AppLockProvider({
     }
   }, [signedIn]);
 
-  // Engage native screen capture / app-switcher privacy protection whenever enabled or locked.
+  // Engage native screen capture / app-switcher privacy protection only when needed; skip no-op disable IPC on launch.
   const nativePrivacy = needsNativePrivacyProtection(settings, lockState.locked, signedIn);
   useEffect(() => {
+    if (!nativePrivacy && !nativePrivacyEngagedRef.current) return;
+    nativePrivacyEngagedRef.current = nativePrivacy;
     void setNativePrivacyProtection(nativePrivacy);
   }, [nativePrivacy]);
 
-  // Cleanup native protection on unmount.
+  // Cleanup native protection on unmount only if it was engaged.
   useEffect(() => {
     return () => {
-      void setNativePrivacyProtection(false);
+      if (nativePrivacyEngagedRef.current) {
+        nativePrivacyEngagedRef.current = false;
+        void setNativePrivacyProtection(false);
+      }
     };
   }, []);
 
@@ -132,7 +146,8 @@ export function AppLockProvider({
       setLockState((prev) => ({ ...prev, authenticating: true }));
       try {
         const current = settingsRef.current;
-        const methodLabel = t(biometricLabelKey(capability.kind, Platform.OS));
+        const cap = capabilityLoadedRef.current ? capabilityRef.current : await refreshCapability();
+        const methodLabel = t(biometricLabelKey(cap.kind, Platform.OS));
         const disableFallback = options?.disableDeviceFallback ?? !shouldAllowDeviceFallback(current);
         const result = await authenticateWithBiometrics({
           promptMessage: options?.message ?? t("mobile.appLock.prompt.unlock", { method: methodLabel }),
@@ -149,7 +164,7 @@ export function AppLockProvider({
         setLockState((prev) => ({ ...prev, authenticating: false }));
       }
     },
-    [capability.kind, t],
+    [refreshCapability, t],
   );
 
   const unlockWithBiometrics = useCallback(async (): Promise<BiometricAuthResult> => {
@@ -187,7 +202,9 @@ export function AppLockProvider({
       lockStateRef.current = nextState;
       setLockState(nextState);
       if (nextLifecycle === "active") {
-        void refreshCapability();
+        if (settingsRef.current.enabled || settingsRef.current.biometricEnabled) {
+          void refreshCapability();
+        }
         if (shouldPromptBiometric && !authInFlightRef.current) {
           void unlockWithBiometrics();
         }
@@ -223,7 +240,8 @@ export function AppLockProvider({
   );
 
   const enableWithBiometrics = useCallback(async (): Promise<BiometricAuthResult> => {
-    const methodLabel = t(biometricLabelKey(capability.kind, Platform.OS));
+    const cap = capabilityLoadedRef.current ? capabilityRef.current : await refreshCapability();
+    const methodLabel = t(biometricLabelKey(cap.kind, Platform.OS));
     const result = await promptBiometrics({
       message: t("mobile.appLock.prompt.enable", { method: methodLabel }),
       disableDeviceFallback: false,
@@ -238,7 +256,7 @@ export function AppLockProvider({
       });
     }
     return result;
-  }, [capability.kind, promptBiometrics, t]);
+  }, [promptBiometrics, refreshCapability, t]);
 
   const enableWithPin = useCallback(async (pin: string) => {
     await appLockStore.setPin(pin);
@@ -267,7 +285,8 @@ export function AppLockProvider({
     async (enabled: boolean): Promise<BiometricAuthResult> => {
       const current = settingsRef.current;
       if (enabled) {
-        const methodLabel = t(biometricLabelKey(capability.kind, Platform.OS));
+        const cap = capabilityLoadedRef.current ? capabilityRef.current : await refreshCapability();
+        const methodLabel = t(biometricLabelKey(cap.kind, Platform.OS));
         const result = await promptBiometrics({
           message: t("mobile.appLock.prompt.enable", { method: methodLabel }),
           disableDeviceFallback: current.hasPin,
@@ -280,7 +299,7 @@ export function AppLockProvider({
       await appLockStore.saveSettings({ ...current, biometricEnabled: false });
       return { ok: true };
     },
-    [capability.kind, promptBiometrics, t],
+    [promptBiometrics, refreshCapability, t],
   );
 
   const setAppPin = useCallback(async (pin: string) => {

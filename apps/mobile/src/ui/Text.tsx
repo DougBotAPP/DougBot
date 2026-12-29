@@ -168,6 +168,105 @@ export function textLineOf(
   return { height, middle: readingMiddle(fontSize, height) };
 }
 
+const COLOR_STYLE_CACHE = new Map<string, TextStyle>();
+function colorStyle(color: string): TextStyle {
+  let hit = COLOR_STYLE_CACHE.get(color);
+  if (!hit) {
+    hit = { color };
+    COLOR_STYLE_CACHE.set(color, hit);
+  }
+  return hit;
+}
+
+const FAMILY_STYLE_CACHE = new Map<string, TextStyle>();
+function familyStyle(fontFamily: string): TextStyle {
+  let hit = FAMILY_STYLE_CACHE.get(fontFamily);
+  if (!hit) {
+    hit = { fontFamily };
+    FAMILY_STYLE_CACHE.set(fontFamily, hit);
+  }
+  return hit;
+}
+
+const SCALED_VARIANT_CACHE = new Map<string, TextStyle>();
+function scaledVariant(variant: TextVariant, base: TextStyle, k: number): TextStyle {
+  const key = `${variant}@${k}`;
+  let hit = SCALED_VARIANT_CACHE.get(key);
+  if (!hit) {
+    hit = { ...base, ...scaleMetrics(base.fontSize ?? 17, base.lineHeight ?? 22, k) };
+    SCALED_VARIANT_CACHE.set(key, hit);
+  }
+  return hit;
+}
+
+interface OwnTextProps {
+  fontSize?: number | undefined;
+  lineHeight?: number | undefined;
+  fontFamily?: string | undefined;
+  fontWeight?: TextStyle["fontWeight"] | undefined;
+}
+
+/**
+ * Fast-path style inspection avoiding `StyleSheet.flatten` + object spread on the ~75% common path where `style` is a
+ * plain object or flat array without numeric registered IDs. Falls back cleanly to `StyleSheet.flatten` for numeric IDs
+ * or nested arrays.
+ */
+function inspectTextStyle(style: RNTextProps["style"]): OwnTextProps | undefined {
+  if (style == null || typeof style === "boolean") return undefined;
+  if (typeof style === "number") return StyleSheet.flatten(style) as TextStyle | undefined;
+  if (!Array.isArray(style)) {
+    const s = style as TextStyle;
+    if (
+      s.fontSize === undefined &&
+      s.lineHeight === undefined &&
+      s.fontFamily === undefined &&
+      s.fontWeight === undefined
+    ) {
+      return undefined;
+    }
+    return s;
+  }
+  let fontSize: number | undefined;
+  let lineHeight: number | undefined;
+  let fontFamily: string | undefined;
+  let fontWeight: TextStyle["fontWeight"] | undefined;
+  let found = false;
+  for (let i = 0; i < style.length; i++) {
+    const item = style[i];
+    if (item == null || typeof item === "boolean") continue;
+    if (typeof item === "number" || Array.isArray(item)) {
+      return StyleSheet.flatten(style) as TextStyle | undefined;
+    }
+    const s = item as TextStyle;
+    if (s.fontSize !== undefined) {
+      fontSize = s.fontSize;
+      found = true;
+    }
+    if (s.lineHeight !== undefined) {
+      lineHeight = s.lineHeight;
+      found = true;
+    }
+    if (s.fontFamily !== undefined) {
+      fontFamily = s.fontFamily;
+      found = true;
+    }
+    if (s.fontWeight !== undefined) {
+      fontWeight = s.fontWeight;
+      found = true;
+    }
+  }
+  return found ? { fontSize, lineHeight, fontFamily, fontWeight } : undefined;
+}
+
+function resolvedFamily(base: TextStyle, own: OwnTextProps | undefined): string | undefined {
+  if (!own || (own.fontFamily === undefined && own.fontWeight === undefined)) return undefined;
+  const family = own.fontFamily ?? base.fontFamily;
+  const weight = own.fontWeight ?? base.fontWeight;
+  if (family && MANROPE.has(family)) return weight ? manropeDoPeso(weight) : family;
+  if (!family || INTER.has(family)) return interDoPeso(weight ?? 400);
+  return family;
+}
+
 /**
  * Text in the design system's scale and tones. Names stay in ink; counts use `Count`.
  *
@@ -181,19 +280,25 @@ export function Text({ variant = "body", tone, style, maxFontSizeMultiplier, ...
   const appScale = useTextScale();
   const color = colors[tone ?? DEFAULT_TONE[variant]];
   const cap = maxFontSizeMultiplier ?? MAX_SCALE[variant];
-  const own = style == null ? undefined : (StyleSheet.flatten(style) as TextStyle | undefined);
+  const own = style == null ? undefined : inspectTextStyle(style);
   const fixed = own?.fontSize != null || (cap != null && cap > 0 && cap <= 1);
   const base = variantStyle(variant);
-  const family = familyFor(own ? { ...base, ...own } : base);
+  const family = resolvedFamily(base, own);
   const k = appScale === 1 || fixed ? 1 : cap != null && cap > 0 ? Math.min(appScale, cap) : appScale;
-  const sized = k === 1 ? base : { ...base, ...scaleMetrics(base.fontSize ?? 17, base.lineHeight ?? 22, k) };
+  const sized = k === 1 ? base : scaledVariant(variant, base, k);
   // A line set over the variant (and no size of its own) grows with the size, or the letters clip.
   const line = k !== 1 && own?.lineHeight != null ? { lineHeight: Math.round(own.lineHeight * k) } : null;
+  const toneStyle = colorStyle(color);
+  const famStyle = family ? familyStyle(family) : null;
   return (
     <RNText
       {...rest}
       maxFontSizeMultiplier={k !== 1 && cap != null && cap > 0 ? Math.max(1, cap / k) : cap}
-      style={[sized, { color }, style, line, family ? { fontFamily: family } : null]}
+      style={
+        style == null && line == null && famStyle == null
+          ? [sized, toneStyle]
+          : [sized, toneStyle, style, line, famStyle]
+      }
     />
   );
 }

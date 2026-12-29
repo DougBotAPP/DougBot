@@ -594,6 +594,9 @@ export function AskCard({
     return store.register(id, card);
   }, [store, id, ended]);
   const more = well?.more;
+  const wellDetail = well?.detail;
+  const parsedDetail = useMemo(() => (wellDetail ? parseInline(wellDetail) : null), [wellDetail]);
+  const parsedLead = useMemo(() => (lead ? parseInline(lead) : []), [lead]);
   const untiled = well && !well.tile && !well.picture ? styles.untiled : null;
   const line = well ? (
     <>
@@ -605,9 +608,9 @@ export function AskCard({
           <Text variant="body" tone="ink" style={styles.semibold}>
             {well.title}
           </Text>
-          {well.detail ? (
+          {parsedDetail ? (
             <Text variant="footnote" tone="muted">
-              <Spans inline={parseInline(well.detail)} />
+              <Spans inline={parsedDetail} />
             </Text>
           ) : null}
         </View>
@@ -691,7 +694,7 @@ export function AskCard({
               </Text>
             ) : (
               <Text variant="title" tone="ink">
-                <Spans inline={parseInline(lead)} />
+                <Spans inline={parsedLead} />
               </Text>
             )
           ) : null}

@@ -12,7 +12,7 @@ import { formatInt } from "@dougbot/client/lib/format";
 import { previewBody } from "@dougbot/client/lib/message-body";
 import { agentFaceWord, isOutOfOffice } from "@dougbot/client/lib/presence";
 import { modeKey } from "@dougbot/client/lib/workspace-mode";
-import { kitFaceSpec } from "@dougbot/ui/brand/bot-kit";
+import { type KitFaceSpec, kitFaceSpec } from "@dougbot/ui/brand/bot-kit";
 import { LinearGradient } from "expo-linear-gradient";
 import { Link } from "expo-router";
 import { memo, type ReactNode, useMemo } from "react";
@@ -100,6 +100,47 @@ const ORBIT = 16;
  */
 const NO_CHANNELS: Channel[] = [];
 const NO_LIMITS: readonly AiLimit[] = [];
+
+const kitSpecCache = new Map<string, KitFaceSpec>();
+function cachedKitFaceSpec(look: ReturnType<typeof agentLook>): KitFaceSpec {
+  const key = `${look.id ?? ""}|${look.name}|${look.handle ?? ""}|${look.role ?? ""}|${look.builtin ?? ""}|${look.shape ?? ""}|${look.color}|${look.eyes ?? ""}|${look.accessory ?? ""}`;
+  const hit = kitSpecCache.get(key);
+  if (hit) return hit;
+  const spec = kitFaceSpec(
+    botDoAgente({
+      name: look.name,
+      handle: look.handle,
+      role: look.role,
+      builtin: look.builtin,
+      id: look.id ?? look.color,
+      look: look.shape ? { shape: look.shape, color: look.color, eyes: look.eyes, accessory: look.accessory } : null,
+    }),
+  );
+  if (kitSpecCache.size >= 256) kitSpecCache.clear();
+  kitSpecCache.set(key, spec);
+  return spec;
+}
+
+const argbCache = new Map<string, number>();
+function cachedArgb(css: string): number {
+  const hit = argbCache.get(css);
+  if (hit !== undefined) return hit;
+  const value = cssColorToArgb(css);
+  if (argbCache.size >= 256) argbCache.clear();
+  argbCache.set(css, value);
+  return value;
+}
+
+let lastHeadersCookie: string | null | undefined;
+let cachedRowHeaders: Record<string, string> = {};
+function rowAppHeaders(): Record<string, string> {
+  const cookie = lastCookie();
+  if (cookie !== lastHeadersCookie) {
+    lastHeadersCookie = cookie;
+    cachedRowHeaders = appHeaders(cookie);
+  }
+  return cachedRowHeaders;
+}
 
 export interface ConversationRowProps {
   row: ConversationRow;
@@ -672,7 +713,8 @@ const ConversationRowCore = memo(function ConversationRowCore({
 
   // An agent's action, its progress and why it stopped stand where its time does: one thing at a row's right.
   const statusSaid = status?.kind === "action" || status?.kind === "progress" || status?.kind === "paused";
-  const timeDisplay = statusSaid ? null : (meta ?? (r.at ? when.short(r.at) : null));
+  const shortAt = r.at ? when.short(r.at) : null;
+  const timeDisplay = statusSaid ? null : (meta ?? shortAt);
   const a11y = [
     name,
     meta ?? null,
@@ -680,7 +722,7 @@ const ConversationRowCore = memo(function ConversationRowCore({
     personShown?.status?.text ?? null,
     placeLine,
     label,
-    r.at ? when.short(r.at) : null,
+    shortAt,
     r.unread > 0 ? t("mobile.chats.unreadLabel", { count: r.unread }) : null,
     mention ? t("shell.unreadMentions", { count: badge }) : null,
     pinned ? t("sidebarPins.pinned") : null,
@@ -712,7 +754,7 @@ const ConversationRowCore = memo(function ConversationRowCore({
         : undefined;
     const presenceColor =
       rawPresence && rawPresence !== "offline" && rawPresence !== "hidden"
-        ? cssColorToArgb(
+        ? cachedArgb(
             rawPresence === "online"
               ? isLight
                 ? "#5AA800"
@@ -736,10 +778,7 @@ const ConversationRowCore = memo(function ConversationRowCore({
     const actionLook = status?.kind === "action" ? glassLook(scheme, "clear", simple) : null;
     const trailingKind =
       status?.kind === "action" ? 1 : status?.kind === "progress" ? 2 : status?.kind === "ok" ? 3 : 0;
-    const trailingColorHex =
-      status?.kind === "progress"
-        ? botColor(agentLook(orbitAgent ? dir.agentById.get(orbitAgent) : undefined))
-        : liveInk;
+    const trailingColorHex = status?.kind === "progress" ? orbitHex : liveInk;
     const trailingText =
       trailingKind === 1
         ? actionLabelText
@@ -748,37 +787,37 @@ const ConversationRowCore = memo(function ConversationRowCore({
           : trailingKind === 3
             ? t("mobile.chats.ok")
             : null;
-    const pausedArgb = cssColorToArgb(dbTokens(scheme).atencao);
+    const pausedArgb = cachedArgb(dbTokens(scheme).atencao);
     return (
       <NativeChatRowView
         style={{ height, width: "100%" }}
         shape={convo}
         title={name}
-        titleColor={cssColorToArgb(c.ink)}
+        titleColor={cachedArgb(c.ink)}
         unread={r.unread > 0}
         timeText={timeDisplay}
-        timeColor={cssColorToArgb(r.unread > 0 ? liveInk : c.faint)}
+        timeColor={cachedArgb(r.unread > 0 ? liveInk : c.faint)}
         pinned={pinned}
         freshDot={fresh && badge === 0}
         overText={placeLine}
-        overColor={cssColorToArgb(c.faint)}
+        overColor={cachedArgb(c.faint)}
         subIconKind={subIconKind}
-        subIconColor={cssColorToArgb(subIconColorHex)}
+        subIconColor={cachedArgb(subIconColorHex)}
         subLead={subLeadText}
-        subLeadColor={cssColorToArgb(subLeadColorHex)}
+        subLeadColor={cachedArgb(subLeadColorHex)}
         subLeadMedium={subLeadMedium}
         subText={subBodyText}
-        subColor={cssColorToArgb(subBodyColorHex)}
+        subColor={cachedArgb(subBodyColorHex)}
         pausedTagText={pausedTagText}
         pausedColor={pausedArgb}
         trailingKind={trailingKind}
         trailingText={trailingText}
-        trailingColor={cssColorToArgb(trailingColorHex)}
+        trailingColor={cachedArgb(trailingColorHex)}
         trailingPercent={status?.kind === "progress" ? status.percent : 0}
-        actionBgColor={actionLook ? cssColorToArgb(actionLook.solid) : 0}
-        actionTopRimColor={actionLook ? cssColorToArgb(actionLook.rim.borderTopColor) : 0}
-        actionBottomRimColor={actionLook ? cssColorToArgb(actionLook.rim.borderBottomColor) : 0}
-        actionTextColor={actionLook ? cssColorToArgb(actionLook.ink) : 0}
+        actionBgColor={actionLook ? cachedArgb(actionLook.solid) : 0}
+        actionTopRimColor={actionLook ? cachedArgb(actionLook.rim.borderTopColor) : 0}
+        actionBottomRimColor={actionLook ? cachedArgb(actionLook.rim.borderBottomColor) : 0}
+        actionTextColor={actionLook ? cachedArgb(actionLook.ink) : 0}
         avatarKind={nativeAvatar.avatarKind}
         avatarSize={nativeAvatar.avatarSize}
         avatarUri={nativeAvatar.avatarUri}
@@ -792,11 +831,11 @@ const ConversationRowCore = memo(function ConversationRowCore({
         badgeText={badgeStr}
         badgeMention={mention}
         presenceColor={presenceColor}
-        presenceRingColor={cssColorToArgb(c.bg)}
+        presenceRingColor={cachedArgb(c.bg)}
         presenceInset={nativeAvatar.presenceInset}
         presenceTopCorner={nativeAvatar.presenceTopCorner}
-        trackColor={cssColorToArgb(c.line)}
-        rippleColor={cssColorToArgb(scheme === "dark" ? "rgba(255, 255, 255, 0.08)" : "rgba(0, 0, 0, 0.06)")}
+        trackColor={cachedArgb(c.line)}
+        rippleColor={cachedArgb(scheme === "dark" ? "rgba(255, 255, 255, 0.08)" : "rgba(0, 0, 0, 0.06)")}
         isLight={isLight}
         convoTextScale={scales.convoScale}
         chromeTextScale={scales.chromeScale}
@@ -962,26 +1001,26 @@ function resolveNativeRowAvatar({
   presenceTopCorner: boolean;
 } {
   const dark = scheme === "dark";
-  const initialsFg = cssColorToArgb(dark ? "#efefec" : "#2a2a28");
-  const initialsStart = cssColorToArgb(dark ? "#3a3a37" : "#e9e9e5");
-  const initialsEnd = cssColorToArgb(dark ? "#2a2a28" : "#d4d4cf");
-  const headers = appHeaders(lastCookie());
+  const initialsFg = cachedArgb(dark ? "#efefec" : "#2a2a28");
+  const initialsStart = cachedArgb(dark ? "#3a3a37" : "#e9e9e5");
+  const initialsEnd = cachedArgb(dark ? "#2a2a28" : "#d4d4cf");
+  const headers = rowAppHeaders();
   const cookieHeader = headers.Cookie ?? null;
 
   if (r.kind === "channel") {
     const src = r.icon ? photoSource(r.icon, serverUrl(), headers) : null;
-    const sunken = cssColorToArgb(c.sunken);
+    const sunken = cachedArgb(c.sunken);
     return {
       avatarKind: src ? "photo" : "channel_hash",
       avatarSize: CONVO_AVATAR,
       avatarUri: src?.uri ?? null,
       avatarCookie: src?.headers?.Cookie ?? cookieHeader,
       avatarText: "#",
-      avatarFgColor: cssColorToArgb(c.muted),
+      avatarFgColor: cachedArgb(c.muted),
       avatarBgStart: sunken,
       avatarBgEnd: sunken,
       avatarCorner: CONVO_AVATAR / 2,
-      avatarBorderColor: cssColorToArgb(c.glassEdge),
+      avatarBorderColor: cachedArgb(c.glassEdge),
       presenceInset: 0,
       presenceTopCorner: false,
     };
@@ -1021,16 +1060,7 @@ function resolveNativeRowAvatar({
       presence: r.kind === "dm" ? agentShown?.presence : undefined,
       asleep,
     });
-    const spec = kitFaceSpec(
-      botDoAgente({
-        name: look.name,
-        handle: look.handle,
-        role: look.role,
-        builtin: look.builtin,
-        id: look.id ?? look.color,
-        look: look.shape ? { shape: look.shape, color: look.color, eyes: look.eyes, accessory: look.accessory } : null,
-      }),
-    );
+    const spec = cachedKitFaceSpec(look);
     return {
       avatarKind: "bot",
       avatarSize: avSize,

@@ -118,8 +118,9 @@ export function useAppIconBadge() {
   const dms = useDms(orgId);
   const { hidden, loading } = useHiddenAgents();
   const hiddenTools = useOrg().org?.hiddenTools;
-  const overview = useWhatsApp(orgId).data;
-  const whatsapp = hiddenTools?.includes("whatsapp") ? 0 : whatsappUnread(overview);
+  const whatsappOn = !hiddenTools?.includes("whatsapp");
+  const overview = useWhatsApp(orgId, whatsappOn).data;
+  const whatsapp = whatsappOn ? whatsappUnread(overview) : 0;
   const total =
     loading || !channels.data || !dms.data
       ? null

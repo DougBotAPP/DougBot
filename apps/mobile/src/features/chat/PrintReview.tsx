@@ -1,4 +1,4 @@
-import { type PrintLine, type PrintMask, pixels, printMasks } from "@dougbot/client/lib/print-privacy";
+import { type PrintLine, type PrintMask, printMasks } from "@dougbot/client/lib/print-privacy";
 import { type PrintRequest, type PrintScan, usePrintReview } from "@dougbot/client/lib/use-print-review";
 import { BlendMode, ClipOp, ImageFormat, Skia, TileMode } from "@shopify/react-native-skia";
 import { requireOptionalNativeModule } from "expo";
@@ -12,6 +12,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button, Icon, Text, ToggleSwitch } from "@/ui";
 import { useColors } from "../shared/hooks";
 import type { PendingFile } from "./AttachmentStrip";
+import { blurCropRect } from "./print-blur";
 
 const native = requireOptionalNativeModule<{ printLines?(uri: string): Promise<PrintLine[]> }>("DeviceFiles");
 
@@ -49,19 +50,31 @@ async function blurPrint(file: PendingFile, areas: PrintMask[]) {
       const bounds = Skia.XYWHRect(0, 0, width, height);
       const full = Skia.XYWHRect(0, 0, image.width(), image.height());
       const paint = Skia.Paint();
-      paint.setBlendMode(BlendMode.Src);
-      canvas.drawImageRect(image, full, bounds, paint);
-      for (const area of areas) {
-        const { left, top, wide, tall, sigma } = pixels(area, width, height);
-        canvas.save();
-        canvas.clipRect(Skia.XYWHRect(left, top, wide, tall), ClipOp.Intersect, false);
-        const filter = Skia.ImageFilter.MakeBlur(sigma, sigma, TileMode.Clamp, null);
-        paint.setImageFilter(filter);
+      try {
+        paint.setBlendMode(BlendMode.Src);
         canvas.drawImageRect(image, full, bounds, paint);
-        filter.dispose();
-        canvas.restore();
+        for (const area of areas) {
+          const { clip, src, dst, sigma } = blurCropRect(area, width, height, image.width(), image.height());
+          const filter = Skia.ImageFilter.MakeBlur(sigma, sigma, TileMode.Clamp, null);
+          canvas.save();
+          try {
+            canvas.clipRect(Skia.XYWHRect(clip.left, clip.top, clip.wide, clip.tall), ClipOp.Intersect, false);
+            paint.setImageFilter(filter);
+            canvas.drawImageRect(
+              image,
+              Skia.XYWHRect(src.left, src.top, src.wide, src.tall),
+              Skia.XYWHRect(dst.left, dst.top, dst.wide, dst.tall),
+              paint,
+            );
+          } finally {
+            paint.setImageFilter(null);
+            filter.dispose();
+            canvas.restore();
+          }
+        }
+      } finally {
+        paint.dispose();
       }
-      paint.dispose();
       surface.flush();
       const output = surface.makeImageSnapshot();
       try {

@@ -40,9 +40,31 @@ export interface HeaderAction {
   menu?: HeaderMenuItem[];
 }
 
-type Described = Omit<HeaderAction, "onPress" | "menu"> & { menu?: Omit<HeaderMenuItem, "onPress">[] };
-
 const IOS = Platform.OS === "ios";
+const EMPTY_ACTIONS: HeaderAction[] = [];
+
+/** Flat string signature of action descriptors without intermediate object mapping or JSON stringify/parse round-trips. */
+function actionListSignature(list: HeaderAction[] | undefined): string {
+  if (!list || list.length === 0) return "";
+  let out = "";
+  for (let i = 0; i < list.length; i++) {
+    const a = list[i];
+    if (!a) continue;
+    if (i > 0) out += "\x1e";
+    out += `${a.icon}\x1f${a.sf}\x1f${a.label}\x1f${a.disabled ? "1" : "0"}`;
+    const menu = a.menu;
+    if (menu) {
+      out += "\x1d";
+      for (let j = 0; j < menu.length; j++) {
+        const m = menu[j];
+        if (!m) continue;
+        if (j > 0) out += "\x1c";
+        out += `${m.label}\x1f${m.icon}\x1f${m.sf}\x1f${m.destructive ? "1" : "0"}`;
+      }
+    }
+  }
+  return out;
+}
 
 /**
  * Header options for a screen's actions. On iOS the right actions are native `UIBarButtonItem`s
@@ -71,17 +93,11 @@ export function useHeaderActionOptions({
   });
   const leftSlot = useHeaderSlot(left ?? null);
   const hasLeft = left != null;
-  const describe = (list: HeaderAction[] | undefined) =>
-    (list ?? []).map(({ icon, sf, label, disabled, menu }) => ({
-      icon,
-      sf,
-      label,
-      disabled,
-      menu: menu?.map(({ label: l, icon: i, sf: s, destructive }) => ({ label: l, icon: i, sf: s, destructive })),
-    }));
-  const signature = JSON.stringify([describe(right), describe(leftActions)]);
+  const signature = `${actionListSignature(right)}\x1b${actionListSignature(leftActions)}`;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `signature` encodes every visual field of `right` and `leftActions`; handlers read `latest` refs.
   return useMemo<NativeStackNavigationOptions>(() => {
-    const [actions, lefts] = JSON.parse(signature) as Described[][];
+    const actions = right ?? EMPTY_ACTIONS;
+    const lefts = leftActions ?? EMPTY_ACTIONS;
     const press = (i: number) => () => latest.current?.[i]?.onPress();
     const pick = (i: number, j: number) => () => latest.current?.[i]?.menu?.[j]?.onPress();
     const pressLeft = (i: number) => () => latestLeft.current?.[i]?.onPress();

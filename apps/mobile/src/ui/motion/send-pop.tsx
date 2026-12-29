@@ -71,7 +71,6 @@ export function SendPop({
   const { scheme } = useTheme();
   const dark = scheme === "dark";
   const darkFlag = dark ? 1 : 0;
-  const shockEffect = getVidroEffect("send-shockwave", SEND_SHOCKWAVE_SHADER);
   const t = useSharedValue<number>(SEND_POP_MS);
   const wave1 = useSharedValue(1);
   const wave2 = useSharedValue(1);
@@ -79,6 +78,8 @@ export function SendPop({
   const seenTurbo = useRef(turbo);
   const [active, setActive] = useState(false);
   const idleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Lazily compile the shockwave shader only once a send actually fires (0 idle SkSL compile, 0 MB idle VRAM).
+  const shockEffect = active && !reduced ? getVidroEffect("send-shockwave", SEND_SHOCKWAVE_SHADER) : null;
 
   const armWave = useCallback((ms: number) => {
     setActive(true);
@@ -160,7 +161,7 @@ export function SendPop({
 
   return (
     <View style={{ width: size, height: size }}>
-      {!reduced ? (
+      {active && !reduced ? (
         shockEffect ? (
           <Canvas
             pointerEvents="none"
@@ -172,7 +173,6 @@ export function SendPop({
                 top: -SHOCKWAVE_BLEED,
                 width: canvasSide,
                 height: canvasSide,
-                opacity: active ? 1 : 0,
               },
             ])}
           >
@@ -180,7 +180,7 @@ export function SendPop({
               <Shader source={shockEffect} uniforms={waveUniforms} />
             </Fill>
           </Canvas>
-        ) : active ? (
+        ) : (
           <>
             <Animated.View
               pointerEvents="none"
@@ -199,7 +199,7 @@ export function SendPop({
               ]}
             />
           </>
-        ) : null
+        )
       ) : null}
       <Animated.View style={pop}>{children}</Animated.View>
     </View>

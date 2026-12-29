@@ -118,6 +118,18 @@ export function NoticeIsland() {
   }, [brandedNow]);
   const [open, setOpen] = useState(false);
   const [openHeight, setOpenHeight] = useState(OPEN_GUESS);
+  const [dragging, setDragging] = useState(false);
+  const [sweeping, setSweeping] = useState(false);
+  const [rippling, setRippling] = useState(false);
+  const sweepTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const rippleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (sweepTimer.current) clearTimeout(sweepTimer.current);
+      if (rippleTimer.current) clearTimeout(rippleTimer.current);
+    },
+    [],
+  );
 
   // Up with the socket live: the system's banner stays away (nothing shows twice).
   useEffect(() => {
@@ -219,9 +231,21 @@ export function NoticeIsland() {
     prevSeq.current = snap.seq;
     prevShape.current = shape;
     if (!reducedMotion && (seqChanged || shapeChanged) && shape !== "none") {
+      setSweeping(true);
+      if (sweepTimer.current) clearTimeout(sweepTimer.current);
+      sweepTimer.current = setTimeout(() => {
+        sweepTimer.current = null;
+        setSweeping(false);
+      }, 1150);
       sweep.value = 0.001;
       sweep.value = withTiming(1, { duration: 1100, easing: Easing.bezier(0.22, 1, 0.36, 1) });
       if (seqChanged || shape === "open" || (shapeChanged && shape === "pill")) {
+        setRippling(true);
+        if (rippleTimer.current) clearTimeout(rippleTimer.current);
+        rippleTimer.current = setTimeout(() => {
+          rippleTimer.current = null;
+          setRippling(false);
+        }, 600);
         ripple.value = 0.001;
         ripple.value = withTiming(1, { duration: 560, easing: Easing.out(Easing.cubic) });
       }
@@ -265,12 +289,17 @@ export function NoticeIsland() {
     setOpen(false);
     island.putAway();
   }, []);
+  const startDrag = useCallback(() => setDragging(true), []);
+  const endDrag = useCallback(() => setDragging(false), []);
   const pan = useMemo(
     () =>
       Gesture.Pan()
         // Scrolling, a swipe moves the list; the backdrop still closes it.
         .enabled(!scrolls)
         .activeOffsetY([-8, 8])
+        .onBegin(() => {
+          scheduleOnRN(startDrag);
+        })
         .onChange((e) => {
           const next = drag.value + e.changeY;
           drag.value = next <= 0 ? next : rubberband(next, PILL_HEIGHT);
@@ -278,8 +307,11 @@ export function NoticeIsland() {
         .onEnd((e) => {
           if (drag.value < PUT_AWAY || e.velocityY < FLICK_AWAY) scheduleOnRN(putAway);
           drag.value = withSpring(0, { duration: 400, dampingRatio: 0.8, velocity: e.velocityY });
+        })
+        .onFinalize(() => {
+          scheduleOnRN(endDrag);
         }),
-    [drag, putAway, scrolls],
+    [drag, putAway, scrolls, startDrag, endDrag],
   );
 
   const box = useAnimatedStyle(() => ({
@@ -292,7 +324,11 @@ export function NoticeIsland() {
     transform: [{ translateY: y.value + drag.value }],
   }));
   const inner = useAnimatedStyle(() => ({ opacity: content.value }));
-  const outerEffect = useSimpleMode() ? null : getVidroEffect("island-outer", ISLAND_OUTER_SHADER);
+  const simple = useSimpleMode();
+  const expanded = shape === "pill" || shape === "small" || shape === "open";
+  const wantsOuterCanvas = !simple && !reducedMotion && shape !== "none" && (expanded || dragging || rippling);
+  const outerEffect = wantsOuterCanvas ? getVidroEffect("island-outer", ISLAND_OUTER_SHADER) : null;
+  const bevelActive = expanded || sweeping || rippling || dragging;
   const darkFlag = scheme === "dark" ? 1 : 0;
   const outerUniforms = useDerivedValue(() => {
     const iy = y.value + drag.value;
@@ -331,7 +367,7 @@ export function NoticeIsland() {
           screen's own: React Native's `StatusBar` with no `barStyle` leaves it, where Expo's always sets one. */}
       {attached && launched ? <StatusBar hidden={coversBar} animated /> : null}
       <View pointerEvents="box-none" style={styles.place}>
-        {outerEffect && shape !== "none" && !reducedMotion ? (
+        {outerEffect ? (
           <Canvas pointerEvents="none" style={[styles.neckCanvas, { width, height: OUTER_CANVAS_H }]}>
             <Fill>
               <Shader source={outerEffect} uniforms={outerUniforms} />
@@ -352,6 +388,7 @@ export function NoticeIsland() {
               ripple={ripple}
               reduced={reducedMotion}
               active={shape !== "none"}
+              bevelActive={bevelActive}
             />
             <Animated.View style={[styles.fill, inner]}>
               {shape === "brand" || leavingBrand || (shape === "none" && !item) ? (

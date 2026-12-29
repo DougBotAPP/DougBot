@@ -10,6 +10,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -93,6 +94,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const { i18n } = useTranslation();
   const [current, setCurrent] = useState<ActiveCall | null>(null);
   const [ring, setRing] = useState<Ring | null>(null);
+  const [barOn, setBarOn] = useState(false);
   const names = useRef(dir.memberById);
   names.current = dir.memberById;
   const agents = useMemo<FloorAgent[]>(
@@ -101,54 +103,85 @@ export function CallProvider({ children }: { children: ReactNode }) {
   );
   const language = speechLanguage(i18n.language);
 
+  // Keep volatile dependencies in refs so CallContext callbacks stay referentially stable across renders.
+  const currentRef = useRef(current);
+  currentRef.current = current;
+  const apiRef = useRef(api);
+  apiRef.current = api;
+  const orgIdRef = useRef(orgId);
+  orgIdRef.current = orgId;
+  const meRef = useRef(me);
+  meRef.current = me;
+  const agentsRef = useRef(agents);
+  agentsRef.current = agents;
+  const connectionRef = useRef(connection);
+  connectionRef.current = connection;
+  const languageRef = useRef(language);
+  languageRef.current = language;
+
   const hangUp = useCallback(() => {
-    if (!current) return;
-    if (current.kind === "room") void current.call.leave();
-    else void current.call.stop();
+    const active = currentRef.current;
+    if (!active) return;
+    if (active.kind === "room") void active.call.leave();
+    else void active.call.stop();
     setCurrent(null);
-  }, [current]);
+  }, []);
 
   const startRoom = useCallback<CallApi["startRoom"]>(
     (channelId, title, agentIds, options) => {
-      if (current?.kind === "room" && current.channelId === channelId && current.call.getState().phase === "live") {
+      const active = currentRef.current;
+      if (active?.kind === "room" && active.channelId === channelId && active.call.getState().phase === "live") {
         router.push("/call");
         return;
       }
-      if (current) hangUp();
+      if (active) hangUp();
       carCall.end();
       const call = new PhoneRoom({
-        api,
-        orgId,
+        api: apiRef.current,
+        orgId: orgIdRef.current,
         channelId,
-        me,
-        agents,
-        connection,
-        language,
+        me: meRef.current,
+        agents: agentsRef.current,
+        connection: connectionRef.current,
+        language: languageRef.current,
         personName: (id) => names.current.get(id)?.name,
       });
       setCurrent({ kind: "room", call, channelId, title });
       void call.start(agentIds, options);
       router.push("/call");
     },
-    [current, hangUp, api, orgId, me, agents, connection, language],
+    [hangUp],
   );
 
   const callAgent = useCallback<CallApi["callAgent"]>(
     (agentId, channelId, title, options) => {
-      const phase = current?.call.getState().phase;
-      if (current?.kind === "agent" && current.call.agentId === agentId && phase !== "ended" && phase !== "failed") {
+      const active = currentRef.current;
+      const activePhase = active?.call.getState().phase;
+      if (
+        active?.kind === "agent" &&
+        active.call.agentId === agentId &&
+        activePhase !== "ended" &&
+        activePhase !== "failed"
+      ) {
         if (!options?.stay) router.push("/call");
         return;
       }
-      if (current) hangUp();
+      if (active) hangUp();
       carCall.end();
-      const call = new PhoneAgentCall({ api, orgId, agentId, channelId, language, connection });
+      const call = new PhoneAgentCall({
+        api: apiRef.current,
+        orgId: orgIdRef.current,
+        agentId,
+        channelId,
+        language: languageRef.current,
+        connection: connectionRef.current,
+      });
       if (options?.speaker) call.setRoute("speaker");
       setCurrent({ kind: "agent", call, channelId, title });
       void call.start();
       if (!options?.stay) router.push("/call");
     },
-    [current, hangUp, api, orgId, language, connection],
+    [hangUp],
   );
 
   useCallActivity(current, hangUp);
@@ -200,18 +233,18 @@ export function CallProvider({ children }: { children: ReactNode }) {
   );
   const inThatCall = Boolean(ring && current?.kind === "room" && current.channelId === ring.channelId);
   // The minimized call's strip: the app is laid out under it (its screens read a top inset of zero, the strip already
-  // clears the status bar), so the bar never covers a header's buttons.
-  const pathname = usePathname();
+  // clears the status bar), so the bar never covers a header's buttons. `usePathname()` lives in `CallBarHost`,
+  // mounted only while a call is active, so routine navigation never re-renders the root provider.
   const insets = useSafeAreaInsets();
-  const barOn = callBarShown(Boolean(current), phase, pathname, current?.kind === "agent" ? current.channelId : null);
-  const room = callBarRoom(barOn, insets.top);
-  const under = useMemo(() => (barOn ? { ...insets, top: 0 } : insets), [barOn, insets]);
+  const activeBar = Boolean(current) && barOn;
+  const room = callBarRoom(activeBar, insets.top);
+  const under = useMemo(() => (activeBar ? { ...insets, top: 0 } : insets), [activeBar, insets]);
   return (
     <CallContext.Provider value={value}>
       <View style={[styles.app, { paddingTop: room }]}>
         <SafeAreaInsetsContext.Provider value={under}>{children}</SafeAreaInsetsContext.Provider>
       </View>
-      {barOn && current ? <CallBar call={current} onHangUp={hangUp} /> : null}
+      {current ? <CallBarHost current={current} phase={phase} onHangUp={hangUp} onBarChange={setBarOn} /> : null}
       {ring && !inThatCall ? (
         <RingCard
           ring={ring}
@@ -225,6 +258,27 @@ export function CallProvider({ children }: { children: ReactNode }) {
       ) : null}
     </CallContext.Provider>
   );
+}
+
+/** Mounted only while a call is active so `usePathname()` never re-renders `CallProvider` on idle navigation. */
+function CallBarHost({
+  current,
+  phase,
+  onHangUp,
+  onBarChange,
+}: {
+  current: ActiveCall;
+  phase: ReturnType<typeof useCallPhase>;
+  onHangUp: () => void;
+  onBarChange: (on: boolean) => void;
+}) {
+  const pathname = usePathname();
+  const shown = callBarShown(true, phase, pathname, current.kind === "agent" ? current.channelId : null);
+  useLayoutEffect(() => {
+    onBarChange(shown);
+  }, [shown, onBarChange]);
+  useLayoutEffect(() => () => onBarChange(false), [onBarChange]);
+  return shown ? <CallBar call={current} onHangUp={onHangUp} /> : null;
 }
 
 const noop = () => () => {};

@@ -26,6 +26,7 @@ import android.view.MotionEvent
 import expo.modules.kotlin.AppContext
 import expo.modules.kotlin.viewevent.EventDispatcher
 import expo.modules.kotlin.views.ExpoView
+import java.io.ByteArrayOutputStream
 import java.lang.ref.WeakReference
 import java.net.HttpURLConnection
 import java.net.URL
@@ -157,6 +158,37 @@ class AndroidChatRowView(context: Context, appContext: AppContext) : ExpoView(co
   private var currentBitmapKey: String? = null
   private var activeBitmap: Bitmap? = null
 
+  // Dirty flags flushed once per prop batch in flushPropUpdates() via Expo OnViewDidUpdateProps
+  private var dirtyPaints = false
+  private var dirtyAvatar = false
+  private var dirtyAvatarGradient = false
+  private var dirtyTextLayout = false
+  private var dirtyDraw = false
+
+  // Cached ellipsized CharSequences + measured widths (0 TextUtils.ellipsize allocations in steady-state onDraw)
+  private var cachedTitleText: String? = null
+  private var cachedTitleRoom: Float = -1f
+  private var cachedTitleShown: CharSequence = ""
+  private var cachedTitleShownW: Float = 0f
+
+  private var cachedOverText: String? = null
+  private var cachedOverRoom: Float = -1f
+  private var cachedOverShown: CharSequence = ""
+
+  private var cachedPausedText: String? = null
+  private var cachedPausedRoom: Float = -1f
+  private var cachedPausedShown: CharSequence = ""
+  private var cachedPausedShownW: Float = 0f
+
+  private var cachedSubLeadText: String? = null
+  private var cachedSubLeadRoom: Float = -1f
+  private var cachedSubLeadShown: CharSequence = ""
+  private var cachedSubLeadShownW: Float = 0f
+
+  private var cachedSubBodyText: String? = null
+  private var cachedSubBodyRoom: Float = -1f
+  private var cachedSubBodyShown: CharSequence = ""
+
   private val rippleDrawable = RippleDrawable(
     ColorStateList.valueOf(rippleColor),
     null,
@@ -210,74 +242,76 @@ class AndroidChatRowView(context: Context, appContext: AppContext) : ExpoView(co
     return super.onTouchEvent(event)
   }
 
-  // Property setters
-  fun setShape(v: String?) { val k = v ?: "group"; if (k != shape) { shape = k; syncPaints(); invalidate() } }
-  fun setTitle(v: String?) { val s = v ?: ""; if (s != title) { title = s; invalidate() } }
-  fun setTitleColor(v: Int?) { val c = v ?: 0xFFF2F3EF.toInt(); if (c != titleColor) { titleColor = c; syncPaints(); invalidate() } }
-  fun setUnread(v: Boolean?) { val b = v == true; if (b != unread) { unread = b; syncPaints(); invalidate() } }
-  fun setTimeText(v: String?) { val s = v?.takeIf { it.isNotEmpty() }; if (s != timeText) { timeText = s; invalidate() } }
-  fun setTimeColor(v: Int?) { val c = v ?: 0xFF898A87.toInt(); if (c != timeColor) { timeColor = c; syncPaints(); invalidate() } }
-  fun setPinned(v: Boolean?) { val b = v == true; if (b != pinned) { pinned = b; invalidate() } }
-  fun setFreshDot(v: Boolean?) { val b = v == true; if (b != freshDot) { freshDot = b; invalidate() } }
-  fun setOverText(v: String?) { val s = v?.takeIf { it.isNotEmpty() }; if (s != overText) { overText = s; invalidate() } }
-  fun setOverColor(v: Int?) { val c = v ?: 0xFF898A87.toInt(); if (c != overColor) { overColor = c; syncPaints(); invalidate() } }
-  fun setSubIconKind(v: Int?) { val k = v ?: 0; if (k != subIconKind) { subIconKind = k; invalidate() } }
-  fun setSubIconColor(v: Int?) { val c = v ?: 0xFF898A87.toInt(); if (c != subIconColor) { subIconColor = c; invalidate() } }
-  fun setSubLead(v: String?) { val s = v?.takeIf { it.isNotEmpty() }; if (s != subLead) { subLead = s; invalidate() } }
-  fun setSubLeadColor(v: Int?) { val c = v ?: 0xFFDADBD7.toInt(); if (c != subLeadColor) { subLeadColor = c; syncPaints(); invalidate() } }
-  fun setSubLeadMedium(v: Boolean?) { val b = v == true; if (b != subLeadMedium) { subLeadMedium = b; syncPaints(); invalidate() } }
-  fun setSubText(v: String?) { val s = v?.takeIf { it.isNotEmpty() }; if (s != subText) { subText = s; invalidate() } }
-  fun setSubColor(v: Int?) { val c = v ?: 0xFF949592.toInt(); if (c != subColor) { subColor = c; syncPaints(); invalidate() } }
-  fun setPausedTagText(v: String?) { val s = v?.takeIf { it.isNotEmpty() }; if (s != pausedTagText) { pausedTagText = s; invalidate() } }
-  fun setPausedColor(v: Int?) { val c = v ?: 0xFFF5B544.toInt(); if (c != pausedColor) { pausedColor = c; syncPaints(); invalidate() } }
+  // Property setters (mark dirty flags; flushed once per commit in flushPropUpdates() via OnViewDidUpdateProps)
+  fun setShape(v: String?) { val k = v ?: "group"; if (k != shape) { shape = k; dirtyPaints = true; dirtyTextLayout = true; dirtyDraw = true } }
+  fun setTitle(v: String?) { val s = v ?: ""; if (s != title) { title = s; dirtyTextLayout = true; dirtyDraw = true } }
+  fun setTitleColor(v: Int?) { val c = v ?: 0xFFF2F3EF.toInt(); if (c != titleColor) { titleColor = c; dirtyPaints = true; dirtyDraw = true } }
+  fun setUnread(v: Boolean?) { val b = v == true; if (b != unread) { unread = b; dirtyPaints = true; dirtyTextLayout = true; dirtyDraw = true } }
+  fun setTimeText(v: String?) { val s = v?.takeIf { it.isNotEmpty() }; if (s != timeText) { timeText = s; dirtyTextLayout = true; dirtyDraw = true } }
+  fun setTimeColor(v: Int?) { val c = v ?: 0xFF898A87.toInt(); if (c != timeColor) { timeColor = c; dirtyPaints = true; dirtyDraw = true } }
+  fun setPinned(v: Boolean?) { val b = v == true; if (b != pinned) { pinned = b; dirtyTextLayout = true; dirtyDraw = true } }
+  fun setFreshDot(v: Boolean?) { val b = v == true; if (b != freshDot) { freshDot = b; dirtyTextLayout = true; dirtyDraw = true } }
+  fun setOverText(v: String?) { val s = v?.takeIf { it.isNotEmpty() }; if (s != overText) { overText = s; dirtyTextLayout = true; dirtyDraw = true } }
+  fun setOverColor(v: Int?) { val c = v ?: 0xFF898A87.toInt(); if (c != overColor) { overColor = c; dirtyPaints = true; dirtyDraw = true } }
+  fun setSubIconKind(v: Int?) { val k = v ?: 0; if (k != subIconKind) { subIconKind = k; dirtyTextLayout = true; dirtyDraw = true } }
+  fun setSubIconColor(v: Int?) { val c = v ?: 0xFF898A87.toInt(); if (c != subIconColor) { subIconColor = c; dirtyDraw = true } }
+  fun setSubLead(v: String?) { val s = v?.takeIf { it.isNotEmpty() }; if (s != subLead) { subLead = s; dirtyTextLayout = true; dirtyDraw = true } }
+  fun setSubLeadColor(v: Int?) { val c = v ?: 0xFFDADBD7.toInt(); if (c != subLeadColor) { subLeadColor = c; dirtyPaints = true; dirtyDraw = true } }
+  fun setSubLeadMedium(v: Boolean?) { val b = v == true; if (b != subLeadMedium) { subLeadMedium = b; dirtyPaints = true; dirtyTextLayout = true; dirtyDraw = true } }
+  fun setSubText(v: String?) { val s = v?.takeIf { it.isNotEmpty() }; if (s != subText) { subText = s; dirtyTextLayout = true; dirtyDraw = true } }
+  fun setSubColor(v: Int?) { val c = v ?: 0xFF949592.toInt(); if (c != subColor) { subColor = c; dirtyPaints = true; dirtyDraw = true } }
+  fun setPausedTagText(v: String?) { val s = v?.takeIf { it.isNotEmpty() }; if (s != pausedTagText) { pausedTagText = s; dirtyTextLayout = true; dirtyDraw = true } }
+  fun setPausedColor(v: Int?) { val c = v ?: 0xFFF5B544.toInt(); if (c != pausedColor) { pausedColor = c; dirtyPaints = true; dirtyDraw = true } }
   fun setTrailingKind(v: Int?) {
     val k = v ?: 0
     if (k != trailingKind) {
       trailingKind = k
       if (k != 1) actionRect.setEmpty()
-      invalidate()
+      dirtyTextLayout = true
+      dirtyDraw = true
     }
   }
-  fun setTrailingText(v: String?) { val s = v?.takeIf { it.isNotEmpty() }; if (s != trailingText) { trailingText = s; invalidate() } }
-  fun setTrailingColor(v: Int?) { val c = v ?: 0xFFBFF36A.toInt(); if (c != trailingColor) { trailingColor = c; invalidate() } }
-  fun setTrailingPercent(v: Int?) { val p = (v ?: 0).coerceIn(0, 100); if (p != trailingPercent) { trailingPercent = p; invalidate() } }
-  fun setActionBgColor(v: Int?) { val c = v ?: 0xFF1C1E1D.toInt(); if (c != actionBgColor) { actionBgColor = c; invalidate() } }
-  fun setActionTopRimColor(v: Int?) { val c = v ?: 0x4DFFFFFF; if (c != actionTopRimColor) { actionTopRimColor = c; invalidate() } }
-  fun setActionBottomRimColor(v: Int?) { val c = v ?: 0x10FFFFFF; if (c != actionBottomRimColor) { actionBottomRimColor = c; invalidate() } }
-  fun setActionTextColor(v: Int?) { val c = v ?: 0xFFF2F3EF.toInt(); if (c != actionTextColor) { actionTextColor = c; syncPaints(); invalidate() } }
+  fun setTrailingText(v: String?) { val s = v?.takeIf { it.isNotEmpty() }; if (s != trailingText) { trailingText = s; dirtyTextLayout = true; dirtyDraw = true } }
+  fun setTrailingColor(v: Int?) { val c = v ?: 0xFFBFF36A.toInt(); if (c != trailingColor) { trailingColor = c; dirtyDraw = true } }
+  fun setTrailingPercent(v: Int?) { val p = (v ?: 0).coerceIn(0, 100); if (p != trailingPercent) { trailingPercent = p; dirtyDraw = true } }
+  fun setActionBgColor(v: Int?) { val c = v ?: 0xFF1C1E1D.toInt(); if (c != actionBgColor) { actionBgColor = c; dirtyDraw = true } }
+  fun setActionTopRimColor(v: Int?) { val c = v ?: 0x4DFFFFFF; if (c != actionTopRimColor) { actionTopRimColor = c; dirtyDraw = true } }
+  fun setActionBottomRimColor(v: Int?) { val c = v ?: 0x10FFFFFF; if (c != actionBottomRimColor) { actionBottomRimColor = c; dirtyDraw = true } }
+  fun setActionTextColor(v: Int?) { val c = v ?: 0xFFF2F3EF.toInt(); if (c != actionTextColor) { actionTextColor = c; dirtyPaints = true; dirtyDraw = true } }
 
-  fun setAvatarKind(v: String?) { val k = v ?: "bot"; if (k != avatarKind) { avatarKind = k; invalidate() } }
-  fun setAvatarSize(v: Double?) { val s = (v ?: 42.0).toFloat().coerceAtLeast(16f); if (s != avatarSizeDp) { avatarSizeDp = s; syncPaints(); invalidate() } }
+  fun setAvatarKind(v: String?) { val k = v ?: "bot"; if (k != avatarKind) { avatarKind = k; dirtyDraw = true } }
+  fun setAvatarSize(v: Double?) { val s = (v ?: 42.0).toFloat().coerceAtLeast(16f); if (s != avatarSizeDp) { avatarSizeDp = s; dirtyPaints = true; dirtyDraw = true } }
   fun setAvatarUri(v: String?) {
     val u = v?.takeIf { it.isNotEmpty() }
     if (u != avatarUri) {
       avatarUri = u
-      refreshAvatarBitmap()
-      invalidate()
+      dirtyAvatar = true
+      dirtyDraw = true
     }
   }
   fun setAvatarCookie(v: String?) {
     val c = v?.takeIf { it.isNotEmpty() }
     if (c != avatarCookie) {
       avatarCookie = c
-      refreshAvatarBitmap()
+      dirtyAvatar = true
+      if (!avatarUri.isNullOrEmpty()) dirtyDraw = true
     }
   }
-  fun setAvatarText(v: String?) { val s = v?.takeIf { it.isNotEmpty() }; if (s != avatarText) { avatarText = s; invalidate() } }
-  fun setAvatarFgColor(v: Int?) { val c = v ?: 0xFFEFEFEC.toInt(); if (c != avatarFgColor) { avatarFgColor = c; syncPaints(); invalidate() } }
-  fun setAvatarBgStart(v: Int?) { val c = v ?: 0xFF3A3A37.toInt(); if (c != avatarBgStart) { avatarBgStart = c; rebuildAvatarGradient(); invalidate() } }
-  fun setAvatarBgEnd(v: Int?) { val c = v ?: 0xFF2A2A28.toInt(); if (c != avatarBgEnd) { avatarBgEnd = c; rebuildAvatarGradient(); invalidate() } }
-  fun setAvatarCorner(v: Double?) { val r = (v ?: 0.0).toFloat().coerceAtLeast(0f); if (r != avatarCornerDp) { avatarCornerDp = r; invalidate() } }
-  fun setAvatarBorderColor(v: Int?) { val c = v ?: 0; if (c != avatarBorderColor) { avatarBorderColor = c; invalidate() } }
+  fun setAvatarText(v: String?) { val s = v?.takeIf { it.isNotEmpty() }; if (s != avatarText) { avatarText = s; dirtyDraw = true } }
+  fun setAvatarFgColor(v: Int?) { val c = v ?: 0xFFEFEFEC.toInt(); if (c != avatarFgColor) { avatarFgColor = c; dirtyPaints = true; dirtyDraw = true } }
+  fun setAvatarBgStart(v: Int?) { val c = v ?: 0xFF3A3A37.toInt(); if (c != avatarBgStart) { avatarBgStart = c; dirtyAvatarGradient = true; dirtyDraw = true } }
+  fun setAvatarBgEnd(v: Int?) { val c = v ?: 0xFF2A2A28.toInt(); if (c != avatarBgEnd) { avatarBgEnd = c; dirtyAvatarGradient = true; dirtyDraw = true } }
+  fun setAvatarCorner(v: Double?) { val r = (v ?: 0.0).toFloat().coerceAtLeast(0f); if (r != avatarCornerDp) { avatarCornerDp = r; dirtyDraw = true } }
+  fun setAvatarBorderColor(v: Int?) { val c = v ?: 0; if (c != avatarBorderColor) { avatarBorderColor = c; dirtyDraw = true } }
 
-  fun setBadgeText(v: String?) { val s = v?.takeIf { it.isNotEmpty() }; if (s != badgeText) { badgeText = s; invalidate() } }
-  fun setBadgeMention(v: Boolean?) { val b = v == true; if (b != badgeMention) { badgeMention = b; syncPaints(); invalidate() } }
-  fun setPresenceColor(v: Int?) { val c = v ?: 0; if (c != presenceColor) { presenceColor = c; invalidate() } }
-  fun setPresenceRingColor(v: Int?) { val c = v ?: 0xFF070807.toInt(); if (c != presenceRingColor) { presenceRingColor = c; invalidate() } }
-  fun setPresenceInset(v: Double?) { val i = (v ?: 0.0).toFloat().coerceAtLeast(0f); if (i != presenceInsetDp) { presenceInsetDp = i; invalidate() } }
-  fun setPresenceTopCorner(v: Boolean?) { val b = v == true; if (b != presenceTopCorner) { presenceTopCorner = b; invalidate() } }
+  fun setBadgeText(v: String?) { val s = v?.takeIf { it.isNotEmpty() }; if (s != badgeText) { badgeText = s; dirtyTextLayout = true; dirtyDraw = true } }
+  fun setBadgeMention(v: Boolean?) { val b = v == true; if (b != badgeMention) { badgeMention = b; dirtyPaints = true; dirtyDraw = true } }
+  fun setPresenceColor(v: Int?) { val c = v ?: 0; if (c != presenceColor) { presenceColor = c; dirtyDraw = true } }
+  fun setPresenceRingColor(v: Int?) { val c = v ?: 0xFF070807.toInt(); if (c != presenceRingColor) { presenceRingColor = c; dirtyDraw = true } }
+  fun setPresenceInset(v: Double?) { val i = (v ?: 0.0).toFloat().coerceAtLeast(0f); if (i != presenceInsetDp) { presenceInsetDp = i; dirtyDraw = true } }
+  fun setPresenceTopCorner(v: Boolean?) { val b = v == true; if (b != presenceTopCorner) { presenceTopCorner = b; dirtyDraw = true } }
 
-  fun setTrackColor(v: Int?) { val c = v ?: 0x12FFFFFF; if (c != trackColor) { trackColor = c; invalidate() } }
+  fun setTrackColor(v: Int?) { val c = v ?: 0x12FFFFFF; if (c != trackColor) { trackColor = c; dirtyDraw = true } }
   fun setRippleColor(v: Int?) {
     val c = v ?: 0x14FFFFFF
     if (c != rippleColor) {
@@ -285,11 +319,48 @@ class AndroidChatRowView(context: Context, appContext: AppContext) : ExpoView(co
       rippleDrawable.setColor(ColorStateList.valueOf(c))
     }
   }
-  fun setIsLight(v: Boolean?) { val b = v == true; if (b != isLight) { isLight = b; syncPaints(); invalidate() } }
-  fun setConvoTextScale(v: Double?) { val s = (v ?: 1.0).toFloat().coerceIn(0.6f, 2f); if (s != convoScale) { convoScale = s; syncPaints(); invalidate() } }
-  fun setChromeTextScale(v: Double?) { val s = (v ?: 1.0).toFloat().coerceIn(0.6f, 2f); if (s != chromeScale) { chromeScale = s; syncPaints(); invalidate() } }
+  fun setIsLight(v: Boolean?) { val b = v == true; if (b != isLight) { isLight = b; dirtyPaints = true; dirtyDraw = true } }
+  fun setConvoTextScale(v: Double?) { val s = (v ?: 1.0).toFloat().coerceIn(0.6f, 2f); if (s != convoScale) { convoScale = s; dirtyPaints = true; dirtyTextLayout = true; dirtyDraw = true } }
+  fun setChromeTextScale(v: Double?) { val s = (v ?: 1.0).toFloat().coerceIn(0.6f, 2f); if (s != chromeScale) { chromeScale = s; dirtyPaints = true; dirtyTextLayout = true; dirtyDraw = true } }
   fun setRowLongClickable(v: Boolean?) { isLongClickable = v == true }
   fun setA11yLabel(v: String?) { contentDescription = v }
+
+  /** Batched commit hook called once after Expo applies all updated props for this view. */
+  fun flushPropUpdates() {
+    if (dirtyPaints) {
+      dirtyPaints = false
+      syncPaints()
+    }
+    if (dirtyAvatarGradient) {
+      dirtyAvatarGradient = false
+      rebuildAvatarGradient()
+    }
+    if (dirtyAvatar) {
+      dirtyAvatar = false
+      refreshAvatarBitmap()
+    }
+    if (dirtyTextLayout) {
+      dirtyTextLayout = false
+      invalidateTextLayoutCache()
+    }
+    if (dirtyDraw) {
+      dirtyDraw = false
+      invalidate()
+    }
+  }
+
+  private fun invalidateTextLayoutCache() {
+    cachedTitleText = null
+    cachedTitleRoom = -1f
+    cachedOverText = null
+    cachedOverRoom = -1f
+    cachedPausedText = null
+    cachedPausedRoom = -1f
+    cachedSubLeadText = null
+    cachedSubLeadRoom = -1f
+    cachedSubBodyText = null
+    cachedSubBodyRoom = -1f
+  }
 
   private fun dp(v: Float): Float = v * density
 
@@ -359,7 +430,8 @@ class AndroidChatRowView(context: Context, appContext: AppContext) : ExpoView(co
       return
     }
     activeBitmap = null
-    requestBitmapAsync(key, uri, avatarCookie, this)
+    val targetPx = max(1, dp(max(avatarSizeDp, 48f)).roundToInt())
+    requestBitmapAsync(key, uri, avatarCookie, targetPx, this)
   }
 
   internal fun onBitmapDecoded(key: String, bmp: Bitmap) {
@@ -376,6 +448,7 @@ class AndroidChatRowView(context: Context, appContext: AppContext) : ExpoView(co
 
   override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
     super.onSizeChanged(w, h, oldw, oldh)
+    if (w != oldw) invalidateTextLayoutCache()
   }
 
   override fun onDraw(canvas: Canvas) {
@@ -459,9 +532,9 @@ class AndroidChatRowView(context: Context, appContext: AppContext) : ExpoView(co
     }
     end = drawCount(canvas, end, cy)
     val room = max(0f, end - left)
-    val shown = TextUtils.ellipsize(title, titlePaint, room, TextUtils.TruncateAt.END)
+    val shown = ellipsizedTitle(room)
     canvas.drawText(shown, 0, shown.length, left, baseline(titlePaint, cy), titlePaint)
-    val subLeft = left + titlePaint.measureText(shown, 0, shown.length) + dp(8f)
+    val subLeft = left + cachedTitleShownW + dp(8f)
     // Never a scrap of a word: under 72 what was said is left out.
     if (paused.isNullOrEmpty() && end - subLeft >= dp(72f)) drawSub(canvas, subLeft, end, cy)
   }
@@ -480,12 +553,12 @@ class AndroidChatRowView(context: Context, appContext: AppContext) : ExpoView(co
 
     val titleCy = curY + titleH * 0.5f
     val titleEnd = drawTime(canvas, right, titleCy)
-    val shown = TextUtils.ellipsize(title, titlePaint, max(0f, titleEnd - left), TextUtils.TruncateAt.END)
+    val shown = ellipsizedTitle(max(0f, titleEnd - left))
     canvas.drawText(shown, 0, shown.length, left, baseline(titlePaint, titleCy), titlePaint)
     curY += titleH + overGap
 
     if (!over.isNullOrEmpty()) {
-      val clipped = TextUtils.ellipsize(over, overPaint, right - left, TextUtils.TruncateAt.END)
+      val clipped = ellipsizedOver(over, right - left)
       canvas.drawText(clipped, 0, clipped.length, left, baseline(overPaint, curY + overH * 0.5f), overPaint)
       curY += overH
     }
@@ -598,13 +671,64 @@ class AndroidChatRowView(context: Context, appContext: AppContext) : ExpoView(co
     return right
   }
 
+  private fun ellipsizedTitle(room: Float): CharSequence {
+    if (cachedTitleText != title || cachedTitleRoom != room) {
+      val shown = TextUtils.ellipsize(title, titlePaint, room, TextUtils.TruncateAt.END)
+      cachedTitleText = title
+      cachedTitleRoom = room
+      cachedTitleShown = shown
+      cachedTitleShownW = titlePaint.measureText(shown, 0, shown.length)
+    }
+    return cachedTitleShown
+  }
+
+  private fun ellipsizedOver(over: String, room: Float): CharSequence {
+    if (cachedOverText != over || cachedOverRoom != room) {
+      cachedOverText = over
+      cachedOverRoom = room
+      cachedOverShown = TextUtils.ellipsize(over, overPaint, room, TextUtils.TruncateAt.END)
+    }
+    return cachedOverShown
+  }
+
+  private fun ellipsizedPaused(words: String, room: Float): CharSequence {
+    if (cachedPausedText != words || cachedPausedRoom != room) {
+      val shown = TextUtils.ellipsize(words, pausedPaint, room, TextUtils.TruncateAt.END)
+      cachedPausedText = words
+      cachedPausedRoom = room
+      cachedPausedShown = shown
+      cachedPausedShownW = pausedPaint.measureText(shown, 0, shown.length)
+    }
+    return cachedPausedShown
+  }
+
+  private fun ellipsizedSubLead(lead: String, room: Float): CharSequence {
+    if (cachedSubLeadText != lead || cachedSubLeadRoom != room) {
+      val shown = TextUtils.ellipsize(lead, subLeadPaint, room, TextUtils.TruncateAt.END)
+      cachedSubLeadText = lead
+      cachedSubLeadRoom = room
+      cachedSubLeadShown = shown
+      cachedSubLeadShownW = subLeadPaint.measureText(shown, 0, shown.length)
+    }
+    return cachedSubLeadShown
+  }
+
+  private fun ellipsizedSubBody(body: String, room: Float): CharSequence {
+    if (cachedSubBodyText != body || cachedSubBodyRoom != room) {
+      cachedSubBodyText = body
+      cachedSubBodyRoom = room
+      cachedSubBodyShown = TextUtils.ellipsize(body, subPaint, room, TextUtils.TruncateAt.END)
+    }
+    return cachedSubBodyShown
+  }
+
   /** Why an agent stopped, in its amber tag between two edges: against the right one (`atEnd`) or the left. Its left edge. */
   private fun drawPaused(canvas: Canvas, words: String, left: Float, right: Float, cy: Float, atEnd: Boolean): Float {
     val padX = dp(7f)
     if (right - left <= dp(24f)) return right
     val tagH = dp(21f * convoScale)
-    val shown = TextUtils.ellipsize(words, pausedPaint, right - left - padX * 2f, TextUtils.TruncateAt.END)
-    val tagW = pausedPaint.measureText(shown, 0, shown.length) + padX * 2f
+    val shown = ellipsizedPaused(words, right - left - padX * 2f)
+    val tagW = cachedPausedShownW + padX * 2f
     val start = if (atEnd) right - tagW else left
     pausedRect.set(start, cy - tagH * 0.5f, start + tagW, cy + tagH * 0.5f)
     fillPaint.color = (pausedColor and 0x00FFFFFF) or (0x14 shl 24)
@@ -637,13 +761,13 @@ class AndroidChatRowView(context: Context, appContext: AppContext) : ExpoView(co
     val base = baseline(subPaint, cy)
     val lead = subLead
     if (!lead.isNullOrEmpty() && cursor < right) {
-      val shown = TextUtils.ellipsize(lead, subLeadPaint, right - cursor, TextUtils.TruncateAt.END)
+      val shown = ellipsizedSubLead(lead, right - cursor)
       canvas.drawText(shown, 0, shown.length, cursor, base, subLeadPaint)
-      cursor += subLeadPaint.measureText(shown, 0, shown.length)
+      cursor += cachedSubLeadShownW
     }
     val body = subText
     if (!body.isNullOrEmpty() && cursor < right) {
-      val shown = TextUtils.ellipsize(body, subPaint, right - cursor, TextUtils.TruncateAt.END)
+      val shown = ellipsizedSubBody(body, right - cursor)
       canvas.drawText(shown, 0, shown.length, cursor, base, subPaint)
     }
   }
@@ -665,7 +789,12 @@ class AndroidChatRowView(context: Context, appContext: AppContext) : ExpoView(co
     private val typefaceCache = ConcurrentHashMap<String, Typeface>()
     private val inflight = ConcurrentHashMap<String, MutableList<WeakReference<AndroidChatRowView>>>()
 
-    private val bitmapCache = object : LruCache<String, Bitmap>(192) {}
+    private const val BITMAP_CACHE_MAX_BYTES = 16 * 1024 * 1024
+    private const val MAX_AVATAR_DOWNLOAD_BYTES = 12 * 1024 * 1024
+    private val bitmapCache = object : LruCache<String, Bitmap>(BITMAP_CACHE_MAX_BYTES) {
+      override fun sizeOf(key: String, value: Bitmap): Int =
+        if (value.isRecycled) 1 else max(1, value.allocationByteCount)
+    }
 
     fun typefaceNamed(context: Context, fileName: String, fallback: Typeface): Typeface {
       typefaceCache[fileName]?.let { return it }
@@ -681,7 +810,7 @@ class AndroidChatRowView(context: Context, appContext: AppContext) : ExpoView(co
     fun cacheKeyFor(uri: String, cookie: String?): String =
       if (cookie.isNullOrEmpty()) uri else "$uri|$cookie"
 
-    fun requestBitmapAsync(key: String, uri: String, cookie: String?, view: AndroidChatRowView) {
+    fun requestBitmapAsync(key: String, uri: String, cookie: String?, targetPx: Int, view: AndroidChatRowView) {
       val list = inflight.getOrPut(key) { mutableListOf() }
       var shouldSubmit = false
       synchronized(list) {
@@ -691,7 +820,7 @@ class AndroidChatRowView(context: Context, appContext: AppContext) : ExpoView(co
       if (!shouldSubmit) return
 
       decodePool.execute {
-        val bmp = decodeUri(uri, cookie)
+        val bmp = decodeUri(uri, cookie, targetPx)
         if (bmp != null && !bmp.isRecycled) {
           bitmapCache.put(key, bmp)
         }
@@ -708,17 +837,44 @@ class AndroidChatRowView(context: Context, appContext: AppContext) : ExpoView(co
       }
     }
 
-    private fun decodeUri(uri: String, cookie: String?): Bitmap? {
+    private fun calculateInSampleSize(srcW: Int, srcH: Int, reqPx: Int): Int {
+      if (srcW <= 0 || srcH <= 0 || reqPx <= 0) return 1
+      var sample = 1
+      while ((srcW / (sample * 2)) >= reqPx && (srcH / (sample * 2)) >= reqPx) {
+        sample *= 2
+      }
+      return sample
+    }
+
+    private fun decodeFileSampled(path: String, targetPx: Int): Bitmap? {
+      val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+      BitmapFactory.decodeFile(path, opts)
+      if (opts.outWidth <= 0 || opts.outHeight <= 0) return BitmapFactory.decodeFile(path)
+      opts.inSampleSize = calculateInSampleSize(opts.outWidth, opts.outHeight, targetPx)
+      opts.inJustDecodeBounds = false
+      return BitmapFactory.decodeFile(path, opts)
+    }
+
+    private fun decodeBytesSampled(bytes: ByteArray, targetPx: Int): Bitmap? {
+      val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+      BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+      if (opts.outWidth <= 0 || opts.outHeight <= 0) return BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+      opts.inSampleSize = calculateInSampleSize(opts.outWidth, opts.outHeight, targetPx)
+      opts.inJustDecodeBounds = false
+      return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+    }
+
+    private fun decodeUri(uri: String, cookie: String?, targetPx: Int): Bitmap? {
       return try {
         when {
-          uri.startsWith("/") -> BitmapFactory.decodeFile(uri)
-          uri.startsWith("file://") -> BitmapFactory.decodeFile(uri.removePrefix("file://"))
+          uri.startsWith("/") -> decodeFileSampled(uri, targetPx)
+          uri.startsWith("file://") -> decodeFileSampled(uri.removePrefix("file://"), targetPx)
           uri.startsWith("data:image/") -> {
             val comma = uri.indexOf(',')
             if (comma < 0) null
             else {
               val bytes = Base64.decode(uri.substring(comma + 1), Base64.DEFAULT)
-              BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+              decodeBytesSampled(bytes, targetPx)
             }
           }
           uri.startsWith("http://") || uri.startsWith("https://") -> {
@@ -731,7 +887,23 @@ class AndroidChatRowView(context: Context, appContext: AppContext) : ExpoView(co
             if (!cookie.isNullOrEmpty()) conn.setRequestProperty("Cookie", cookie)
             try {
               if (conn.responseCode !in 200..299) null
-              else conn.inputStream.use { stream -> BitmapFactory.decodeStream(stream) }
+              else conn.inputStream.use { stream ->
+                val out = ByteArrayOutputStream()
+                val buf = ByteArray(8192)
+                var total = 0
+                var oversized = false
+                while (true) {
+                  val read = stream.read(buf)
+                  if (read < 0) break
+                  total += read
+                  if (total > MAX_AVATAR_DOWNLOAD_BYTES) {
+                    oversized = true
+                    break
+                  }
+                  out.write(buf, 0, read)
+                }
+                if (oversized) null else decodeBytesSampled(out.toByteArray(), targetPx)
+              }
             } finally {
               conn.disconnect()
             }

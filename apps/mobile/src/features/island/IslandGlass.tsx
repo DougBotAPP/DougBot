@@ -18,6 +18,8 @@ export interface IslandGlassProps {
   ripple?: SharedValue<number>;
   reduced?: boolean;
   active?: boolean;
+  /** Mounts the Skia bevel shader only while sweeping, rippling, dragging, or expanded (0 MB idle VRAM at rest). */
+  bevelActive?: boolean;
 }
 
 /**
@@ -26,13 +28,23 @@ export interface IslandGlassProps {
  * a notice (`dim` 1) it darkens cleanly into velvety obsidian smoked glass with outer-bevel refraction sheen and
  * bioluminescent Vidro Lima edge sweeps. With Reduce Transparency on, solid black.
  */
-export function IslandGlass({ dim, w, h, r, sweep, ripple, reduced = false, active = false }: IslandGlassProps) {
+export function IslandGlass({
+  dim,
+  w,
+  h,
+  r,
+  sweep,
+  ripple,
+  reduced = false,
+  active = false,
+  bevelActive = active,
+}: IslandGlassProps) {
   const simple = useSimpleMode();
   const solid = useReducedTransparency() || simple;
   const { scheme } = useTheme();
-  const bevelEffect = simple ? null : getVidroEffect("island-bevel", ISLAND_BEVEL_SHADER);
-  const useBevelShader =
-    active && !solid && !reduced && Boolean(bevelEffect) && Boolean(w && h && r && sweep && ripple);
+  const wantsBevel = bevelActive && active && !solid && !reduced && Boolean(w && h && r && sweep && ripple);
+  const bevelEffect = wantsBevel ? getVidroEffect("island-bevel", ISLAND_BEVEL_SHADER) : null;
+  const useBevelShader = wantsBevel && Boolean(bevelEffect);
   const canvasRef = useRef<CanvasRef>(null);
   const darkFlag = scheme === "dark" ? 1 : 0;
   const darkSv = useSharedValue(darkFlag);
@@ -85,7 +97,9 @@ export function IslandGlass({ dim, w, h, r, sweep, ripple, reduced = false, acti
             <Shader source={bevelEffect} uniforms={uniforms} />
           </Fill>
         </Canvas>
-      ) : null}
+      ) : (
+        <View style={[StyleSheet.absoluteFill, styles.restSheen]} pointerEvents="none" />
+      )}
     </>
   );
 }
@@ -118,4 +132,6 @@ const styles = StyleSheet.create({
   androidRest: { backgroundColor: "rgba(10,14,10,0.86)" },
   // Smoked tint darkening just enough for notice legibility without sealing off outer bevel glow or bokeh.
   notice: { backgroundColor: "rgba(6,10,6,0.34)" },
+  // Crisp native top specular highlight for the resting signature pill (zero Skia VRAM).
+  restSheen: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: "rgba(255,255,255,0.22)" },
 });
