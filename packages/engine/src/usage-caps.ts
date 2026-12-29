@@ -25,6 +25,7 @@ import { can, requirePermission } from "./organizations";
 import { enqueue } from "./outbox";
 import { maySql } from "./permissions";
 import { monthStartUtc } from "./usage";
+import { capTotalsPrefixCache, parseBigIntSum, type RawCapBucket, usagePrefixWatermark } from "./usage-prefix-cache";
 import { WEB_USAGE_PROVIDER } from "./web-tools";
 
 const { agents, organizationMembers, organizationSettings, organizations, outbox, usageRecords } = schema;
@@ -416,13 +417,17 @@ export async function orgUsageCaps(db: Executor, orgId: string): Promise<UsageCa
   })) as UsageCapsConfig;
 }
 
-/** Aggregates today's & this month's UTC usage across `usage_records` for the org and every agent in one query. */
-export async function orgUsageCapTotals(db: Executor, orgId: string, now = new Date()): Promise<OrgUsageCapTotals> {
-  // A read begun before midnight can already see calls recorded after the reset.
-  const today = and(
-    gte(usageRecords.createdAt, dayStartUtc(now)),
-    lt(usageRecords.createdAt, capPeriodEnd("day", now)),
-  );
+const NULL_AGENT_KEY = "";
+
+async function queryCapTotalsRange(
+  db: Executor,
+  orgId: string,
+  from: Date,
+  to: Date,
+  dayStart: Date,
+  dayEnd: Date,
+): Promise<Map<string, RawCapBucket>> {
+  const today = and(gte(usageRecords.createdAt, dayStart), lt(usageRecords.createdAt, dayEnd));
   const rows = await db
     .select({
       agentId: usageRecords.agentId,
@@ -435,34 +440,95 @@ export async function orgUsageCapTotals(db: Executor, orgId: string, now = new D
     .where(
       and(
         eq(usageRecords.orgId, orgId),
-        gte(usageRecords.createdAt, monthStartUtc(now)),
-        lt(usageRecords.createdAt, capPeriodEnd("month", now)),
+        gte(usageRecords.createdAt, from),
+        lt(usageRecords.createdAt, to),
         sql`${usageRecords.provider} <> ${WEB_USAGE_PROVIDER}`,
       ),
     )
     .groupBy(usageRecords.agentId);
 
+  const buckets = new Map<string, RawCapBucket>();
+  for (const r of rows) {
+    buckets.set(r.agentId ?? NULL_AGENT_KEY, {
+      dayNano: parseBigIntSum(r.dayNano),
+      monthNano: parseBigIntSum(r.monthNano),
+      dayTokens: parseBigIntSum(r.dayTokens),
+      monthTokens: parseBigIntSum(r.monthTokens),
+    });
+  }
+  return buckets;
+}
+
+function mergeCapBuckets(
+  base: ReadonlyMap<string, RawCapBucket>,
+  delta: ReadonlyMap<string, RawCapBucket>,
+): Map<string, RawCapBucket> {
+  const out = new Map<string, RawCapBucket>();
+  for (const [key, b] of base) out.set(key, { ...b });
+  for (const [key, d] of delta) {
+    const existing = out.get(key);
+    if (existing) {
+      existing.dayNano += d.dayNano;
+      existing.monthNano += d.monthNano;
+      existing.dayTokens += d.dayTokens;
+      existing.monthTokens += d.monthTokens;
+    } else {
+      out.set(key, { ...d });
+    }
+  }
+  return out;
+}
+
+function finalizeCapTotals(buckets: ReadonlyMap<string, RawCapBucket>): OrgUsageCapTotals {
   const workspace = emptyBucket();
   const agentMap = new Map<string, CapUsageBucket>();
-  const toUsd = (nanoRaw: string) => Math.round(Number(nanoRaw)) / 1e9;
-  const toTokens = (tokRaw: string) => Math.max(0, Math.round(Number(tokRaw)));
+  const toUsd = (nano: bigint) => Math.round(Number(nano)) / 1e9;
+  const toTokens = (tok: bigint) => Math.max(0, Math.round(Number(tok)));
 
-  for (const r of rows) {
+  for (const [key, raw] of buckets) {
     const bucket: CapUsageBucket = {
-      dayUsd: toUsd(r.dayNano),
-      monthUsd: toUsd(r.monthNano),
-      dayTokens: toTokens(r.dayTokens),
-      monthTokens: toTokens(r.monthTokens),
+      dayUsd: toUsd(raw.dayNano),
+      monthUsd: toUsd(raw.monthNano),
+      dayTokens: toTokens(raw.dayTokens),
+      monthTokens: toTokens(raw.monthTokens),
     };
     workspace.dayUsd = Math.round((workspace.dayUsd + bucket.dayUsd) * 1e9) / 1e9;
     workspace.monthUsd = Math.round((workspace.monthUsd + bucket.monthUsd) * 1e9) / 1e9;
     workspace.dayTokens += bucket.dayTokens;
     workspace.monthTokens += bucket.monthTokens;
-    if (r.agentId) {
-      agentMap.set(r.agentId, bucket);
+    if (key !== NULL_AGENT_KEY) {
+      agentMap.set(key, bucket);
     }
   }
   return { workspace, agents: agentMap };
+}
+
+/** Aggregates today's & this month's UTC usage across `usage_records` for the org and every agent. */
+export async function orgUsageCapTotals(db: Executor, orgId: string, now = new Date()): Promise<OrgUsageCapTotals> {
+  // A read begun before midnight can already see calls recorded after the reset.
+  const monthStart = monthStartUtc(now);
+  const monthEnd = capPeriodEnd("month", now);
+  const dayStart = dayStartUtc(now);
+  const dayEnd = capPeriodEnd("day", now);
+
+  const watermark = usagePrefixWatermark(now, monthStart);
+  if (watermark) {
+    const periodKey = `${monthKeyUtc(now)}:${dayKeyUtc(now)}`;
+    const prefix = await capTotalsPrefixCache.getOrAdvance(
+      `${orgId}:caps`,
+      periodKey,
+      monthStart,
+      watermark,
+      (from, to) => queryCapTotalsRange(db, orgId, from, to, dayStart, dayEnd),
+      mergeCapBuckets,
+    );
+    if (prefix) {
+      const tail = await queryCapTotalsRange(db, orgId, watermark, monthEnd, dayStart, dayEnd);
+      return finalizeCapTotals(tail.size === 0 ? prefix : mergeCapBuckets(prefix, tail));
+    }
+  }
+
+  return finalizeCapTotals(await queryCapTotalsRange(db, orgId, monthStart, monthEnd, dayStart, dayEnd));
 }
 
 function stripMoneyFromLimits(limits: UsageCapLimits): UsageCapLimits {

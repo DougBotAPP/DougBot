@@ -870,7 +870,7 @@ export async function taskManager(
 const IN_LINE = sql`r.waiting_machine_id is not null and (r.status = 'running'
   or (r.status = 'waiting_input' and r.transcript->'waitingForBrain'->>'code' = 'busy'))`;
 /** The computer a running turn is on: the one it asked for room (`roomAsk`), as the line's view counts it. */
-const RUNS_ON = sql`r.transcript->'roomAsk'->>'machineId'`;
+const RUNS_ON = sql`coalesce(r.room_ask_machine_id::text, r.transcript->'roomAsk'->>'machineId')`;
 
 /**
  * Each task's place in its computer's line, from the line's own view (`computerQueue` in computer-queue.ts, ADR 0032

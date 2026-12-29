@@ -1,7 +1,13 @@
-import { and, type Database, eq, gte, isNull, schema, sql } from "@dougbot/db";
+import { and, type Database, eq, gte, isNotNull, isNull, lt, schema, sql } from "@dougbot/db";
 import { caches } from "./cache";
 import { can, getMembership, requirePermission } from "./organizations";
 import { readRefusal } from "./standing";
+import {
+  agentBudgetsPrefixCache,
+  agentSpendPrefixCache,
+  parseBigIntSum,
+  usagePrefixWatermark,
+} from "./usage-prefix-cache";
 import { WEB_USAGE_PROVIDER } from "./web-tools";
 
 const { usageRecords, agents, organizationSettings } = schema;
@@ -53,6 +59,41 @@ export const budgetPercent = (spentNanoUsd: number, budgetNanoUsd: number) =>
 export const nonWebUsage = () => sql`${usageRecords.provider} <> ${WEB_USAGE_PROVIDER}`;
 export const agentModelUsage = () => sql`(${usageRecords.kind} = 'agent' and ${nonWebUsage()})`;
 
+async function queryAgentModelSpendRange(
+  db: Database,
+  orgId: string,
+  from: Date,
+  to?: Date,
+): Promise<Map<string, bigint>> {
+  const rows = await db
+    .select({
+      agentId: usageRecords.agentId,
+      spent: sql<string>`coalesce(sum(${usageRecords.costNanoUsd}), 0)`,
+    })
+    .from(usageRecords)
+    .where(
+      and(
+        eq(usageRecords.orgId, orgId),
+        isNotNull(usageRecords.agentId),
+        agentModelUsage(),
+        gte(usageRecords.createdAt, from),
+        ...(to ? [lt(usageRecords.createdAt, to)] : []),
+      ),
+    )
+    .groupBy(usageRecords.agentId);
+  const out = new Map<string, bigint>();
+  for (const r of rows) {
+    if (r.agentId) out.set(r.agentId, parseBigIntSum(r.spent));
+  }
+  return out;
+}
+
+function mergeSpendMaps(base: ReadonlyMap<string, bigint>, delta: ReadonlyMap<string, bigint>): Map<string, bigint> {
+  const out = new Map(base);
+  for (const [id, spent] of delta) out.set(id, (out.get(id) ?? 0n) + spent);
+  return out;
+}
+
 /**
  * This month's spend and effective budget of every active agent, in
  * nano-USD, keyed by agent id. The workspace's 100% is the sum of the budgets.
@@ -60,29 +101,40 @@ export const agentModelUsage = () => sql`(${usageRecords.kind} = 'agent' and ${n
  * id, are not billed to its budget.
  */
 export async function agentBudgetsThisMonth(db: Database, orgId: string, now = new Date()) {
-  const fallback = await orgDefaultAgentBudget(db, orgId);
-  const rows = await db
-    .select({
-      agentId: agents.id,
-      budget: agents.monthlyBudgetNanoUsd,
-      spent: sql<string>`coalesce(sum(${usageRecords.costNanoUsd}), 0)`,
-    })
-    .from(agents)
-    .leftJoin(
-      usageRecords,
-      and(
-        eq(usageRecords.orgId, orgId),
-        eq(usageRecords.agentId, agents.id),
-        agentModelUsage(),
-        gte(usageRecords.createdAt, monthStartUtc(now)),
-      ),
-    )
-    .where(and(eq(agents.orgId, orgId), isNull(agents.archivedAt)))
-    .groupBy(agents.id, agents.monthlyBudgetNanoUsd);
+  const monthStart = monthStartUtc(now);
+  const watermark = usagePrefixWatermark(now, monthStart);
+  const [fallback, activeAgents, spendByAgent] = await Promise.all([
+    orgDefaultAgentBudget(db, orgId),
+    db
+      .select({ agentId: agents.id, budget: agents.monthlyBudgetNanoUsd })
+      .from(agents)
+      .where(and(eq(agents.orgId, orgId), isNull(agents.archivedAt))),
+    (async () => {
+      if (watermark) {
+        const prefix = await agentBudgetsPrefixCache.getOrAdvance(
+          `${orgId}:budgets`,
+          monthStart.toISOString().slice(0, 7),
+          monthStart,
+          watermark,
+          (from, to) => queryAgentModelSpendRange(db, orgId, from, to),
+          mergeSpendMaps,
+        );
+        if (prefix) {
+          const tail = await queryAgentModelSpendRange(db, orgId, watermark);
+          return tail.size === 0 ? prefix : mergeSpendMaps(prefix, tail);
+        }
+      }
+      return queryAgentModelSpendRange(db, orgId, monthStart);
+    })(),
+  ]);
   return new Map(
-    rows.map((r) => [
+    activeAgents.map((r) => [
       r.agentId,
-      { spentNanoUsd: Number(r.spent), budgetNanoUsd: r.budget ?? fallback, isDefault: r.budget === null },
+      {
+        spentNanoUsd: Number(spendByAgent.get(r.agentId) ?? 0n),
+        budgetNanoUsd: r.budget ?? fallback,
+        isDefault: r.budget === null,
+      },
     ]),
   );
 }
@@ -129,8 +181,13 @@ export async function agentBudgetState(db: Database, orgId: string, agentId: str
   return row ?? { spentNanoUsd: 0, reservedNanoUsd: 0 };
 }
 
-/** What an agent's own calls spent this month, in nano-USD: what its budget pays (`agentBudgetsThisMonth`). */
-export async function agentSpendThisMonth(db: Database, orgId: string, agentId: string, now = new Date()) {
+async function querySingleAgentSpendRange(
+  db: Database,
+  orgId: string,
+  agentId: string,
+  from: Date,
+  to?: Date,
+): Promise<bigint> {
   const [row] = await db
     .select({ total: sql<string>`coalesce(sum(${usageRecords.costNanoUsd}), 0)` })
     .from(usageRecords)
@@ -139,10 +196,32 @@ export async function agentSpendThisMonth(db: Database, orgId: string, agentId: 
         eq(usageRecords.orgId, orgId),
         eq(usageRecords.agentId, agentId),
         agentModelUsage(),
-        gte(usageRecords.createdAt, monthStartUtc(now)),
+        gte(usageRecords.createdAt, from),
+        ...(to ? [lt(usageRecords.createdAt, to)] : []),
       ),
     );
-  return Number(row?.total ?? 0);
+  return parseBigIntSum(row?.total);
+}
+
+/** What an agent's own calls spent this month, in nano-USD: what its budget pays (`agentBudgetsThisMonth`). */
+export async function agentSpendThisMonth(db: Database, orgId: string, agentId: string, now = new Date()) {
+  const monthStart = monthStartUtc(now);
+  const watermark = usagePrefixWatermark(now, monthStart);
+  if (watermark) {
+    const prefix = await agentSpendPrefixCache.getOrAdvance(
+      `${orgId}:agent:${agentId}`,
+      monthStart.toISOString().slice(0, 7),
+      monthStart,
+      watermark,
+      (from, to) => querySingleAgentSpendRange(db, orgId, agentId, from, to),
+      (base, delta) => base + delta,
+    );
+    if (prefix !== null) {
+      const tail = await querySingleAgentSpendRange(db, orgId, agentId, watermark);
+      return Number(prefix + tail);
+    }
+  }
+  return Number(await querySingleAgentSpendRange(db, orgId, agentId, monthStart));
 }
 
 /** Tokens and cost per agent since `since` (default: start of this month). */

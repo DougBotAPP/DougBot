@@ -60,6 +60,7 @@ import {
   STANDING_COLUMNS,
   waitsForPlan,
 } from "./standing";
+import { clearUsagePrefixCache } from "./usage-prefix-cache";
 
 const {
   agents,
@@ -593,6 +594,7 @@ export async function purgeWorkspace(deps: PurgeDeps, orgId: string, options: { 
     return { computers, installs, requestedBy: row.requestedBy, via };
   });
   if (!gone) return false;
+  clearUsagePrefixCache(orgId);
   for (const computer of gone.computers) {
     await deps.pubsub
       ?.publish(MACHINE_CONTROL_TOPIC, { type: "machine.revoke", machineId: computer.id })

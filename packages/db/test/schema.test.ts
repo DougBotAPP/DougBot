@@ -45,6 +45,8 @@ describe("migrations", () => {
       "whatsapp_messages_sender_name",
       "whatsapp_messages_chat_order",
       "agent_runs_ended_inbox_idx",
+      "agent_runs_room_ask_running_idx",
+      "agent_runs_typical_turns_idx",
       "portal_post_notes_draft_idx",
     ];
     const rows = rowsOf<{ indexname: string }>(
@@ -56,6 +58,8 @@ describe("migrations", () => {
             'whatsapp_messages_sender_name',
             'whatsapp_messages_chat_order',
             'agent_runs_ended_inbox_idx',
+            'agent_runs_room_ask_running_idx',
+            'agent_runs_typical_turns_idx',
             'portal_post_notes_draft_idx'
           )
         order by indexname`),
