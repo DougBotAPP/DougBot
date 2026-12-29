@@ -40,6 +40,16 @@ services:
       - work_mem=${POSTGRES_WORK_MEM:-4MB}
       - -c
       - maintenance_work_mem=${POSTGRES_MAINTENANCE_WORK_MEM:-64MB}
+      - -c
+      - random_page_cost=${POSTGRES_RANDOM_PAGE_COST:-1.1}
+      - -c
+      - effective_io_concurrency=${POSTGRES_IO_CONCURRENCY:-200}
+      - -c
+      - effective_cache_size=${POSTGRES_EFFECTIVE_CACHE_SIZE:-1536MB}
+      - -c
+      - wal_compression=lz4
+      - -c
+      - checkpoint_completion_target=0.9
     # What Postgres may take from the machine (its /dev/shm included). Without a limit, the app's and the sidecars'
     # limits could add up to the whole machine and the kernel's OOM killer would pick the database; the
     # setup writes a smaller one on a machine under 16 GiB.
@@ -977,7 +987,7 @@ configs:
         mkdir -p "$$STATE/backups"
         dump=$$STATE/backups/dougbot-$$(date -u +%Y%m%d-%H%M%S)-before-$$(short "$$1").dump
         # shellcheck disable=SC2016 # in_db expands the database settings inside the postgres container
-        if ! (umask 077 && in_db 'pg_dump -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" --format=custom' >"$$dump.part" </dev/null) ||
+        if ! (umask 077 && in_db 'pg_dump -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" --format=custom --compress=zstd:3' >"$$dump.part" </dev/null) ||
           [ ! -s "$$dump.part" ]; then
           rm -f "$$dump.part"
           return 1

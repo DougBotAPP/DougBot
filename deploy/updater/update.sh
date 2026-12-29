@@ -260,7 +260,7 @@ dump_before() {
   mkdir -p "$STATE/backups"
   dump=$STATE/backups/dougbot-$(date -u +%Y%m%d-%H%M%S)-before-$(short "$1").dump
   # shellcheck disable=SC2016 # in_db expands the database settings inside the postgres container
-  if ! (umask 077 && in_db 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" --format=custom' >"$dump.part" </dev/null) ||
+  if ! (umask 077 && in_db 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" --format=custom --compress=zstd:3' >"$dump.part" </dev/null) ||
     [ ! -s "$dump.part" ]; then
     rm -f "$dump.part"
     return 1

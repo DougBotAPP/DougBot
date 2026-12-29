@@ -617,7 +617,7 @@ fazer_backup() {
   local rc
   # As credenciais são as do contêiner deste cliente, inclusive antes da troca de nome.
   compose_prazo "$BACKUP_S" exec -T "$SERVICO_BANCO" sh -ec \
-    'exec pg_dump -Fc -U "${1:-${POSTGRES_USER:?}}" -d "${2:-${POSTGRES_DB:?}}"' \
+    'exec pg_dump -Fc --compress=zstd:3 -U "${1:-${POSTGRES_USER:?}}" -d "${2:-${POSTGRES_DB:?}}"' \
     sh "${DOUG_DB_USER:-}" "${DOUG_DB_NAME:-}" >"$parcial" 2>>"${LOG_ATUAL:-/dev/null}"
   rc=$?
   if ((rc)) || [[ ! -s $parcial ]]; then

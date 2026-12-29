@@ -37,6 +37,18 @@ services:
     # Docker gives a container 64 MB of /dev/shm, where Postgres keeps its statistics and parallel queries' memory;
     # past that, any statement can fail with "could not resize shared memory segment". A ceiling, not an allocation.
     shm_size: 1gb
+    command:
+      - postgres
+      - -c
+      - random_page_cost=${POSTGRES_RANDOM_PAGE_COST:-1.1}
+      - -c
+      - effective_io_concurrency=${POSTGRES_IO_CONCURRENCY:-200}
+      - -c
+      - effective_cache_size=${POSTGRES_EFFECTIVE_CACHE_SIZE:-1536MB}
+      - -c
+      - wal_compression=lz4
+      - -c
+      - checkpoint_completion_target=0.9
     environment:
       POSTGRES_USER: "${POSTGRES_USER:-dougbot}"
       POSTGRES_PASSWORD: ${SERVICE_PASSWORD_POSTGRES}
@@ -47,9 +59,7 @@ services:
     restart: unless-stopped
     healthcheck:
       # Over TCP: on first start the init server listens only on the Unix socket, then restarts.
-      test:
-        - CMD-SHELL
-        - PGPASSWORD="$${POSTGRES_PASSWORD}" psql -X -w -h 127.0.0.1 -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}" -c 'SELECT 1'
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
       interval: 5s
       timeout: 5s
       retries: 10

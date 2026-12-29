@@ -28,7 +28,7 @@ step() {
 }
 
 cd "$root"
-step "unit tests" bun test apps/mobile/test
+step "unit tests" bun test --parallel apps/mobile/test
 cd "$here"
 step "typecheck" bun run typecheck
 # Every native package at the version the SDK pins: a lone bump of one (build 27: `expo` without React Native) links

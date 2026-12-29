@@ -490,7 +490,7 @@ function assertClientDatabase(file: string, dotenv: Record<string, string>, user
   ]) {
     expect(url).toBe(`postgresql://${user}:${postgres.POSTGRES_PASSWORD}@postgres:5432/${name}?sslmode=disable`);
   }
-  expect(text(file)).toContain(`psql -X -w -h 127.0.0.1 -U "$\${POSTGRES_USER}" -d "$\${POSTGRES_DB}" -c 'SELECT 1'`);
+  expect(text(file)).toContain(`pg_isready -h 127.0.0.1 -U \\"$\${POSTGRES_USER}\\" -d \\"$\${POSTGRES_DB}\\"`);
 }
 
 describe("SWAS, the clients the team runs (deploy/swas)", () => {
