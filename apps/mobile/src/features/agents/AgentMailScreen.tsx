@@ -8,7 +8,7 @@ import {
   useAgentInboxMessages,
 } from "@dougbot/client";
 import { managesAgent } from "@dougbot/client/lib/audience";
-import { useState } from "react";
+import { memo, useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, TextInput, View } from "react-native";
 import {
@@ -166,6 +166,8 @@ function Mailbox({
   sends: boolean;
 }) {
   const { t } = useTranslation();
+  const c = useColors();
+  const when = useWhen();
   const orgId = useOrgId();
   const toast = useToast();
   const actions = useAgentInboxAction(orgId, agentId);
@@ -173,8 +175,17 @@ function Mailbox({
   const [q, setQ] = useState("");
   const messages = useAgentInboxMessages(orgId, agentId, { folder, q: q.trim() || undefined });
   const list = messages.data ?? [];
-  const folderName = (f: AgentInboxFolder) =>
-    f === "drafts" ? t("mobile.agentMail.drafts") : t(`mail.inbox.folder.${f}`);
+  const folderItems = useMemo(
+    () =>
+      MAIL_FOLDERS.map((f) => ({
+        key: f,
+        label: f === "drafts" ? t("mobile.agentMail.drafts") : t(`mail.inbox.folder.${f}`),
+      })),
+    [t],
+  );
+  const onFolderChange = useCallback((key: string) => setFolder(key as AgentInboxFolder), []);
+  const openMessage = useCallback((messageId: string) => openAgentMailMessage(agentId, messageId), [agentId]);
+  const noSubject = t("mail.inbox.noSubject");
   const copy = () =>
     void copyText(box.address).then((ok) => {
       if (ok) toast({ title: t("mail.inbox.copied") });
@@ -239,11 +250,7 @@ function Mailbox({
       </GroupedList>
       <GroupedFooter>{sends ? t("mail.inbox.hint") : t("mail.inbox.noSend")}</GroupedFooter>
       <View style={styles.tools}>
-        <Filters
-          items={MAIL_FOLDERS.map((f) => ({ key: f, label: folderName(f) }))}
-          value={folder}
-          onChange={(key) => setFolder(key as AgentInboxFolder)}
-        />
+        <Filters items={folderItems} value={folder} onChange={onFolderChange} />
         {list.length > 0 || q ? (
           <SearchField
             value={q}
@@ -261,7 +268,15 @@ function Mailbox({
       ) : (
         <GroupedList>
           {list.map((m) => (
-            <MessageRow key={m.id} agentId={agentId} message={m} />
+            <MessageRow
+              key={m.id}
+              message={m}
+              noSubject={noSubject}
+              formatWhen={when.short}
+              green={c.green}
+              faint={c.faint}
+              onOpen={openMessage}
+            />
           ))}
         </GroupedList>
       )}
@@ -280,22 +295,34 @@ function Mailbox({
 }
 
 /** One email: its subject, who sent it and when; a dot while unread, a clip where it carries files. */
-function MessageRow({ agentId, message: m }: { agentId: string; message: AgentInboxItem }) {
-  const { t } = useTranslation();
-  const c = useColors();
-  const when = useWhen();
+const MessageRow = memo(function MessageRow({
+  message: m,
+  noSubject,
+  formatWhen,
+  green,
+  faint,
+  onOpen,
+}: {
+  message: AgentInboxItem;
+  noSubject: string;
+  formatWhen: (iso: string) => string;
+  green: string;
+  faint: string;
+  onOpen: (messageId: string) => void;
+}) {
   const from = m.from?.name || m.from?.address || "";
+  const onPress = useCallback(() => onOpen(m.id), [onOpen, m.id]);
   return (
     <GroupedRow
-      label={m.subject || t("mail.inbox.noSubject")}
-      sub={[from, when.short(m.date)].filter(Boolean).join(" · ")}
-      {...(m.unread ? { leading: <View style={[styles.dot, { backgroundColor: c.green }]} /> } : {})}
-      {...(m.attachments.length > 0 ? { trailing: <Icon name="file" size={15} color={c.faint} /> } : {})}
+      label={m.subject || noSubject}
+      sub={[from, formatWhen(m.date)].filter(Boolean).join(" · ")}
+      {...(m.unread ? { leading: <View style={[styles.dot, { backgroundColor: green }]} /> } : {})}
+      {...(m.attachments.length > 0 ? { trailing: <Icon name="file" size={15} color={faint} /> } : {})}
       chevron
-      onPress={() => openAgentMailMessage(agentId, m.id)}
+      onPress={onPress}
     />
   );
-}
+});
 
 const styles = StyleSheet.create({
   address: { flexDirection: "row", alignItems: "center", gap: 2 },

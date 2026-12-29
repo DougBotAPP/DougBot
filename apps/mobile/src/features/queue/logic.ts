@@ -13,11 +13,35 @@ export function machineOfAgents(
   machines: readonly Pick<Machine, "id" | "agents">[] | undefined,
   agentIds: readonly string[],
 ): string | null {
-  for (const id of agentIds) {
-    const m = machines?.find((x) => x.agents.some((a) => a.id === id));
-    if (m) return m.id;
+  if (!machines || machines.length === 0 || agentIds.length === 0) return null;
+  if (agentIds.length === 1) {
+    const target = agentIds[0];
+    for (const m of machines) {
+      for (const a of m.agents) {
+        if (a.id === target) return m.id;
+      }
+    }
+    return null;
   }
-  return null;
+  // Primary precedence: earliest index in `agentIds`. Secondary precedence: first machine in `machines`.
+  const rank = new Map<string, number>();
+  for (let i = 0; i < agentIds.length; i++) {
+    const id = agentIds[i];
+    if (id !== undefined && !rank.has(id)) rank.set(id, i);
+  }
+  let bestRank = Number.POSITIVE_INFINITY;
+  let bestMachine: string | null = null;
+  for (const m of machines) {
+    for (const a of m.agents) {
+      const r = rank.get(a.id);
+      if (r !== undefined && r < bestRank) {
+        bestRank = r;
+        bestMachine = m.id;
+        if (r === 0) return bestMachine;
+      }
+    }
+  }
+  return bestMachine;
 }
 
 /**

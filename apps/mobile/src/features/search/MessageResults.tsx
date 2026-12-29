@@ -1,13 +1,13 @@
 import type { SearchHit } from "@dougbot/client";
 import { searchHitText } from "@dougbot/client/lib/message-body";
 import { useSearchContext } from "@dougbot/client/lib/search-context";
-import type { ReactNode } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import Animated from "react-native-reanimated";
 import { Button, GROUPED_ROW, GroupedList, Text } from "@/ui";
 import { useOpenMotion } from "@/ui/motion/light";
-import { Face } from "../shared/Face";
+import { Face, WithFaceDirectory } from "../shared/Face";
 import { useOrgId, useWhen } from "../shared/hooks";
 import { previewOf } from "../shared/logic";
 import { ActionRow, Tile } from "../shared/parts";
@@ -29,51 +29,95 @@ export function MessageResults({
   const { t } = useTranslation();
   const when = useWhen();
   return (
-    <GroupedList>
-      {hits.map((hit) => {
-        const where = channelName?.(hit.channelIds[0]);
-        const jump = () => onPick(hit);
-        const row = (
-          <ActionRow
-            key={hit.sourceId}
-            leading={
-              hit.author ? (
-                <Face who={hit.author} size={RESULT_LEAD} live={false} />
-              ) : (
-                <Tile icon="chat" size={RESULT_LEAD} />
-              )
-            }
-            item={{
-              key: hit.sourceId,
-              label: previewOf(searchHitText(t, hit) || hit.title),
-              marks: terms,
-              hint: [
-                hit.author?.name,
-                where ? t("mobile.chats.waitIn", { where: `#${where}` }) : null,
-                when.short(hit.createdAt),
-              ]
-                .filter(Boolean)
-                .join(" · "),
-              onPress: jump,
-            }}
-          />
-        );
-        return hit.messageId && hit.channelIds[0] ? (
-          <MessageContext key={hit.sourceId} hit={hit} jump={jump}>
-            {row}
-          </MessageContext>
-        ) : (
-          row
-        );
-      })}
-    </GroupedList>
+    <WithFaceDirectory>
+      <GroupedList>
+        {hits.map((hit) => {
+          const where = channelName?.(hit.channelIds[0]);
+          const jump = () => onPick(hit);
+          const row = (
+            <ActionRow
+              key={hit.sourceId}
+              leading={
+                hit.author ? (
+                  <Face who={hit.author} size={RESULT_LEAD} live={false} />
+                ) : (
+                  <Tile icon="chat" size={RESULT_LEAD} />
+                )
+              }
+              item={{
+                key: hit.sourceId,
+                label: previewOf(searchHitText(t, hit) || hit.title),
+                marks: terms,
+                hint: [
+                  hit.author?.name,
+                  where ? t("mobile.chats.waitIn", { where: `#${where}` }) : null,
+                  when.short(hit.createdAt),
+                ]
+                  .filter(Boolean)
+                  .join(" · "),
+                onPress: jump,
+              }}
+            />
+          );
+          return hit.messageId && hit.channelIds[0] ? (
+            <MessageContext key={hit.sourceId} hit={hit} jump={jump}>
+              {row}
+            </MessageContext>
+          ) : (
+            row
+          );
+        })}
+      </GroupedList>
+    </WithFaceDirectory>
   );
 }
 
 function MessageContext({ hit, jump, children }: { hit: SearchHit; jump: () => void; children: ReactNode }) {
   const { t } = useTranslation();
+  const [expanded, setExpanded] = useState(false);
+  const expand = useCallback(() => setExpanded(true), []);
+  const collapse = useCallback(() => setExpanded(false), []);
+  if (expanded) {
+    return (
+      <ExpandedContext hit={hit} jump={jump} onCollapse={collapse}>
+        {children}
+      </ExpandedContext>
+    );
+  }
+  return (
+    <View>
+      {children}
+      <View style={styles.actions}>
+        <Button variant="secondary" size="sm" label={t("searchPage.context.show")} onPress={expand} />
+        <Button variant="secondary" size="sm" label={t("searchPage.panel.jump")} onPress={jump} />
+      </View>
+    </View>
+  );
+}
+
+/** Mounts `useSearchContext` (its TanStack Query observer) only while this hit is expanded. */
+function ExpandedContext({
+  hit,
+  jump,
+  onCollapse,
+  children,
+}: {
+  hit: SearchHit;
+  jump: () => void;
+  onCollapse: () => void;
+  children: ReactNode;
+}) {
+  const { t } = useTranslation();
   const context = useSearchContext(t, useOrgId(), hit);
+  const started = useRef(false);
+  useEffect(() => {
+    if (!started.current && !context.expanded) {
+      started.current = true;
+      context.toggle();
+    }
+  }, [context]);
   const motion = useOpenMotion();
+  const status = context.expanded ? context.status : t("common.loading");
   const neighbour = (line: typeof context.before) =>
     line && (
       <Animated.View entering={motion.in} exiting={motion.out} style={styles.line}>
@@ -92,18 +136,13 @@ function MessageContext({ hit, jump, children }: { hit: SearchHit; jump: () => v
       {neighbour(context.before)}
       {children}
       {neighbour(context.after)}
-      {context.status ? (
+      {status ? (
         <Text variant="subhead" tone="muted" accessibilityLiveRegion="polite" style={styles.line}>
-          {context.status}
+          {status}
         </Text>
       ) : null}
       <View style={styles.actions}>
-        <Button
-          variant="secondary"
-          size="sm"
-          label={context.expanded ? t("searchPage.context.hide") : t("searchPage.context.show")}
-          onPress={context.toggle}
-        />
+        <Button variant="secondary" size="sm" label={t("searchPage.context.hide")} onPress={onCollapse} />
         {context.retry ? (
           <Button variant="secondary" size="sm" label={t("common.retry")} onPress={context.retry} />
         ) : null}

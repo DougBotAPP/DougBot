@@ -6,7 +6,7 @@ import type { GenerationLook } from "@dougbot/client/lib/generation-look";
 import { PREVIEW_WAIT_MS, usePreviewGivesWay } from "@dougbot/client/lib/preview-wait";
 import { GEN_EXPECTED_MS } from "@dougbot/ui/gen-reveal";
 import { Image } from "expo-image";
-import { useMemo, useState } from "react";
+import { memo, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Platform, Pressable, Text as RNText, StyleSheet, View } from "react-native";
 import { DB_FONTES } from "@/brand/tokens";
@@ -22,7 +22,7 @@ import { opensLive } from "../live-files/routes";
 import { useColors, useOrgId } from "../shared/hooks";
 import { useSurface } from "../shared/parts";
 import { AttachmentTile } from "./AttachmentTile";
-import { GenCard } from "./GenCard";
+import { GenCard, type GenSlide } from "./GenCard";
 import { ImageStack } from "./ImageStack";
 import {
   encodeFileList,
@@ -69,7 +69,7 @@ const GAP = 8;
  */
 const FADE_MS = Platform.OS === "web" ? 0 : 160;
 
-export function MessageFiles({
+export const MessageFiles = memo(function MessageFiles({
   files: all,
   align = "start",
   pick,
@@ -95,14 +95,19 @@ export function MessageFiles({
   // The first `MESSAGE_FILES_SHOWN` (two when the names say more than three videos, which run the full width), then
   // "+ N files" that opens `/images` when the rest are all pictures, else reveals the rest in place. Folded files load nothing.
   const [whole, setWhole] = useState(false);
-  const videoNames = all.filter((f) => VIDEO_EXT.has(extensionOf(f.title))).length;
-  const canFold = !whole && !(pick !== undefined && all.length <= ROW_MAX);
-  const files = canFold
-    ? all.slice(
-        0,
-        filesShown(all.length, videoNames > MESSAGE_VIDEOS_SHOWN + 1 ? MESSAGE_VIDEOS_SHOWN : MESSAGE_FILES_SHOWN),
-      )
-    : all;
+  const { files, live, queryRefs } = useMemo(() => {
+    const videoNames = all.filter((f) => VIDEO_EXT.has(extensionOf(f.title))).length;
+    const canFold = !whole && !(pick !== undefined && all.length <= ROW_MAX);
+    const files = canFold
+      ? all.slice(
+          0,
+          filesShown(all.length, videoNames > MESSAGE_VIDEOS_SHOWN + 1 ? MESSAGE_VIDEOS_SHOWN : MESSAGE_FILES_SHOWN),
+        )
+      : all;
+    const live = files.filter((f) => !f.deleted);
+    const queryRefs = live.map((f) => (f.version !== undefined ? { id: f.id, version: f.version } : { id: f.id }));
+    return { files, live, queryRefs };
+  }, [all, whole, pick]);
   const hidden = all.length - files.length;
   const openRest = () => {
     const rest = all.slice(files.length).filter((f) => !f.deleted);
@@ -120,11 +125,7 @@ export function MessageFiles({
     );
     router.push({ pathname: "/images", params: { files: encodeFileList(imgs), at: String(at) } });
   };
-  const live = files.filter((f) => !f.deleted);
-  const queries = useArtifacts(
-    orgId,
-    live.map((f) => (f.version !== undefined ? { id: f.id, version: f.version } : { id: f.id })),
-  );
+  const queries = useArtifacts(orgId, queryRefs);
   // The room the files have, kept across the list's unmounts: a row coming back draws its pictures at their size from
   // its first frame, not at the widest and then narrower (shorter), moving the rows under it.
   const [width, onWidth] = useKeptWidth(`files:${align}`);
@@ -175,6 +176,27 @@ export function MessageFiles({
   const [only] = pictures;
   // How it was made: the reply's link says it from the first frame, the file's details otherwise (an older reply).
   const onlyMade = only ? (only.file.generation ?? only.detail?.generation ?? null) : null;
+  const onlyFileId = only?.file.id;
+  const onlyVersion = only ? (only.detail?.shownVersion ?? only.file.version) : undefined;
+  const isSingleGen = Boolean(onlyMade && only && pictures.length === 1);
+  const genSlides = useMemo<GenSlide[] | null>(
+    () =>
+      isSingleGen && onlyMade && onlyFileId
+        ? [
+            {
+              key: onlyFileId,
+              kind: onlyMade.kind,
+              state: "done",
+              since: Date.parse(onlyMade.createdAt),
+              expectedMs: GEN_EXPECTED_MS[onlyMade.kind],
+              artifactId: onlyFileId,
+              version: onlyVersion,
+              facts: onlyMade,
+            },
+          ]
+        : null,
+    [isSingleGen, onlyMade, onlyFileId, onlyVersion],
+  );
   // An agent's options: the picture it marked, else the first; a person's pictures are no offer.
   const chosenAt =
     pick === undefined || pictures.length < 2 || pictures.length > ROW_MAX
@@ -226,21 +248,8 @@ export function MessageFiles({
       {saved > 0 && pictures.length > 1 ? <SavedLine count={saved} /> : null}
       {pictures.length > ROW_MAX ? <ImageStack images={pictures} width={blockWidth} /> : null}
       {/* A lone generated picture in its frame, with its model, its price and "Usar na Mídia" (ADR doug-0011). */}
-      {onlyMade && only && pictures.length === 1 ? (
-        <GenCard
-          slides={[
-            {
-              key: only.file.id,
-              kind: onlyMade.kind,
-              state: "done",
-              since: Date.parse(onlyMade.createdAt),
-              expectedMs: GEN_EXPECTED_MS[onlyMade.kind],
-              artifactId: only.file.id,
-              version: only.detail?.shownVersion ?? only.file.version,
-              facts: onlyMade,
-            },
-          ]}
-        />
+      {genSlides ? (
+        <GenCard slides={genSlides} />
       ) : only && onlyBox && pictures.length === 1 ? (
         <View style={{ width: onlyBox.width }}>
           <InlineImage
@@ -293,7 +302,7 @@ export function MessageFiles({
       ) : null}
     </View>
   );
-}
+});
 
 function InlineImage({
   file,

@@ -23,6 +23,7 @@ import {
   useSearchAlternative,
   type useSearchChips,
 } from "@dougbot/client/lib/search-recovery";
+import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import Animated, { FadeIn, FadeOut, LayoutAnimationConfig, LinearTransition } from "react-native-reanimated";
@@ -41,7 +42,7 @@ import {
   useReducedMotion,
 } from "@/ui";
 import { router } from "@/ui/navigation";
-import { Face } from "../shared/Face";
+import { Face, WithFaceDirectory } from "../shared/Face";
 import { useColors, useOrgId } from "../shared/hooks";
 import { ActionList, Tile } from "../shared/parts";
 import { RetryLine } from "../shared/TeamSkyEmpty";
@@ -50,6 +51,7 @@ import { MessageResults } from "./MessageResults";
 
 const CHIP_IN = FadeIn.duration(160);
 const CHIP_OUT = FadeOut.duration(120);
+const EMPTY_HITS: SearchHit[] = [];
 
 /** The filters on the box (ADR 0123): each a pill with its ×. */
 export function FilterChips({ chips, onRemove }: { chips: SearchChip[]; onRemove: (chip: SearchChip) => void }) {
@@ -322,10 +324,12 @@ export function FilteredResults({
 }) {
   const { t, i18n } = useTranslation();
   const c = useColors();
-  const hits = useSearch(useOrgId(), text, ["message"], searchFilterInput(chips, sort));
+  const filterInput = useMemo(() => searchFilterInput(chips, sort), [chips, sort]);
+  const hits = useSearch(useOrgId(), text, ["message"], filterInput);
   const pending = hits.isPlaceholderData || hits.isFetching;
-  const list = pending || hits.isError ? [] : (hits.data ?? []);
-  const place = (id: string) => directory.places.find((p) => p.id === id);
+  const list = pending || hits.isError ? EMPTY_HITS : (hits.data ?? EMPTY_HITS);
+  const placeById = useMemo(() => new Map(directory.places.map((p) => [p.id, p])), [directory.places]);
+  const place = (id: string) => placeById.get(id);
   const placeName = (id: string) => {
     const p = place(id);
     return p ? (p.dm ? t("searchPage.dm", { name: p.name }) : `#${p.name}`) : "";
@@ -335,14 +339,12 @@ export function FilteredResults({
     const p = place(channelId);
     return [title, p && !p.dm ? t("searchPage.panel.threadIn", { channel: p.name }) : null].filter(Boolean).join(" · ");
   };
-  const terms = searchTerms(text);
+  const terms = useMemo(() => searchTerms(text), [text]);
+  const groups = useMemo(() => groupHitsByPlace(list), [list]);
+  const sortItems = useMemo(() => SEARCH_SORTS.map((s) => ({ key: s, label: t(`searchPage.sort.${s}`) })), [t]);
   return (
     <View>
-      <Filters
-        items={SEARCH_SORTS.map((s) => ({ key: s, label: t(`searchPage.sort.${s}`) }))}
-        value={sort}
-        onChange={(s) => onSort(s as SearchSort)}
-      />
+      <Filters items={sortItems} value={sort} onChange={(s) => onSort(s as SearchSort)} />
       <View style={styles.res}>
         <SearchUndo undo={undo} />
         <View style={styles.bar}>
@@ -373,22 +375,26 @@ export function FilteredResults({
             <Button size="sm" variant="secondary" label={t("common.retry")} onPress={() => void hits.refetch()} />
           </View>
         ) : null}
-        {groupHitsByPlace(list).map((g) => (
-          <View key={g.key}>
-            <SectionHeader title={g.thread ? threadName(g.thread.title, g.channelId) : placeName(g.channelId)} />
-            <View style={styles.list}>
-              <MessageResults
-                hits={g.hits}
-                terms={terms}
-                onPick={(hit) => {
-                  onOpen();
-                  if (onPick) onPick(hit);
-                  else router.push(hitHref(hit));
-                }}
-              />
-            </View>
-          </View>
-        ))}
+        {groups.length > 0 ? (
+          <WithFaceDirectory>
+            {groups.map((g) => (
+              <View key={g.key}>
+                <SectionHeader title={g.thread ? threadName(g.thread.title, g.channelId) : placeName(g.channelId)} />
+                <View style={styles.list}>
+                  <MessageResults
+                    hits={g.hits}
+                    terms={terms}
+                    onPick={(hit) => {
+                      onOpen();
+                      if (onPick) onPick(hit);
+                      else router.push(hitHref(hit));
+                    }}
+                  />
+                </View>
+              </View>
+            ))}
+          </WithFaceDirectory>
+        ) : null}
         {hits.isSuccess && !hits.isPlaceholderData && hits.fetchStatus === "idle" && list.length === 0 ? (
           <View style={styles.list}>
             <EmptyState size="inline" title={emptySearchLabel(t, i18n.language, chips, text)} />

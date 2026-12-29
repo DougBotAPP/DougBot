@@ -93,7 +93,35 @@ const TABLET_WIDTH = 768;
  * dark veil that blurs what is behind it a little (one blurred layer, the sheet's own: never one per row), tapped to
  * close. Keyboard-aware for forms: with the keyboard up it fits the room above it and scrolls.
  */
-export function Sheet({ open, onClose, children, solid = false, onGone, header, maxHeight }: SheetProps) {
+export function Sheet(props: SheetProps) {
+  const [active, setActive] = useState(props.open);
+  // Track whether the sheet was closed before opening so `Keyboard.dismiss()` matches an always-mounted sheet.
+  const dismissOnMount = useRef(!props.open);
+  if (props.open && !active) setActive(true);
+  if (!active) return null;
+  return (
+    <SheetModal
+      {...props}
+      dismissKeyboard={dismissOnMount.current}
+      onInactive={() => {
+        dismissOnMount.current = true;
+        setActive(false);
+      }}
+    />
+  );
+}
+
+function SheetModal({
+  open,
+  onClose,
+  children,
+  solid = false,
+  onGone,
+  header,
+  maxHeight,
+  dismissKeyboard,
+  onInactive,
+}: SheetProps & { dismissKeyboard: boolean; onInactive: () => void }) {
   const simple = useSimpleMode();
   const { colors, shadows, reducedMotion, motion, scheme } = useTheme();
   const lightMotion = useLightMotion();
@@ -126,8 +154,11 @@ export function Sheet({ open, onClose, children, solid = false, onGone, header, 
   closeRef.current = onClose;
   const goneRef = useRef(onGone);
   goneRef.current = onGone;
+  const inactiveRef = useRef(onInactive);
+  inactiveRef.current = onInactive;
   const openRef = useRef(open);
   openRef.current = open;
+  const dismissFirst = useRef(dismissKeyboard);
   const wasMounted = useRef(mounted);
   const goneTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Unmounted, the modal still dismisses for a moment on iOS: what follows waits for that too. Back on screen before
@@ -139,10 +170,17 @@ export function Sheet({ open, onClose, children, solid = false, onGone, header, 
       goneTimer.current = setTimeout(() => {
         goneTimer.current = null;
         goneRef.current?.();
+        inactiveRef.current();
       }, GONE_MS);
     }
     wasMounted.current = mounted;
   }, [mounted]);
+  useEffect(
+    () => () => {
+      if (goneTimer.current) clearTimeout(goneTimer.current);
+    },
+    [],
+  );
   // The slide out ended, finished or cut short: still closed, the sheet goes. Reopened meanwhile, it stays.
   const settle = () => {
     if (!openRef.current) {
@@ -160,7 +198,8 @@ export function Sheet({ open, onClose, children, solid = false, onGone, header, 
     if (open) {
       // The screen's own field (the composer) lets go of the keyboard first. Kept, iOS gave the keyboard back
       // when the sheet closed and the composer stayed under it.
-      if (!mounted) Keyboard.dismiss();
+      if (!mounted || dismissFirst.current) Keyboard.dismiss();
+      dismissFirst.current = false;
       recordAction("Sheet", "sheet_open");
       setMounted(true);
       setLeft(openedFromColumn());

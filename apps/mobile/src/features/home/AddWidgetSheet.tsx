@@ -1,4 +1,4 @@
-import { memo, useState } from "react";
+import { memo, useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text as RNText, StyleSheet, View } from "react-native";
 import { DB_FONTES } from "@/brand/tokens";
@@ -45,15 +45,43 @@ export function AddWidgetSheet({
   available: ReadonlySet<HomeWidget>;
   onChange: (next: HomeWidget[]) => void;
 }) {
+  // Keep body mounted until the close slide-out finishes (`onGone`), but skip all filtering/translations while closed.
+  const [rendered, setRendered] = useState(open);
+  if (open && !rendered) setRendered(true);
+  const handleGone = useCallback(() => setRendered(false), []);
+  return (
+    <Sheet open={open} onClose={onClose} onGone={handleGone} maxHeight={SHEET_H}>
+      {rendered ? <AddWidgetSheetBody chosen={chosen} available={available} onChange={onChange} /> : null}
+    </Sheet>
+  );
+}
+
+function AddWidgetSheetBody({
+  chosen,
+  available,
+  onChange,
+}: {
+  chosen: readonly HomeWidget[];
+  available: ReadonlySet<HomeWidget>;
+  onChange: (next: HomeWidget[]) => void;
+}) {
   const { t } = useTranslation();
   const { scheme } = useTheme();
   const ink = glassInk(scheme);
-  const all = HOME_WIDGETS.filter((w) => available.has(w));
+  const all = useMemo(() => HOME_WIDGETS.filter((w) => available.has(w)), [available]);
+  const chosenSet = useMemo(() => new Set(chosen), [chosen]);
+  const handleToggle = useCallback(
+    (id: HomeWidget) => {
+      haptics.selection();
+      onChange(toggleWidget(chosen, id));
+    },
+    [chosen, onChange],
+  );
   // Three to a row, a last row of one or two included (the grid's own columns, `.gr`).
   const [gridW, setGridW] = useState(0);
   const width = gridW > 0 ? Math.floor((gridW - 2 * GAP) / 3) : undefined;
   return (
-    <Sheet open={open} onClose={onClose} maxHeight={SHEET_H}>
+    <>
       <View style={styles.head}>
         <RNText style={[styles.title, { color: ink.ink }]}>{t("mobile.vidro.home.addTitle")}</RNText>
         <RNText numberOfLines={1} style={[styles.hint, { color: ink.ink3 }]}>
@@ -66,17 +94,14 @@ export function AddWidgetSheet({
             key={id}
             id={id}
             width={width}
-            on={chosen.includes(id)}
+            on={chosenSet.has(id)}
             name={t(`mobile.vidro.home.w.${id}`)}
             line={t(`mobile.vidro.home.sub.${id}`)}
-            onPress={() => {
-              haptics.selection();
-              onChange(toggleWidget(chosen, id));
-            }}
+            onToggle={handleToggle}
           />
         ))}
       </View>
-    </Sheet>
+    </>
   );
 }
 
@@ -86,7 +111,7 @@ const Option = memo(function Option({
   on,
   name,
   line,
-  onPress,
+  onToggle,
 }: {
   id: HomeWidget;
   /** A third of the grid less its gaps, once the grid is measured. */
@@ -94,10 +119,11 @@ const Option = memo(function Option({
   on: boolean;
   name: string;
   line: string;
-  onPress: () => void;
+  onToggle: (id: HomeWidget) => void;
 }) {
   const { scheme } = useTheme();
   const ink = glassInk(scheme);
+  const onPress = useCallback(() => onToggle(id), [onToggle, id]);
   return (
     <Pressable
       onPress={onPress}
