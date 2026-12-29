@@ -31,7 +31,8 @@ function safeClean(text: string): string {
   return neutralizeUntrusted(scrubSignIns(redactCredentials(text), "••••").text);
 }
 
-function extractCommand(name: string, data: Record<string, unknown>, withCode = false): string | null {
+/** The command a captured call ran, or null (a person's own call never says). `withCode`: the code of `run_code` too. */
+export function extractCommand(name: string, data: Record<string, unknown>, withCode = false): string | null {
   if (data.personal === true) return null;
   if (typeof data.command === "string" && data.command.trim()) return data.command;
   const input =
@@ -72,7 +73,8 @@ function extractDetail(name: string, data: Record<string, unknown>): string | nu
   return null;
 }
 
-function isOutsideStep(data: Record<string, unknown>): boolean {
+/** Whether a captured result carries text from outside the workspace. */
+export function isOutsideStep(data: Record<string, unknown>): boolean {
   if (data.outside === true || data.external === true) return true;
   const nested = data.data;
   if (nested && typeof nested === "object" && (nested as { outside?: unknown }).outside === true) return true;

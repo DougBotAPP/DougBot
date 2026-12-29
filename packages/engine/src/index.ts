@@ -81,9 +81,11 @@ export * from "./block-checks";
 export * from "./block-state";
 export * from "./blocks";
 export * from "./brain-settings";
+export * from "./brains/background-compaction";
 export * from "./brains/claude-code";
 export * from "./brains/codex";
 export * from "./brains/compaction";
+export * from "./brains/idle-compaction";
 export * from "./brains/model";
 export * from "./brains/prompt";
 export * from "./brains/select";
@@ -395,7 +397,9 @@ export {
   shouldScanToolForDlp,
 } from "./guardrails-dlp";
 export * from "./hand-off";
+export * from "./history/command-output";
 export * from "./history/handoff";
+export * from "./history/portable-handoff";
 export * from "./history/queries";
 export * from "./history/tools";
 export * from "./history/visual-page-text";

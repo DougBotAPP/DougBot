@@ -433,6 +433,7 @@ const READS = new Set([
   "whatsapp_group_info",
   "history_search",
   "history_read",
+  "read_thread_history",
   "t3_status",
   "t3_capabilities",
   "t3_read_thread",
