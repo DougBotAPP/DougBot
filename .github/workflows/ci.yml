@@ -26,6 +26,9 @@ on:
   push:
     branches: [main]
     tags: ["v*"]
+  schedule:
+    # Weekly full-history secret scan (main pushes scan only before..HEAD).
+    - cron: "0 4 * * 0"
   workflow_dispatch:
     inputs:
       scope:
@@ -56,6 +59,7 @@ defaults:
 jobs:
   changes:
     name: What changed
+    if: github.event_name != 'schedule'
     runs-on: &pr-small ${{ github.event.repository.private && !contains(github.event.pull_request.labels.*.name, 'ci:github-hosted') && vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     env:
@@ -69,8 +73,10 @@ jobs:
       pull-requests: read
     outputs:
       code: ${{ steps.groups.outputs.code }}
-      shared: ${{ steps.groups.outputs.shared }}
+      shared_ui: ${{ steps.groups.outputs.shared_ui }}
+      shared_backend: ${{ steps.groups.outputs.shared_backend }}
       backend: ${{ steps.groups.outputs.backend }}
+      runner: ${{ steps.groups.outputs.runner }}
       web: ${{ steps.groups.outputs.web }}
       mobile: ${{ steps.groups.outputs.mobile }}
       desktop: ${{ steps.groups.outputs.desktop }}
@@ -94,24 +100,59 @@ jobs:
               - "!docs/**"
               - "!*.md"
               - "!**/README.md"
-            shared:
-              - "packages/**"
+            # Packages imported by web/mobile/desktop (plus root test preloads and CI config).
+            shared_ui:
+              - "packages/client/**"
+              - "packages/i18n/**"
+              - "packages/live/**"
+              - "packages/tokens/**"
+              - "packages/ui/**"
+              - "packages/adapters/**"
+              - "packages/providers/**"
+              - "packages/cli/**"
+              - "packages/db/test/preload.ts"
+              - "packages/db/test/memory-guard.ts"
+              - "packages/engine/test/doug-team-texts.ts"
               - "package.json"
               - "bun.lock"
               - "bunfig.toml"
               - "tsconfig*.json"
-              - ".env.example"
               - ".github/workflows/ci.yml"
+            # Server-only packages: run backend/media/postgres/image checks without the 15 web and geometry shards.
+            shared_backend:
+              - "packages/engine/**"
+              - "packages/db/**"
+              - "packages/config/**"
+              - "packages/modules/**"
+              - "packages/setup/**"
+              - ".env.example"
             backend:
               - "apps/server/**"
               - "apps/extension/**"
               - "install.sh"
+            # Linux runner isolation in QEMU: runner sources, its test, the VM script and its workspace deps.
+            runner:
+              - "apps/server/runner/**"
+              - "apps/server/test/runner/isolation.root.test.ts"
+              - "scripts/isolation-vm.sh"
+              - "packages/adapters/**"
+              - "packages/setup/**"
+              - "packages/providers/src/plans.ts"
+              - "package.json"
+              - "bun.lock"
+              - ".github/workflows/ci.yml"
             # The layout jobs need the screens captured by the web tests, even when only the rules change.
             web:
               - "apps/web/**"
               - "scripts/geometry/**"
             mobile:
               - "apps/mobile/**"
+              # Mobile parity tests read these server definitions directly.
+              - "packages/engine/src/live-activities.ts"
+              - "packages/engine/src/push-actions.ts"
+              - "packages/engine/src/capabilities.ts"
+              - "packages/engine/src/blocks.ts"
+              - "packages/engine/src/permissions.ts"
             desktop:
               - "apps/desktop/**"
             docker:
@@ -129,14 +170,14 @@ jobs:
           CHANGES: ${{ steps.filter.outputs.changes || '[]' }}
         run: |
           changed() { [ "$ALL" = true ] || { [ "$CODE" = true ] && jq -e --arg g "$1" 'any(.[]; . == $g)' <<<"$CHANGES" >/dev/null; }; }
-          for g in code shared backend web mobile desktop docker; do
+          for g in code shared_ui shared_backend backend runner web mobile desktop docker; do
             if changed "$g"; then echo "$g=true"; else echo "$g=false"; fi >> "$GITHUB_OUTPUT"
           done
-          if changed shared || changed backend || changed web || changed docker; then echo image=true; else echo image=false; fi >> "$GITHUB_OUTPUT"
+          if changed shared_ui || changed shared_backend || changed backend || changed web || changed docker; then echo image=true; else echo image=false; fi >> "$GITHUB_OUTPUT"
           # test-web's jobs: six shards of the web suite, and the phone and desktop apps' tests.
           suites=()
-          if changed shared || changed web; then suites+=(1/6 2/6 3/6 4/6 5/6 6/6); fi
-          if changed shared || changed mobile || changed desktop; then suites+=(apps); fi
+          if changed shared_ui || changed web; then suites+=(1/6 2/6 3/6 4/6 5/6 6/6); fi
+          if changed shared_ui || changed mobile || changed desktop; then suites+=(apps); fi
           jq -nc '"web_suites=\($ARGS.positional)"' -r --args "${suites[@]}" >> "$GITHUB_OUTPUT"
           cat "$GITHUB_OUTPUT"
 
@@ -154,6 +195,9 @@ jobs:
         task: [lint, typecheck, typecheck apps, build, deploy]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Lint on pull requests diffs against HEAD^1 (the merge commit's base parent) so Biome checks only changed files.
+          fetch-depth: ${{ matrix.task == 'lint' && github.event_name == 'pull_request' && 2 || 1 }}
       # A tag publishes exactly the version /api/health reports; a tag that disagrees with
       # apps/server/package.json is refused before anything runs. It must be strict semver
       # (v1.2.3 or v1.2.3-rc.1, no leading zeros): the image tags come from metadata-action's
@@ -176,45 +220,103 @@ jobs:
           restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-
       - &install
         run: bun install --frozen-lockfile
+      # On pull requests where Biome config and lockfile are unchanged, check only added/modified files;
+      # pushes to main, tags and config changes always run full `bun run lint`.
       - name: Lint and format
         if: matrix.task == 'lint'
-        run: bun run lint
-      - name: Shell scripts
-        if: (success() || failure()) && matrix.task == 'lint'
-        run: shellcheck install.sh deploy/*.sh deploy/backup/*.sh deploy/updater/*.sh deploy/apps-domain/*.sh scripts/*.sh
-      # No test shard covers scripts/, so the checks' own tests run here. The boundaries check itself runs in
-      # the secrets job, which docs-only changes run too.
-      - name: Boundaries check's own test
-        if: (success() || failure()) && matrix.task == 'lint'
-        run: bun test scripts/check-boundaries.test.ts
-      - name: Geometry check's own test
-        if: (success() || failure()) && matrix.task == 'lint'
-        run: bun test scripts/geometry/check.test.ts
-      # A test file no job runs breaks unseen: check-ci-tests fails on one, and on a test of two connections that the
-      # PostgreSQL job leaves out.
-      - name: Every test file has a job, and the other scripts' own tests
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ "$EVENT_NAME" = pull_request ]; then
+            base=""
+            if git rev-parse --verify --quiet HEAD^1 >/dev/null; then
+              base="HEAD^1"
+            elif [ -n "$PR_BASE_SHA" ]; then
+              git fetch --no-tags --depth=1 origin "$PR_BASE_SHA" >/dev/null 2>&1 || true
+              if git rev-parse --verify --quiet "$PR_BASE_SHA" >/dev/null; then base="$PR_BASE_SHA"; fi
+            fi
+            if [ -n "$base" ]; then
+              mapfile -t all_changed < <(git -c core.quotepath=false diff --name-only "$base" HEAD)
+              full=0
+              for f in "${all_changed[@]}"; do
+                case "$f" in
+                  biome.json | biome.jsonc | package.json | bun.lock) full=1; break ;;
+                esac
+              done
+              if [ "$full" -eq 0 ]; then
+                mapfile -t files < <(git -c core.quotepath=false diff --name-only --diff-filter=ACMR "$base" HEAD)
+                if [ "${#files[@]}" -eq 0 ]; then
+                  echo "No added or modified files to lint."
+                  exit 0
+                fi
+                if [ "${#files[@]}" -le 500 ]; then
+                  echo "Biome check scoped to ${#files[@]} changed file(s)."
+                  ./node_modules/.bin/biome check --no-errors-on-unmatched "${files[@]}"
+                  exit 0
+                fi
+              fi
+            fi
+          fi
+          bun run lint
+      # Independent read-only checks run concurrently across the runner's cores: shellcheck, script unit suites
+      # (no test shard covers scripts/; check-ci-tests guards every test file), invariants, licenses and migrations.
+      # The boundaries check itself runs in the secrets job, which docs-only changes run too.
+      - name: Shell scripts, script tests, invariants, licenses and migrations
         if: (success() || failure()) && matrix.task == 'lint'
         run: |
-          bun test scripts/check-ci-tests.test.ts scripts/doug-texts-from-image.test.ts scripts/i18n*.test.ts \
-            scripts/source-offer.test.ts
-      - name: Invariants verifier and dead-code auditor
-        if: (success() || failure()) && matrix.task == 'lint'
-        run: |
-          bun test scripts/verify-invariants.test.ts scripts/dead-code-report.test.ts
-          bun run check:invariants
-      - name: Dependency licenses (no GPL, AGPL, source-available or unlicensed packages)
-        if: (success() || failure()) && matrix.task == 'lint'
-        run: |
-          bun test scripts/check-licenses.test.ts
-          bun run check:licenses
+          set +e
+          logs="$RUNNER_TEMP/lint-checks"
+          mkdir -p "$logs"
+          declare -A pids=()
+          run_bg() {
+            local name=$1; shift
+            "$@" > "$logs/$name.log" 2>&1 &
+            pids["$name"]=$!
+          }
+          run_bg shellcheck shellcheck install.sh deploy/*.sh deploy/backup/*.sh deploy/updater/*.sh deploy/apps-domain/*.sh scripts/*.sh
+          run_bg scripts-tests bun test --parallel --no-isolate --timeout 30000 \
+            scripts/check-boundaries.test.ts scripts/geometry/check.test.ts \
+            scripts/check-ci-tests.test.ts scripts/doug-texts-from-image.test.ts scripts/i18n*.test.ts \
+            scripts/source-offer.test.ts scripts/verify-invariants.test.ts scripts/dead-code-report.test.ts \
+            scripts/check-licenses.test.ts scripts/check-migrations.test.ts
+          run_bg invariants bun run check:invariants
+          run_bg licenses bun run check:licenses
+          run_bg migrations bun run check:migrations
+          status=0
+          for name in shellcheck scripts-tests invariants licenses migrations; do
+            wait "${pids[$name]}"
+            code=$?
+            echo "::group::$name (exit $code)"
+            cat "$logs/$name.log"
+            echo "::endgroup::"
+            if [ "$code" -ne 0 ]; then
+              echo "::error::Lint check '$name' failed (exit $code)"
+              status=1
+            fi
+          done
+          exit "$status"
+      - name: Cache TypeScript incremental state
+        if: startsWith(matrix.task, 'typecheck')
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: "**/node_modules/.cache/tsc"
+          key: tsc-${{ runner.os }}-${{ runner.arch }}-${{ matrix.task == 'typecheck apps' && 'apps' || 'core' }}-${{ hashFiles('bun.lock', '**/tsconfig*.json') }}-${{ github.sha }}
+          restore-keys: |
+            tsc-${{ runner.os }}-${{ runner.arch }}-${{ matrix.task == 'typecheck apps' && 'apps' || 'core' }}-${{ hashFiles('bun.lock', '**/tsconfig*.json') }}-
+            tsc-${{ runner.os }}-${{ runner.arch }}-${{ matrix.task == 'typecheck apps' && 'apps' || 'core' }}-
       - name: Typecheck
         if: startsWith(matrix.task, 'typecheck')
-        # One package at a time, each within 5 minutes: a package whose check hangs is named here, instead of the whole
-        # job running out of time with no log. Two jobs share the packages, half the time each: the large ones checked
-        # side by side on one runner ran it out of its 16 GB. `typecheck` takes every package that isn't an app's.
+        # Small packages run up to 4-way in parallel; heavy packages (packages/engine, apps/server, apps/web, each
+        # 6–8.5 GB peak RSS) run sequentially afterwards so the 16 GB runner never OOMs. Each package keeps a 5-minute
+        # timeout so a hang is named directly instead of timing out the whole job.
         run: |
           set +e
           status=0
+          logs="$RUNNER_TEMP/typecheck-logs"
+          mkdir -p "$logs"
+          small=()
+          heavy=()
           for dir in $(git ls-files '*/package.json' | xargs -n1 dirname | sort); do
             jq -e '.scripts.typecheck' "$dir/package.json" >/dev/null || continue
             case "$dir" in
@@ -222,17 +324,47 @@ jobs:
               *) task="typecheck" ;;
             esac
             [ "$task" = "${{ matrix.task }}" ] || continue
+            case "$dir" in
+              packages/engine | apps/server | apps/web) heavy+=("$dir") ;;
+              *) small+=("$dir") ;;
+            esac
+          done
+
+          run_one() {
+            local dir=$1 slug=${1//\//__} start code
             start=$(date +%s)
-            (cd "$dir" && timeout 300 bun run typecheck) > typecheck-one.log 2>&1
+            (cd "$dir" && timeout 300 bun run typecheck) > "$logs/$slug.log" 2>&1
             code=$?
-            cat typecheck-one.log | tee -a typecheck.log
-            echo "$dir: $(( $(date +%s) - start ))s, exit $code" | tee -a typecheck-times.log
+            echo "$dir: $(( $(date +%s) - start ))s, exit $code" > "$logs/$slug.time"
+            echo "$code" > "$logs/$slug.code"
+          }
+
+          running=0
+          for dir in "${small[@]}"; do
+            run_one "$dir" &
+            running=$((running + 1))
+            if [ "$running" -ge 4 ]; then
+              wait -n
+              running=$((running - 1))
+            fi
+          done
+          wait
+
+          for dir in "${heavy[@]}"; do
+            run_one "$dir"
+          done
+
+          for dir in "${small[@]}" "${heavy[@]}"; do
+            slug=${dir//\//__}
+            code=$(cat "$logs/$slug.code")
+            cat "$logs/$slug.log" | tee -a typecheck.log
+            cat "$logs/$slug.time" | tee -a typecheck-times.log
             if [ "$code" -ne 0 ]; then
               echo "::error::Typecheck failed in $dir (exit $code; 124 = over 5 minutes)"
               status=1
             fi
           done
-          exit $status
+          exit "$status"
       - name: Build web and server
         id: build
         if: matrix.task == 'build'
@@ -262,15 +394,8 @@ jobs:
           bun run db:generate ci-drift-check
           git status --porcelain -- packages/db/migrations
           test -z "$(git status --porcelain -- packages/db/migrations)"
-      # A deploy migrates while the previous version still serves, and a rollback runs that version on the
-      # migrated database: a new migration that drops, renames, retypes or sets NOT NULL needs its marker.
-      - name: Migrations keep the running version working
-        if: (success() || failure()) && matrix.task == 'lint'
-        run: |
-          bun test scripts/check-migrations.test.ts
-          bun run check:migrations
-      # The meeting bot builds its virtual camera frame with FFmpeg during the deploy tests. (The backend job, which
-      # has no `task`, runs this step too.)
+      # The meeting bot builds its virtual camera frame with FFmpeg during the deploy tests. (The test-media job,
+      # which has no `task`, runs this step too.)
       - &video-test-deps
         name: Install video test dependencies
         if: (!matrix.task || matrix.task == 'deploy') && runner.environment == 'github-hosted'
@@ -281,7 +406,7 @@ jobs:
           fi
       - name: Deploy and backup scripts
         if: matrix.task == 'deploy'
-        run: bun test --parallel ./deploy
+        run: bun test --parallel --no-isolate --timeout 30000 ./deploy
       # Its logic with fake models: routing by the language heard, the queue and busy answers, OpenAI's shape.
       - name: Speech server
         if: (success() || failure()) && matrix.task == 'deploy'
@@ -311,7 +436,9 @@ jobs:
   test-backend:
     name: Test (backend ${{ matrix.shard }}/${{ strategy.job-total }})
     needs: changes
-    if: needs.changes.outputs.shared == 'true' || needs.changes.outputs.backend == 'true'
+    if: >-
+      needs.changes.outputs.shared_ui == 'true' || needs.changes.outputs.shared_backend == 'true' ||
+      needs.changes.outputs.backend == 'true'
     runs-on: &pr-large ${{ github.event.repository.private && !contains(github.event.pull_request.labels.*.name, 'ci:github-hosted') && vars.CI_RUNNER_LARGE || 'ubuntu-latest' }}
     timeout-minutes: 50
     strategy:
@@ -323,19 +450,21 @@ jobs:
       PATHS: >-
         packages/engine packages/adapters packages/config packages/db packages/modules packages/providers
         packages/client packages/i18n packages/tokens packages/setup packages/live packages/cli apps/server apps/extension
+      # FFmpeg/ffprobe/font-dependent suites run in `test-media` so the 20 backend shards skip apt-get install ffmpeg.
+      IGNORE_MEDIA: >-
+        {*/server/test/meetings.test.ts,*/server/test/wallet-relay-speech.test.ts,*/adapters/test/audio-length.test.ts,*/adapters/test/avatar-gif.test.ts,*/adapters/test/ffmpeg.test.ts,*/adapters/test/picture-cut.test.ts,*/adapters/test/video-analysis.test.ts,*/adapters/test/video-glance.test.ts,*/engine/test/meeting-assistant.test.ts,*/engine/test/sony-qa-eval.test.ts,*/engine/test/video-check.test.ts,*/engine/test/whatsapp-media.test.ts}
     steps:
-      # Bun can assign the MP4 rendering tests to any shard. They encode real clips with captions.
-      - *video-test-deps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - *setup-bun
       - *cache-bun
       - *install
-      # Test files run on every core, each in a process and with modules of its own (--parallel), and Bun splits
-      # them by count. Splitting by each file's measured time was tried (2026-11-10): the shards then
-      # opened with their heaviest files all at once and ran 40 to 60% longer.
+      # Test files run on every core (`--parallel --no-isolate`, backend has zero `mock.module` files, allowing cross-file
+      # PGlite pool reuse and 2–2.9x faster wall time), and Bun splits them by count.
       - name: Test
         timeout-minutes: 45
-        run: bun test --parallel --shard=${{ matrix.shard }}/${{ strategy.job-total }} $PATHS 2>&1 | tee test.log
+        run: >-
+          bun test --parallel --no-isolate --timeout 30000 --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+          --path-ignore-patterns="$IGNORE_MEDIA" $PATHS 2>&1 | tee test.log
       - &keep-test-errors
         name: Keep errors
         if: always()
@@ -350,6 +479,42 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  # The FFmpeg / ffprobe / DejaVu font suites isolated onto one runner so the 20 backend shards don't each apt-get install ffmpeg.
+  test-media:
+    name: Test (media / ffmpeg)
+    needs: changes
+    if: >-
+      needs.changes.outputs.shared_ui == 'true' || needs.changes.outputs.shared_backend == 'true' ||
+      needs.changes.outputs.backend == 'true'
+    runs-on: *pr-large
+    timeout-minutes: 20
+    env:
+      PATHS: >-
+        apps/server/test/meetings.test.ts apps/server/test/wallet-relay-speech.test.ts
+        packages/adapters/test/audio-length.test.ts packages/adapters/test/avatar-gif.test.ts
+        packages/adapters/test/ffmpeg.test.ts packages/adapters/test/picture-cut.test.ts
+        packages/adapters/test/video-analysis.test.ts packages/adapters/test/video-glance.test.ts
+        packages/engine/test/meeting-assistant.test.ts packages/engine/test/sony-qa-eval.test.ts
+        packages/engine/test/video-check.test.ts packages/engine/test/whatsapp-media.test.ts
+    steps:
+      - *video-test-deps
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - *setup-bun
+      - *cache-bun
+      - *install
+      - name: Test
+        timeout-minutes: 15
+        run: bun test --parallel --no-isolate --timeout 30000 $PATHS 2>&1 | tee test.log
+      - *keep-test-errors
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ci-logs-media
+          path: test.log
+          if-no-files-found: ignore
+          retention-days: 7
+
   # What the built-in database can't show: PGlite is one connection, so locks, SKIP LOCKED, LISTEN/NOTIFY between
   # processes and two people at the same instant are only tried here, on the server docker-compose.yml runs
   # (PostgreSQL 18 with pgvector, which the first migration needs). Each test gets a migrated database of its own
@@ -357,7 +522,9 @@ jobs:
   test-postgres:
     name: Test (PostgreSQL 18)
     needs: changes
-    if: needs.changes.outputs.shared == 'true' || needs.changes.outputs.backend == 'true'
+    if: >-
+      needs.changes.outputs.shared_ui == 'true' || needs.changes.outputs.shared_backend == 'true' ||
+      needs.changes.outputs.backend == 'true'
     runs-on: *pr-large
     timeout-minutes: 20
     services:
@@ -393,7 +560,7 @@ jobs:
         timeout-minutes: 15
         env:
           TEST_DATABASE_URL: postgres://postgres:ci@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/postgres
-        run: bun test --parallel $PATHS 2>&1 | tee test.log
+        run: bun test --parallel --no-isolate --timeout 30000 $PATHS 2>&1 | tee test.log
       - *keep-test-errors
       - name: Upload logs
         if: always()
@@ -413,7 +580,7 @@ jobs:
     name: Test (web, design system, phone, desktop) ${{ matrix.suite }}
     needs: changes
     if: >-
-      needs.changes.outputs.shared == 'true' || needs.changes.outputs.web == 'true' ||
+      needs.changes.outputs.shared_ui == 'true' || needs.changes.outputs.web == 'true' ||
       needs.changes.outputs.mobile == 'true' || needs.changes.outputs.desktop == 'true'
     runs-on: *pr-large
     timeout-minutes: 30
@@ -423,7 +590,7 @@ jobs:
         suite: ${{ fromJSON(needs.changes.outputs.web_suites) }}
     env:
       SUITE: ${{ matrix.suite }}
-      SHARED: ${{ needs.changes.outputs.shared }}
+      SHARED: ${{ needs.changes.outputs.shared_ui }}
       MOBILE: ${{ needs.changes.outputs.mobile }}
       DESKTOP: ${{ needs.changes.outputs.desktop }}
     steps:
@@ -474,15 +641,15 @@ jobs:
         run: bun test --timeout 20000 apps/web/test/new-event.test.tsx 2>&1 | tee -a test.log
       - name: Test (phone and desktop apps)
         if: matrix.suite == 'apps'
-        # 4,016 tests took 4m23s on GitHub's runner. Keep the individual test timeouts below.
+        # 4,016 tests took 4m23s sequentially on GitHub's runner; --parallel=4 keeps --isolate (mobile uses mock.module).
         timeout-minutes: 10
         run: |
-          # Only the apps whose code changed (shared packages change both).
+          # Only the apps whose code changed (shared UI packages change both).
           paths=()
           if [ "$SHARED" = true ] || [ "$MOBILE" = true ]; then paths+=(apps/mobile/test); fi
           if [ "$SHARED" = true ] || [ "$DESKTOP" = true ]; then paths+=(apps/desktop/test); fi
           # Shared runners render the apps' windows far slower than a laptop: the web new-event step's limit, not bun's 5 s.
-          bun test --timeout 20000 "${paths[@]}" 2>&1 | tee -a test.log
+          bun test --parallel=4 --timeout 20000 "${paths[@]}" 2>&1 | tee -a test.log
       - *keep-test-errors
       - name: Upload logs
         if: always()
@@ -498,7 +665,7 @@ jobs:
   test-geometry:
     name: Geometry (${{ matrix.shard }}/${{ strategy.job-total }})
     needs: [changes, test-web]
-    if: needs.changes.outputs.shared == 'true' || needs.changes.outputs.web == 'true'
+    if: needs.changes.outputs.shared_ui == 'true' || needs.changes.outputs.web == 'true'
     runs-on: *pr-large
     timeout-minutes: 45
     strategy:
@@ -556,33 +723,103 @@ jobs:
       - name: Run the built preloads the way the sandbox will
         run: bun run --filter '@dougbot/desktop' verify:preload
       - name: Tests
-        run: bun test --timeout 20000 apps/desktop/test
+        run: bun test --parallel=4 --timeout 20000 apps/desktop/test
 
-  # Whole-history secret scan with the pinned gitleaks image (the GitHub action needs a license key
-  # for organization repos; the CLI does not), and the boundaries check: no cloud/ or ee/ imports, no
-  # internal notes in public files. Every change runs this job, docs included; the check needs no install.
+  # Secret scan with the pinned gitleaks image (the GitHub action needs a license key for organization repos;
+  # the CLI does not), and the boundaries check: no cloud/ or ee/ imports, no internal notes in public files.
+  # Every change runs this job, docs included; the check needs no install.
   # --verbose with --redact names each finding's file, line, commit and rule, never its value.
+  # Pull requests fetch shallowly (PR commits + merge-base), main pushes scan before..HEAD, and v* release tags
+  # plus the weekly schedule scan the full repository history.
   secrets:
     name: Secret scan and boundaries
     runs-on: *pr-small
-    # main's whole-history scan passed 4.5 minutes on 2026-11-13 and grows with every migration snapshot.
+    # Full-history scan on tags/weekly schedule grows with migration snapshots; PRs and main pushes finish in seconds.
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
+          fetch-depth: ${{ (github.ref_type == 'tag' || github.event_name == 'schedule') && 0 || 1 }}
       # Bun first: the boundaries check below still runs when the scan fails.
       - *setup-bun
-      # main and a release tag scan the whole history (about five minutes); a branch or a pull request scans the
-      # commits it adds to main, which main's own runs have already scanned up to there.
       - name: Secret scan
         env:
+          EVENT_NAME: ${{ github.event_name }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          BEFORE: ${{ github.event.before }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_COMMITS: ${{ github.event.pull_request.commits }}
         run: |
+          # True if any commit in the given revision range is truncated at a shallow graft boundary.
+          has_shallow_commit() {
+            [ -f .git/shallow ] || return 1
+            local revs
+            revs=$(git rev-list "$1") || return 0
+            printf '%s\n' "$revs" | grep -Fxf .git/shallow >/dev/null 2>&1
+          }
           range=()
-          if [ "$GITHUB_REF_TYPE" = branch ] && [ "$GITHUB_REF_NAME" != "$DEFAULT_BRANCH" ] &&
-            git rev-parse --verify --quiet "origin/$DEFAULT_BRANCH" > /dev/null; then
-            range=(--log-opts="origin/$DEFAULT_BRANCH..HEAD")
+          if [ "$GITHUB_REF_TYPE" = tag ] || [ "$EVENT_NAME" = schedule ]; then
+            # Full history already checked out (fetch-depth: 0).
+            range=()
+          elif [ "$EVENT_NAME" = pull_request ] && [ -n "$PR_NUMBER" ] && [ -n "$PR_BASE_SHA" ]; then
+            pr_depth=$(( ${PR_COMMITS:-1} + 2 ))
+            git fetch --no-tags --depth="$pr_depth" origin "refs/pull/$PR_NUMBER/head"
+            head_sha=$(git rev-parse FETCH_HEAD)
+            base=""
+            for depth in 1 50 200; do
+              git fetch --no-tags --depth="$depth" origin "$PR_BASE_SHA"
+              if cand=$(git merge-base "$PR_BASE_SHA" "$head_sha" 2>/dev/null) && ! has_shallow_commit "$cand..$head_sha"; then
+                base="$cand"
+                break
+              fi
+            done
+            if [ -z "$base" ]; then
+              if [ -f .git/shallow ]; then git fetch --no-tags --unshallow origin; fi
+              git fetch --no-tags origin "$PR_BASE_SHA"
+              git fetch --no-tags origin "refs/pull/$PR_NUMBER/head"
+              head_sha=$(git rev-parse FETCH_HEAD)
+              base=$(git merge-base "$PR_BASE_SHA" "$head_sha" 2>/dev/null || echo "$PR_BASE_SHA")
+            fi
+            range=(--log-opts="$base..$head_sha")
+          elif [ "$EVENT_NAME" = push ]; then
+            if [ -n "$BEFORE" ] && [ "$BEFORE" != "0000000000000000000000000000000000000000" ]; then
+              for depth in 20 100 500; do
+                git fetch --no-tags --depth="$depth" origin "$GITHUB_SHA"
+                if git merge-base --is-ancestor "$BEFORE" HEAD 2>/dev/null && ! has_shallow_commit "$BEFORE..HEAD"; then
+                  range=(--log-opts="$BEFORE..HEAD")
+                  break
+                fi
+              done
+              if [ "${#range[@]}" -eq 0 ]; then
+                if [ -f .git/shallow ]; then git fetch --no-tags --unshallow origin; fi
+                if git merge-base --is-ancestor "$BEFORE" HEAD 2>/dev/null; then
+                  range=(--log-opts="$BEFORE..HEAD")
+                fi
+              fi
+            else
+              if [ -f .git/shallow ]; then git fetch --no-tags --unshallow origin; fi
+            fi
+          elif [ "$GITHUB_REF_TYPE" = branch ] && [ "$GITHUB_REF_NAME" != "$DEFAULT_BRANCH" ]; then
+            base=""
+            for depth in 50 200; do
+              git fetch --no-tags --depth="$depth" origin "+refs/heads/$DEFAULT_BRANCH:refs/remotes/origin/$DEFAULT_BRANCH"
+              git fetch --no-tags --depth="$depth" origin "$GITHUB_SHA"
+              if cand=$(git merge-base "origin/$DEFAULT_BRANCH" HEAD 2>/dev/null) && ! has_shallow_commit "$cand..HEAD"; then
+                base="$cand"
+                break
+              fi
+            done
+            if [ -z "$base" ]; then
+              if [ -f .git/shallow ]; then git fetch --no-tags --unshallow origin; fi
+              git fetch --no-tags origin "+refs/heads/$DEFAULT_BRANCH:refs/remotes/origin/$DEFAULT_BRANCH"
+              base=$(git merge-base "origin/$DEFAULT_BRANCH" HEAD 2>/dev/null || true)
+            fi
+            if [ -n "$base" ]; then
+              range=(--log-opts="$base..HEAD")
+            fi
+          else
+            if [ -f .git/shallow ]; then git fetch --no-tags --unshallow origin; fi
           fi
           docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f git --config /repo/.gitleaks.toml --no-banner --redact --verbose --exit-code 1 "${range[@]}" /repo
       - name: Boundaries (no cloud/ or ee/ imports, no internal notes in public files)
@@ -599,7 +836,7 @@ jobs:
   isolation-root:
     name: Isolation as root (${{ matrix.leg }})
     needs: changes
-    if: needs.changes.outputs.backend == 'true'
+    if: needs.changes.outputs.runner == 'true'
     runs-on: *pr-large
     timeout-minutes: 50
     strategy:
@@ -810,7 +1047,7 @@ jobs:
   # still run and turn the run red. Product decision: a UI test's failure doesn't hold back the server image.
   build:
     name: Image (${{ matrix.slug }})
-    needs: [changes, check, test-backend, test-postgres, secrets, compose]
+    needs: [changes, check, test-backend, test-media, test-postgres, secrets, compose]
     if: >-
       github.event_name == 'push' && needs.changes.outputs.image == 'true' &&
       (github.ref_type == 'tag' || !github.event.repository.private) &&
@@ -972,7 +1209,7 @@ jobs:
   # `…/releases/download/v1.2.3/install.sh` is an installer the tests passed.
   release-install:
     name: Release install.sh
-    needs: [changes, check, test-backend, test-postgres, test-web, test-geometry, secrets, compose]
+    needs: [changes, check, test-backend, test-media, test-postgres, test-web, test-geometry, secrets, compose]
     if: >-
       github.ref_type == 'tag' && !cancelled() &&
       !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
@@ -997,7 +1234,7 @@ jobs:
   # release-install, which makes the release.
   release-native:
     name: Release the native packages
-    needs: [changes, check, test-backend, test-postgres, test-web, test-geometry, secrets, compose, release-install]
+    needs: [changes, check, test-backend, test-media, test-postgres, test-web, test-geometry, secrets, compose, release-install]
     if: >-
       github.ref_type == 'tag' && !cancelled() &&
       !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
@@ -1044,7 +1281,7 @@ jobs:
     name: CI result
     if: always()
     needs:
-      [changes, check, test-backend, test-postgres, test-web, test-geometry, test-desktop-electron, secrets, isolation-root, compose, build, publish, release-install, release-native]
+      [changes, check, test-backend, test-media, test-postgres, test-web, test-geometry, test-desktop-electron, secrets, isolation-root, compose, build, publish, release-install, release-native]
     runs-on: *pr-small
     timeout-minutes: 2
     steps:

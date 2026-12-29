@@ -304,6 +304,13 @@ jobs:
         with:
           bun-version-file: package.json
 
+      - name: Cache Bun downloads
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-
+
       - run: bun install --frozen-lockfile
 
       # The Doug team's texts, sealed, from the published image (docs/adr/doug-0063-protected-house-material.md, addendum
@@ -358,6 +365,22 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
+
+      - name: Cache Bun downloads
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Cache Electron and electron-builder
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/Library/Caches/electron
+            ~/Library/Caches/electron-builder
+          key: electron-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock', 'apps/desktop/package.json') }}
+          restore-keys: electron-${{ runner.os }}-${{ runner.arch }}-
 
       # Install both arm64 and x64 darwin optional deps so @koromix/koffi-darwin-x64 sits alongside arm64 when packing the x64 build on an arm64 runner.
       - run: bun install --frozen-lockfile --cpu="*"
@@ -442,14 +465,18 @@ jobs:
         shell: bash
         run: |
           mkdir -p "$BIN_DIR/arm64" "$BIN_DIR/x64"
-          bun build --compile --target=bun-darwin-arm64 apps/server/runner/main.ts --outfile "$BIN_DIR/arm64/agentes-runner"
-          bun build --compile --target=bun-darwin-x64 apps/server/runner/main.ts --outfile "$BIN_DIR/x64/agentes-runner"
+          bun build --compile --target=bun-darwin-arm64 apps/server/runner/main.ts --outfile "$BIN_DIR/arm64/agentes-runner" &
+          pid_arm=$!
+          bun build --compile --target=bun-darwin-x64 apps/server/runner/main.ts --outfile "$BIN_DIR/x64/agentes-runner" &
+          pid_x64=$!
+          wait "$pid_arm"
+          wait "$pid_x64"
           chmod +x "$BIN_DIR/arm64/agentes-runner" "$BIN_DIR/x64/agentes-runner"
           file "$BIN_DIR/arm64/agentes-runner" "$BIN_DIR/x64/agentes-runner"
 
-      # agent-browser ships next to the runner (ADR 0040): the pinned release, checked against the SHA-256 in
-      # machine-protocol.ts (the one source of the version and the hashes), one per architecture.
-      - name: Fetch agent-browser
+      # agent-browser (ADR 0040) and agent-desktop + its macOS helper (ADR 0258) ship next to the runner:
+      # all pinned releases checked against SHA-256, downloaded concurrently for arm64 and x64.
+      - name: Fetch agent-browser and agent-desktop
         shell: bash
         run: |
           bun -e '
@@ -458,23 +485,24 @@ jobs:
               console.log([target.replace("darwin-", ""), AGENT_BROWSER_VERSION, agentBrowserAsset(target), AGENT_BROWSER_SHA256[target]].join(" "));
             }
           ' > "$RUNNER_TEMP/agent-browser.txt"
+          pids=()
           while read -r ARCH AB_VERSION ASSET SHA; do
-            OUT="$BIN_DIR/$ARCH/agent-browser"
-            curl -fsSL --retry 3 --retry-all-errors -o "$OUT" \
-              "https://github.com/vercel-labs/agent-browser/releases/download/v$AB_VERSION/$ASSET"
-            echo "$SHA  $OUT" | shasum -a 256 -c -
-            chmod +x "$OUT"
-            file "$OUT"
+            (
+              OUT="$BIN_DIR/$ARCH/agent-browser"
+              curl -fsSL --retry 3 --retry-all-errors -o "$OUT" \
+                "https://github.com/vercel-labs/agent-browser/releases/download/v$AB_VERSION/$ASSET"
+              echo "$SHA  $OUT" | shasum -a 256 -c -
+              chmod +x "$OUT"
+            ) &
+            pids+=("$!")
           done < "$RUNNER_TEMP/agent-browser.txt"
-
-      # agent-desktop and its macOS helper ship next to the runner (ADR 0258): pinned archive verified against SHA-256,
-      # one per architecture.
-      - name: Fetch agent-desktop
-        shell: bash
-        run: |
-          bun apps/desktop/scripts/fetch-agent-desktop.ts "$BIN_DIR/arm64" aarch64-apple-darwin
-          bun apps/desktop/scripts/fetch-agent-desktop.ts "$BIN_DIR/x64" x86_64-apple-darwin
+          bun apps/desktop/scripts/fetch-agent-desktop.ts "$BIN_DIR/arm64" aarch64-apple-darwin &
+          pids+=("$!")
+          bun apps/desktop/scripts/fetch-agent-desktop.ts "$BIN_DIR/x64" x86_64-apple-darwin &
+          pids+=("$!")
+          for pid in "${pids[@]}"; do wait "$pid"; done
           for arch in arm64 x64; do
+            file "$BIN_DIR/$arch/agent-browser"
             for bin in agent-desktop agent-desktop-macos-helper; do
               chmod +x "$BIN_DIR/$arch/$bin"
               file "$BIN_DIR/$arch/$bin"
@@ -821,33 +849,58 @@ jobs:
         with:
           bun-version-file: package.json
 
+      - name: Cache Bun downloads
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Cache Electron and electron-builder
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/AppData/Local/electron/Cache
+            ~/AppData/Local/electron-builder/Cache
+          key: electron-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock', 'apps/desktop/package.json') }}
+          restore-keys: electron-${{ runner.os }}-${{ runner.arch }}-
+
       - run: bun install --frozen-lockfile --cpu="*"
 
       - name: Compile the runners
         run: |
           mkdir -p "$BIN_DIR/x64" "$BIN_DIR/arm64"
           # The baseline build for x64: some x64 CPUs lack AVX2.
-          bun build --compile --target=bun-windows-x64-baseline apps/server/runner/main.ts --outfile "$BIN_DIR/x64/agentes-runner.exe"
-          bun build --compile --target=bun-windows-arm64 apps/server/runner/main.ts --outfile "$BIN_DIR/arm64/agentes-runner.exe"
+          bun build --compile --target=bun-windows-x64-baseline apps/server/runner/main.ts --outfile "$BIN_DIR/x64/agentes-runner.exe" &
+          pid_x64=$!
+          bun build --compile --target=bun-windows-arm64 apps/server/runner/main.ts --outfile "$BIN_DIR/arm64/agentes-runner.exe" &
+          pid_arm=$!
+          wait "$pid_x64"
+          wait "$pid_arm"
           test -s "$BIN_DIR/x64/agentes-runner.exe"
           test -s "$BIN_DIR/arm64/agentes-runner.exe"
 
-      - name: Fetch agent-browser
+      - name: Fetch agent-browser and agent-desktop
         run: |
           read -r AB_VERSION ASSET SHA < <(bun -e '
             import { AGENT_BROWSER_SHA256, AGENT_BROWSER_VERSION, agentBrowserAsset } from "./packages/adapters/src/machine-protocol.ts";
             console.log([AGENT_BROWSER_VERSION, agentBrowserAsset("win32-x64"), AGENT_BROWSER_SHA256["win32-x64"]].join(" "));
           ')
-          OUT="$BIN_DIR/x64/agent-browser.exe"
-          curl -fsSL --retry 3 --retry-all-errors -o "$OUT" \
-            "https://github.com/vercel-labs/agent-browser/releases/download/v$AB_VERSION/$ASSET"
-          echo "$SHA  $OUT" | sha256sum -c -
-          cp "$OUT" "$BIN_DIR/arm64/agent-browser.exe"
-
-      - name: Fetch agent-desktop
-        run: |
-          bun apps/desktop/scripts/fetch-agent-desktop.ts "$BIN_DIR/x64" x86_64-pc-windows-msvc
-          bun apps/desktop/scripts/fetch-agent-desktop.ts "$BIN_DIR/arm64" aarch64-pc-windows-msvc
+          (
+            OUT="$BIN_DIR/x64/agent-browser.exe"
+            curl -fsSL --retry 3 --retry-all-errors -o "$OUT" \
+              "https://github.com/vercel-labs/agent-browser/releases/download/v$AB_VERSION/$ASSET"
+            echo "$SHA  $OUT" | sha256sum -c -
+            cp "$OUT" "$BIN_DIR/arm64/agent-browser.exe"
+          ) &
+          pid_ab=$!
+          bun apps/desktop/scripts/fetch-agent-desktop.ts "$BIN_DIR/x64" x86_64-pc-windows-msvc &
+          pid_ad_x64=$!
+          bun apps/desktop/scripts/fetch-agent-desktop.ts "$BIN_DIR/arm64" aarch64-pc-windows-msvc &
+          pid_ad_arm=$!
+          wait "$pid_ab"
+          wait "$pid_ad_x64"
+          wait "$pid_ad_arm"
 
       # The server's files (the `server` job), among the app's resources (electron-builder.yml).
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -1166,6 +1219,22 @@ jobs:
         with:
           bun-version-file: package.json
 
+      - name: Cache Bun downloads
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Cache Electron and electron-builder
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/electron
+            ~/.cache/electron-builder
+          key: electron-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock', 'apps/desktop/package.json') }}
+          restore-keys: electron-${{ runner.os }}-${{ runner.arch }}-
+
       - run: bun install --frozen-lockfile
 
       - name: Compile the runner
@@ -1175,22 +1244,25 @@ jobs:
           bun build --compile --target=${{ matrix.bun }} apps/server/runner/main.ts --outfile "$BIN_DIR/agentes-runner"
           chmod +x "$BIN_DIR/agentes-runner"
 
-      - name: Fetch agent-browser
+      - name: Fetch agent-browser and agent-desktop
         shell: bash
         run: |
           read -r AB_VERSION ASSET SHA < <(bun -e '
             import { AGENT_BROWSER_SHA256, AGENT_BROWSER_VERSION, agentBrowserAsset } from "./packages/adapters/src/machine-protocol.ts";
             console.log([AGENT_BROWSER_VERSION, agentBrowserAsset("${{ matrix.browser }}"), AGENT_BROWSER_SHA256["${{ matrix.browser }}"]].join(" "));
           ')
-          OUT="$BIN_DIR/agent-browser"
-          curl -fsSL --retry 3 --retry-all-errors -o "$OUT" \
-            "https://github.com/vercel-labs/agent-browser/releases/download/v$AB_VERSION/$ASSET"
-          echo "$SHA  $OUT" | sha256sum -c -
-          chmod +x "$OUT"
-
-      - name: Fetch agent-desktop
-        shell: bash
-        run: bun apps/desktop/scripts/fetch-agent-desktop.ts "$BIN_DIR" "${{ matrix.triple }}"
+          (
+            OUT="$BIN_DIR/agent-browser"
+            curl -fsSL --retry 3 --retry-all-errors -o "$OUT" \
+              "https://github.com/vercel-labs/agent-browser/releases/download/v$AB_VERSION/$ASSET"
+            echo "$SHA  $OUT" | sha256sum -c -
+            chmod +x "$OUT"
+          ) &
+          pid_ab=$!
+          bun apps/desktop/scripts/fetch-agent-desktop.ts "$BIN_DIR" "${{ matrix.triple }}" &
+          pid_ad=$!
+          wait "$pid_ab"
+          wait "$pid_ad"
 
       # The server's files (the `server` job), among the app's resources (electron-builder.yml).
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2

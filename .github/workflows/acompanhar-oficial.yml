@@ -178,9 +178,27 @@ jobs:
       - name: Preparar o Bun
         id: bun
         if: steps.mistura.outputs.ok == 'sim' || (steps.oficial.outputs.novo == 'nao' && env.ENSAIO == 'true')
-        uses: oven-sh/setup-bun@v2
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: 1.4.4
+          bun-version-file: package.json
+
+      - name: Cache de downloads do Bun
+        if: steps.bun.outcome == 'success'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Cache do TypeScript incremental
+        if: steps.bun.outcome == 'success'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: "**/node_modules/.cache/tsc"
+          key: tsc-${{ runner.os }}-${{ runner.arch }}-oficial-${{ hashFiles('bun.lock', '**/tsconfig*.json') }}-${{ github.sha }}
+          restore-keys: |
+            tsc-${{ runner.os }}-${{ runner.arch }}-oficial-${{ hashFiles('bun.lock', '**/tsconfig*.json') }}-
+            tsc-${{ runner.os }}-${{ runner.arch }}-oficial-
 
       - name: Portão de qualidade
         id: portao
@@ -216,20 +234,70 @@ jobs:
           }
           typecheck_todos() {
             local status=0
+            local logs="$RUNNER_TEMP/portao/tc"
+            mkdir -p "$logs"
+            local small=() heavy=()
             for dir in $(git ls-files '*/package.json' | xargs -n1 dirname | sort); do
               jq -e '.scripts.typecheck' "$dir/package.json" >/dev/null || continue
-              echo "== $dir"
-              (cd "$dir" && timeout 300 bun run typecheck) || { echo "Typecheck falhou em $dir"; status=1; }
+              case "$dir" in
+                packages/engine | apps/server | apps/web) heavy+=("$dir") ;;
+                *) small+=("$dir") ;;
+              esac
+            done
+            run_tc() {
+              local dir=$1 slug=${1//\//__} code
+              (cd "$dir" && timeout 300 bun run typecheck) > "$logs/$slug.log" 2>&1
+              code=$?
+              echo "$code" > "$logs/$slug.code"
+            }
+            local running=0
+            for dir in "${small[@]}"; do
+              run_tc "$dir" &
+              running=$((running + 1))
+              if [ "$running" -ge 4 ]; then
+                wait -n
+                running=$((running - 1))
+              fi
+            done
+            wait
+            for dir in "${heavy[@]}"; do
+              run_tc "$dir"
+            done
+            for dir in "${small[@]}" "${heavy[@]}"; do
+              local slug=${dir//\//__} code
+              code=$(cat "$logs/$slug.code")
+              echo "== $dir (exit $code)"
+              cat "$logs/$slug.log"
+              if [ "$code" -ne 0 ]; then
+                echo "Typecheck falhou em $dir"
+                status=1
+              fi
             done
             return $status
           }
-          # Um arquivo por vez, cada um com seu limite: um que trava aparece pelo nome.
+          # Não-DOM em paralelo com --no-isolate (sem mock.module); DOM e mobile em processos próprios com --parallel (--isolate).
           testes() {
             local status=0
+            local backend=() dom=() apps=()
             for f in "$@"; do
-              echo "== $f"
-              timeout 300 bun test --timeout 30000 "$f" || { echo "FALHOU: $f"; status=1; }
+              case "$f" in
+                apps/web/* | packages/ui/*) dom+=("$f") ;;
+                apps/mobile/* | apps/desktop/*) apps+=("$f") ;;
+                *) backend+=("$f") ;;
+              esac
             done
+            if [ "${#backend[@]}" -gt 0 ]; then
+              echo "== backend (${#backend[@]} arquivos)"
+              bun test --parallel --no-isolate --timeout 30000 "${backend[@]}" || { echo "FALHOU: backend"; status=1; }
+            fi
+            if [ "${#dom[@]}" -gt 0 ]; then
+              echo "== web/ui DOM (${#dom[@]} arquivos)"
+              bun test --parallel --timeout 30000 "${dom[@]}" || { echo "FALHOU: web/ui DOM"; status=1; }
+            fi
+            if [ "${#apps[@]}" -gt 0 ]; then
+              echo "== apps (${#apps[@]} arquivos)"
+              bun test --parallel --timeout 30000 "${apps[@]}" || { echo "FALHOU: apps"; status=1; }
+            fi
             return $status
           }
           export -f typecheck_todos testes
