@@ -185,10 +185,31 @@ export function createJevJudge(options: {
   /** Images make a request bigger and slower: its own timeout (default 6 s). */
   visionTimeoutMs?: number;
   fetch?: typeof fetch;
-}): Judge {
+}): Judge & { flush(): Promise<void> } {
+  const pendingAccounting = new Set<Promise<void>>();
+  const trackAccounting = (run: () => Promise<unknown>) => {
+    let promise: Promise<unknown>;
+    try {
+      promise = Promise.resolve(run());
+    } catch {
+      return;
+    }
+    const settled: Promise<void> = promise
+      .then(
+        () => undefined,
+        () => undefined,
+      )
+      .finally(() => {
+        pendingAccounting.delete(settled);
+      });
+    pendingAccounting.add(settled);
+  };
   return {
     name: "jev",
     calibrated: true,
+    async flush() {
+      await Promise.all([...pendingAccounting]);
+    },
     async ask(request) {
       const vision = judgeSeesImages(request);
       const model = vision ? (options.visionModel ?? "jev-preview") : (options.model ?? "jev-latest");
@@ -226,9 +247,10 @@ export function createJevJudge(options: {
         });
       const inputTokens = body.usage?.input_tokens ?? 0;
       const costNanoUsd = jevCostOf(body.usage);
-      await way.paid(costNanoUsd);
-      await options.gateway
-        .recordExternalUsage({
+      // Record wallet charge and usage off the judge's critical path so callers don't wait on accounting writes.
+      trackAccounting(() => way.paid(costNanoUsd));
+      trackAccounting(() =>
+        options.gateway.recordExternalUsage({
           orgId: request.orgId,
           agentId: request.agentId,
           runId: request.runId,
@@ -240,8 +262,8 @@ export function createJevJudge(options: {
           costNanoUsd,
           // A workspace's Doug Wallet paid it: never the platform's (docs/adr/doug-0135-doug-wallet.md §7).
           ...(way.billedTo === "wallet" ? { billedTo: "wallet" as const } : {}),
-        })
-        .catch(() => {});
+        }),
+      );
       const out: Record<string, JudgeAnswer> = {};
       for (const [id, q] of Object.entries(request.questions)) {
         const a = body.answers?.[id];

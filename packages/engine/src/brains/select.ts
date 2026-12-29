@@ -475,6 +475,82 @@ export async function forgetModelLimit(db: Executor, orgId: string, accountId: s
 }
 
 /**
+ * Per-`resolveBrain` snapshot of `machine_accounts` rows for `(orgId, machineId)`, ordered by `(createdAt, id)`.
+ * Shared lazily across `brainAccountFor`, `standInAccount`, `primaryQueueAccount`, `chainStandIn`,
+ * `storedPlanAccountState`, and `planThinksFor` so one brain selection issues at most one `machine_accounts` query.
+ */
+interface MachineAccountSnapshot {
+  id: string;
+  label: string;
+  status: string;
+  kind: string;
+  provider: string | null;
+  usage: typeof schema.machineAccounts.$inferSelect.usage;
+  createdBy: string | null;
+  serves: string;
+  useOrder: number | null;
+  standInEffort: string | null;
+  standInModel: string | null;
+  shared: boolean;
+  accountRole: string;
+  policy: MachineAccountPolicy | null;
+  creatorIsMember: boolean;
+}
+
+type MachineAccountsLoader = () => Promise<readonly MachineAccountSnapshot[]>;
+
+function createMachineAccountsLoader(db: Executor, orgId: string, machineId: string): MachineAccountsLoader {
+  let pending: Promise<readonly MachineAccountSnapshot[]> | null = null;
+  const load = (): Promise<readonly MachineAccountSnapshot[]> =>
+    memoizedRunRead(`machineAccounts:${orgId}:${machineId}`, async () => {
+      const { machineAccounts, organizationMembers: members } = schema;
+      if (cachesEnabled()) {
+        const hasAccounts = await hasOrgResource(orgId, "machineAccounts", async () => {
+          const [row] = await db
+            .select({ id: machineAccounts.id })
+            .from(machineAccounts)
+            .where(eq(machineAccounts.orgId, orgId))
+            .limit(1);
+          return Boolean(row);
+        });
+        if (!hasAccounts) return [];
+      }
+      const rows = await db
+        .select({
+          id: machineAccounts.id,
+          label: machineAccounts.label,
+          status: machineAccounts.status,
+          kind: machineAccounts.kind,
+          provider: machineAccounts.provider,
+          usage: machineAccounts.usage,
+          createdBy: machineAccounts.createdBy,
+          serves: machineAccounts.serves,
+          useOrder: machineAccounts.useOrder,
+          standInEffort: machineAccounts.standInEffort,
+          standInModel: machineAccounts.standInModel,
+          shared: machineAccounts.shared,
+          accountRole: machineAccounts.accountRole,
+          policy: machineAccounts.policy,
+          creatorIsMember: sql<boolean>`exists (select 1 from ${members} om where om.org_id = ${machineAccounts.orgId} and om.user_id = ${machineAccounts.createdBy})`,
+        })
+        .from(machineAccounts)
+        .where(and(eq(machineAccounts.orgId, orgId), eq(machineAccounts.machineId, machineId)))
+        .orderBy(machineAccounts.createdAt, machineAccounts.id);
+      return rows;
+    });
+  return () => {
+    if (!pending) {
+      const next = load().catch((err) => {
+        if (pending === next) pending = null;
+        throw err;
+      });
+      pending = next;
+    }
+    return pending;
+  };
+}
+
+/**
  * What the runner last said about the plan and its surgical guardrails (`docs/adr/doug-0171-surgical-plan-control.md`).
  */
 export async function storedPlanAccountState(
@@ -483,18 +559,23 @@ export async function storedPlanAccountState(
   machineId: string,
   kind: BrainKind,
   accountId?: string,
+  accounts?: MachineAccountsLoader,
 ): Promise<{ usage: PlanUsage | null; accountRole: string; policy: MachineAccountPolicy | null }> {
   if (kind === "model") return { usage: null, accountRole: "queue", policy: null };
   const { machineAccounts } = schema;
   if (accountId) {
-    const [row] = await db
-      .select({
-        usage: machineAccounts.usage,
-        accountRole: machineAccounts.accountRole,
-        policy: machineAccounts.policy,
-      })
-      .from(machineAccounts)
-      .where(and(eq(machineAccounts.orgId, orgId), eq(machineAccounts.id, accountId)));
+    const row = accounts
+      ? (await accounts()).find((r) => r.id === accountId)
+      : (
+          await db
+            .select({
+              usage: machineAccounts.usage,
+              accountRole: machineAccounts.accountRole,
+              policy: machineAccounts.policy,
+            })
+            .from(machineAccounts)
+            .where(and(eq(machineAccounts.orgId, orgId), eq(machineAccounts.id, accountId)))
+        )[0];
     return {
       usage: (row?.usage as PlanUsage | null | undefined) ?? null,
       accountRole: accountRoleOf(row?.accountRole),
@@ -816,28 +897,33 @@ export async function brainAccountFor(
   machineId: string | null,
   /** Work nobody waits for (`ChainContext.waits`). */
   waits = false,
+  accounts?: MachineAccountsLoader,
 ): Promise<BrainAccount | undefined> {
   if (!machineId || machineId !== agent.machineId || kindOf(agent.brain) !== kind) return undefined;
-  if (!agent.brainAccountId) return accountWithNonePicked(db, agent, kind, machineId).catch(() => undefined);
+  if (!agent.brainAccountId) return accountWithNonePicked(db, agent, kind, machineId, accounts).catch(() => undefined);
   const { machineAccounts } = schema;
-  const [row] = await db
-    .select({
-      id: machineAccounts.id,
-      label: machineAccounts.label,
-      status: machineAccounts.status,
-      kind: machineAccounts.kind,
-      provider: machineAccounts.provider,
-      createdBy: machineAccounts.createdBy,
-      serves: machineAccounts.serves,
-    })
-    .from(machineAccounts)
-    .where(
-      and(
-        eq(machineAccounts.orgId, agent.orgId),
-        eq(machineAccounts.id, agent.brainAccountId),
-        eq(machineAccounts.machineId, machineId),
-      ),
-    );
+  const row = accounts
+    ? (await accounts()).find((r) => r.id === agent.brainAccountId)
+    : (
+        await db
+          .select({
+            id: machineAccounts.id,
+            label: machineAccounts.label,
+            status: machineAccounts.status,
+            kind: machineAccounts.kind,
+            provider: machineAccounts.provider,
+            createdBy: machineAccounts.createdBy,
+            serves: machineAccounts.serves,
+          })
+          .from(machineAccounts)
+          .where(
+            and(
+              eq(machineAccounts.orgId, agent.orgId),
+              eq(machineAccounts.id, agent.brainAccountId),
+              eq(machineAccounts.machineId, machineId),
+            ),
+          )
+      )[0];
   if (!row || row.kind !== kind) return undefined;
   // A sign-in still in progress or an account being removed can't think: as good as signed out.
   const own: BrainAccount = {
@@ -848,9 +934,13 @@ export async function brainAccountFor(
   };
   if (effectiveFallbackMode(agent) !== "inherit") return own;
   // Kept to its owner since, who isn't this agent's: one that serves the agent thinks, if there is any.
-  if (!accountServes(row, agent.ownerUserId)) return (await servingAccount(db, agent, kind, machineId)) ?? own;
+  if (!accountServes(row, agent.ownerUserId))
+    return (await servingAccount(db, agent, kind, machineId, accounts)) ?? own;
   const context = { agentOwner: agent.ownerUserId ?? null, waits };
-  return (await standInAccount(db, agent.orgId, kind, machineId, own, Date.now(), agent.brainModel, context)) ?? own;
+  return (
+    (await standInAccount(db, agent.orgId, kind, machineId, own, Date.now(), agent.brainModel, context, accounts)) ??
+    own
+  );
 }
 
 /**
@@ -885,12 +975,13 @@ export async function accountWithNonePicked(
   agent: Pick<Agent, "orgId"> & Partial<Pick<Agent, "ownerUserId">>,
   kind: BrainKind,
   machineId: string,
+  accounts?: MachineAccountsLoader,
 ): Promise<BrainAccount | undefined> {
   if (kind === "model") return undefined;
   const machine = await loadMachineForRun(db, agent.orgId, machineId);
   if (!machine || (ownSignInProven(machine.executors, kind) && ownSignInServes(machine, agent.ownerUserId)))
     return undefined;
-  return servingAccount(db, agent, kind, machineId);
+  return servingAccount(db, agent, kind, machineId, accounts);
 }
 
 /**
@@ -903,12 +994,39 @@ async function servingAccount(
   agent: Pick<Agent, "orgId"> & Partial<Pick<Agent, "ownerUserId">>,
   kind: BrainKind,
   machineId: string,
+  accounts?: MachineAccountsLoader,
 ): Promise<BrainAccount | undefined> {
   const owner = agent.ownerUserId ?? null;
   return memoizedRunRead(`servingAccount:${agent.orgId}:${machineId}:${kind}:${owner ?? ""}`, async () => {
     const { machineAccounts, organizationMembers: members } = schema;
     const machine = await loadMachineForRun(db, agent.orgId, machineId);
     if (!machine || machine.executors?.mode === "system") return undefined;
+    if (accounts) {
+      const rows = (await accounts())
+        .filter(
+          (r) =>
+            r.kind === kind &&
+            r.status === "active" &&
+            r.accountRole === "queue" &&
+            r.creatorIsMember &&
+            accountServes(r, owner),
+        )
+        .map((r) => ({
+          id: r.id,
+          label: r.label,
+          provider: r.provider,
+          createdBy: r.createdBy,
+          rank: r.useOrder,
+        }));
+      const pick = pickOwnSignInStandIn(rows, owner);
+      if (!pick) return undefined;
+      return {
+        id: pick.id,
+        label: pick.label,
+        status: "active",
+        ...(pick.provider ? { provider: pick.provider } : {}),
+      };
+    }
     if (cachesEnabled()) {
       const hasAccounts = await hasOrgResource(agent.orgId, "machineAccounts", async () => {
         const [row] = await db
@@ -1034,33 +1152,36 @@ export async function standInAccount(
   /** The model its turns run (`handsOver`): one on Antigravity's other pool is judged by that pool alone. */
   model?: string | null,
   context?: Pick<ChainContext, "origin" | "agentId" | "agentOwner" | "waits">,
+  accounts?: MachineAccountsLoader,
 ): Promise<BrainAccount | undefined> {
   if (!accountStandIns || kind === "model" || own.status !== "active") return undefined;
   const { machineAccounts } = schema;
-  const rows = await db
-    .select({
-      id: machineAccounts.id,
-      label: machineAccounts.label,
-      provider: machineAccounts.provider,
-      usage: machineAccounts.usage,
-      createdBy: machineAccounts.createdBy,
-      serves: machineAccounts.serves,
-      useOrder: machineAccounts.useOrder,
-      standInEffort: machineAccounts.standInEffort,
-      shared: machineAccounts.shared,
-      accountRole: machineAccounts.accountRole,
-      policy: machineAccounts.policy,
-    })
-    .from(machineAccounts)
-    .where(
-      and(
-        eq(machineAccounts.orgId, orgId),
-        eq(machineAccounts.machineId, machineId),
-        eq(machineAccounts.kind, kind),
-        eq(machineAccounts.status, "active"),
-      ),
-    )
-    .orderBy(machineAccounts.createdAt, machineAccounts.id);
+  const rows = accounts
+    ? (await accounts()).filter((r) => r.kind === kind && r.status === "active")
+    : await db
+        .select({
+          id: machineAccounts.id,
+          label: machineAccounts.label,
+          provider: machineAccounts.provider,
+          usage: machineAccounts.usage,
+          createdBy: machineAccounts.createdBy,
+          serves: machineAccounts.serves,
+          useOrder: machineAccounts.useOrder,
+          standInEffort: machineAccounts.standInEffort,
+          shared: machineAccounts.shared,
+          accountRole: machineAccounts.accountRole,
+          policy: machineAccounts.policy,
+        })
+        .from(machineAccounts)
+        .where(
+          and(
+            eq(machineAccounts.orgId, orgId),
+            eq(machineAccounts.machineId, machineId),
+            eq(machineAccounts.kind, kind),
+            eq(machineAccounts.status, "active"),
+          ),
+        )
+        .orderBy(machineAccounts.createdAt, machineAccounts.id);
   const mine = rows.find((r) => r.id === own.id);
   if (!mine?.createdBy) return undefined;
   const key = (id: string) => limitKey(machineId, kind, id);
@@ -1225,33 +1346,40 @@ export async function primaryQueueAccount(
   orgId: string,
   ownerId: string,
   machineId: string,
+  accounts?: MachineAccountsLoader,
 ): Promise<
   | { kind: BrainKind; account: BrainAccount; standInModel: string | null; serves: string; ownerId: string | null }
   | undefined
 > {
   const { machineAccounts } = schema;
-  const [row] = await db
-    .select({
-      id: machineAccounts.id,
-      label: machineAccounts.label,
-      kind: machineAccounts.kind,
-      provider: machineAccounts.provider,
-      standInModel: machineAccounts.standInModel,
-      serves: machineAccounts.serves,
-      createdBy: machineAccounts.createdBy,
-    })
-    .from(machineAccounts)
-    .where(
-      and(
-        eq(machineAccounts.orgId, orgId),
-        eq(machineAccounts.machineId, machineId),
-        eq(machineAccounts.createdBy, ownerId),
-        eq(machineAccounts.status, "active"),
-        eq(machineAccounts.accountRole, "queue"),
-        eq(machineAccounts.useOrder, 1),
-      ),
-    )
-    .limit(1);
+  const row = accounts
+    ? (await accounts()).find(
+        (r) => r.createdBy === ownerId && r.status === "active" && r.accountRole === "queue" && r.useOrder === 1,
+      )
+    : (
+        await db
+          .select({
+            id: machineAccounts.id,
+            label: machineAccounts.label,
+            kind: machineAccounts.kind,
+            provider: machineAccounts.provider,
+            standInModel: machineAccounts.standInModel,
+            serves: machineAccounts.serves,
+            createdBy: machineAccounts.createdBy,
+          })
+          .from(machineAccounts)
+          .where(
+            and(
+              eq(machineAccounts.orgId, orgId),
+              eq(machineAccounts.machineId, machineId),
+              eq(machineAccounts.createdBy, ownerId),
+              eq(machineAccounts.status, "active"),
+              eq(machineAccounts.accountRole, "queue"),
+              eq(machineAccounts.useOrder, 1),
+            ),
+          )
+          .limit(1)
+      )[0];
   if (!row) return undefined;
   return {
     kind: kindOf(row.kind),
@@ -1280,6 +1408,7 @@ export async function chainStandIn(
   ownModel?: string | null,
   /** Run origin, agent id and optional per-agent chain (`docs/adr/doug-0171-surgical-plan-control.md`). */
   context?: ChainContext,
+  accounts?: MachineAccountsLoader,
 ): Promise<{ kind: BrainKind; model?: string; account: BrainAccount } | undefined> {
   if (kind === "model" || !account) return undefined;
   const chain = readAgentBrainChain(context?.chain);
@@ -1288,39 +1417,46 @@ export async function chainStandIn(
   // A signed-out own account doesn't hand over silently at initial resolve, unless caller explicitly excludes it (failover, ADR doug-0094).
   if (account.status !== "active" && !exclude?.has(account.id)) return undefined;
   const { machineAccounts } = schema;
-  const rows = await db
-    .select({
-      id: machineAccounts.id,
-      label: machineAccounts.label,
-      kind: machineAccounts.kind,
-      provider: machineAccounts.provider,
-      usage: machineAccounts.usage,
-      createdBy: machineAccounts.createdBy,
-      rank: machineAccounts.useOrder,
-      standInEffort: machineAccounts.standInEffort,
-      standInModel: machineAccounts.standInModel,
-      shared: machineAccounts.shared,
-      accountRole: machineAccounts.accountRole,
-      policy: machineAccounts.policy,
-      serves: machineAccounts.serves,
-    })
-    .from(machineAccounts)
-    .where(
-      and(
-        eq(machineAccounts.orgId, orgId),
-        eq(machineAccounts.machineId, machineId),
-        eq(machineAccounts.status, "active"),
-      ),
-    )
-    .orderBy(sql`${machineAccounts.useOrder} asc nulls last`, machineAccounts.createdAt, machineAccounts.id);
+  const allRows = accounts ? await accounts() : null;
+  const rows = allRows
+    ? allRows
+        .filter((r) => r.status === "active")
+        .map((r) => ({ ...r, rank: r.useOrder }))
+        .sort((a, b) => (a.rank ?? Number.POSITIVE_INFINITY) - (b.rank ?? Number.POSITIVE_INFINITY))
+    : await db
+        .select({
+          id: machineAccounts.id,
+          label: machineAccounts.label,
+          kind: machineAccounts.kind,
+          provider: machineAccounts.provider,
+          usage: machineAccounts.usage,
+          createdBy: machineAccounts.createdBy,
+          rank: machineAccounts.useOrder,
+          standInEffort: machineAccounts.standInEffort,
+          standInModel: machineAccounts.standInModel,
+          shared: machineAccounts.shared,
+          accountRole: machineAccounts.accountRole,
+          policy: machineAccounts.policy,
+          serves: machineAccounts.serves,
+        })
+        .from(machineAccounts)
+        .where(
+          and(
+            eq(machineAccounts.orgId, orgId),
+            eq(machineAccounts.machineId, machineId),
+            eq(machineAccounts.status, "active"),
+          ),
+        )
+        .orderBy(sql`${machineAccounts.useOrder} asc nulls last`, machineAccounts.createdAt, machineAccounts.id);
   const mine =
     rows.find((r) => r.id === own.id) ??
     (exclude?.has(account.id)
-      ? await db
+      ? (allRows?.find((r) => r.id === own.id) ??
+        (await db
           .select({ createdBy: machineAccounts.createdBy })
           .from(machineAccounts)
           .where(and(eq(machineAccounts.orgId, orgId), eq(machineAccounts.id, own.id)))
-          .then(([r]) => (r ? { ...r } : undefined))
+          .then(([r]) => (r ? { ...r } : undefined))))
       : undefined);
   if (!mine?.createdBy) return undefined;
   const machine = await loadMachineForRun(db, orgId, machineId);
@@ -1430,12 +1566,17 @@ export async function planThinksFor(
   agent: Pick<Agent, "orgId" | "ownerUserId"> & Partial<Pick<Agent, "brainAccountId" | "brainAccountLentBy">>,
   machineId: string,
   account: Pick<BrainAccount, "id"> | undefined,
+  accounts?: MachineAccountsLoader,
 ): Promise<boolean> {
   const { machineAccounts, organizationMembers: members } = schema;
   if (!account) {
     const machine = await loadMachineForRun(db, agent.orgId, machineId);
     if (!machine?.pairedByUserId || !ownSignInServes(machine, agent.ownerUserId)) return false;
     return (await getMembership(db, machine.pairedByUserId, agent.orgId)) !== null;
+  }
+  if (accounts) {
+    const row = (await accounts()).find((r) => r.id === account.id);
+    return Boolean(row?.creatorIsMember && accountServes(row, agent.ownerUserId));
   }
   const rows = await db
     .select({ id: machineAccounts.id })
@@ -1548,19 +1689,34 @@ export const ROUTINE_SESSION_CAP = 60_000;
  * (docs/adr/doug-0198-stage-checkpoints-and-session-rotation.md) doesn't answer for the full one before it. Null when neither was recorded: a routine's firing then starts afresh, a
  * conversation keeps its session.
  */
-export async function sessionSize(db: Executor, orgId: string, agentId: string, sessionId: string) {
+export async function sessionSize(
+  db: Executor,
+  orgId: string,
+  agentId: string,
+  sessionId: string,
+  options?: { cap?: number; knownBudget?: number | null },
+) {
+  const cap = options?.cap ?? CONVERSATION_SESSION_CAP;
+  const known = Number(options?.knownBudget);
+  if (Number.isFinite(known) && known >= cap) return known;
+  // Short-circuit the `agent_run_steps` subquery in PostgreSQL whenever `brain_sessions.last_used_tokens` already
+  // meets or exceeds `cap` (every caller compares `size` against `cap`, so `max(budget, context) >= cap` holds).
   const [row] = rowsOf<{ budget: number | null; context: number | null }>(
-    await db.execute(sql`select
-      (select b.last_used_tokens from ${schema.brainSessions} b
-        where b.org_id = ${orgId}::uuid and b.id = ${sessionId}) as budget,
-      (select max((s.data->>'maxContext')::numeric)::int from ${schema.agentRunSteps} s
-        where s.org_id = ${orgId}::uuid and s.kind = 'model_call' and s.run_id = (
-          select r.id from ${schema.agentRuns} r
-            where r.org_id = ${orgId}::uuid and r.agent_id = ${agentId}::uuid and r.brain_session_id = ${sessionId}
-            order by r.created_at desc limit 1)
-          and s.seq > coalesce((select max(m.seq) from ${schema.agentRunSteps} m
-            where m.org_id = s.org_id and m.run_id = s.run_id and m.kind = 'context'
-              and m.data->'stageSessionRotated'->>'to' = ${sessionId}), -1)) as context`),
+    await db.execute(sql`select b.budget,
+      case when coalesce(b.budget, 0) >= ${cap} then null::int else (
+        select max((s.data->>'maxContext')::numeric)::int from ${schema.agentRunSteps} s
+          where s.org_id = ${orgId}::uuid and s.kind = 'model_call' and s.run_id = (
+            select r.id from ${schema.agentRuns} r
+              where r.org_id = ${orgId}::uuid and r.agent_id = ${agentId}::uuid and r.brain_session_id = ${sessionId}
+              order by r.created_at desc limit 1)
+            and s.seq > coalesce((select max(m.seq) from ${schema.agentRunSteps} m
+              where m.org_id = s.org_id and m.run_id = s.run_id and m.kind = 'context'
+                and m.data->'stageSessionRotated'->>'to' = ${sessionId}), -1)
+      ) end as context
+      from (
+        select (select bs.last_used_tokens from ${schema.brainSessions} bs
+          where bs.org_id = ${orgId}::uuid and bs.id = ${sessionId}) as budget
+      ) b`),
   );
   const sizes = [row?.budget, row?.context].map(Number).filter((n) => Number.isFinite(n) && n > 0);
   return sizes.length > 0 ? Math.max(...sizes) : null;
@@ -1603,7 +1759,9 @@ async function routineBinding(
 ) {
   const binding = await boundSession(db, key, where);
   if (!binding) return null;
-  return routineResumes(await sessionSize(db, key.orgId, key.agentId, binding.sessionId)) ? binding : null;
+  return routineResumes(await sessionSize(db, key.orgId, key.agentId, binding.sessionId, { cap: ROUTINE_SESSION_CAP }))
+    ? binding
+    : null;
 }
 
 /**
@@ -1671,7 +1829,9 @@ async function sessionFor(
       found !== null &&
       !firing &&
       conversationCapped(kind) &&
-      !conversationResumes(await sessionSize(db, key.orgId, key.agentId, found.sessionId));
+      !conversationResumes(
+        await sessionSize(db, key.orgId, key.agentId, found.sessionId, { cap: CONVERSATION_SESSION_CAP }),
+      );
     // A session opened with the short prompt of a quick answer never takes the work that follows (doug-0068 addendum
     // 2026-12-24): resumed, the whole difference is written uncached after it, while a new one starts on the full
     // prompt the agent's other conversations keep warm.
@@ -1819,7 +1979,12 @@ async function sessionFor(
         replacedFrom = { sessionId: last.sessionId, reason: startReason };
       } else if (
         conversationCapped(kind) &&
-        !conversationResumes(await sessionSize(db, run.orgId, agent.id, last.sessionId))
+        !conversationResumes(
+          await sessionSize(db, run.orgId, agent.id, last.sessionId, {
+            cap: CONVERSATION_SESSION_CAP,
+            knownBudget: bs?.lastUsedTokens ?? null,
+          }),
+        )
       ) {
         startReason = "session-cap";
         replacedFrom = { sessionId: last.sessionId, reason: startReason };
@@ -2020,9 +2185,10 @@ export async function resolveBrain(
   }
   let model = brainModelFor(kind, agent, mission);
   let targetMachineId = mission?.session?.machineId ?? agent.machineId ?? null;
+  const accounts = targetMachineId ? createMachineAccountsLoader(deps.db, agent.orgId, targetMachineId) : undefined;
   const status =
     targetMachineId && deps.machines ? await deps.machines.status(targetMachineId).catch(() => null) : null;
-  let account = await brainAccountFor(deps.db, agent, kind, targetMachineId, waits);
+  let account = await brainAccountFor(deps.db, agent, kind, targetMachineId, waits, accounts);
   if (
     !mission &&
     !contextOverridden &&
@@ -2032,7 +2198,7 @@ export async function resolveBrain(
     chain.followPrimary &&
     agent.ownerUserId
   ) {
-    const primary = await primaryQueueAccount(deps.db, agent.orgId, agent.ownerUserId, targetMachineId).catch(
+    const primary = await primaryQueueAccount(deps.db, agent.orgId, agent.ownerUserId, targetMachineId, accounts).catch(
       () => undefined,
     );
     const rightHandAllowed =
@@ -2061,6 +2227,7 @@ export async function resolveBrain(
           undefined,
           model,
           { origin, waits, agentId: agent.id, chain, ...(isRightHand(agent) ? {} : { agentOwner: agent.ownerUserId }) },
+          accounts,
         ).catch(() => undefined)
       : undefined;
   if (instead) {
@@ -2070,7 +2237,7 @@ export async function resolveBrain(
     account = instead.account;
   }
   const accountState = targetMachineId
-    ? await storedPlanAccountState(deps.db, agent.orgId, targetMachineId, kind, account?.id).catch(() => ({
+    ? await storedPlanAccountState(deps.db, agent.orgId, targetMachineId, kind, account?.id, accounts).catch(() => ({
         usage: null,
         accountRole: "queue",
         policy: null,
@@ -2118,7 +2285,7 @@ export async function resolveBrain(
           status,
           nowMs,
           account,
-          targetMachineId ? await planThinksFor(deps.db, agent, targetMachineId, account) : true,
+          targetMachineId ? await planThinksFor(deps.db, agent, targetMachineId, account, accounts) : true,
           usage,
           // "Automático" runs another model where the one it maps to is held (`autoPlanModel`).
           checkedModel,
