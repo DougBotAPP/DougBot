@@ -2,7 +2,7 @@ import { timecode } from "@dougbot/client";
 import { Button, Dialog, DialogBody, DialogFooter, Field, Icon, Input, Locked, Textarea } from "@dougbot/ui";
 import type { StudioAction, StudioBoard, StudioProject, StudioScene } from "@dougbot/ui/app-api";
 import { storyboardFrames } from "@dougbot/ui/studio-frames";
-import { useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useApi } from "@/api/context";
 import { useOrg } from "@/components/org-context";
 import { useStoryFrames } from "@/components/video-review/StoryFrames";
@@ -24,7 +24,7 @@ function assetOf(project: StudioProject, scene: StudioScene, index: number) {
   return scene.sourceIndex !== undefined ? project.input.sources[scene.sourceIndex] : project.clips[index];
 }
 
-function Thumbnail({ id }: { id: string | undefined }) {
+const Thumbnail = memo(function Thumbnail({ id }: { id: string | undefined }) {
   const { org } = useOrg();
   const api = useApi();
   const [failed, setFailed] = useState(false);
@@ -38,7 +38,66 @@ function Thumbnail({ id }: { id: string | undefined }) {
   ) : (
     <Icon name="frame" size={20} />
   );
-}
+});
+
+const SceneTile = memo(function SceneTile({
+  index,
+  shot,
+  thumbId,
+  frameSrc,
+  frameTime,
+  chosen,
+  isLocked,
+  changed,
+  credit,
+  pt,
+  onJump,
+}: {
+  index: number;
+  shot: StudioScene;
+  thumbId: string | undefined;
+  frameSrc: string | undefined;
+  frameTime: number | undefined;
+  chosen: boolean;
+  isLocked: boolean;
+  changed: boolean;
+  credit: number | null;
+  pt: boolean;
+  onJump: (index: number) => void;
+}) {
+  return (
+    <li>
+      <button
+        type="button"
+        className="vs-shot"
+        aria-pressed={chosen}
+        aria-label={`${pt ? "Cena" : "Scene"} ${index + 1} · ${shot.label}`}
+        aria-describedby={`vs-price-${index}`}
+        onClick={() => onJump(index)}
+      >
+        <span className="vs-frame">
+          <Thumbnail id={thumbId} key={thumbId} />
+          {frameSrc !== undefined && frameTime !== undefined && (
+            <canvas
+              key={`${frameSrc}#${frameTime}`}
+              data-src={frameSrc}
+              data-time={frameTime}
+              width={280}
+              height={158}
+            />
+          )}
+          <span className="vs-marker">{String(index + 1).padStart(2, "0")}</span>
+          {isLocked ? <Icon name="lock" /> : changed ? <Icon name="edit" /> : null}
+        </span>
+        <span className="vs-shot-label">{shot.label}</span>
+        <span id={`vs-price-${index}`} className="small muted">
+          {timecode(duration(shot) * 1000)}
+          {credit !== null && ` · ${creditsLabel(credit, pt)}`}
+        </span>
+      </button>
+    </li>
+  );
+});
 
 export function BoardEditor({ project, board, dirty, busy, pt, edit, act, canEdit }: Props) {
   const api = useApi();
@@ -47,16 +106,28 @@ export function BoardEditor({ project, board, dirty, busy, pt, edit, act, canEdi
   const [selected, setSelected] = useState(0);
   const [confirm, setConfirm] = useState<{ revision: number; action: StudioAction }>();
   const scenes = board.scenes;
-  const previews = storyboardFrames(project, board);
+  const previews = useMemo(() => storyboardFrames(project, board), [project, board]);
   const at = Math.min(selected, scenes.length - 1);
   const scene = scenes[at];
-  const framesAt = scenes.map((s) => {
-    const id = s.sourceIndex === undefined ? null : project.input.sources[s.sourceIndex];
-    if (!id) return null;
-    const time = (s.startMs ?? 0) + Math.min(500, Math.round(duration(s) * 500));
-    return { src: api.artifacts.fileUrl(org.id, id), time };
-  });
-  useStoryFrames(strip, project.input.sources.length ? JSON.stringify(framesAt) : "");
+  const framesAt = useMemo(
+    () =>
+      scenes.map((s) => {
+        const id = s.sourceIndex === undefined ? null : project.input.sources[s.sourceIndex];
+        if (!id) return null;
+        const time = (s.startMs ?? 0) + Math.min(500, Math.round(duration(s) * 500));
+        return { src: api.artifacts.fileUrl(org.id, id), time };
+      }),
+    [api, org.id, project.input.sources, scenes],
+  );
+  const framesKey = useMemo(
+    () => (project.input.sources.length ? JSON.stringify(framesAt) : ""),
+    [framesAt, project.input.sources.length],
+  );
+  useStoryFrames(strip, framesKey);
+  const jump = useCallback((to: number) => {
+    setSelected(to);
+    strip.current?.children[to]?.scrollIntoView?.({ inline: "nearest", block: "nearest" });
+  }, []);
   useEffect(() => {
     const rail = strip.current;
     if (!rail || typeof ResizeObserver === "undefined") return;
@@ -85,10 +156,6 @@ export function BoardEditor({ project, board, dirty, busy, pt, edit, act, canEdi
   const generated = !project.input.sources.length;
   const patch = (delta: Partial<StudioScene>) => {
     if (!frozen) edit({ ...board, scenes: scenes.map((item, index) => (index === at ? { ...item, ...delta } : item)) });
-  };
-  const jump = (to: number) => {
-    setSelected(to);
-    strip.current?.children[to]?.scrollIntoView?.({ inline: "nearest", block: "nearest" });
   };
   const move = (to: number) => {
     const next = scenes.slice();
@@ -171,43 +238,26 @@ export function BoardEditor({ project, board, dirty, busy, pt, edit, act, canEdi
       </details>
       <ol ref={strip} className="vs-strip" aria-label={pt ? "Cenas do vídeo" : "Video scenes"}>
         {scenes.map((shot, index) => {
-          const id = assetOf(project, shot, index) ?? previews?.[index] ?? project.input.referenceId;
+          const thumbId = assetOf(project, shot, index) ?? previews?.[index] ?? project.input.referenceId;
           const frame = framesAt[index];
-          const chosen = at === index;
-          const credit = project.prices?.[index]?.credits ?? 0;
-          const changed = dirty && !sameScene(shot, project.board?.scenes[index]);
+          const savedShot = project.board?.scenes[index];
+          const changed = dirty && shot !== savedShot && !sameScene(shot, savedShot);
           return (
-            // biome-ignore lint/suspicious/noArrayIndexKey: slots own approvals, clips and prices by position.
-            <li key={index}>
-              <button
-                type="button"
-                className="vs-shot"
-                aria-pressed={chosen}
-                aria-label={`${pt ? "Cena" : "Scene"} ${index + 1} · ${shot.label}`}
-                aria-describedby={`vs-price-${index}`}
-                onClick={() => jump(index)}
-              >
-                <span className="vs-frame">
-                  <Thumbnail id={id} key={id} />
-                  {frame && (
-                    <canvas
-                      key={`${frame.src}#${frame.time}`}
-                      data-src={frame.src}
-                      data-time={frame.time}
-                      width={280}
-                      height={158}
-                    />
-                  )}
-                  <span className="vs-marker">{String(index + 1).padStart(2, "0")}</span>
-                  {locked(project, index) ? <Icon name="lock" /> : changed ? <Icon name="edit" /> : null}
-                </span>
-                <span className="vs-shot-label">{shot.label}</span>
-                <span id={`vs-price-${index}`} className="small muted">
-                  {timecode(duration(shot) * 1000)}
-                  {credits !== null && ` · ${creditsLabel(credit, pt)}`}
-                </span>
-              </button>
-            </li>
+            <SceneTile
+              // biome-ignore lint/suspicious/noArrayIndexKey: slots own approvals, clips and prices by position.
+              key={index}
+              index={index}
+              shot={shot}
+              thumbId={thumbId}
+              frameSrc={frame?.src}
+              frameTime={frame?.time}
+              chosen={at === index}
+              isLocked={locked(project, index)}
+              changed={changed}
+              credit={credits !== null ? (project.prices?.[index]?.credits ?? 0) : null}
+              pt={pt}
+              onJump={jump}
+            />
           );
         })}
       </ol>

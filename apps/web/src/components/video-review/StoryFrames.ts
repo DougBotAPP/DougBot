@@ -1,36 +1,70 @@
-import { type RefObject, useEffect } from "react";
+import { type RefObject, useEffect, useRef } from "react";
+
+/** Prefer a queued tile matching the decoder's loaded source to avoid repeated metadata teardown on multi-source cuts. */
+export function pickNextCanvas(pending: Set<HTMLCanvasElement>, currentUrl: string): HTMLCanvasElement | undefined {
+  if (currentUrl) {
+    for (const canvas of pending) {
+      if (canvas.dataset.src === currentUrl) return canvas;
+    }
+  }
+  return pending.values().next().value;
+}
 
 /** One muted decoder for the visible strip, independent of the playhead. Seek serially and discard stale work. */
 export function useStoryFrames(root: RefObject<HTMLElement | null>, sources: string) {
+  const decoder = useRef<{ video: HTMLVideoElement; url: string } | null>(null);
+
+  useEffect(
+    () => () => {
+      const active = decoder.current;
+      if (!active) return;
+      decoder.current = null;
+      active.video.onloadedmetadata = active.video.onseeked = active.video.onerror = null;
+      if (active.url) {
+        active.video.removeAttribute("src");
+        active.video.load();
+      }
+    },
+    [],
+  );
+
   useEffect(() => {
     const rail = root.current;
-    if (!rail || typeof IntersectionObserver === "undefined") return;
+    if (!rail || !sources || typeof IntersectionObserver === "undefined") return;
     const pending = new Set<HTMLCanvasElement>();
-    const video = document.createElement("video");
-    video.muted = true;
-    video.playsInline = true;
-    video.preload = "metadata";
+    let state = decoder.current;
+    if (!state) {
+      const video = document.createElement("video");
+      video.muted = true;
+      video.playsInline = true;
+      video.preload = "metadata";
+      state = { video, url: "" };
+      decoder.current = state;
+    }
+    const { video } = state;
+    const activeState = state;
     let current: HTMLCanvasElement | undefined;
-    let url = "";
     let timer: number;
     const next = () => {
       if (current) return;
-      current = pending.values().next().value;
+      current = pickNextCanvas(pending, video.error ? "" : activeState.url);
       if (!current) return;
       pending.delete(current);
       const source = current.dataset.src;
       timer = window.setTimeout(() => {
         // Abort the outstanding seek before recycling this decoder for the next tile.
-        url = "";
+        activeState.url = "";
         video.removeAttribute("src");
         video.load();
         finish();
       }, 8000);
       if (!source) return finish();
-      if (source !== url || video.error) {
-        url = source;
+      if (source !== activeState.url || video.error) {
+        activeState.url = source;
         video.src = source;
-      } else seek();
+      } else if (video.readyState >= 1 && Number.isFinite(video.duration)) {
+        seek();
+      }
     };
     function finish() {
       window.clearTimeout(timer);
@@ -40,14 +74,8 @@ export function useStoryFrames(root: RefObject<HTMLElement | null>, sources: str
     function target() {
       return Math.max(0, Math.min(video.duration - 0.01, Number(current?.dataset.time) / 1000));
     }
-    function seek() {
-      if (!current || !Number.isFinite(video.duration)) return finish();
-      video.currentTime = target();
-    }
-    video.onloadedmetadata = seek;
-    video.onerror = finish;
-    video.onseeked = () => {
-      if (!current || video.seeking || Math.abs(video.currentTime - target()) > 0.01) return;
+    function draw() {
+      if (!current) return;
       const ctx = current.getContext("2d");
       if (ctx && video.videoWidth && video.videoHeight) {
         const scale = Math.max(current.width / video.videoWidth, current.height / video.videoHeight);
@@ -58,6 +86,30 @@ export function useStoryFrames(root: RefObject<HTMLElement | null>, sources: str
         observer.unobserve(current);
       }
       finish();
+    }
+    function seek() {
+      if (!current || !Number.isFinite(video.duration)) return finish();
+      const to = target();
+      if (
+        video.readyState >= 2 &&
+        !video.seeking &&
+        video.videoWidth &&
+        video.videoHeight &&
+        Math.abs(video.currentTime - to) <= 0.01
+      ) {
+        draw();
+        return;
+      }
+      video.currentTime = to;
+    }
+    video.onloadedmetadata = seek;
+    video.onerror = () => {
+      activeState.url = "";
+      finish();
+    };
+    video.onseeked = () => {
+      if (!current || video.seeking || Math.abs(video.currentTime - target()) > 0.01) return;
+      draw();
     };
     const observer = new IntersectionObserver(
       (entries) => {
@@ -71,18 +123,13 @@ export function useStoryFrames(root: RefObject<HTMLElement | null>, sources: str
       { root: rail, rootMargin: "0px 120px" },
     );
     // The effect follows the ordered source/time list, independent of playback, approvals and notes.
-    if (sources)
-      for (const canvas of rail.querySelectorAll<HTMLCanvasElement>("canvas[data-src]")) observer.observe(canvas);
+    for (const canvas of rail.querySelectorAll<HTMLCanvasElement>("canvas[data-src]")) observer.observe(canvas);
     return () => {
       observer.disconnect();
       window.clearTimeout(timer);
       pending.clear();
       current = undefined;
       video.onloadedmetadata = video.onseeked = video.onerror = null;
-      if (url) {
-        video.removeAttribute("src");
-        video.load();
-      }
     };
   }, [root, sources]);
 }

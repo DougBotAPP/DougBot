@@ -1,8 +1,19 @@
-import { type ReviewScene, timecode, type VideoReviewNote } from "@dougbot/client";
+import { type ReviewScene, type ReviewWords, timecode, type VideoReviewNote } from "@dougbot/client";
 import { useCommentSteps } from "@dougbot/client/lib/review-comments";
 import { useEventListener } from "expo";
-import { useVideoPlayer, VideoView } from "expo-video";
-import { type ComponentRef, type MutableRefObject, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { useVideoPlayer, type VideoPlayer, VideoView } from "expo-video";
+import {
+  type ComponentRef,
+  type MutableRefObject,
+  memo,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { ActivityIndicator, type GestureResponderEvent, Platform, Pressable, StyleSheet, View } from "react-native";
 import { Button, Icon, IconButton, Text } from "@/ui";
 import { usePane } from "@/ui/pane";
@@ -18,6 +29,33 @@ import type { FramePoint } from "./scene-logic";
 /** How many times a failed load is tried again on its own before the error shows, and the wait before each. */
 const AUTO_RETRIES = 2;
 const RETRY_DELAY_MS = 1500;
+const EMPTY_NOTES: VideoReviewNote[] = [];
+const noopSubscribe = () => () => {};
+
+/** Isolates 10Hz playback clock ticks to the progress/clock/overlay leaves so static controls & gestures stay idle. */
+class PlayheadClock {
+  value = 0;
+  private listeners = new Set<() => void>();
+  subscribe = (listener: () => void) => {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  };
+  set(next: number) {
+    if (this.value === next) return;
+    this.value = next;
+    for (const listener of this.listeners) listener();
+  }
+}
+
+function useClockMs(clock: PlayheadClock, active = true) {
+  return useSyncExternalStore(
+    active ? clock.subscribe : noopSubscribe,
+    () => (active ? clock.value : 0),
+    () => 0,
+  );
+}
 
 /** Where a tap on the picture asks for a note: the moment and the point on the picture. */
 export interface PicturePoint extends FramePoint {
@@ -80,7 +118,7 @@ export function ReviewStage({
     p.loop = false;
   });
   const [loop, setLoop] = useState(false);
-  const [ms, setMs] = useState(0);
+  const [playhead] = useState(() => new PlayheadClock());
   const [duration, setDuration] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -88,6 +126,14 @@ export function ReviewStage({
   const view = useRef<VideoView>(null);
   const container = useRef<ComponentRef<typeof View>>(null);
   const [aspect, setAspect] = useState(9 / 16);
+  const durationRef = useRef(duration);
+  durationRef.current = duration;
+  const onTimeRef = useRef(onTime);
+  onTimeRef.current = onTime;
+  const onPointRef = useRef(onPoint);
+  onPointRef.current = onPoint;
+  const studioRef = useRef(studio);
+  studioRef.current = studio;
 
   useEventListener(player, "playingChange", ({ isPlaying }) => setPlaying(isPlaying));
   // A load that fails (a dropped connection, the server restarting) is tried again on its own a couple of times
@@ -123,8 +169,8 @@ export function ReviewStage({
       seek(scene.startMs);
       return;
     }
-    setMs(currentTime * 1000);
-    onTime?.(currentTime * 1000);
+    playhead.set(currentTime * 1000);
+    onTimeRef.current?.(currentTime * 1000);
   });
   useEventListener(player, "playToEnd", () => {
     if (loop && scene) {
@@ -139,7 +185,7 @@ export function ReviewStage({
     onDuration(Math.round(d * 1000));
     if (startMs > 0) {
       player.currentTime = startMs / 1000;
-      setMs(startMs);
+      playhead.set(startMs);
     }
     if (size && size.width > 0 && size.height > 0) setAspect(size.width / size.height);
   };
@@ -152,38 +198,73 @@ export function ReviewStage({
     if (element) loaded(element.duration, { width: element.videoWidth, height: element.videoHeight });
   };
 
-  const seek = (to: number) => {
-    const end = duration > 0 ? duration : Number.POSITIVE_INFINITY;
-    const at = Math.max(0, Math.min(end, to));
-    player.currentTime = at / 1000;
-    setMs(at);
-    onTime?.(at);
-  };
-  const jump = (at: number) => {
-    player.pause();
-    seek(at);
-  };
-  const comments = useCommentSteps(notes, version, ms, jump, w);
+  const seek = useCallback(
+    (to: number) => {
+      const end = durationRef.current > 0 ? durationRef.current : Number.POSITIVE_INFINITY;
+      const at = Math.max(0, Math.min(end, to));
+      player.currentTime = at / 1000;
+      playhead.set(at);
+      onTimeRef.current?.(at);
+    },
+    [playhead, player],
+  );
+  const jump = useCallback(
+    (at: number) => {
+      player.pause();
+      seek(at);
+    },
+    [player, seek],
+  );
+  const seekNoteRef = useRef<(note: VideoReviewNote | undefined) => void>((note) => {
+    if (note && note.atMs !== null) jump(note.atMs);
+  });
   useEffect(() => {
     controls.current = {
-      seekNote: comments.go,
+      seekNote: (note) => seekNoteRef.current(note),
       jump,
       pause: () => player.pause(),
       now: () => player.currentTime * 1000,
     };
-  });
-  useEffect(
-    () => () => {
+    return () => {
       controls.current = null;
-    },
-    [controls],
-  );
+    };
+  }, [controls, jump, player]);
 
-  const box = pictureBox(
-    aspect,
-    Math.min(screen.width - 32, maxWidth ?? screen.width),
-    Math.round(screen.height * (studio ? 0.4 : 0.56)),
+  const box = useMemo(
+    () =>
+      pictureBox(
+        aspect,
+        Math.min(screen.width - 32, maxWidth ?? screen.width),
+        Math.round(screen.height * (studio ? 0.4 : 0.56)),
+      ),
+    [aspect, maxWidth, screen.height, screen.width, studio],
   );
+  const marks = useMemo(
+    () => (duration > 0 ? notes.filter((n) => n.atMs !== null).map((n) => (n.atMs ?? 0) / duration) : []),
+    [notes, duration],
+  );
+  const timelineScene = useMemo(
+    () => (scene && duration > 0 ? { from: scene.startMs / duration, to: scene.endMs / duration } : undefined),
+    [scene, duration],
+  );
+  const pauseMark = useCallback(() => player.pause(), [player]);
+  const onMark = useCallback(
+    (point: FramePoint) => onPointRef.current?.({ ...point, atMs: Math.round(player.currentTime * 1000) }),
+    [player],
+  );
+  const onTimelineSeek = useCallback(
+    (f: number) => {
+      const target = f * durationRef.current;
+      if (studioRef.current) jump(target);
+      else seek(target);
+    },
+    [jump, seek],
+  );
+  const enterFullscreen = useMemo(
+    () => (Platform.OS === "web" ? undefined : () => void view.current?.enterFullscreen().catch(showError)),
+    [showError],
+  );
+  const toggleLoop = useMemo(() => (scene ? () => setLoop((value) => !value) : undefined), [scene]);
   const onPicture = (e: GestureResponderEvent) => {
     if (failed) return;
     tapHaptic();
@@ -201,7 +282,6 @@ export function ReviewStage({
     seek(player.currentTime * 1000 + by);
   };
   const frame = 1000 / REVIEW_FPS;
-  const rings = ringsAt(notes, ms);
 
   return (
     <View style={[styles.wrap, studio && { gap: 4 }]}>
@@ -217,11 +297,7 @@ export function ReviewStage({
           style={[StyleSheet.absoluteFill, { width: box.width, height: box.height }]}
         />
         {studio && onPoint && !failed ? (
-          <StudioMark
-            box={box}
-            pause={() => player.pause()}
-            mark={(point) => onPoint({ ...point, atMs: Math.round(player.currentTime * 1000) })}
-          />
+          <StudioMark box={box} pause={pauseMark} mark={onMark} />
         ) : (
           <Pressable
             style={StyleSheet.absoluteFill}
@@ -230,18 +306,7 @@ export function ReviewStage({
             accessibilityLabel={onPoint ? w.tapHint : w.pause}
           />
         )}
-        {rings.map((n) =>
-          studio && n.areaWidth && n.areaHeight ? (
-            <StudioArea
-              key={n.id}
-              point={{ x: n.x ?? 0, y: n.y ?? 0, areaWidth: n.areaWidth, areaHeight: n.areaHeight }}
-              box={box}
-              color="#fff"
-            />
-          ) : (
-            <Ring key={n.id} x={(n.x ?? 0) * box.width} y={(n.y ?? 0) * box.height} color="#fff" />
-          ),
-        )}
+        <StageRings clock={playhead} notes={notes} studio={studio} box={box} />
         {draft ? (
           studio && draft.areaWidth && draft.areaHeight ? (
             <StudioArea box={box} color={c.green} point={draft} />
@@ -273,12 +338,13 @@ export function ReviewStage({
         ) : null}
       </View>
 
-      <Timeline
-        value={duration > 0 ? ms / duration : 0}
-        marks={duration > 0 ? notes.filter((n) => n.atMs !== null).map((n) => (n.atMs ?? 0) / duration) : []}
+      <StageTimeline
+        clock={playhead}
+        duration={duration}
+        marks={marks}
         label={w.scrub}
-        scene={scene && duration > 0 ? { from: scene.startMs / duration, to: scene.endMs / duration } : undefined}
-        onSeek={(f) => (studio ? jump(f * duration) : seek(f * duration))}
+        scene={timelineScene}
+        onSeek={onTimelineSeek}
       />
 
       <View style={[styles.controls, studio && { gap: screen.width < 340 ? 6 : 12 }]}>
@@ -289,7 +355,7 @@ export function ReviewStage({
             tapHaptic();
             if (player.playing) player.pause();
             else {
-              if (duration > 0 && ms >= duration - 50) seek(loop && scene ? scene.startMs : 0);
+              if (duration > 0 && playhead.value >= duration - 50) seek(loop && scene ? scene.startMs : 0);
               player.play();
             }
           }}
@@ -304,51 +370,174 @@ export function ReviewStage({
       </View>
       {studio ? (
         <>
-          <StudioTransport
-            full={Platform.OS === "web" ? undefined : () => void view.current?.enterFullscreen().catch(showError)}
+          <StageStudioTransport
+            clock={playhead}
+            full={enterFullscreen}
             player={player}
-            ms={ms}
             duration={duration}
             loop={loop}
-            toggle={scene ? () => setLoop((value) => !value) : undefined}
+            toggle={toggleLoop}
           />
           <StudioPlayer.Provider value={player}>{children}</StudioPlayer.Provider>
         </>
       ) : (
         <>
-          <Text variant="footnote" tone="muted" style={styles.clock}>
-            {`${timecode(ms)} / ${duration > 0 ? timecode(duration) : "–"}`}
-          </Text>
+          <StageClock clock={playhead} duration={duration} />
           {children}
         </>
       )}
-      {comments.count > 0 && !failed && (
-        <View style={styles.comments}>
-          <View style={styles.steps}>
-            <Text variant="subhead" style={styles.count} accessibilityLiveRegion="polite">
-              {comments.label}
-            </Text>
-            <IconButton
-              small
-              icon="left"
-              label={w.previousComment}
-              disabled={!comments.previous}
-              onPress={() => comments.go(comments.previous)}
-            />
-            <IconButton
-              small
-              icon="right"
-              label={w.nextComment}
-              disabled={!comments.next}
-              onPress={() => comments.go(comments.next)}
-            />
-          </View>
-          {comments.text ? <Text variant="subhead">{comments.text}</Text> : null}
-        </View>
-      )}
+      <StageComments
+        clock={playhead}
+        notes={notes}
+        version={version}
+        jump={jump}
+        w={w}
+        failed={failed}
+        seekNoteRef={seekNoteRef}
+      />
     </View>
   );
 }
+
+const StageRings = memo(function StageRings({
+  clock,
+  notes,
+  studio,
+  box,
+}: {
+  clock: PlayheadClock;
+  notes: VideoReviewNote[];
+  studio: boolean;
+  box: { width: number; height: number };
+}) {
+  const hasPinned = useMemo(() => notes.some((n) => n.atMs !== null && n.x !== null && n.y !== null), [notes]);
+  const [rings, setRings] = useState<VideoReviewNote[]>(() => (hasPinned ? ringsAt(notes, clock.value) : EMPTY_NOTES));
+  useEffect(() => {
+    if (!hasPinned) {
+      setRings(EMPTY_NOTES);
+      return;
+    }
+    const update = () => {
+      const next = ringsAt(notes, clock.value);
+      setRings((prev) => (prev.length === next.length && prev.every((item, i) => item === next[i]) ? prev : next));
+    };
+    update();
+    return clock.subscribe(update);
+  }, [clock, hasPinned, notes]);
+  return (
+    <>
+      {rings.map((n) =>
+        studio && n.areaWidth && n.areaHeight ? (
+          <StudioArea
+            key={n.id}
+            point={{ x: n.x ?? 0, y: n.y ?? 0, areaWidth: n.areaWidth, areaHeight: n.areaHeight }}
+            box={box}
+            color="#fff"
+          />
+        ) : (
+          <Ring key={n.id} x={(n.x ?? 0) * box.width} y={(n.y ?? 0) * box.height} color="#fff" />
+        ),
+      )}
+    </>
+  );
+});
+
+const StageTimeline = memo(function StageTimeline({
+  clock,
+  duration,
+  marks,
+  label,
+  scene,
+  onSeek,
+}: {
+  clock: PlayheadClock;
+  duration: number;
+  marks: number[];
+  label: string;
+  scene?: { from: number; to: number };
+  onSeek: (fraction: number) => void;
+}) {
+  const ms = useClockMs(clock);
+  return (
+    <Timeline value={duration > 0 ? ms / duration : 0} marks={marks} label={label} scene={scene} onSeek={onSeek} />
+  );
+});
+
+const StageClock = memo(function StageClock({ clock, duration }: { clock: PlayheadClock; duration: number }) {
+  const ms = useClockMs(clock);
+  return (
+    <Text variant="footnote" tone="muted" style={styles.clock}>
+      {`${timecode(ms)} / ${duration > 0 ? timecode(duration) : "–"}`}
+    </Text>
+  );
+});
+
+const StageStudioTransport = memo(function StageStudioTransport({
+  clock,
+  full,
+  player,
+  duration,
+  loop,
+  toggle,
+}: {
+  clock: PlayheadClock;
+  full?: () => void;
+  player: VideoPlayer;
+  duration: number;
+  loop: boolean;
+  toggle?: () => void;
+}) {
+  const ms = useClockMs(clock);
+  return <StudioTransport full={full} player={player} ms={ms} duration={duration} loop={loop} toggle={toggle} />;
+});
+
+const StageComments = memo(function StageComments({
+  clock,
+  notes,
+  version,
+  jump,
+  w,
+  failed,
+  seekNoteRef,
+}: {
+  clock: PlayheadClock;
+  notes: VideoReviewNote[];
+  version: number;
+  jump: (ms: number) => void;
+  w: ReviewWords;
+  failed: boolean;
+  seekNoteRef: MutableRefObject<(note: VideoReviewNote | undefined) => void>;
+}) {
+  const hasTimed = useMemo(() => notes.some((n) => n.version === version && n.atMs !== null), [notes, version]);
+  const ms = useClockMs(clock, hasTimed);
+  const comments = useCommentSteps(notes, version, ms, jump, w);
+  seekNoteRef.current = comments.go;
+  if (comments.count === 0 || failed) return null;
+  return (
+    <View style={styles.comments}>
+      <View style={styles.steps}>
+        <Text variant="subhead" style={styles.count} accessibilityLiveRegion="polite">
+          {comments.label}
+        </Text>
+        <IconButton
+          small
+          icon="left"
+          label={w.previousComment}
+          disabled={!comments.previous}
+          onPress={() => comments.go(comments.previous)}
+        />
+        <IconButton
+          small
+          icon="right"
+          label={w.nextComment}
+          disabled={!comments.next}
+          onPress={() => comments.go(comments.next)}
+        />
+      </View>
+      {comments.text ? <Text variant="subhead">{comments.text}</Text> : null}
+    </View>
+  );
+});
 
 /** A note's ring on the picture: where the reviewer pointed. */
 function Ring({ x, y, color }: { x: number; y: number; color: string }) {

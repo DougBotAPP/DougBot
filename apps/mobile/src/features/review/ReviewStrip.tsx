@@ -1,7 +1,8 @@
 import type { VideoReviewStatus } from "@dougbot/client";
 import { Image } from "expo-image";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { FlatList, type FlatListInstance, StyleSheet, View } from "react-native";
+import type { VideoThumbnail } from "expo-video";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { FlatList, type FlatListInstance, type LayoutChangeEvent, StyleSheet, View } from "react-native";
 import { Icon, IconButton, PressScale, Text, useTheme } from "@/ui";
 import { SCREEN_X, TOUCH } from "@/ui/rhythm";
 import { pickOne } from "../shared/PickerSheet";
@@ -23,7 +24,108 @@ type Stop = {
 const WIDTH = 116;
 const GAP = 8;
 
-export function ReviewStrip({
+const keyExtractor = (item: Stop) => item.label;
+const getItemLayout = (_: ArrayLike<Stop> | null | undefined, index: number) => ({
+  length: WIDTH,
+  offset: SCREEN_X + (WIDTH + GAP) * index,
+  index,
+});
+
+const StopTile = memo(function StopTile({
+  item,
+  index,
+  selected,
+  disabled,
+  film,
+  planning,
+  frame,
+  status,
+  countLabel,
+  onPick,
+}: {
+  item: Stop;
+  index: number;
+  selected: boolean;
+  disabled: boolean;
+  film: boolean;
+  planning: boolean;
+  frame: VideoThumbnail | undefined;
+  status: string;
+  countLabel: string;
+  onPick: (index: number) => void;
+}) {
+  const { colors: c, radius } = useTheme();
+  const picture = useMemo(() => (item.image ? ownSource(item.image, item.image) : frame), [item.image, frame]);
+  const handlePress = useCallback(() => onPick(index), [onPick, index]);
+  return (
+    <PressScale
+      accessibilityRole="button"
+      accessibilityLabel={[item.label, item.title, item.time, planning ? "" : status, countLabel]
+        .filter(Boolean)
+        .join(", ")}
+      accessibilityState={{ selected, disabled }}
+      disabled={disabled}
+      onPress={handlePress}
+      style={[
+        styles.stop,
+        {
+          backgroundColor: selected ? c.chosen : c.plate,
+          borderColor: selected ? c.greenText : "transparent",
+          borderRadius: radius.btn,
+        },
+      ]}
+      contentStyle={styles.content}
+    >
+      {film ? null : (
+        <View style={[styles.thumb, { backgroundColor: c.sunken }]}>
+          {picture ? (
+            <Image
+              source={picture}
+              contentFit="cover"
+              style={StyleSheet.absoluteFill}
+              recyclingKey={item.image ?? String(item.seconds)}
+            />
+          ) : (
+            <Icon name={planning ? "layers" : "play"} size={20} color={c.muted} />
+          )}
+          {item.time ? (
+            <View style={styles.timestamp}>
+              <Text variant="caption" style={[styles.time, { color: "#fff" }]}>
+                {item.time}
+              </Text>
+            </View>
+          ) : null}
+          {item.status === "approved" ? (
+            <View style={[styles.approved, { backgroundColor: c.green }]}>
+              <Icon name="check" size={14} color={c.greenInk} />
+            </View>
+          ) : null}
+        </View>
+      )}
+      <View style={styles.line}>
+        {film ? <Icon name={item.status ? statusIcon(item.status) : "clock"} size={14} color={c.muted} /> : null}
+        <Text variant="caption" tone={disabled ? "muted" : "ink"} style={styles.bold}>
+          {item.label}
+        </Text>
+        {film ? (
+          <Text variant="caption" tone="muted">
+            {status}
+          </Text>
+        ) : null}
+        {item.count > 0 ? (
+          <>
+            <Icon name="comment" size={12} color={c.muted} />
+            <Text variant="caption" tone="muted">
+              {item.count}
+            </Text>
+          </>
+        ) : null}
+      </View>
+    </PressScale>
+  );
+});
+
+export const ReviewStrip = memo(function ReviewStrip({
   film = false,
   planning = false,
   onEdit,
@@ -44,30 +146,57 @@ export function ReviewStrip({
 }) {
   const w = useReviewWords();
   const s = w.studio;
-  const { colors: c, radius, reducedMotion } = useTheme();
+  const { reducedMotion } = useTheme();
   const row = useRef<FlatListInstance>(null);
   const [width, setWidth] = useState(0);
   const [visible, setVisible] = useState<number[]>([]);
   const observe = useCallback(({ viewableItems }: { viewableItems: ReadonlyArray<{ index?: number | null }> }) => {
     setVisible(viewableItems.flatMap((item) => (item.index == null ? [] : [item.index])));
   }, []);
+  const onLayout = useCallback((e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width), []);
   const timeKey = visible.flatMap((i) => (items[i]?.seconds === undefined ? [] : [items[i].seconds])).join(",");
   const times = useMemo(() => (timeKey ? timeKey.split(",").map(Number) : []), [timeKey]);
   const frames = useStudioThumbnails(times);
-  const done = items.filter((item) => item.status === "approved").length;
+  const done = useMemo(() => items.filter((item) => item.status === "approved").length, [items]);
   const progress = film ? s.partsProgress : s.progress;
-  const state = {
-    approved: film ? s.donePart : s.done,
-    changes: s.adjust,
-    in_review: s.review,
-    archived: s.unavailable,
-  };
+  const state = useMemo(
+    () => ({
+      approved: film ? s.donePart : s.done,
+      changes: s.adjust,
+      in_review: s.review,
+      archived: s.unavailable,
+    }),
+    [film, s.adjust, s.done, s.donePart, s.review, s.unavailable],
+  );
   const available = (i: number) => !!items[i]?.status && items[i]?.status !== "archived";
   useEffect(() => {
     if (width > 0 && active >= 0 && active < items.length) {
       row.current?.scrollToIndex({ index: active, viewPosition: 0.5, animated: !reducedMotion });
     }
   }, [active, items.length, reducedMotion, width]);
+  const renderItem = useCallback(
+    ({ item, index }: { item: Stop; index: number }) => {
+      const disabled = !item.status || item.status === "archived";
+      const status =
+        item.status === "in_review" && item.count ? s.noted : item.status ? state[item.status] : s.unavailable;
+      const countLabel = item.count > 0 ? w.notesOpen(item.count) : "";
+      return (
+        <StopTile
+          item={item}
+          index={index}
+          selected={index === active}
+          disabled={disabled}
+          film={film}
+          planning={planning}
+          frame={item.seconds === undefined ? undefined : frames.get(item.seconds)}
+          status={status}
+          countLabel={countLabel}
+          onPick={onPick}
+        />
+      );
+    },
+    [active, film, frames, onPick, planning, s.noted, s.unavailable, state, w],
+  );
   async function browse() {
     beforeBrowse?.();
     const key = await pickOne({
@@ -131,98 +260,19 @@ export function ReviewStrip({
         snapToInterval={WIDTH + GAP}
         decelerationRate="fast"
         directionalLockEnabled
-        onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
+        onLayout={onLayout}
         windowSize={5}
         showsHorizontalScrollIndicator={false}
         style={styles.row}
         contentContainerStyle={styles.items}
         data={items}
-        keyExtractor={(item) => item.label}
-        getItemLayout={(_, index) => ({ length: WIDTH, offset: SCREEN_X + (WIDTH + GAP) * index, index })}
-        renderItem={({ item, index }) => {
-          const picture = item.image
-            ? ownSource(item.image, item.image)
-            : item.seconds === undefined
-              ? undefined
-              : frames.get(item.seconds);
-          const selected = index === active;
-          const disabled = !available(index);
-          const status =
-            item.status === "in_review" && item.count ? s.noted : item.status ? state[item.status] : s.unavailable;
-          const count = item.count > 0 ? w.notesOpen(item.count) : "";
-          return (
-            <PressScale
-              accessibilityRole="button"
-              accessibilityLabel={[item.label, item.title, item.time, planning ? "" : status, count]
-                .filter(Boolean)
-                .join(", ")}
-              accessibilityState={{ selected, disabled }}
-              disabled={disabled}
-              onPress={() => onPick(index)}
-              style={[
-                styles.stop,
-                {
-                  backgroundColor: selected ? c.chosen : c.plate,
-                  borderColor: selected ? c.greenText : "transparent",
-                  borderRadius: radius.btn,
-                },
-              ]}
-              contentStyle={styles.content}
-            >
-              {film ? null : (
-                <View style={[styles.thumb, { backgroundColor: c.sunken }]}>
-                  {picture ? (
-                    <Image
-                      source={picture}
-                      contentFit="cover"
-                      style={StyleSheet.absoluteFill}
-                      recyclingKey={item.image ?? String(item.seconds)}
-                    />
-                  ) : (
-                    <Icon name={planning ? "layers" : "play"} size={20} color={c.muted} />
-                  )}
-                  {item.time ? (
-                    <View style={styles.timestamp}>
-                      <Text variant="caption" style={[styles.time, { color: "#fff" }]}>
-                        {item.time}
-                      </Text>
-                    </View>
-                  ) : null}
-                  {item.status === "approved" ? (
-                    <View style={[styles.approved, { backgroundColor: c.green }]}>
-                      <Icon name="check" size={14} color={c.greenInk} />
-                    </View>
-                  ) : null}
-                </View>
-              )}
-              <View style={styles.line}>
-                {film ? (
-                  <Icon name={item.status ? statusIcon(item.status) : "clock"} size={14} color={c.muted} />
-                ) : null}
-                <Text variant="caption" tone={disabled ? "muted" : "ink"} style={styles.bold}>
-                  {item.label}
-                </Text>
-                {film ? (
-                  <Text variant="caption" tone="muted">
-                    {status}
-                  </Text>
-                ) : null}
-                {item.count > 0 ? (
-                  <>
-                    <Icon name="comment" size={12} color={c.muted} />
-                    <Text variant="caption" tone="muted">
-                      {item.count}
-                    </Text>
-                  </>
-                ) : null}
-              </View>
-            </PressScale>
-          );
-        }}
+        keyExtractor={keyExtractor}
+        getItemLayout={getItemLayout}
+        renderItem={renderItem}
       />
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   strip: { alignSelf: "stretch", gap: 8 },

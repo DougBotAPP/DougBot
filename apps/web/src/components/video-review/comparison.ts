@@ -127,17 +127,24 @@ export async function askForComparison({
     end,
     pair.flatMap((v) => v.missingPages ?? []),
   );
-  const pictures: File[] = [];
-  try {
-    for (const n of places) {
-      let sources: Picture[];
-      if (video) {
+  let pictures: File[];
+  if (video) {
+    pictures = [];
+    try {
+      for (const n of places) {
         await Promise.all(players.map((v) => atTime(v, n)));
-        sources = players;
-      } else {
+        pictures.push(await still(players, `${n}ms.jpg`));
+      }
+    } finally {
+      for (const v of players) v.currentTime = Math.min(v.duration, current / 1000);
+    }
+  } else {
+    // Design slides have independent images and canvases: decode & encode all sampled pairs concurrently.
+    const built = await Promise.all(
+      places.map(async (n) => {
         const urls = pair.map((v) => pageImage(api, orgId, review.id, v, n));
-        if (urls.some((url) => !url)) continue;
-        sources = await Promise.all(
+        if (urls.some((url) => !url)) return null;
+        const sources = await Promise.all(
           urls.map(async (url) => {
             const image = new Image();
             image.src = url ?? "";
@@ -145,11 +152,10 @@ export async function askForComparison({
             return image;
           }),
         );
-      }
-      pictures.push(await still(sources, video ? `${n}ms.jpg` : `slide-${n}.jpg`));
-    }
-  } finally {
-    for (const v of players) v.currentTime = Math.min(v.duration, current / 1000);
+        return still(sources, `slide-${n}.jpg`);
+      }),
+    );
+    pictures = built.filter((file): file is File => file !== null);
   }
   if (!pictures.length) throw new Error("No comparable frames");
   // Only fixed words and version numbers go in the person's message. read_artifact encloses every
