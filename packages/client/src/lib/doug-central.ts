@@ -4,13 +4,14 @@ import type {
   DougCentralBriefing,
   DougCentralDecideInput,
   DougCentralDecision,
+  DougCentralDecisionKind,
   DougCentralOverview,
   DougCentralPrefs,
+  DougCentralRisk,
   DougCentralRoute,
   DougCentralSendResult,
   DougCentralWorkspace,
 } from "@dougbot/ui/doug-central";
-import { compareDougCentralDecisions, type DougCentralDecisionKind } from "@dougbot/ui/doug-central";
 
 /**
  * Doug Central (docs/adr/doug-0212-doug-central.md): one person's command center over every workspace they are in,
@@ -120,15 +121,77 @@ export interface MergedDougCentral {
   decisions: (DougCentralDecision & { source: string })[];
 }
 
+const RISK_RANK: Record<DougCentralRisk, number> = { high: 0, medium: 1, low: 2 };
+const riskRank = (risk: DougCentralRisk): number => {
+  const rank = RISK_RANK[risk];
+  return typeof rank === "number" ? rank : -1;
+};
+
+const TIME_CACHE_MAX = 2048;
+const timeCache = new Map<string, number | null>();
+
+function parseDecisionTime(iso: string | null): number | null {
+  if (!iso) return null;
+  const cached = timeCache.get(iso);
+  if (cached !== undefined) return cached;
+  const parsed = Date.parse(iso);
+  const value = Number.isFinite(parsed) ? parsed : null;
+  if (timeCache.size >= TIME_CACHE_MAX) {
+    const oldest = timeCache.keys().next().value;
+    if (oldest !== undefined) timeCache.delete(oldest);
+  }
+  timeCache.set(iso, value);
+  return value;
+}
+
+interface DecoratedDecision {
+  due: number;
+  risk: number;
+  created: number | undefined;
+  key: string;
+  item: DougCentralDecision & { source: string };
+}
+
+function compareDecoratedDecisions(a: DecoratedDecision, b: DecoratedDecision): number {
+  if (a.due !== b.due) return a.due < b.due ? -1 : 1;
+  if (a.risk !== b.risk) return a.risk - b.risk;
+  if (a.item.createdAt !== b.item.createdAt) {
+    if (a.created === undefined) a.created = parseDecisionTime(a.item.createdAt) ?? 0;
+    if (b.created === undefined) b.created = parseDecisionTime(b.item.createdAt) ?? 0;
+    if (a.created !== b.created) return a.created - b.created;
+  }
+  return a.key < b.key ? -1 : a.key > b.key ? 1 : 0;
+}
+
 /**
  * Several accounts' or servers' answers in one view: workspaces in each answer's order, decisions in the one triage
  * order, every key prefixed by its source. Each decision still acts only through the account it came from.
  */
 export function mergeDougCentralOverviews(sources: readonly DougCentralSource[]): MergedDougCentral {
-  const workspaces = sources.flatMap(({ source, overview }) => overview.workspaces.map((w) => ({ ...w, source })));
-  const decisions = sources
-    .flatMap(({ source, overview }) => overview.decisions.map((d) => ({ ...d, source, key: `${source}|${d.key}` })))
-    .sort(compareDougCentralDecisions);
+  const workspaces: (DougCentralWorkspace & { source: string })[] = [];
+  const decorated: DecoratedDecision[] = [];
+  for (const { source, overview } of sources) {
+    for (const w of overview.workspaces) {
+      workspaces.push({ ...w, source });
+    }
+    for (const d of overview.decisions) {
+      const key = `${source}|${d.key}`;
+      decorated.push({
+        due: parseDecisionTime(d.dueAt) ?? Number.POSITIVE_INFINITY,
+        risk: riskRank(d.risk),
+        created: undefined,
+        key,
+        item: { ...d, source, key },
+      });
+    }
+  }
+  if (decorated.length > 1) {
+    decorated.sort(compareDecoratedDecisions);
+  }
+  const decisions: (DougCentralDecision & { source: string })[] = [];
+  for (const entry of decorated) {
+    decisions.push(entry.item);
+  }
   return { workspaces, decisions };
 }
 

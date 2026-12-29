@@ -43,6 +43,12 @@ export interface PrintScan {
   unavailable?: boolean;
 }
 
+export function filterActivePrintMasks(masks: readonly PrintMask[], excluded: readonly number[]): PrintMask[] {
+  if (excluded.length === 0) return masks.slice();
+  const excludedSet = new Set(excluded);
+  return masks.filter((_, index) => !excludedSet.has(index));
+}
+
 export function usePrintReview<Source, Output>(
   source: Source,
   scan: (source: Source, signal: AbortSignal) => Promise<PrintScan>,
@@ -65,7 +71,7 @@ export function usePrintReview<Source, Output>(
   }, [source, scan]);
   useEffect(() => {
     if (!analysis) return;
-    const areas = analysis.masks.filter((_, index) => !excluded.includes(index));
+    const areas = filterActivePrintMasks(analysis.masks, excluded);
     if (!areas.length) return;
     let active = true;
     void render(source, areas)
