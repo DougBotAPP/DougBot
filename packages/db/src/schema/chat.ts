@@ -157,7 +157,9 @@ export const threadReads = pgTable(
 export const channelMembers = pgTable(
   "channel_members",
   {
-    id: uuid().primaryKey().defaultRandom(),
+    id: uuid()
+      .primaryKey()
+      .$defaultFn(() => Bun.randomUUIDv7()),
     orgId: uuid().notNull(),
     channelId: uuid().notNull(),
     userId: text().references(() => users.id, { onDelete: "cascade" }),

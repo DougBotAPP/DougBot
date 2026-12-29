@@ -13,6 +13,7 @@ import {
   inArray,
   isNull,
   lt,
+  messageCreatedAtBounds,
   ne,
   or,
   type SQL,
@@ -435,9 +436,25 @@ function previewFromParams(params: Record<string, unknown>, address: string, ver
  */
 export async function approvalCardThreads(db: Executor, rows: Pick<Approval, "id" | "messageId" | "threadRootId">[]) {
   const ids = [...new Set(rows.flatMap((r) => (r.messageId ? [r.messageId] : [])))];
-  const cards = ids.length
-    ? await db.select({ id: messages.id, threadId: messages.threadId }).from(messages).where(inArray(messages.id, ids))
-    : [];
+  let cards: { id: string; threadId: string | null }[] = [];
+  if (ids.length) {
+    const bounds = messageCreatedAtBounds(ids);
+    cards = await db
+      .select({ id: messages.id, threadId: messages.threadId })
+      .from(messages)
+      .where(and(inArray(messages.id, ids), bounds));
+    if (bounds && cards.length < ids.length) {
+      const found = new Set(cards.map((m) => m.id));
+      const missing = ids.filter((id) => !found.has(id));
+      if (missing.length) {
+        const extra = await db
+          .select({ id: messages.id, threadId: messages.threadId })
+          .from(messages)
+          .where(inArray(messages.id, missing));
+        cards = [...cards, ...extra];
+      }
+    }
+  }
   const threadOf = new Map(cards.map((m) => [m.id, m.threadId]));
   return new Map(
     rows.map((r) => {
@@ -1077,11 +1094,16 @@ export function approvalTarget(params: Record<string, unknown>): string | null {
 export async function supersedeApprovals(tx: Executor, newer: Approval): Promise<Approval[]> {
   const target = approvalTarget(newer.params);
   if (!target || !newer.runId || !newer.messageId || newer.runAt) return [];
-  const [card] = await tx
-    .select({ channelId: messages.channelId, threadId: messages.threadId })
-    .from(messages)
-    .where(and(eq(messages.orgId, newer.orgId), eq(messages.id, newer.messageId)))
-    .limit(1);
+  const cardId = newer.messageId;
+  const loadCard = (bounds?: SQL) =>
+    tx
+      .select({ channelId: messages.channelId, threadId: messages.threadId })
+      .from(messages)
+      .where(and(eq(messages.orgId, newer.orgId), eq(messages.id, cardId), bounds))
+      .limit(1);
+  const cardBounds = messageCreatedAtBounds(cardId);
+  let [card] = await loadCard(cardBounds);
+  if (!card && cardBounds) [card] = await loadCard();
   if (!card) return [];
   const older = (
     await tx

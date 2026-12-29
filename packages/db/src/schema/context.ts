@@ -36,7 +36,9 @@ const tsvector = customType<{ data: string }>({ dataType: () => "tsvector" });
 export const searchDocuments = pgTable(
   "search_documents",
   {
-    id: uuid().primaryKey().defaultRandom(),
+    id: uuid()
+      .primaryKey()
+      .$defaultFn(() => Bun.randomUUIDv7()),
     orgId: uuid()
       .notNull()
       .references(() => organizations.id, { onDelete: "cascade" }),

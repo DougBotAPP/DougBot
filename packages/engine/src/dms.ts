@@ -679,9 +679,10 @@ export async function markChannelRead(
         counts: { unread: number; waiting: number } | null;
       }>(
         await db.execute(sql`with mark as (
-            insert into ${channelReads} (org_id, channel_id, user_id, last_read_at)
+            insert into ${channelReads} as cr (org_id, channel_id, user_id, last_read_at)
             values (${orgId}::uuid, ${channelId}::uuid, ${actorId}, ${iso}::timestamptz)
             on conflict (channel_id, user_id) do update set last_read_at = excluded.last_read_at
+              where cr.last_read_at < excluded.last_read_at
           ), notif as (
             update ${schema.notifications}
             set done_at = ${doneAtExpr}, read_at = ${readAtExpr}
@@ -705,9 +706,12 @@ export async function markChannelRead(
             ) else null end as counts`),
       );
       if (isDm && cachedReads) {
-        const next = new Map(cachedReads);
-        next.set(actorId, iso);
-        caches.channelReads.updateAndNotify(key, next);
+        const prev = cachedReads.get(actorId);
+        if (!prev || prev < iso) {
+          const next = new Map(cachedReads);
+          next.set(actorId, iso);
+          caches.channelReads.updateAndNotify(key, next);
+        }
       }
       const notifs = (row?.notifs ?? []).map(mapNotifRow);
       // Deliver `channel.read` to peers and other devices immediately alongside notification count updates.
@@ -727,9 +731,10 @@ export async function markChannelRead(
       counts: { unread: number; waiting: number } | null;
     }>(
       await db.execute(sql`with mark as (
-          insert into ${channelReads} (org_id, channel_id, user_id, last_read_at)
+          insert into ${channelReads} as cr (org_id, channel_id, user_id, last_read_at)
           values (${orgId}::uuid, ${channelId}::uuid, ${actorId}, ${iso}::timestamptz)
           on conflict (channel_id, user_id) do update set last_read_at = excluded.last_read_at
+            where cr.last_read_at < excluded.last_read_at
           returning user_id, last_read_at
         ), notif as (
           update ${schema.notifications}
@@ -760,7 +765,8 @@ export async function markChannelRead(
     );
     const next = new Map<string, string>();
     for (const r of row?.reads ?? []) next.set(r.userId, new Date(r.lastReadAt).toISOString());
-    next.set(actorId, iso);
+    const existing = next.get(actorId);
+    if (!existing || existing < iso) next.set(actorId, iso);
     caches.channelReads.updateAndNotify(key, next);
     const notifs = (row?.notifs ?? []).map(mapNotifRow);
     await Promise.all([
@@ -785,9 +791,10 @@ export async function markChannelRead(
         where ${channelMembers.orgId} = ${orgId} and ${channelMembers.channelId} = ${channelId}
           and ${channelMembers.userId} = ${actorId}
       ), mark as (
-        insert into ${channelReads} (org_id, channel_id, user_id, last_read_at)
+        insert into ${channelReads} as cr (org_id, channel_id, user_id, last_read_at)
         select ${orgId}::uuid, ${channelId}::uuid, ${actorId}, ${iso}::timestamptz from member
         on conflict (channel_id, user_id) do update set last_read_at = excluded.last_read_at
+          where cr.last_read_at < excluded.last_read_at
       ), notif as (
         update ${schema.notifications}
         set done_at = ${doneAtExpr}, read_at = ${readAtExpr}
@@ -835,7 +842,11 @@ export async function setChannelMuted(
   await db
     .insert(channelReads)
     .values({ orgId, channelId, userId: actorId, muted, lastReadAt: member.joinedAt })
-    .onConflictDoUpdate({ target: [channelReads.channelId, channelReads.userId], set: { muted } });
+    .onConflictDoUpdate({
+      target: [channelReads.channelId, channelReads.userId],
+      set: { muted },
+      setWhere: sql`${channelReads.muted} is distinct from excluded.muted`,
+    });
   await publishUserEvent(pubsub, orgId, actorId, { type: "channel.muted", channelId, muted });
 }
 

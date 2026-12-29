@@ -1,4 +1,4 @@
-import { and, asc, type Executor, eq, schema, sql } from "@dougbot/db";
+import { and, asc, type Executor, eq, safeUuidSql, schema, sql } from "@dougbot/db";
 import { cachesEnabled, hasOrgResource } from "./cache";
 import { readableChannelIds } from "./channels";
 import { cutText } from "./format";
@@ -149,7 +149,7 @@ export async function waitingOnPerson(
       latest: notifications.latest,
     })
     .from(notifications)
-    .innerJoin(agents, and(eq(agents.orgId, notifications.orgId), sql`${agents.id}::text = ${asker}`))
+    .innerJoin(agents, and(eq(agents.orgId, notifications.orgId), sql`${agents.id} = ${safeUuidSql(asker)}`))
     .where(
       and(
         inboxVisible(orgId, userId, new Date()),

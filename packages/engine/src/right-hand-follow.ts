@@ -9,6 +9,7 @@ import {
   isNotNull,
   isNull,
   type SQL,
+  safeUuidSql,
   schema,
   sql,
 } from "@dougbot/db";
@@ -384,7 +385,9 @@ export async function checkHandedTask(deps: Deps, orgId: string, payload: Record
   const [last] = await db
     .select({ at: sql<Date | string | null>`max(${messages.createdAt})` })
     .from(messages)
-    .where(and(eq(messages.orgId, orgId), eq(messages.channelId, c.channelId)));
+    .where(
+      and(eq(messages.orgId, orgId), eq(messages.channelId, c.channelId), gte(messages.createdAt, issue.updatedAt)),
+    );
   const moved = Math.max(issue.updatedAt.getTime(), last?.at ? new Date(last.at).getTime() : 0);
   const waits =
     Date.now() - moved < HANDED_TASK_QUIET_MS
@@ -423,7 +426,7 @@ export async function keepingWordBlock(db: Database, ctx: LodiPromptContext): Pr
       and(
         eq(channels.orgId, routines.orgId),
         eq(channels.dmKey, personAgentDmKey(ctx.personId, ctx.agentId)),
-        sql`${routines.target}->>'channelId' = ${channels.id}::text`,
+        sql`${channels.id} = ${safeUuidSql(sql`${routines.target}->>'channelId'`)}`,
       ),
     )
     .where(

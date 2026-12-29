@@ -7,10 +7,12 @@ import {
   eq,
   getTableColumns,
   gt,
+  gte,
   inArray,
   isNull,
   lt,
   lte,
+  messageCreatedAtBounds,
   or,
   rowsOf,
   type SQL,
@@ -37,7 +39,7 @@ import { safeSlice } from "../history/tools";
 import { type DescribedMessage, describeMessages, messageIdOf } from "../message-links";
 import { announceMessageMemories } from "../message-memories";
 import { ownTyped } from "../message-origin";
-import { messagePosition, messagePositionOf } from "../message-place";
+import { messagePosition, messagePositionOf, PLACE_KEPT_MS } from "../message-place";
 import type { ReplyRef } from "../messages";
 import { isQuietNotice, quietNoticeSql } from "../notices";
 import { can, getMembership } from "../organizations";
@@ -549,10 +551,14 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
       },
       async execute(input, ctx) {
         const threadId = str(input.thread_id) || ctx.threadRootId;
-        const [root] = await ctx.db
-          .select({ channelId: messages.channelId })
-          .from(messages)
-          .where(and(eq(messages.orgId, ctx.orgId), eq(messages.id, threadId)));
+        const loadRoot = (bounds?: SQL) =>
+          ctx.db
+            .select({ channelId: messages.channelId, createdAt: messages.createdAt })
+            .from(messages)
+            .where(and(eq(messages.orgId, ctx.orgId), eq(messages.id, threadId), bounds));
+        const rootBounds = messageCreatedAtBounds(threadId);
+        let [root] = await loadRoot(rootBounds);
+        if (!root && rootBounds) [root] = await loadRoot();
         const { channels: readable, asker } = await recallScope(ctx);
         if (!root || !readable.includes(root.channelId)) {
           return { content: "Thread not found.", isError: true };
@@ -563,7 +569,13 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
           const thread = await ctx.db
             .select({ id: messages.id })
             .from(messages)
-            .where(and(eq(messages.orgId, ctx.orgId), or(eq(messages.id, threadId), eq(messages.threadId, threadId))));
+            .where(
+              and(
+                eq(messages.orgId, ctx.orgId),
+                or(eq(messages.id, threadId), eq(messages.threadId, threadId)),
+                gte(messages.createdAt, new Date(root.createdAt.getTime() - PLACE_KEPT_MS)),
+              ),
+            );
           if (!(await dm.ofMessages(thread.map((m) => m.id)))) return { content: "Thread not found.", isError: true };
         }
         const summary = await ensureThreadSummary(deps, ctx.orgId, threadId, { force: true });
@@ -619,10 +631,20 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
         const dm = await agentsDmReads(ctx.db, ctx.orgId, ctx.channelId, () => readerOfCall(ctx));
         if (!item) {
           // A long old message the history showed cut short (token-trim B9): whole, where the agent may read.
-          const [message] = await ctx.db
-            .select({ body: messages.body, channelId: messages.channelId, meta: messages.meta })
-            .from(messages)
-            .where(and(eq(messages.orgId, ctx.orgId), eq(messages.id, id), isNull(messages.deletedAt)));
+          const loadMessage = (bounds?: SQL) =>
+            ctx.db
+              .select({
+                body: messages.body,
+                channelId: messages.channelId,
+                meta: messages.meta,
+                deletedAt: messages.deletedAt,
+              })
+              .from(messages)
+              .where(and(eq(messages.orgId, ctx.orgId), eq(messages.id, id), bounds));
+          const msgBounds = messageCreatedAtBounds(id);
+          let [foundMessage] = await loadMessage(msgBounds);
+          if (!foundMessage && msgBounds) [foundMessage] = await loadMessage();
+          const message = foundMessage && !foundMessage.deletedAt ? foundMessage : undefined;
           if (
             !message ||
             !allowed.includes(message.channelId) ||
@@ -645,7 +667,8 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
         }
         // Opened is used (ADR 0167): it counts, like an item that matched the request.
         if (UUID.test(ctx.runId)) await recordContextUse(ctx.db, ctx.orgId, ctx.runId, [item.id]).catch(() => {});
-        const srcMessages = item.sourceIds.length
+        const srcBounds = item.sourceIds.length ? messageCreatedAtBounds(item.sourceIds) : undefined;
+        let srcMessages = item.sourceIds.length
           ? await ctx.db
               .select({
                 id: messages.id,
@@ -654,7 +677,7 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
                 createdAt: messages.createdAt,
               })
               .from(messages)
-              .where(and(eq(messages.orgId, ctx.orgId), inArray(messages.id, item.sourceIds)))
+              .where(and(eq(messages.orgId, ctx.orgId), inArray(messages.id, item.sourceIds), srcBounds))
           : [];
         const srcOutcomes = item.sourceIds.length
           ? await ctx.db
@@ -662,6 +685,22 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
               .from(outcomes)
               .where(and(eq(outcomes.orgId, ctx.orgId), inArray(outcomes.id, item.sourceIds)))
           : [];
+        if (srcBounds && srcMessages.length + srcOutcomes.length < item.sourceIds.length) {
+          const foundIds = new Set([...srcMessages.map((m) => m.id), ...srcOutcomes.map((o) => o.id)]);
+          const missing = item.sourceIds.filter((srcId) => !foundIds.has(srcId));
+          if (missing.length) {
+            const extra = await ctx.db
+              .select({
+                id: messages.id,
+                body: messages.body,
+                channelId: messages.channelId,
+                createdAt: messages.createdAt,
+              })
+              .from(messages)
+              .where(and(eq(messages.orgId, ctx.orgId), inArray(messages.id, missing)));
+            srcMessages = [...srcMessages, ...extra];
+          }
+        }
         const lines = [
           `${itemLabel(item, (await speakersOf(ctx.db, [item])).get(item.id))} ${itemText(item)}`,
           `status=${item.status}${item.supersededBy ? ` superseded_by=${item.supersededBy}` : ""} confidence=${item.confidence.toFixed(2)} seen=${item.recurrence}`,
@@ -898,11 +937,15 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
             for (const r of [...before, ...after]) found.set(r.id, r);
           }
           if (focus) {
-            const [inScope] = await ctx.db
-              .select({ id: messages.id, createdAt: messages.createdAt })
-              .from(messages)
-              .where(and(scope, eq(messages.id, focus)))
-              .limit(1);
+            const loadFocus = (bounds?: SQL) =>
+              ctx.db
+                .select({ id: messages.id, createdAt: messages.createdAt })
+                .from(messages)
+                .where(and(scope, eq(messages.id, focus), bounds))
+                .limit(1);
+            const focusBounds = messageCreatedAtBounds(focus);
+            let [inScope] = await loadFocus(focusBounds);
+            if (!inScope && focusBounds) [inScope] = await loadFocus();
             if (!inScope) return notFound;
             if (dm && !(await dm.ofMessages([focus]))) return notFound;
             if (!found.has(focus)) found.set(focus, { id: focus, createdAt: inScope.createdAt });
@@ -918,11 +961,15 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
         }
         let anchor: { id: string; createdAt: Date } | null = null;
         if (beforeId) {
-          const [found] = await ctx.db
-            .select({ id: messages.id, createdAt: messages.createdAt })
-            .from(messages)
-            .where(and(scope, eq(messages.id, beforeId)))
-            .limit(1);
+          const loadAnchor = (bounds?: SQL) =>
+            ctx.db
+              .select({ id: messages.id, createdAt: messages.createdAt })
+              .from(messages)
+              .where(and(scope, eq(messages.id, beforeId), bounds))
+              .limit(1);
+          const beforeBounds = messageCreatedAtBounds(beforeId);
+          let [found] = await loadAnchor(beforeBounds);
+          if (!found && beforeBounds) [found] = await loadAnchor();
           if (!found) return notFound;
           if (dm && !(await dm.ofMessages([found.id]))) return notFound;
           anchor = found;
@@ -1687,6 +1734,7 @@ async function originReadable(ctx: ToolContext, origin: DescribedMessage) {
         eq(messages.orgId, ctx.orgId),
         eq(messages.channelId, ctx.channelId),
         eq(messages.authorAgentId, ctx.agentId),
+        gte(messages.createdAt, new Date(origin.createdAt.getTime() - PLACE_KEPT_MS)),
         isNull(messages.deletedAt),
         or(
           sql`${messages.meta}->'agentDm'->>'fromMessageId' = ${origin.id}`,
@@ -1723,15 +1771,19 @@ async function dmWithRunPerson(ctx: ToolContext): Promise<string | null> {
  */
 async function askerDm(ctx: ToolContext): Promise<{ channelId: string; name: string } | null> {
   if (!UUID.test(ctx.runId) || !UUID.test(ctx.triggerMessageId)) return null;
-  const [trigger] = await ctx.db
-    .select({
-      authorType: messages.authorType,
-      authorUserId: messages.authorUserId,
-      meta: messages.meta,
-      origin: messages.origin,
-    })
-    .from(messages)
-    .where(and(eq(messages.orgId, ctx.orgId), eq(messages.id, ctx.triggerMessageId)));
+  const loadTrigger = (bounds?: SQL) =>
+    ctx.db
+      .select({
+        authorType: messages.authorType,
+        authorUserId: messages.authorUserId,
+        meta: messages.meta,
+        origin: messages.origin,
+      })
+      .from(messages)
+      .where(and(eq(messages.orgId, ctx.orgId), eq(messages.id, ctx.triggerMessageId), bounds));
+  const triggerBounds = messageCreatedAtBounds(ctx.triggerMessageId);
+  let [trigger] = await loadTrigger(triggerBounds);
+  if (!trigger && triggerBounds) [trigger] = await loadTrigger();
   // Typed by them in DougBot's apps (ADR 0250): a relayed message would carry their private DM to whoever wrote it.
   const person = trigger && ownTyped(trigger) ? trigger.authorUserId : null;
   if (!person || (await personBehindCall(ctx)) !== person) return null;
@@ -1787,38 +1839,52 @@ async function vouchedText(
 
 /** This agent's message that the person's message answers (`body` "" when none), and whether they quoted it. */
 async function answeredProposal(ctx: ToolContext): Promise<{ body: string; quoted: boolean }> {
-  const [m] = await ctx.db
-    .select({
-      channelId: messages.channelId,
-      threadId: messages.threadId,
-      at: sql<string>`${messages.createdAt}::text`,
-      meta: messages.meta,
-    })
-    .from(messages)
-    .where(and(eq(messages.orgId, ctx.orgId), eq(messages.id, ctx.triggerMessageId)));
+  const loadTrigger = (bounds?: SQL) =>
+    ctx.db
+      .select({
+        channelId: messages.channelId,
+        threadId: messages.threadId,
+        at: sql<string>`${messages.createdAt}::text`,
+        meta: messages.meta,
+      })
+      .from(messages)
+      .where(and(eq(messages.orgId, ctx.orgId), eq(messages.id, ctx.triggerMessageId), bounds));
+  const triggerBounds = messageCreatedAtBounds(ctx.triggerMessageId);
+  let [m] = await loadTrigger(triggerBounds);
+  if (!m && triggerBounds) [m] = await loadTrigger();
   if (!m) return { body: "", quoted: false };
   const quoted = (m.meta.replyTo as ReplyRef | undefined)?.messageId;
-  const [answered] = await ctx.db
-    .select({ body: messages.body, agentId: messages.authorAgentId })
-    .from(messages)
-    .where(
-      and(
-        eq(messages.orgId, ctx.orgId),
-        eq(messages.channelId, m.channelId),
-        isNull(messages.deletedAt),
-        quoted
-          ? eq(messages.id, quoted)
-          : and(
-              // In a thread, its root too: a reply under the agent's proposal answers it.
-              m.threadId
-                ? or(eq(messages.threadId, m.threadId), eq(messages.id, m.threadId))
-                : isNull(messages.threadId),
-              sql`${messagePosition} < (${m.at}::timestamptz, ${ctx.triggerMessageId}::uuid)`,
-            ),
-      ),
-    )
-    .orderBy(desc(messages.createdAt), desc(messages.id))
-    .limit(1);
+  let answered: { body: string; agentId: string | null } | undefined;
+  if (quoted) {
+    const loadQuoted = (bounds?: SQL) =>
+      ctx.db
+        .select({ body: messages.body, agentId: messages.authorAgentId, deletedAt: messages.deletedAt })
+        .from(messages)
+        .where(and(eq(messages.orgId, ctx.orgId), eq(messages.channelId, m.channelId), eq(messages.id, quoted), bounds))
+        .limit(1);
+    const quotedBounds = messageCreatedAtBounds(quoted);
+    let [found] = await loadQuoted(quotedBounds);
+    if (!found && quotedBounds) [found] = await loadQuoted();
+    if (found && !found.deletedAt) answered = found;
+  } else {
+    const triggerMs = Date.parse(m.at);
+    [answered] = await ctx.db
+      .select({ body: messages.body, agentId: messages.authorAgentId })
+      .from(messages)
+      .where(
+        and(
+          eq(messages.orgId, ctx.orgId),
+          eq(messages.channelId, m.channelId),
+          isNull(messages.deletedAt),
+          // In a thread, its root too: a reply under the agent's proposal answers it.
+          m.threadId ? or(eq(messages.threadId, m.threadId), eq(messages.id, m.threadId)) : isNull(messages.threadId),
+          Number.isFinite(triggerMs) ? lte(messages.createdAt, new Date(triggerMs + 1)) : undefined,
+          sql`${messagePosition} < (${m.at}::timestamptz, ${ctx.triggerMessageId}::uuid)`,
+        ),
+      )
+      .orderBy(desc(messages.createdAt), desc(messages.id))
+      .limit(1);
+  }
   return answered?.agentId === ctx.agentId
     ? { body: answered.body, quoted: Boolean(quoted) }
     : { body: "", quoted: false };
@@ -1883,10 +1949,14 @@ const NOT_VOUCHED =
 
 /** The message this run answers is another agent's (`tell_agent`, `ask_agent`, a mention). */
 async function triggerFromAgent(ctx: ToolContext) {
-  const [m] = await ctx.db
-    .select({ type: messages.authorType })
-    .from(messages)
-    .where(and(eq(messages.orgId, ctx.orgId), eq(messages.id, ctx.triggerMessageId)));
+  const loadTrigger = (bounds?: SQL) =>
+    ctx.db
+      .select({ type: messages.authorType })
+      .from(messages)
+      .where(and(eq(messages.orgId, ctx.orgId), eq(messages.id, ctx.triggerMessageId), bounds));
+  const triggerBounds = messageCreatedAtBounds(ctx.triggerMessageId);
+  let [m] = await loadTrigger(triggerBounds);
+  if (!m && triggerBounds) [m] = await loadTrigger();
   return m?.type === "agent";
 }
 

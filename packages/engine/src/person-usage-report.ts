@@ -1,4 +1,19 @@
-import { and, type Database, eq, gte, inArray, isNotNull, isNull, lt, or, rowsOf, schema, sql } from "@dougbot/db";
+import {
+  and,
+  type Database,
+  eq,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  messageCreatedAtBounds,
+  or,
+  rowsOf,
+  safeUuidSql,
+  schema,
+  sql,
+} from "@dougbot/db";
 import { nanoUsdToUsd } from "@dougbot/providers";
 import { accountablePerson, runAuthority } from "./authority";
 import { readableChannelIds } from "./channels";
@@ -169,7 +184,7 @@ async function creators(db: Database, orgId: string) {
       at: auditLog.createdAt,
     })
     .from(auditLog)
-    .innerJoin(agents, and(eq(agents.orgId, orgId), sql`${agents.id}::text = ${auditLog.targetId}`))
+    .innerJoin(agents, and(eq(agents.orgId, orgId), sql`${agents.id} = ${safeUuidSql(auditLog.targetId)}`))
     .where(
       and(
         eq(auditLog.orgId, orgId),
@@ -208,10 +223,23 @@ function limitView(
 /** First line of a thread's root message, short: the work's title. */
 async function titles(db: Database, orgId: string, ids: string[]) {
   if (ids.length === 0) return new Map<string, string>();
-  const rows = await db
+  const uniqueIds = [...new Set(ids)];
+  const bounds = messageCreatedAtBounds(uniqueIds);
+  let rows = await db
     .select({ id: messages.id, body: messages.body })
     .from(messages)
-    .where(and(eq(messages.orgId, orgId), inArray(messages.id, [...new Set(ids)])));
+    .where(and(eq(messages.orgId, orgId), inArray(messages.id, uniqueIds), bounds));
+  if (bounds && rows.length < uniqueIds.length) {
+    const found = new Set(rows.map((r) => r.id));
+    const missing = uniqueIds.filter((id) => !found.has(id));
+    if (missing.length) {
+      const extra = await db
+        .select({ id: messages.id, body: messages.body })
+        .from(messages)
+        .where(and(eq(messages.orgId, orgId), inArray(messages.id, missing)));
+      rows = [...rows, ...extra];
+    }
+  }
   // The mentions that called the agents in aren't part of what was asked.
   const line = (body: string) => (body.split("\n").find((l) => l.trim()) ?? "").replace(/^(\s*@[\w.-]+)+\s*/, "");
   return new Map(rows.map((r) => [r.id, line(r.body).trim().slice(0, 120)]));

@@ -304,7 +304,9 @@ export const connectorToolPins = pgTable(
 export const composioUsage = pgTable(
   "composio_usage",
   {
-    id: uuid().primaryKey().defaultRandom(),
+    id: uuid()
+      .primaryKey()
+      .$defaultFn(() => Bun.randomUUIDv7()),
     orgId: uuid()
       .notNull()
       .references(() => organizations.id, { onDelete: "cascade" }),
@@ -354,7 +356,9 @@ export const githubAppInstallations = pgTable(
 export const githubItems = pgTable(
   "github_items",
   {
-    id: uuid().primaryKey().defaultRandom(),
+    id: uuid()
+      .primaryKey()
+      .$defaultFn(() => Bun.randomUUIDv7()),
     orgId: uuid()
       .notNull()
       .references(() => organizations.id, { onDelete: "cascade" }),
@@ -453,7 +457,9 @@ export const composioUsageDays = pgTable(
 export const telegramUpdates = pgTable(
   "telegram_updates",
   {
-    id: uuid().primaryKey().defaultRandom(),
+    id: uuid()
+      .primaryKey()
+      .$defaultFn(() => Bun.randomUUIDv7()),
     orgId: uuid()
       .notNull()
       .references(() => organizations.id, { onDelete: "cascade" }),

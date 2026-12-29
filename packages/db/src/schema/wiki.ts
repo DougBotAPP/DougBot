@@ -116,7 +116,9 @@ export const wikiFolderAudiences = pgTable(
 export const wikiPageVersions = pgTable(
   "wiki_page_versions",
   {
-    id: uuid().primaryKey().defaultRandom(),
+    id: uuid()
+      .primaryKey()
+      .$defaultFn(() => Bun.randomUUIDv7()),
     orgId: uuid().notNull(),
     pageId: uuid()
       .notNull()
@@ -144,7 +146,9 @@ export const wikiPageVersions = pgTable(
 export const wikiLinks = pgTable(
   "wiki_links",
   {
-    id: uuid().primaryKey().defaultRandom(),
+    id: uuid()
+      .primaryKey()
+      .$defaultFn(() => Bun.randomUUIDv7()),
     orgId: uuid().notNull(),
     /** `page`, `message` or `issue`. */
     fromType: text().notNull(),
@@ -172,7 +176,9 @@ export const wikiLinks = pgTable(
 export const wikiPageReads = pgTable(
   "wiki_page_reads",
   {
-    id: uuid().primaryKey().defaultRandom(),
+    id: uuid()
+      .primaryKey()
+      .$defaultFn(() => Bun.randomUUIDv7()),
     orgId: uuid().notNull(),
     pageId: uuid()
       .notNull()

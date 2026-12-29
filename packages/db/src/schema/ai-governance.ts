@@ -17,7 +17,9 @@ export type AiRiskTier = "low" | "medium" | "high";
 export const aiImpactAssessments = pgTable(
   "ai_impact_assessments",
   {
-    id: uuid().primaryKey().defaultRandom(),
+    id: uuid()
+      .primaryKey()
+      .$defaultFn(() => Bun.randomUUIDv7()),
     orgId: uuid()
       .notNull()
       .references(() => organizations.id, { onDelete: "cascade" }),
@@ -43,7 +45,9 @@ export type AccessReviewStatus = "open" | "done" | "cancelled";
 export const accessReviews = pgTable(
   "access_reviews",
   {
-    id: uuid().primaryKey().defaultRandom(),
+    id: uuid()
+      .primaryKey()
+      .$defaultFn(() => Bun.randomUUIDv7()),
     orgId: uuid()
       .notNull()
       .references(() => organizations.id, { onDelete: "cascade" }),
@@ -62,7 +66,9 @@ export const accessReviews = pgTable(
 export const accessReviewItems = pgTable(
   "access_review_items",
   {
-    id: uuid().primaryKey().defaultRandom(),
+    id: uuid()
+      .primaryKey()
+      .$defaultFn(() => Bun.randomUUIDv7()),
     reviewId: uuid()
       .notNull()
       .references(() => accessReviews.id, { onDelete: "cascade" }),
@@ -91,7 +97,9 @@ export type AiIncidentStatus = "open" | "mitigated" | "closed";
 export const aiIncidents = pgTable(
   "ai_incidents",
   {
-    id: uuid().primaryKey().defaultRandom(),
+    id: uuid()
+      .primaryKey()
+      .$defaultFn(() => Bun.randomUUIDv7()),
     orgId: uuid()
       .notNull()
       .references(() => organizations.id, { onDelete: "cascade" }),
@@ -117,7 +125,9 @@ export const aiIncidents = pgTable(
 export const aiIncidentAuditLinks = pgTable(
   "ai_incident_audit_links",
   {
-    id: uuid().primaryKey().defaultRandom(),
+    id: uuid()
+      .primaryKey()
+      .$defaultFn(() => Bun.randomUUIDv7()),
     incidentId: uuid()
       .notNull()
       .references(() => aiIncidents.id, { onDelete: "cascade" }),

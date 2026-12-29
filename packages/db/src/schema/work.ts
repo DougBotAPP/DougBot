@@ -189,7 +189,9 @@ export const issues = pgTable(
 export const issueAssignees = pgTable(
   "issue_assignees",
   {
-    id: uuid().primaryKey().defaultRandom(),
+    id: uuid()
+      .primaryKey()
+      .$defaultFn(() => Bun.randomUUIDv7()),
     orgId: uuid()
       .notNull()
       .references(() => organizations.id, { onDelete: "cascade" }),
@@ -503,7 +505,9 @@ export const calendarEvents = pgTable(
 export const calendarAttendees = pgTable(
   "calendar_attendees",
   {
-    id: uuid().primaryKey().defaultRandom(),
+    id: uuid()
+      .primaryKey()
+      .$defaultFn(() => Bun.randomUUIDv7()),
     orgId: uuid().notNull(),
     eventId: uuid()
       .notNull()
