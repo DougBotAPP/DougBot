@@ -23,7 +23,7 @@ import {
   ToolLevelSwatch,
 } from "@dougbot/ui";
 import type { TFunction } from "i18next";
-import { useDeferredValue, useState } from "react";
+import { memo, useCallback, useDeferredValue, useMemo, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 
 /**
@@ -137,7 +137,7 @@ function ToolRow({
 }
 
 /** One subject: name, how many tools, the pixel strip and the summary; open shows its tools. */
-function Subject({
+const Subject = memo(function Subject({
   label,
   tools,
   all,
@@ -191,10 +191,10 @@ function Subject({
       )}
     </section>
   );
-}
+});
 
 /** Subjects of tools, searchable; with `onLevel` each row has the control, without it shows the level. */
-export function ToolSubjects({
+export const ToolSubjects = memo(function ToolSubjects({
   tools,
   levelOf,
   onLevel,
@@ -212,14 +212,22 @@ export function ToolSubjects({
 }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState<Set<string>>(new Set());
-  const groups = bySubject(t, tools)
-    .map((g) => ({
-      ...g,
-      hits: g.tools.map((tool) => ({ tool, ...matchTool(tool, query) })).filter((m) => m.ok),
-    }))
-    .filter((g) => g.hits.length > 0);
+  const subjects = useMemo(() => bySubject(t, tools), [t, tools]);
+  const trimmed = query.trim();
+  const groups = useMemo(
+    () =>
+      subjects
+        .map((g) => ({
+          ...g,
+          hits: trimmed
+            ? g.tools.map((tool) => ({ tool, ...matchTool(tool, query) })).filter((m) => m.ok)
+            : g.tools.map((tool) => ({ tool, ok: true as const, tech: false })),
+        }))
+        .filter((g) => g.hits.length > 0),
+    [subjects, query, trimmed],
+  );
   if (groups.length === 0 && !before) {
-    return <div className="tr-empty">{emptyText ?? t("toolReview.noMatch", { q: query.trim() })}</div>;
+    return <div className="tr-empty">{emptyText ?? t("toolReview.noMatch", { q: trimmed })}</div>;
   }
   return (
     <div className="tr-subjects">
@@ -231,9 +239,9 @@ export function ToolSubjects({
           tools={g.hits}
           all={g.tools}
           levelOf={levelOf}
-          open={query.trim() ? true : open.has(g.subject)}
+          open={trimmed ? true : open.has(g.subject)}
           onToggle={() => {
-            if (query.trim()) return;
+            if (trimmed) return;
             setOpen((s) => {
               const next = new Set(s);
               if (next.has(g.subject)) next.delete(g.subject);
@@ -241,13 +249,13 @@ export function ToolSubjects({
               return next;
             });
           }}
-          query={query.trim()}
+          query={trimmed}
           onLevel={onLevel}
         />
       ))}
     </div>
   );
-}
+});
 
 /** The search field over the subjects. */
 export function ToolSearch({ value, onChange }: { value: string; onChange: (v: string) => void }) {
@@ -332,30 +340,47 @@ export function ToolReview({
   const { t } = useTranslation();
   const [q, setQ] = useState("");
   const query = useDeferredValue(q);
-  const levelOf = (tool: ReviewTool) => state.levels[tool.name] ?? tool.level;
-  const isPending = (tool: ReviewTool) => tool.pending && !state.decided.has(tool.name);
-  const pending = tools.filter(isPending);
-  const settled = tools.filter((x) => !isPending(x));
-  const reviewable = tools.filter((x) => x.pending).length;
-  const decide = (tool: ReviewTool, level: ToolDecision) => {
-    onChange({
-      levels: { ...state.levels, [tool.name]: level },
-      decided: new Set([...state.decided, tool.name]),
-    });
-    onMoved?.(t("toolReview.moved", { name: tool.label, subject: subjectLabel(t, tool.subject) }));
-  };
-  const setLevel = (tool: ReviewTool, level: ToolDecision) => {
-    if (isPending(tool)) return decide(tool, level);
-    onChange({ ...state, levels: { ...state.levels, [tool.name]: level } });
-  };
-  const acceptAll = () => {
+  const levelOf = useCallback((tool: ReviewTool) => state.levels[tool.name] ?? tool.level, [state.levels]);
+  const { pending, settled, reviewable } = useMemo(() => {
+    const nextPending: ReviewTool[] = [];
+    const nextSettled: ReviewTool[] = [];
+    let totalReviewable = 0;
+    for (const tool of tools) {
+      if (tool.pending) totalReviewable++;
+      if (tool.pending && !state.decided.has(tool.name)) nextPending.push(tool);
+      else nextSettled.push(tool);
+    }
+    return { pending: nextPending, settled: nextSettled, reviewable: totalReviewable };
+  }, [tools, state.decided]);
+  const decide = useCallback(
+    (tool: ReviewTool, level: ToolDecision) => {
+      onChange({
+        levels: { ...state.levels, [tool.name]: level },
+        decided: new Set([...state.decided, tool.name]),
+      });
+      onMoved?.(t("toolReview.moved", { name: tool.label, subject: subjectLabel(t, tool.subject) }));
+    },
+    [state.levels, state.decided, onChange, onMoved, t],
+  );
+  const setLevel = useCallback(
+    (tool: ReviewTool, level: ToolDecision) => {
+      if (tool.pending && !state.decided.has(tool.name)) return decide(tool, level);
+      onChange({ ...state, levels: { ...state.levels, [tool.name]: level } });
+    },
+    [state, decide, onChange],
+  );
+  const acceptAll = useCallback(() => {
     onChange({ levels: state.levels, decided: new Set([...state.decided, ...pending.map((x) => x.name)]) });
     onMoved?.(t("toolReview.accepted", { count: pending.length }));
-  };
-  const hits = pending.map((tool) => ({ tool, ...matchTool(tool, query) })).filter((m) => m.ok);
-  const counts = countLevels(tools.map((x) => ({ level: levelOf(x) })));
-  const decideGroup =
-    hits.length > 0 ? (
+  }, [state.levels, state.decided, pending, onChange, onMoved, t]);
+  const counts = useMemo(() => countLevels(tools.map((x) => ({ level: levelOf(x) }))), [tools, levelOf]);
+  const decideGroup = useMemo(() => {
+    const trimmed = query.trim();
+    const hits = trimmed
+      ? pending.map((tool) => ({ tool, ...matchTool(tool, query) })).filter((m) => m.ok)
+      : pending.map((tool) => ({ tool, ok: true as const, tech: false }));
+    if (hits.length === 0) return null;
+    return (
       <section
         className="tr-subj tr-decide"
         data-open
@@ -368,7 +393,7 @@ export function ToolReview({
           <span className="ac-mediarow__head tr-decide__t">
             <b>{t("toolReview.decideTitle", { count: pending.length })}</b>
           </span>
-          {!query.trim() && (
+          {!trimmed && (
             <span className="ac-mediarow__end ac-mediarow__end--wrap">
               <button type="button" className="tr-link" onClick={acceptAll}>
                 {t("toolReview.acceptAll")}
@@ -391,7 +416,8 @@ export function ToolReview({
           ))}
         </div>
       </section>
-    ) : null;
+    );
+  }, [pending, query, levelOf, decide, acceptAll, t]);
   return (
     <div className="tr">
       {pending.length === 0 && tools.length > 0 && (
@@ -420,13 +446,15 @@ export function reviewNote(t: TFunction, tools: ReviewTool[], state: ToolReviewS
 }
 
 /** A read-only view by subject (the agent page's "Ver"): levels shown, searchable. */
+const readToolLevel = (x: ReviewTool) => x.level;
+
 export function ToolLevelsView({ tools }: { tools: ReviewTool[] }) {
   const [q, setQ] = useState("");
   const query = useDeferredValue(q);
   return (
     <div className="tr">
       <ToolSearch value={q} onChange={setQ} />
-      <ToolSubjects tools={tools} levelOf={(x) => x.level} query={query} />
+      <ToolSubjects tools={tools} levelOf={readToolLevel} query={query} />
     </div>
   );
 }

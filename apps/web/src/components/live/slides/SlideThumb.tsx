@@ -1,6 +1,6 @@
 import { SLIDE_H, SLIDE_W, type SlideTheme, type SlideView, type ThemeId } from "@dougbot/live/slides";
 import { cx } from "@dougbot/ui";
-import { memo } from "react";
+import { type CSSProperties, memo } from "react";
 import { Scaled, SlideBody, SlideImages, type SlideImageUrl, themeFrom } from "./render";
 
 /**
@@ -27,10 +27,23 @@ export const SlideThumb = memo(function SlideThumb({
 }) {
   const w = deck?.w ?? SLIDE_W;
   const h = deck?.h ?? SLIDE_H;
-  const body = (
-    <Scaled scale={width / w} w={w} h={h} className={cx("sl-thumb", className)}>
+  const scale = width / w;
+  const height = h * scale;
+  const scaled = (
+    <Scaled scale={scale} w={w} h={h} className={cx("sl-thumb", className)}>
       <SlideBody slide={slide} theme={themeFrom(theme)} mode="thumb" w={w} h={h} />
     </Scaled>
   );
+  // Fixed aspect box lets off-screen thumbnails in large slide rails skip layout and paint without shifting scroll height.
+  const boxStyle: CSSProperties | undefined =
+    width > 0 && height > 0
+      ? {
+          width,
+          height,
+          contentVisibility: "auto",
+          containIntrinsicSize: `${width}px ${height}px`,
+        }
+      : undefined;
+  const body = boxStyle ? <div style={boxStyle}>{scaled}</div> : scaled;
   return imageUrl ? <SlideImages.Provider value={imageUrl}>{body}</SlideImages.Provider> : body;
 });

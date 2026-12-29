@@ -1,7 +1,7 @@
 import { type BillingFrom, useApi } from "@dougbot/client";
 import { Button, type ButtonProps } from "@dougbot/ui";
 import { useMutation } from "@tanstack/react-query";
-import { useRouterState } from "@tanstack/react-router";
+import { useRouter } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { navigateAway } from "@/lib/navigate";
 import { useToast } from "@/lib/toast";
@@ -15,9 +15,9 @@ export function useOpenBilling(orgId: string, from: BillingFrom, plan?: string) 
   const { t } = useTranslation();
   const api = useApi();
   const toast = useToast();
-  const here = useRouterState({ select: (s) => s.location.pathname });
+  const router = useRouter();
   return useMutation({
-    mutationFn: () => api.orgs.billingLink(orgId, from, here, plan),
+    mutationFn: () => api.orgs.billingLink(orgId, from, router.state.location.pathname, plan),
     onSuccess: ({ url }) => navigateAway(url),
     onError: () => toast.show(t("billing.failed"), "error"),
     meta: { silent: true },

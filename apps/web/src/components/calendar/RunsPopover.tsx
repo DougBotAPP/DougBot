@@ -36,12 +36,10 @@ export function RunsPopover({
   onOpenChange: (open: boolean) => void;
 }) {
   const { t, i18n } = useTranslation();
-  const actors = useActors();
-  const time = (r: RunEntry) => formatTime(i18n.language, r.at.toISOString());
-  const agentName = (it: CalItem) => actors.name({ type: "agent", id: it.agentId ?? "" });
-  const first = runs[0] as RunEntry;
-  const title = t("calendar.runsAt", { time: time(first) });
+  const first = runs[0] as RunEntry | undefined;
   const label = t("calendar.moreRuns", { count: more });
+  const title =
+    open && first ? t("calendar.runsAt", { time: formatTime(i18n.language, first.at.toISOString()) }) : label;
   return (
     <Popover
       open={open}
@@ -58,34 +56,45 @@ export function RunsPopover({
         </button>
       }
     >
-      <section className="cal-details" aria-label={title}>
-        <span className="ac-eyebrow">{title}</span>
-        <ul className="cal-runs">
-          {runs.map((r) => {
-            const it = r.item;
-            const status = r.status ?? (r.count > 1 ? undefined : it.lastResult);
-            return (
-              <li key={r.key} className={cx("cal-runs__item", it.agentId && "ac-iconline")}>
-                {it.agentId && <AgentAvatar agentId={it.agentId} size="xs" name="" />}
-                <span className="cal-runs__text">
-                  <b className="cal-runs__name">{it.title}</b>
-                  <span className="small muted tabular">
-                    {agentName(it)} · {time(r)}
-                  </span>
-                  <span className="cal-runs__foot">
-                    {status && <RunResult status={status} last={!r.status} />}
-                    {it.routineId && (
-                      <DetailsLink item={{ kind: "routine", id: it.routineId }} className="ac-link small">
-                        {t("calendar.openRoutine")}
-                      </DetailsLink>
-                    )}
-                  </span>
-                </span>
-              </li>
-            );
-          })}
-        </ul>
-      </section>
+      {open && <RunsPopoverBody runs={runs} title={title} />}
     </Popover>
+  );
+}
+
+/** Mounted only when the popover opens so closed calendar stacks skip actor lookups and row rendering. */
+function RunsPopoverBody({ runs, title }: { runs: RunEntry[]; title: string }) {
+  const { t, i18n } = useTranslation();
+  const actors = useActors();
+  const time = (r: RunEntry) => formatTime(i18n.language, r.at.toISOString());
+  const agentName = (it: CalItem) => actors.name({ type: "agent", id: it.agentId ?? "" });
+  return (
+    <section className="cal-details" aria-label={title}>
+      <span className="ac-eyebrow">{title}</span>
+      <ul className="cal-runs">
+        {runs.map((r) => {
+          const it = r.item;
+          const status = r.status ?? (r.count > 1 ? undefined : it.lastResult);
+          return (
+            <li key={r.key} className={cx("cal-runs__item", it.agentId && "ac-iconline")}>
+              {it.agentId && <AgentAvatar agentId={it.agentId} size="xs" name="" />}
+              <span className="cal-runs__text">
+                <b className="cal-runs__name">{it.title}</b>
+                <span className="small muted tabular">
+                  {agentName(it)} · {time(r)}
+                </span>
+                <span className="cal-runs__foot">
+                  {status && <RunResult status={status} last={!r.status} />}
+                  {it.routineId && (
+                    <DetailsLink item={{ kind: "routine", id: it.routineId }} className="ac-link small">
+                      {t("calendar.openRoutine")}
+                    </DetailsLink>
+                  )}
+                </span>
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }

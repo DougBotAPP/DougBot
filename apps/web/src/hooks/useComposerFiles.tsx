@@ -36,42 +36,59 @@ export function useComposerFiles(channelId: string | null, focus?: () => void) {
   const api = useApi();
   const toast = useToast();
   const failed = useUploadFailed();
-  const [files, setFiles] = useState<PendingFile[]>([]);
+  const [files, setFilesState] = useState<PendingFile[]>([]);
+  const filesRef = useRef<PendingFile[]>(files);
+  const mounted = useRef(true);
   const previews = useRef(new Set<string>());
+  const setFiles = (next: PendingFile[] | ((prev: PendingFile[]) => PendingFile[])) => {
+    const resolved = typeof next === "function" ? next(filesRef.current) : next;
+    filesRef.current = resolved;
+    setFilesState(resolved);
+  };
   const drop = (keep: (f: PendingFile) => boolean) => {
-    for (const f of files) {
-      if (keep(f) || !f.preview) continue;
+    const kept: PendingFile[] = [];
+    for (const f of filesRef.current) {
+      if (keep(f)) {
+        kept.push(f);
+        continue;
+      }
+      if (!f.preview) continue;
       objectUrls.revoke(f.preview);
       previews.current.delete(f.preview);
     }
-    setFiles((prev) => prev.filter(keep));
+    setFiles(kept);
   };
   useEffect(() => {
+    mounted.current = true;
     const urls = previews.current;
     return () => {
+      mounted.current = false;
       for (const url of urls) objectUrls.revoke(url);
       urls.clear();
     };
   }, []);
   const uploadOne = (key: string, file: File) => {
-    const update = (patch: Partial<PendingFile>) =>
+    const update = (patch: Partial<PendingFile>) => {
+      if (!mounted.current || !filesRef.current.some((f) => f.key === key)) return;
       setFiles((prev) => prev.map((f) => (f.key === key ? { ...f, ...patch } : f)));
+    };
     api.artifacts
       .upload(org.id, file, channelId ? { channelId } : {})
       .then((saved) => update({ status: "done", ref: { id: saved.id, version: saved.version, title: saved.title } }))
       .catch((error) => {
+        if (!mounted.current || !filesRef.current.some((f) => f.key === key)) return;
         update({ status: "failed" });
         failed(error);
       });
   };
   const retry = (key: string) => {
-    const target = files.find((f) => f.key === key);
+    const target = filesRef.current.find((f) => f.key === key);
     if (!target?.file || target.status !== "failed") return;
     setFiles((prev) => prev.map((f) => (f.key === key ? { ...f, status: "uploading" } : f)));
     uploadOne(key, target.file);
   };
   const add = (list: File[]) => {
-    const room = MAX_ATTACHMENTS - files.length;
+    const room = MAX_ATTACHMENTS - filesRef.current.length;
     if (list.length > room) toast.show(t("channel.tooManyFiles", { max: MAX_ATTACHMENTS }), "error");
     const entries: { key: string; file: File }[] = [];
     const added: PendingFile[] = [];
@@ -108,11 +125,13 @@ export function useComposerFiles(channelId: string | null, focus?: () => void) {
           channelId ? { channelId } : {},
         )
         .then(({ artifacts: saved }) => {
+          if (!mounted.current) return;
           const byKey = new Map(
             entries
               .map((e, i) => [e.key, saved[i]] as const)
               .filter((pair): pair is [string, NonNullable<(typeof saved)[number]>] => Boolean(pair[1])),
           );
+          if (!filesRef.current.some((f) => byKey.has(f.key))) return;
           setFiles((prev) =>
             prev.map((f) => {
               const s = byKey.get(f.key);
@@ -121,7 +140,9 @@ export function useComposerFiles(channelId: string | null, focus?: () => void) {
           );
         })
         .catch((error) => {
+          if (!mounted.current) return;
           const keys = new Set(entries.map((e) => e.key));
+          if (!filesRef.current.some((f) => keys.has(f.key))) return;
           setFiles((prev) => prev.map((f) => (keys.has(f.key) ? { ...f, status: "failed" } : f)));
           failed(error);
         });

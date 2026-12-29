@@ -1,6 +1,6 @@
 import { useAiStatus } from "@dougbot/client";
 import { teamThinks } from "@dougbot/client/lib/no-ai";
-import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useConnectAi, useMayConnectAi } from "@/components/ConnectAi";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
@@ -22,10 +22,42 @@ const LazyBetaDialog = lazy(() => import("./BetaDialog").then((m) => ({ default:
  * into it closes it and lands in the message box, which also gets the cursor back when it closes.
  */
 export function Arrival() {
-  const { org } = useOrg();
   const [asked, clear] = useOpenParam(ARRIVAL_PARAM);
   // The value it was asked with, kept once the address drops it; null: nothing to show.
   const [beta, setBeta] = useState<string | null>(null);
+  const focusTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(
+    () => () => {
+      if (focusTimer.current !== null) clearTimeout(focusTimer.current);
+    },
+    [],
+  );
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once per link
+  useEffect(() => {
+    if (asked === null) return;
+    setBeta(asked);
+    clear(null);
+  }, [asked]);
+
+  const close = useCallback(() => {
+    setBeta(null);
+    // After the dialog's own focus return, so the box keeps it: Enter sends what is there.
+    if (focusTimer.current !== null) clearTimeout(focusTimer.current);
+    focusTimer.current = setTimeout(() => {
+      focusTimer.current = null;
+      focusArrivalBox();
+    }, 50);
+  }, []);
+
+  if (beta === null) return null;
+  return <ArrivalDialog beta={beta} onClose={close} />;
+}
+
+/** Mounted only when the arrival notice is active so normal workspace boots skip directory/AI status subscriptions. */
+function ArrivalDialog({ beta, onClose }: { beta: string; onClose: () => void }) {
+  const { org } = useOrg();
   const connect = useConnectAi();
   const mayConnect = useMayConnectAi();
   const dir = useDirectory(org.id);
@@ -33,24 +65,15 @@ export function Arrival() {
   const covered = useSyncExternalStore(subscribeDougMoment, dougMomentNow, dougMomentNow)?.kind === "ready";
   // On screen: decided once, as the curtain goes (or at once without one).
   const [shown, setShown] = useState(false);
-  const close = () => {
-    setBeta(null);
-    // After the dialog's own focus return, so the box keeps it: Enter sends what is there.
-    setTimeout(focusArrivalBox, 50);
-  };
+
   // biome-ignore lint/correctness/useExhaustiveDependencies: decided once per arrival, as the page shows
   useEffect(() => {
-    if (beta === null || covered || shown) return;
-    if (wroteOnArrival()) close();
+    if (covered || shown) return;
+    if (wroteOnArrival()) onClose();
     else setShown(true);
-  }, [beta, covered]);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once per link
-  useEffect(() => {
-    if (asked === null) return;
-    setBeta(asked);
-    clear(null);
-  }, [asked]);
-  if (beta === null || !shown) return null;
+  }, [covered]);
+
+  if (!shown) return null;
   // Every agent already thinks (a workspace joined with its AI in place): nothing to connect.
   const allThink =
     teamThinks(
@@ -60,10 +83,10 @@ export function Arrival() {
   return (
     <Suspense fallback={null}>
       <LazyBetaDialog
-        onWrite={close}
+        onWrite={onClose}
         onContinue={() => {
           const was = beta;
-          close();
+          onClose();
           if (was !== ARRIVAL_BETA_ONLY && mayConnect && !allThink) connect?.open({ arrival: true });
         }}
       />

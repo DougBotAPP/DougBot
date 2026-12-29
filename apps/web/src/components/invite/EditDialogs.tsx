@@ -28,6 +28,19 @@ export function EditLinkDialog({
   onClose: () => void;
   onTurnOff: () => void;
 }) {
+  if (!open) return null;
+  return <EditLinkDialogInner link={link} onClose={onClose} onTurnOff={onTurnOff} />;
+}
+
+function EditLinkDialogInner({
+  link,
+  onClose,
+  onTurnOff,
+}: {
+  link: InviteLink;
+  onClose: () => void;
+  onTurnOff: () => void;
+}) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const toast = useToast();
@@ -62,7 +75,7 @@ export function EditLinkDialog({
   };
   return (
     <Dialog
-      open={open}
+      open
       onOpenChange={(o) => !o && !save.isPending && onClose()}
       title={t("members.link.title")}
       closeLabel={t("common.close")}
@@ -131,6 +144,19 @@ export function EditInvitationDialog({
   onClose: () => void;
   onRenew: () => void;
 }) {
+  if (!open) return null;
+  return <EditInvitationDialogInner invitation={invitation} onClose={onClose} onRenew={onRenew} />;
+}
+
+function EditInvitationDialogInner({
+  invitation,
+  onClose,
+  onRenew,
+}: {
+  invitation: InvitationWithStatus;
+  onClose: () => void;
+  onRenew: () => void;
+}) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const toast = useToast();
@@ -159,7 +185,7 @@ export function EditInvitationDialog({
   };
   return (
     <Dialog
-      open={open}
+      open
       onOpenChange={(o) => !o && !save.isPending && onClose()}
       title={t("invites.invitationTitle", { email: invitation.email })}
       description={off ? undefined : t("members.invitations.roleText")}

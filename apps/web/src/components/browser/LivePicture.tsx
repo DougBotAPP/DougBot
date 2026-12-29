@@ -27,29 +27,50 @@ export const LivePicture = memo(function LivePicture({
 }) {
   /** `blob:` addresses made here and not freed yet, oldest first. */
   const made = useRef<string[]>([]);
+  /** The last `blob:` address that finished loading and is painted on screen. */
+  const settled = useRef<string | null>(null);
   useLayoutEffect(() => {
     const img = imgRef.current;
     if (!img) return;
     const src = pictureUrl(frame);
     if (!src) return;
-    if (src.startsWith("blob:")) made.current.push(src);
+    if (src.startsWith("blob:")) {
+      made.current.push(src);
+      // Bound unrevoked blob URLs during fast bursts or hidden tabs when superseded frames abort before `load`.
+      const painted = settled.current;
+      if (painted) {
+        const kept: string[] = [];
+        for (const url of made.current) {
+          if (url === painted || url === src) kept.push(url);
+          else URL.revokeObjectURL(url);
+        }
+        made.current = kept;
+      } else {
+        while (made.current.length > 2) {
+          const old = made.current.shift();
+          if (old) URL.revokeObjectURL(old);
+        }
+      }
+    }
     img.src = src;
   }, [frame, imgRef]);
   useEffect(() => {
     const img = imgRef.current;
     if (!img) return;
-    const settled = () => {
+    const onSettled = (event: Event) => {
       const shown = img.getAttribute("src");
+      settled.current = event.type === "load" && shown?.startsWith("blob:") ? shown : null;
       for (const url of made.current) if (url !== shown) URL.revokeObjectURL(url);
       made.current = made.current.filter((url) => url === shown);
     };
-    img.addEventListener("load", settled);
-    img.addEventListener("error", settled);
+    img.addEventListener("load", onSettled);
+    img.addEventListener("error", onSettled);
     return () => {
-      img.removeEventListener("load", settled);
-      img.removeEventListener("error", settled);
+      img.removeEventListener("load", onSettled);
+      img.removeEventListener("error", onSettled);
       for (const url of made.current) URL.revokeObjectURL(url);
       made.current = [];
+      settled.current = null;
     };
   }, [imgRef]);
   return <img ref={imgRef} alt={alt} draggable={false} />;
