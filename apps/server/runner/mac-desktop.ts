@@ -157,15 +157,23 @@ const plain = (input: string) =>
     .replace(/\s+/g, " ")
     .trim();
 
-const mapRole = (axRole: string) =>
-  Object.hasOwn(AX_ROLES, axRole)
-    ? (AX_ROLES[axRole] as string)
-    : axRole
-        .replace(/^AX/i, "")
-        .replace(/[^a-z]/gi, "")
-        .toLowerCase();
+const INDENTS = ["", "  ", "    ", "      ", "        ", "          ", "            "] as const;
+const UNKNOWN_ROLE_CACHE = new Map<string, string>();
+const UNKNOWN_ROLE_CACHE_MAX = 256;
 
-const labelOf = (text: string) => screenText(redactCommon(text));
+const mapRole = (axRole: string) => {
+  if (Object.hasOwn(AX_ROLES, axRole)) return AX_ROLES[axRole] as string;
+  const cached = UNKNOWN_ROLE_CACHE.get(axRole);
+  if (cached !== undefined) return cached;
+  const normalized = axRole
+    .replace(/^AX/i, "")
+    .replace(/[^a-z]/gi, "")
+    .toLowerCase();
+  if (UNKNOWN_ROLE_CACHE.size < UNKNOWN_ROLE_CACHE_MAX) UNKNOWN_ROLE_CACHE.set(axRole, normalized);
+  return normalized;
+};
+
+const labelOf = (text: string) => (text ? screenText(redactCommon(text)) : "");
 
 /** Formats raw AX nodes into `[ref=eN]` lines compatible with `observeSnapshot` (`packages/engine/src/screen/observation.ts`). */
 export function formatMacLook(
@@ -181,24 +189,36 @@ export function formatMacLook(
 
   for (const node of raw.nodes) {
     const role = mapRole(node.role);
-    const name = labelOf(node.name);
-    const value = labelOf(node.value ?? "");
+    const name = node.name ? labelOf(node.name) : "";
+    const value = node.value ? labelOf(node.value) : "";
     const interactive = INTERACTIVE_ROLES.has(role);
     if (!interactive && !name && !value) continue;
-    const indent = "  ".repeat(Math.min(6, Math.max(0, node.depth)));
+    const indent = INDENTS[node.depth > 0 ? (node.depth >= 6 ? 6 : node.depth | 0) : 0] ?? "";
     let refTag = "";
-    if (interactive && node.enabled !== false && node.bounds && node.bounds.width > 0 && node.bounds.height > 0) {
+    const bounds = node.bounds;
+    if (interactive && node.enabled !== false && bounds && bounds.width > 0 && bounds.height > 0) {
       const ref = nextRef();
       refs[ref] = { role, name };
-      boxes.set(ref, { role, name, ...node.bounds, ...(node.token ? { token: node.token } : {}) });
+      boxes.set(
+        ref,
+        node.token
+          ? { role, name, x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height, token: node.token }
+          : { role, name, x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height },
+      );
       refTag = ` [ref=${ref}]`;
     }
     const label = name ? ` ${quote(name)}` : "";
-    const attrs: string[] = [];
-    if (node.focused) attrs.push("focused");
-    if (node.checked !== undefined) attrs.push(node.checked ? "checked" : "unchecked");
-    if (node.enabled === false) attrs.push("disabled");
-    const attrText = attrs.length ? ` (${attrs.join(", ")})` : "";
+    let attrText = "";
+    if (node.focused || node.checked !== undefined || node.enabled === false) {
+      let attrs = "";
+      if (node.focused) attrs = "focused";
+      if (node.checked !== undefined) {
+        const state = node.checked ? "checked" : "unchecked";
+        attrs = attrs ? `${attrs}, ${state}` : state;
+      }
+      if (node.enabled === false) attrs = attrs ? `${attrs}, disabled` : "disabled";
+      attrText = ` (${attrs})`;
+    }
     const valText = value && value !== name ? `: ${value}` : "";
     lines.push(`${indent}- ${role}${label}${refTag}${attrText}${valText}`);
   }

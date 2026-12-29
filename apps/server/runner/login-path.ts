@@ -88,6 +88,51 @@ export function registryPathValue(output: string, env: NodeJS.ProcessEnv = proce
   return expandPercent(data, env);
 }
 
+const UTF16LE = new TextDecoder("utf-16le");
+const REG_LINE_CONT = /\\\r?\n\s*/g;
+const REG_LINE_SPLIT = /\r?\n/;
+const REG_HEX_PATH = /^"Path"=hex\((?:1|2|7)\):([0-9a-fA-F,\s]*)$/i;
+const REG_PLAIN_PATH = /^"Path"="(.*)"$/;
+const REG_TRAILING_NUL = /\0+$/;
+const REG_UNESCAPE = /\\(["\\])/g;
+
+function hexDigit(code: number): number {
+  if (code >= 48 && code <= 57) return code - 48;
+  if (code >= 97 && code <= 102) return code - 87;
+  if (code >= 65 && code <= 70) return code - 55;
+  return -1;
+}
+
+/** Single-pass decoder for comma-separated hex bytes from `.reg` exports. */
+function decodeHexBytes(raw: string): Uint8Array {
+  const len = raw.length;
+  const buf = new Uint8Array((len + 1) >> 1);
+  let count = 0;
+  let i = 0;
+  while (i < len) {
+    let c = raw.charCodeAt(i);
+    while (i < len && (c === 44 || c <= 32)) {
+      i++;
+      if (i < len) c = raw.charCodeAt(i);
+    }
+    if (i >= len) break;
+    let val = 0;
+    let hasDigits = false;
+    let d = hexDigit(c);
+    while (d >= 0) {
+      val = (val << 4) | d;
+      hasDigits = true;
+      i++;
+      if (i >= len) break;
+      d = hexDigit(raw.charCodeAt(i));
+    }
+    if (hasDigits) buf[count++] = val & 0xff;
+    while (i < len && raw.charCodeAt(i) !== 44) i++;
+    if (i < len) i++;
+  }
+  return buf.subarray(0, count);
+}
+
 /**
  * The `Path` value of a `.reg` file written by `reg export` (a key's values as Windows keeps them): UTF-16 text in
  * every language of Windows, so a folder named with accents or another script comes out right, which `reg query`'s
@@ -95,22 +140,21 @@ export function registryPathValue(output: string, env: NodeJS.ProcessEnv = proce
  * `REG_EXPAND_SZ` a list of hex bytes (UTF-16 as well), continued over lines with a trailing `\`. Null when it has none.
  */
 export function registryExportValue(file: Uint8Array, env: NodeJS.ProcessEnv = process.env): string | null {
-  const text = new TextDecoder("utf-16le").decode(file).replace(/^\uFEFF/, "");
-  const lines = text.replace(/\\\r?\n\s*/g, "").split(/\r?\n/);
+  const decoded = UTF16LE.decode(file);
+  const text = decoded.charCodeAt(0) === 0xfeff ? decoded.slice(1) : decoded;
+  const lines = text.replace(REG_LINE_CONT, "").split(REG_LINE_SPLIT);
   for (const line of lines) {
-    const hex = /^"Path"=hex\((?:1|2|7)\):([0-9a-fA-F,\s]*)$/i.exec(line);
+    if (line.length < 8 || line.charCodeAt(0) !== 34 || (line.charCodeAt(1) | 32) !== 112) continue;
+    const hex = REG_HEX_PATH.exec(line);
     if (hex) {
-      const bytes = (hex[1] ?? "")
-        .split(",")
-        .map((b) => b.trim())
-        .filter(Boolean)
-        .map((b) => Number.parseInt(b, 16));
-      const data = new TextDecoder("utf-16le").decode(Uint8Array.from(bytes)).replace(/\0+$/, "").trim();
+      const data = UTF16LE.decode(decodeHexBytes(hex[1] ?? ""))
+        .replace(REG_TRAILING_NUL, "")
+        .trim();
       return data ? expandPercent(data, env) : null;
     }
-    const plain = /^"Path"="(.*)"$/.exec(line);
+    const plain = REG_PLAIN_PATH.exec(line);
     if (plain) {
-      const data = (plain[1] ?? "").replace(/\\(["\\])/g, "$1").trim();
+      const data = (plain[1] ?? "").replace(REG_UNESCAPE, "$1").trim();
       return data ? expandPercent(data, env) : null;
     }
   }

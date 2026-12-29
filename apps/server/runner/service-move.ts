@@ -6,6 +6,7 @@
  * over something already there; a home something still runs from stays where it is.
  */
 import {
+  type Dirent,
   existsSync,
   lstatSync,
   mkdirSync,
@@ -57,9 +58,11 @@ export const swapRoot = (p: string, from: string, to: string) => (inside(from, p
 /** The folders right inside `dir`, none through a link. */
 const folders = (dir: string) => {
   try {
-    return readdirSync(dir)
-      .map((name) => path.join(dir, name))
-      .filter((p) => !isLink(p) && lstatSync(p).isDirectory());
+    const out: string[] = [];
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      if (!entry.isSymbolicLink() && entry.isDirectory()) out.push(path.join(dir, entry.name));
+    }
+    return out;
   } catch {
     return [];
   }
@@ -115,24 +118,21 @@ function busyHere(home: string, isAlive: (pid: number) => boolean): string | nul
   }
   // Chrome's profile lock is a link to `<host>-<pid>`.
   const look = (dir: string, depth: number): string | null => {
-    let names: string[];
+    let entries: Dirent[];
     try {
-      names = readdirSync(dir);
+      entries = readdirSync(dir, { withFileTypes: true });
     } catch {
       return null;
     }
-    for (const name of names) {
-      const file = path.join(dir, name);
-      if (name === "SingletonLock" && isLink(file)) {
-        const [, pid] = /-(\d+)$/.exec(readlinkSync(file)) ?? [];
-        if (isAlive(Number(pid))) return `a browser still has ${dir} open`;
-      } else if (depth > 0 && !isLink(file)) {
+    for (const entry of entries) {
+      if (entry.name === "SingletonLock" && entry.isSymbolicLink()) {
         try {
-          if (lstatSync(file).isDirectory()) {
-            const found = look(file, depth - 1);
-            if (found) return found;
-          }
+          const [, pid] = /-(\d+)$/.exec(readlinkSync(path.join(dir, entry.name))) ?? [];
+          if (isAlive(Number(pid))) return `a browser still has ${dir} open`;
         } catch {}
+      } else if (depth > 0 && !entry.isSymbolicLink() && entry.isDirectory()) {
+        const found = look(path.join(dir, entry.name), depth - 1);
+        if (found) return found;
       }
     }
     return null;
@@ -213,32 +213,40 @@ export function renameRunnerFiles(home: string, runtime: string, script: string 
 export function repointAlternates(roots: string[], from: string, to: string, depth = 5): string[] {
   const changed: string[] = [];
   let budget = 50_000;
-  const visit = (dir: string, left: number) => {
-    if (budget-- <= 0) return;
+  const checkAlternates = (dir: string) => {
     const file = path.join(dir, "objects", "info", "alternates");
     const text = read(file);
-    if (text !== null) {
-      const lines = text.split("\n").map((line) => swapRoot(line, from, to));
-      const next = lines.join("\n");
-      if (next !== text) {
-        writeFileSync(`${file}.new`, next);
-        renameSync(`${file}.new`, file);
-        changed.push(file);
-      }
+    if (text === null || !text.includes(from)) return;
+    const lines = text.split("\n").map((line) => swapRoot(line, from, to));
+    const next = lines.join("\n");
+    if (next !== text) {
+      writeFileSync(`${file}.new`, next);
+      renameSync(`${file}.new`, file);
+      changed.push(file);
     }
-    if (left <= 0) return;
-    let names: string[];
+  };
+  const visit = (dir: string, left: number) => {
+    if (budget-- <= 0) return;
+    if (left <= 0) {
+      checkAlternates(dir);
+      return;
+    }
+    let entries: Dirent[];
     try {
-      names = readdirSync(dir);
+      entries = readdirSync(dir, { withFileTypes: true });
     } catch {
       return;
     }
-    for (const name of names) {
+    for (const entry of entries) {
+      if (entry.name === "objects") {
+        checkAlternates(dir);
+        break;
+      }
+    }
+    for (const entry of entries) {
+      const name = entry.name;
       if (name === "node_modules" || name === "objects") continue;
-      const sub = path.join(dir, name);
-      try {
-        if (!isLink(sub) && lstatSync(sub).isDirectory()) visit(sub, left - 1);
-      } catch {}
+      if (!entry.isSymbolicLink() && entry.isDirectory()) visit(path.join(dir, name), left - 1);
     }
   };
   for (const root of new Set(roots)) if (root && !inside(from, root)) visit(root, depth);

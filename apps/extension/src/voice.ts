@@ -86,12 +86,21 @@ export async function startRecording(): Promise<Recorder | "denied" | "none"> {
 }
 
 /** The wave in at most `PEAKS` bars, each the loudest of its stretch, 0 to 1 at two decimals. */
-function peaksOf(levels: number[]): number[] {
-  if (levels.length === 0) return [];
-  const size = Math.max(1, Math.ceil(levels.length / PEAKS));
-  const out: number[] = [];
-  for (let i = 0; i < levels.length; i += size)
-    out.push(Math.round(Math.max(...levels.slice(i, i + size)) * 100) / 100);
+export function peaksOf(levels: number[]): number[] {
+  const len = levels.length;
+  if (len === 0) return [];
+  const size = Math.max(1, Math.ceil(len / PEAKS));
+  const out = new Array<number>(Math.ceil(len / size));
+  let k = 0;
+  for (let i = 0; i < len; i += size) {
+    const end = i + size < len ? i + size : len;
+    let max = levels[i] as number;
+    for (let j = i + 1; j < end; j++) {
+      const v = levels[j] as number;
+      if (v > max || Number.isNaN(v)) max = v;
+    }
+    out[k++] = Math.round(max * 100) / 100;
+  }
   return out;
 }
 

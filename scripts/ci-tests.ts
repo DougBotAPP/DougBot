@@ -76,18 +76,56 @@ export function ciTestRuns(yamlText: string): TestRun[] {
   return runs;
 }
 
-const globRegex = (glob: string) =>
-  new RegExp(`^${glob.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, "[^/]*")}$`);
+const globCache = new Map<string, RegExp>();
+
+const globRegex = (glob: string): RegExp => {
+  let re = globCache.get(glob);
+  if (!re) {
+    re = new RegExp(`^${glob.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, "[^/]*")}$`);
+    globCache.set(glob, re);
+  }
+  return re;
+};
 
 /** Whether `bun test <path>` runs `file`: the file itself, a glob that matches it, or a folder above it. */
 export function covers(path: string, file: string): boolean {
   if (path.includes("*")) return globRegex(path).test(file);
-  return file === path || file.startsWith(`${path}/`);
+  return file === path || (file.startsWith(path) && file.charCodeAt(path.length) === 47);
 }
 
 /** The test files none of these runs covers. */
 export function notRun(files: readonly string[], runs: readonly TestRun[]): string[] {
-  return files.filter((f) => !runs.some((r) => r.paths.some((p) => covers(p, f))));
+  const exact = new Set<string>();
+  const dirs = new Set<string>();
+  const seenGlobs = new Set<string>();
+  const globs: RegExp[] = [];
+  for (const r of runs) {
+    for (const p of r.paths) {
+      if (p.includes("*")) {
+        if (!seenGlobs.has(p)) {
+          seenGlobs.add(p);
+          globs.push(globRegex(p));
+        }
+      } else {
+        exact.add(p);
+        if (!TEST_FILE.test(p)) dirs.add(p);
+      }
+    }
+  }
+  const missing: string[] = [];
+  outer: for (const f of files) {
+    if (exact.has(f)) continue;
+    if (dirs.size > 0) {
+      for (let slash = f.indexOf("/"); slash !== -1; slash = f.indexOf("/", slash + 1)) {
+        if (dirs.has(f.slice(0, slash))) continue outer;
+      }
+    }
+    for (let i = 0; i < globs.length; i++) {
+      if ((globs[i] as RegExp).test(f)) continue outer;
+    }
+    missing.push(f);
+  }
+  return missing;
 }
 
 /** Whether a test file leaves tests out when there is no real server. */

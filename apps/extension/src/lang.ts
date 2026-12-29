@@ -20,21 +20,35 @@ export function languageOf(value: unknown): Language | "auto" {
 export async function loadLanguage(): Promise<void> {
   const stored = await chrome.storage.local.get(LANG_KEY).catch((): Record<string, unknown> => ({}));
   const lang = languageOf(stored[LANG_KEY]);
-  if (lang === "auto") return;
+  if (lang === "auto") {
+    chosen = null;
+    return;
+  }
   const res = await fetch(chrome.runtime.getURL(`_locales/${lang}/messages.json`)).catch(() => null);
   chosen = res?.ok ? ((await res.json().catch(() => null)) as Messages | null) : null;
   document.documentElement.lang = lang.replace("_", "-");
 }
 
+const PLACEHOLDER_RE = /\$([A-Za-z0-9_]+)\$/g;
+const SUB_INDEX_RE = /\$(\d)/g;
+
 /** One message in the chosen language, with Chrome's `$NAME$` placeholders filled as `getMessage` fills them. */
 export function chosenMessage(name: string, sub?: string | string[]): string | null {
   const entry = chosen?.[name];
   if (!entry) return null;
-  const subs = sub === undefined ? [] : Array.isArray(sub) ? sub : [sub];
-  const fill = (text: string) => text.replace(/\$(\d)/g, (_, n: string) => subs[Number(n) - 1] ?? "");
-  return entry.message.replace(/\$([A-Za-z0-9_]+)\$/g, (whole, key: string) => {
-    const p = entry.placeholders?.[key.toLowerCase()];
-    return p ? fill(p.content) : whole;
+  const { message, placeholders } = entry;
+  if (!placeholders || !message.includes("$")) return message;
+  const subAt = (idx: number) =>
+    sub === undefined ? "" : Array.isArray(sub) ? (sub[idx] ?? "") : idx === 0 ? sub : "";
+  return message.replace(PLACEHOLDER_RE, (whole, key: string) => {
+    const p = placeholders[key.toLowerCase()];
+    if (!p) return whole;
+    const content = p.content;
+    if (content.length === 2 && content.charCodeAt(0) === 36) {
+      const digit = content.charCodeAt(1) - 48;
+      if (digit >= 0 && digit <= 9) return subAt(digit - 1);
+    }
+    return content.includes("$") ? content.replace(SUB_INDEX_RE, (_, n: string) => subAt(Number(n) - 1)) : content;
   });
 }
 
