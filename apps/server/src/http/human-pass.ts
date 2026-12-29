@@ -18,6 +18,10 @@ const PASS_MS = 10 * 60_000;
 const PASS_USES = 5;
 /** The steps a pass stands for the check at, the ones that come after the e-mail's lookup. */
 const PASS_ACTIONS: ReadonlySet<HumanAction> = new Set(["sign-in", "sign-up", "password-reset"]);
+/** Hard cap on tracked active passes so memory stays bounded under traffic bursts. */
+export const MAX_USED_PASSES = 10_000;
+/** Expired entries pruned per `accepts` call from the head (insertion order is monotonic by expiry). */
+const PRUNE_BUDGET_PER_CALL = 4;
 
 export interface HumanPasses {
   /** A pass for whoever just passed the check looking this address up, from this network. */
@@ -30,8 +34,13 @@ export interface HumanPasses {
  * `secret`: a key of its own (`deriveSecret(DOUGBOT_SECRET, "human-pass")`). The calls a pass spent are counted in
  * memory, like the server's other counts per IP: a restart gives a pass its calls back, never more time.
  */
-export function createHumanPasses(secret: string, now: () => number = Date.now): HumanPasses {
+export function createHumanPasses(
+  secret: string,
+  now: () => number = Date.now,
+  maxEntries = MAX_USED_PASSES,
+): HumanPasses {
   const used = new Map<string, { count: number; until: number }>();
+  const cap = Math.max(1, maxEntries);
   const sign = (until: number, email: string, network: string) =>
     createHmac("sha256", secret).update(`${until}\n${email.trim().toLowerCase()}\n${network}`).digest("base64url");
   return {
@@ -43,14 +52,31 @@ export function createHumanPasses(secret: string, now: () => number = Date.now):
       if (!PASS_ACTIONS.has(action) || !pass.startsWith(HUMAN_PASS_PREFIX)) return false;
       const [expiry, signature, ...rest] = pass.slice(HUMAN_PASS_PREFIX.length).split(".");
       const until = Number(expiry);
-      if (!signature || rest.length > 0 || !Number.isSafeInteger(until) || until <= now()) return false;
+      const currentNow = now();
+      if (!signature || rest.length > 0 || !Number.isSafeInteger(until) || until <= currentNow) return false;
       const given = Buffer.from(signature);
       const made = Buffer.from(sign(until, email, network));
       if (given.length !== made.length || !timingSafeEqual(given, made)) return false;
-      for (const [key, entry] of used) if (entry.until <= now()) used.delete(key);
-      const entry = used.get(signature) ?? { count: 0, until };
-      if (entry.count >= PASS_USES) return false;
-      used.set(signature, { count: entry.count + 1, until });
+      // O(1) incremental expiry pruning from the head (passes share fixed PASS_MS so oldest entries expire first).
+      let pruned = 0;
+      for (const [key, entry] of used) {
+        if (entry.until > currentNow) break;
+        used.delete(key);
+        if (++pruned >= PRUNE_BUDGET_PER_CALL) break;
+      }
+      const existing = used.get(signature);
+      if (existing && existing.until > currentNow) {
+        if (existing.count >= PASS_USES) return false;
+        existing.count += 1;
+        return true;
+      }
+      if (existing) used.delete(signature);
+      while (used.size >= cap) {
+        const oldest = used.keys().next().value;
+        if (oldest === undefined) break;
+        used.delete(oldest);
+      }
+      used.set(signature, { count: 1, until });
       return true;
     },
   };

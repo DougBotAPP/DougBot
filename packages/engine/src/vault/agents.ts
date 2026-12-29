@@ -70,6 +70,12 @@ import {
 
 const { vaultConnections, vaultItems } = schema;
 
+/**
+ * Reuses a Vault snapshot loaded by `listUsableVault` across `listVaultPlaces` and `listUnreachedConnections`
+ * within the same `vault_list` invocation (keyed by the ephemeral `VaultRunPerson` object passed through all three).
+ */
+const loadedVaultByPerson = new WeakMap<VaultRunPerson, { orgId: string; state: VaultState }>();
+
 type Source = NonNullable<ReturnType<typeof sourceOf>>;
 type SourceConnection = Awaited<ReturnType<typeof sourceConnection>>;
 
@@ -144,6 +150,7 @@ export async function listUsableVault(
 ): Promise<VaultItemForAgent[]> {
   const person = given ?? (await vaultPersonOfRun(deps.db, run));
   const state = await loadVault(deps.db, run.orgId);
+  if (given) loadedVaultByPerson.set(given, { orgId: run.orgId, state });
   let items = state.items.filter((item) => usable(item, connectionOf(state, item), person, run.agentId));
   if (filter.kind) items = items.filter((item) => item.kind === filter.kind);
   const site = filter.site?.trim();
@@ -188,7 +195,11 @@ const reaches = (connection: ConnectionRow, person: VaultRunPerson, agentId: str
  */
 export async function listVaultPlaces(deps: VaultDeps, run: VaultRun, given?: VaultRunPerson): Promise<VaultPlace[]> {
   const person = given ?? (await vaultPersonOfRun(deps.db, run));
-  const connections = await deps.db.select().from(vaultConnections).where(eq(vaultConnections.orgId, run.orgId));
+  const cached = given ? loadedVaultByPerson.get(given) : undefined;
+  const connections =
+    cached && cached.orgId === run.orgId
+      ? [...cached.state.connections.values()]
+      : await deps.db.select().from(vaultConnections).where(eq(vaultConnections.orgId, run.orgId));
   return [
     THE_VAULT,
     ...connections.filter((c) => reaches(c, person, run.agentId)).map((c) => placeOf(deps.sources, c)),
@@ -207,25 +218,37 @@ export async function listUnreachedConnections(
   given?: VaultRunPerson,
 ): Promise<VaultUnreached[]> {
   const person = given ?? (await vaultPersonOfRun(deps.db, run));
-  const connections = await deps.db.select().from(vaultConnections).where(eq(vaultConnections.orgId, run.orgId));
+  const cached = given ? loadedVaultByPerson.get(given) : undefined;
+  const fromCache = cached && cached.orgId === run.orgId ? cached.state : undefined;
+  const connections = fromCache
+    ? [...fromCache.connections.values()]
+    : await deps.db.select().from(vaultConnections).where(eq(vaultConnections.orgId, run.orgId));
   const unreached = connections.filter(
     (c) => !sharedWithAgent(c, run.agentId) && runAccess(c.ownerUserId, c, person, run.agentId) === "not_shared",
   );
   if (unreached.length === 0) return [];
-  const withItems = await deps.db
-    .selectDistinct({ connectionId: vaultItems.connectionId })
-    .from(vaultItems)
-    .where(
-      and(
-        eq(vaultItems.orgId, run.orgId),
-        eq(vaultItems.missing, false),
-        inArray(
-          vaultItems.connectionId,
-          unreached.map((c) => c.id),
+  let has: Set<string | null>;
+  if (fromCache) {
+    has = new Set<string | null>();
+    for (const item of fromCache.items) {
+      if (!item.missing && item.connectionId) has.add(item.connectionId);
+    }
+  } else {
+    const withItems = await deps.db
+      .selectDistinct({ connectionId: vaultItems.connectionId })
+      .from(vaultItems)
+      .where(
+        and(
+          eq(vaultItems.orgId, run.orgId),
+          eq(vaultItems.missing, false),
+          inArray(
+            vaultItems.connectionId,
+            unreached.map((c) => c.id),
+          ),
         ),
-      ),
-    );
-  const has = new Set(withItems.map((r) => r.connectionId));
+      );
+    has = new Set(withItems.map((r) => r.connectionId));
+  }
   return unreached.map((c) => ({
     place: placeOf(deps.sources, c),
     scope: scopeOf(c.ownerUserId),
@@ -275,12 +298,25 @@ export async function vaultContactForRun(
  * Whether the run may use some contact with something in it. Records no read: no field of it reaches the agent here.
  */
 export async function runHasVaultContact(deps: VaultDeps, run: VaultRun): Promise<boolean> {
-  const state = await loadVault(deps.db, run.orgId);
-  const contacts = state.items.filter((item) => item.kind === "contact");
+  const contacts = await deps.db
+    .select()
+    .from(vaultItems)
+    .where(and(eq(vaultItems.orgId, run.orgId), eq(vaultItems.kind, "contact"), eq(vaultItems.missing, false)));
   if (contacts.length === 0) return false;
-  const person = await vaultPersonOfRun(deps.db, run);
+  const connectionIds = [...new Set(contacts.flatMap((item) => (item.connectionId ? [item.connectionId] : [])))];
+  const [person, connections] = await Promise.all([
+    vaultPersonOfRun(deps.db, run),
+    connectionIds.length === 0
+      ? Promise.resolve([] as ConnectionRow[])
+      : deps.db
+          .select()
+          .from(vaultConnections)
+          .where(and(eq(vaultConnections.orgId, run.orgId), inArray(vaultConnections.id, connectionIds))),
+  ]);
+  const connectionMap = new Map(connections.map((c) => [c.id, c]));
   for (const item of contacts) {
-    if (!usable(item, connectionOf(state, item), person, run.agentId)) continue;
+    const connection = item.connectionId ? connectionMap.get(item.connectionId) : undefined;
+    if (!usable(item, connection, person, run.agentId)) continue;
     const contact = await contactOf(deps, item);
     if (Object.values(contact ?? {}).some((v) => typeof v === "string" && v.trim())) return true;
   }

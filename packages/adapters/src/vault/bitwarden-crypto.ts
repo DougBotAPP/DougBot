@@ -6,14 +6,12 @@
  *
  * Nothing here keeps a key or logs one. The caller holds the user key in memory for a few minutes at most.
  *
- * PBKDF2 runs on WebCrypto (native, off the event loop: 600,000 rounds are the default) and the rest on the
- * `@noble` primitives, which are audited and pure JS.
+ * PBKDF2 runs on WebCrypto (native, off the event loop: 600,000 rounds are the default), Argon2id runs on native
+ * `node:crypto.argon2` (off the event loop in the threadpool, falling back to `@noble/hashes` when absent), and
+ * AES-256-CBC / HMAC-SHA256 run on native `node:crypto`.
  */
-import { cbc } from "@noble/ciphers/aes.js";
+import * as nodeCrypto from "node:crypto";
 import { argon2idAsync } from "@noble/hashes/argon2.js";
-import { expand } from "@noble/hashes/hkdf.js";
-import { hmac } from "@noble/hashes/hmac.js";
-import { sha256 } from "@noble/hashes/sha2.js";
 import {
   BitwardenCoseError,
   type CoseDecryptionKey,
@@ -109,33 +107,45 @@ const ARGON2_MAX_PARALLELISM = 16;
 const IV_BYTES = 16;
 const MAC_BYTES = 32;
 const KEY_BYTES = 32;
+const HKDF_BLOCK_1 = Buffer.from([1]);
+
+type NativeArgon2Fn = (
+  algorithm: "argon2id",
+  parameters: {
+    message: Uint8Array;
+    nonce: Uint8Array;
+    memory: number;
+    passes: number;
+    parallelism: number;
+    tagLength: number;
+  },
+  callback: (err: Error | null, derivedKey: Buffer) => void,
+) => void;
+
+const { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, timingSafeEqual } = nodeCrypto;
+const nativeArgon2 = (nodeCrypto as unknown as { argon2?: NativeArgon2Fn }).argon2;
 
 const encoder = new TextEncoder();
 const utf8 = (text: string): Uint8Array<ArrayBuffer> => encoder.encode(text);
 
+function sha256Bytes(data: Uint8Array): Buffer {
+  return createHash("sha256").update(data).digest();
+}
+
 /** Strict base64 (standard alphabet, padded), or null. */
 export function fromBase64(text: string): Uint8Array | null {
   if (!text || text.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(text)) return null;
-  let binary: string;
-  try {
-    binary = atob(text);
-  } catch {
-    return null;
-  }
-  const out = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) out[i] = binary.charCodeAt(i);
-  return out;
+  const buf = Buffer.from(text, "base64");
+  return new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
 }
 
 export function toBase64(bytes: Uint8Array): string {
-  let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary);
+  return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString("base64");
 }
 
 /** Lowercase hex encoding (used for Bitwarden's 32-char `KeyId` values). */
 export function toHex(bytes: Uint8Array): string {
-  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString("hex");
 }
 
 function concat(a: Uint8Array, b: Uint8Array): Uint8Array {
@@ -148,9 +158,7 @@ function concat(a: Uint8Array, b: Uint8Array): Uint8Array {
 /** Compares two MACs in time that depends only on their length (a MAC's length is public). */
 export function constantTimeEqual(a: Uint8Array, b: Uint8Array): boolean {
   if (a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) diff |= (a[i] ?? 0) ^ (b[i] ?? 0);
-  return diff === 0;
+  return a.length === 0 || timingSafeEqual(a, b);
 }
 
 /** Whether the account's KDF settings are ones Bitwarden allows and this server can run. */
@@ -187,7 +195,27 @@ export async function deriveMasterKey(password: string, saltText: string, kdf: B
       return new Uint8Array(bits);
     }
     const memoryKiB = kdf.memoryMiB * 1024;
-    return await argon2idAsync(secret, sha256(salt), {
+    const nonce = sha256Bytes(salt);
+    if (typeof nativeArgon2 === "function") {
+      return await new Promise<Uint8Array>((resolve, reject) => {
+        nativeArgon2(
+          "argon2id",
+          {
+            message: secret,
+            nonce,
+            memory: memoryKiB,
+            passes: kdf.iterations,
+            parallelism: kdf.parallelism,
+            tagLength: KEY_BYTES,
+          },
+          (err, derivedKey) => {
+            if (err) reject(err);
+            else resolve(new Uint8Array(derivedKey));
+          },
+        );
+      });
+    }
+    return await argon2idAsync(secret, nonce, {
       t: kdf.iterations,
       m: memoryKiB,
       p: kdf.parallelism,
@@ -202,9 +230,11 @@ export async function deriveMasterKey(password: string, saltText: string, kdf: B
 /** The stretched master key: HKDF-Expand(SHA-256) of the master key with info `enc` and `mac`, 32 bytes each. */
 export function stretchMasterKey(masterKey: Uint8Array): SymmetricKey {
   if (masterKey.length !== KEY_BYTES) throw new BitwardenCryptoError("unsupported");
+  const expandOne = (info: string) =>
+    new Uint8Array(createHmac("sha256", masterKey).update(info, "utf8").update(HKDF_BLOCK_1).digest());
   return {
-    encKey: expand(sha256, masterKey, utf8("enc"), KEY_BYTES),
-    macKey: expand(sha256, masterKey, utf8("mac"), KEY_BYTES),
+    encKey: expandOne("enc"),
+    macKey: expandOne("mac"),
   };
 }
 
@@ -277,10 +307,25 @@ export function parseEncString(text: string): ParsedEncString {
 
 function aesCbcDecrypt(key: Uint8Array, iv: Uint8Array, data: Uint8Array): Uint8Array {
   try {
-    return cbc(key, iv).decrypt(data);
+    const decipher = createDecipheriv("aes-256-cbc", key, iv);
+    const part1 = decipher.update(data);
+    const part2 = decipher.final();
+    const out = part1.length === 0 ? part2 : part2.length === 0 ? part1 : Buffer.concat([part1, part2]);
+    return new Uint8Array(out.buffer, out.byteOffset, out.byteLength);
   } catch {
     throw new BitwardenCryptoError("padding");
   }
+}
+
+function aesCbcEncrypt(key: Uint8Array, iv: Uint8Array, plain: Uint8Array): Buffer {
+  const cipher = createCipheriv("aes-256-cbc", key, iv);
+  const part1 = cipher.update(plain);
+  const part2 = cipher.final();
+  return part1.length === 0 ? part2 : part2.length === 0 ? part1 : Buffer.concat([part1, part2]);
+}
+
+function hmacIvData(macKey: Uint8Array, iv: Uint8Array, data: Uint8Array): Buffer {
+  return createHmac("sha256", macKey).update(iv).update(data).digest();
 }
 
 /**
@@ -291,7 +336,7 @@ export function decryptBytes(encString: string, key: BitwardenKey): Uint8Array {
   const parsed = parseEncString(encString);
   if (parsed.type === 2) {
     if (isCoseKey(key)) throw new BitwardenCryptoError("unsupported");
-    const expected = hmac(sha256, key.macKey, concat(parsed.iv, parsed.data));
+    const expected = hmacIvData(key.macKey, parsed.iv, parsed.data);
     if (!constantTimeEqual(expected, parsed.mac)) throw new BitwardenCryptoError("mac");
     return aesCbcDecrypt(key.encKey, parsed.iv, parsed.data);
   }
@@ -359,10 +404,10 @@ export function encryptBytes(plain: Uint8Array, key: BitwardenKey, iv?: Uint8Arr
     const cose = mapCose(() => encryptCoseEncrypt0(plain, key, "octet-stream", iv ? { iv } : undefined));
     return `7.${toBase64(cose)}`;
   }
-  const nonce = iv ?? globalThis.crypto.getRandomValues(new Uint8Array(IV_BYTES));
-  const data = cbc(key.encKey, nonce).encrypt(plain);
-  const mac = hmac(sha256, key.macKey, concat(nonce, data));
-  return `2.${toBase64(nonce)}|${toBase64(data)}|${toBase64(mac)}`;
+  const nonce = iv ?? randomBytes(IV_BYTES);
+  const data = aesCbcEncrypt(key.encKey, nonce, plain);
+  const mac = hmacIvData(key.macKey, nonce, data);
+  return `2.${toBase64(nonce)}|${data.toString("base64")}|${mac.toString("base64")}`;
 }
 
 /** Encrypts text as an EncString: type 2 for V1 keys, type 7 (32-byte padded UTF-8 `COSE_Encrypt0`) for V2 COSE keys. */

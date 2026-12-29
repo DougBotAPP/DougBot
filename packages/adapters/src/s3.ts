@@ -67,11 +67,11 @@ function signingKey(secret: string, date: string, region: string) {
 }
 
 /** SigV4 signature of a canonical request. */
-function signature(settings: S3Settings, canonicalRequest: string, amzDate: string, date: string) {
+function signature(settings: S3Settings, canonicalRequest: string, amzDate: string, date: string, key?: Buffer) {
   const scope = `${date}/${settings.region}/s3/aws4_request`;
   const stringToSign = ["AWS4-HMAC-SHA256", amzDate, scope, sha256Hex(canonicalRequest)].join("\n");
-  const key = signingKey(settings.secretAccessKey, date, settings.region);
-  return createHmac("sha256", key).update(stringToSign).digest("hex");
+  const signing = key ?? signingKey(settings.secretAccessKey, date, settings.region);
+  return createHmac("sha256", signing).update(stringToSign).digest("hex");
 }
 
 const canonicalQuery = (query: Record<string, string>) =>
@@ -86,18 +86,6 @@ const encodeRfc5987 = (name: string) =>
     /['()*]/g,
     (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`,
   );
-
-/** Where a key lives: host and path, path-style or virtual-hosted. */
-function locate(s: S3Settings, key: string) {
-  const base = new URL(s.endpoint);
-  const objectPath = key ? `/${encodePath(key)}` : "/";
-  if (s.pathStyle) {
-    const prefix = base.pathname.replace(/\/$/, "");
-    return { origin: base.origin, host: base.host, path: `${prefix}/${enc(s.bucket)}${key ? objectPath : "/"}` };
-  }
-  const host = `${s.bucket}.${base.host}`;
-  return { origin: `${base.protocol}//${host}`, host, path: objectPath };
-}
 
 function decodeXml(s: string) {
   return s
@@ -147,6 +135,29 @@ export function createS3BlobStore(
   }
   if (endpoint.protocol !== "https:" && endpoint.protocol !== "http:")
     throw new StorageError("invalid_endpoint", "The endpoint must be an https URL");
+  const basePrefix = endpoint.pathname.replace(/\/$/, "");
+  const encodedBucket = enc(settings.bucket);
+  const virtualHost = `${settings.bucket}.${endpoint.host}`;
+  const virtualOrigin = `${endpoint.protocol}//${virtualHost}`;
+  const locateFast = (key: string) => {
+    const objectPath = key ? `/${encodePath(key)}` : "/";
+    if (settings.pathStyle) {
+      return {
+        origin: endpoint.origin,
+        host: endpoint.host,
+        path: `${basePrefix}/${encodedBucket}${key ? objectPath : "/"}`,
+      };
+    }
+    return { origin: virtualOrigin, host: virtualHost, path: objectPath };
+  };
+  // The SigV4 signing key depends only on `(secretAccessKey, YYYYMMDD, region)`, invariant for the whole UTC day.
+  let cachedDailyKey: { date: string; key: Buffer } | null = null;
+  const dailySigningKey = (date: string) => {
+    if (cachedDailyKey?.date === date) return cachedDailyKey.key;
+    const key = signingKey(settings.secretAccessKey, date, settings.region);
+    cachedDailyKey = { date, key };
+    return key;
+  };
 
   async function send(
     method: "GET" | "PUT" | "DELETE" | "HEAD",
@@ -164,7 +175,7 @@ export function createS3BlobStore(
       headers?: Record<string, string>;
     } = {},
   ): Promise<Response> {
-    const { origin, host, path } = locate(settings, key);
+    const { origin, host, path } = locateFast(key);
     const query = init.query ?? {};
     const { amzDate, date } = amzDates(now());
     const payloadHash = init.payloadHash ?? sha256Hex(init.body instanceof Uint8Array ? init.body : new Uint8Array());
@@ -181,7 +192,7 @@ export function createS3BlobStore(
     const qs = canonicalQuery(query);
     const canonicalRequest = [method, path, qs, canonicalHeaders, signedHeaders, payloadHash].join("\n");
     const credential = `${settings.accessKeyId}/${date}/${settings.region}/s3/aws4_request`;
-    const signed = signature(settings, canonicalRequest, amzDate, date);
+    const signed = signature(settings, canonicalRequest, amzDate, date, dailySigningKey(date));
     const fields = [`Credential=${credential}`, `SignedHeaders=${signedHeaders}`, `Signature=${signed}`];
     const authorization = `AWS4-HMAC-SHA256 ${fields.join(", ")}`;
     // `host` is signed but set by the transport.
@@ -220,6 +231,7 @@ export function createS3BlobStore(
       const timeoutMs = (options.timeoutMs ?? 15_000) + Math.ceil(body.byteLength / (256 * 1024)) * 1000;
       const res = await send("PUT", key, { body, contentType, timeoutMs });
       if (!res.ok) throw await fail(res);
+      await res.body?.cancel().catch(() => undefined);
     },
     async putFile(key, path, { contentType, sha256 }) {
       const res = await send("PUT", key, {
@@ -229,6 +241,7 @@ export function createS3BlobStore(
         timeoutMs: PUT_FILE_TIMEOUT_MS,
       });
       if (!res.ok) throw await fail(res);
+      await res.body?.cancel().catch(() => undefined);
     },
     async get(key) {
       // Headers fail fast under the short request timeout; once headers arrive, reading a large body gets the full
@@ -313,6 +326,7 @@ export function createS3BlobStore(
     async delete(key) {
       const res = await send("DELETE", key);
       if (!res.ok && res.status !== 404) throw await fail(res);
+      await res.body?.cancel().catch(() => undefined);
     },
     async list(prefix, limit = 1000) {
       const res = await send("GET", "", {
@@ -323,7 +337,7 @@ export function createS3BlobStore(
       return [...xml.matchAll(/<Key>([^<]*)<\/Key>/g)].map((m) => decodeXml(m[1] ?? "")).slice(0, limit);
     },
     async signedUrl(key, { expiresInSeconds, filename }) {
-      const { origin, host, path } = locate(settings, key);
+      const { origin, host, path } = locateFast(key);
       const { amzDate, date } = amzDates(now());
       const expires = Math.max(1, Math.min(604_800, Math.round(expiresInSeconds)));
       // The name as is (RFC 6266 `filename*`), with an ASCII fallback for old clients: "Orçamento.xlsx" isn't
@@ -341,7 +355,7 @@ export function createS3BlobStore(
       };
       const qs = canonicalQuery(query);
       const canonicalRequest = ["GET", path, qs, `host:${host}\n`, "host", "UNSIGNED-PAYLOAD"].join("\n");
-      return `${origin}${path}?${qs}&X-Amz-Signature=${signature(settings, canonicalRequest, amzDate, date)}`;
+      return `${origin}${path}?${qs}&X-Amz-Signature=${signature(settings, canonicalRequest, amzDate, date, dailySigningKey(date))}`;
     },
   };
 }

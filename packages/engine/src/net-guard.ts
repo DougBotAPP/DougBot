@@ -1,5 +1,5 @@
 import { lookup } from "node:dns/promises";
-import type { request as httpsRequest } from "node:https";
+import { request as httpsRequest } from "node:https";
 import { isIP } from "node:net";
 import { OutboundAddressError } from "@dougbot/adapters";
 import { ValidationError } from "./errors";
@@ -211,11 +211,10 @@ export async function fetchPublicDocument(
     resolve?: (host: string) => Promise<{ address: string; family: number }[]>;
   },
 ): Promise<PublicDocument> {
-  const { request } = await import("node:https");
   if (url.protocol !== "https:" || url.username || url.password) throw new Error("not_https");
   const host = url.hostname.toLowerCase();
   if (!isPublicHostName(host)) throw new Error("host_forbidden");
-  const resolve = options.resolve ?? ((h: string) => lookup(h, { all: true, verbatim: true }));
+  const resolve = options.resolve ?? resolveAddresses;
   const addresses = await resolve(host);
   if (addresses.length === 0 || addresses.some((a) => isBlockedAddress(a.address)))
     throw new Error("address_forbidden");
@@ -228,7 +227,7 @@ export async function fetchPublicDocument(
       clearTimeout(timer);
       reject(error);
     };
-    const req = request(
+    const req = httpsRequest(
       {
         protocol: "https:",
         hostname: host,
@@ -272,7 +271,53 @@ export async function fetchPublicDocument(
 /** Every address a host resolves to, with its family (injected in tests). */
 export type ResolveAddresses = (host: string) => Promise<{ address: string; family: number }[]>;
 
-const resolveAddresses: ResolveAddresses = (host) => lookup(host, { all: true, verbatim: true });
+const DNS_CACHE_TTL_MS = 15_000;
+const DNS_CACHE_MAX = 512;
+
+/**
+ * Short-TTL bounded DNS cache for verified public addresses only: empty results, errors and any list containing a
+ * blocked address are never cached, and callers still check `isBlockedAddress` and connect via `pinnedLookup`.
+ */
+export function createCachedAddressResolver(
+  resolve: ResolveAddresses,
+  options: { ttlMs?: number; maxEntries?: number; now?: () => number } = {},
+): ResolveAddresses {
+  const ttlMs = options.ttlMs ?? DNS_CACHE_TTL_MS;
+  const maxEntries = Math.max(1, options.maxEntries ?? DNS_CACHE_MAX);
+  const now = options.now ?? Date.now;
+  const cache = new Map<string, { addresses: { address: string; family: number }[]; expiresAt: number }>();
+  const inflight = new Map<string, Promise<{ address: string; family: number }[]>>();
+
+  return async (host) => {
+    const key = host.toLowerCase();
+    const at = now();
+    const cached = cache.get(key);
+    if (cached && cached.expiresAt > at) return cached.addresses;
+    if (cached) cache.delete(key);
+    const pending = inflight.get(key);
+    if (pending) return pending;
+    const work = resolve(host)
+      .then((addresses) => {
+        if (addresses.length > 0 && !addresses.some((a) => isBlockedAddress(a.address))) {
+          if (cache.size >= maxEntries && !cache.has(key)) {
+            const oldest = cache.keys().next().value;
+            if (oldest !== undefined) cache.delete(oldest);
+          }
+          cache.set(key, { addresses, expiresAt: now() + ttlMs });
+        }
+        return addresses;
+      })
+      .finally(() => {
+        if (inflight.get(key) === work) inflight.delete(key);
+      });
+    inflight.set(key, work);
+    return work;
+  };
+}
+
+const resolveAddresses: ResolveAddresses = createCachedAddressResolver((host) =>
+  lookup(host, { all: true, verbatim: true }),
+);
 
 /** Names that never leave the local network, refused without being resolved (as `assertPublicHttpsUrl` does). */
 const internalName = (host: string) =>
@@ -355,7 +400,7 @@ export function publicHttpsFetch(
     if (body) headers["content-length"] = String(body instanceof Blob ? body.size : body.byteLength);
     const signal = init.signal ?? undefined;
     if (signal?.aborted) throw signal.reason ?? new DOMException("The operation was aborted.", "AbortError");
-    const send = options.request ?? (await import("node:https")).request;
+    const send = options.request ?? httpsRequest;
     return new Promise<Response>((resolveResponse, reject) => {
       const req = send(
         {

@@ -23,7 +23,6 @@ import { and, type Database, type Executor, eq, inArray, isNull, lt, not, or, sc
 import { UUID } from "../authority";
 import { SealedValueError } from "../crypto";
 import { publishVaultChanged } from "../events";
-import { enqueue } from "../outbox";
 import { closedOrg } from "../standing";
 import type { ConnectionRow, ItemRow } from "./access";
 import { sourceCall, sourceConnection, sourceOf } from "./seal";
@@ -37,12 +36,15 @@ import {
 } from "./service";
 import { hostOf } from "./views";
 
-const { organizations, vaultConnections, vaultItems } = schema;
+const { organizations, outbox, vaultConnections, vaultItems } = schema;
 
 /** Outbox job: read one connection's items again (`{ connectionId }`). */
 export const VAULT_SYNC_JOB = "vault.sync";
-/** How often each connection is read again. */
-export const VAULT_SYNC_EVERY_MS = 10 * 60_000;
+/**
+ * How often each connection is read again: kept strictly shorter than Bitwarden's 10-minute session key TTL
+ * (`BITWARDEN_KEY_TTL_MS`, ADR 0144) so periodic syncs avoid 100% cache-miss resonance against key expiry.
+ */
+export const VAULT_SYNC_EVERY_MS = 9 * 60_000;
 /** Refusals that wait for a person to reconnect instead of being tried again. */
 const WAITS_FOR_PERSON = ["auth_failed", "locked"];
 /**
@@ -243,15 +245,22 @@ export async function enqueueVaultSyncs(db: Database, now = new Date()): Promise
         ),
       ),
     );
+  if (due.length === 0) return 0;
   const window = Math.floor(now.getTime() / VAULT_SYNC_EVERY_MS);
-  for (const connection of due) {
-    await enqueue(db, {
-      orgId: connection.orgId,
-      kind: VAULT_SYNC_JOB,
-      payload: { connectionId: connection.id },
-      dedupeKey: `${VAULT_SYNC_JOB}:${connection.id}:${window}`,
-      maxAttempts: 1,
-    });
+  const enqueuedAt = new Date();
+  const jobs = due.map((connection) => ({
+    orgId: connection.orgId,
+    kind: VAULT_SYNC_JOB,
+    payload: { connectionId: connection.id },
+    dedupeKey: `${VAULT_SYNC_JOB}:${connection.id}:${window}`,
+    nextAttemptAt: enqueuedAt,
+    maxAttempts: 1,
+  }));
+  for (let i = 0; i < jobs.length; i += 500) {
+    await db
+      .insert(outbox)
+      .values(jobs.slice(i, i + 500))
+      .onConflictDoNothing();
   }
   return due.length;
 }

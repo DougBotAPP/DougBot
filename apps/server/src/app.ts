@@ -1,5 +1,7 @@
+import { createHash } from "node:crypto";
 import { isIP } from "node:net";
 import { join } from "node:path";
+import { brotliCompressSync, constants as zlibConstants } from "node:zlib";
 import { agentMailRelayServing } from "@dougbot/config";
 import { MisconfiguredError, sharedMarketplaceItem, shareUrl } from "@dougbot/engine";
 import { isHelpSlug } from "@dougbot/i18n/help";
@@ -12,7 +14,7 @@ import composeFile from "../../../docker-compose.yml" with { type: "text" };
 import installScript from "../../../install.sh" with { type: "text" };
 import { registerAppLinks } from "./app-links";
 import { localAppsSsoRoutes, registerAppsSite } from "./apps-site/sso";
-import { authHandler, signInPageUrl } from "./auth";
+import { authHandler, shareRequestSession, signInPageUrl } from "./auth";
 import { registerDougCli } from "./doug-cli";
 import { apiBodyLimit } from "./http/body-limit";
 import { isInternal, requestIp, requestLimitIp } from "./http/client-ip";
@@ -24,7 +26,7 @@ import { createLocalizedPage } from "./http/page-lang";
 import { createReadCache } from "./http/read-cache";
 import type { RouteTimings } from "./http/route-timings";
 import { previewLine, withSharedPreview } from "./http/shared-page";
-import { createPrecompressedStatic } from "./http/static-assets";
+import { createPrecompressedStatic, pickEncoding } from "./http/static-assets";
 import { createLogger, type Logger, loggedPath } from "./logger";
 import { marketplaceFeedSourceOf } from "./marketplace-feed";
 import { modelFeedRoutes } from "./model-feed";
@@ -46,7 +48,7 @@ import { auditRoutes } from "./routes/app/audit";
 import { auditEvidenceRoutes } from "./routes/app/audit-evidence";
 import { billingRoutes } from "./routes/app/billing";
 import { blockPipelineRoutes } from "./routes/app/block-pipeline";
-import { bootRoutes } from "./routes/app/boot";
+import { bootRoutes, withBootSnapshotDb } from "./routes/app/boot";
 import { browserRoutes } from "./routes/app/browser";
 import { browserProfileRoutes } from "./routes/app/browser-profiles";
 import { bugReportRoutes } from "./routes/app/bug-reports";
@@ -310,6 +312,7 @@ export function createApp(options: AppOptions) {
       log,
       client: options.client ?? null,
       ...options.services,
+      db: withBootSnapshotDb(options.services.db),
       sourceDownload: sourceOffer?.url ?? null,
     };
     registerInstance(api, deps, version, sourceOffer?.url);
@@ -342,8 +345,17 @@ export function createApp(options: AppOptions) {
       api.route("/app", sub);
     };
     mountApp(accountRoutes(deps));
-    // A workspace's first screen in one read, each part through its own route on this app (ADR 0268).
-    mountApp(bootRoutes(deps, async (request) => app.request(request)));
+    // A workspace's first screen in one read, dispatched directly on `api` (skipping redundant outer middlewares,
+    // double read-cache entries and JSON re-buffering) while sharing a single per-request session & DB snapshot (ADR 0268).
+    mountApp(
+      bootRoutes(deps, async (request) => {
+        const url = new URL(request.url);
+        url.pathname = url.pathname.replace(/^\/api(?=\/|$)/, "") || "/";
+        const inner = new Request(url.href, { method: request.method, headers: request.headers });
+        shareRequestSession(request.headers, inner.headers);
+        return api.request(inner);
+      }),
+    );
     mountApp(legalRoutes(deps));
     mountApp(accessRoutes(deps));
     mountApp(agentRoutes(deps));
@@ -633,7 +645,7 @@ export function createApp(options: AppOptions) {
     module.registerRoutes(api, options.moduleContext);
   }
 
-  api.doc31("/openapi.json", {
+  registerCachedOpenApi(api, "/openapi.json", {
     openapi: "3.1.0",
     info: {
       title: "DougBot API",
@@ -648,7 +660,7 @@ export function createApp(options: AppOptions) {
   }
 
   const app = new OpenAPIHono();
-  app.onError((error, c) => {
+  const handleError: Parameters<typeof app.onError>[0] = (error, c) => {
     const mapped = domainErrorResponse(error, c);
     if (mapped) return mapped;
     log.error("unhandled error", {
@@ -665,7 +677,9 @@ export function createApp(options: AppOptions) {
     // Reported like any failure, but the apps can say what's wrong and who fixes it.
     if (error instanceof MisconfiguredError) return apiError(c, 500, error.code, error.message, error.params);
     return apiError(c, 500, "internal_error", "Something went wrong on our side");
-  });
+  };
+  app.onError(handleError);
+  api.onError(handleError);
   // First, so it times everything the request goes through.
   if (options.routeTimings) app.use("/api/*", options.routeTimings.middleware);
   // Ties a request's failure in the log to its report, and to what the client saw (`X-Request-Id`).
@@ -922,4 +936,80 @@ export function createApp(options: AppOptions) {
   }
 
   return app;
+}
+
+type OpenApiEncoding = "br" | "zstd" | "gzip";
+const OPENAPI_ENCODINGS: readonly OpenApiEncoding[] = ["br", "zstd", "gzip"];
+
+function matchesIfNoneMatch(header: string | undefined, etag: string): boolean {
+  if (!header) return false;
+  const stripWeak = (tag: string) => (tag.startsWith("W/") ? tag.slice(2) : tag);
+  const target = stripWeak(etag);
+  for (const part of header.split(",")) {
+    const candidate = part.trim();
+    if (candidate === "*" || (candidate && stripWeak(candidate) === target)) return true;
+  }
+  return false;
+}
+
+/**
+ * Serves an OpenAPI 3.1 document serialized once lazily per app instance, with weak `ETag` (`304 Not Modified`),
+ * `HEAD` support, and cached `br` / `zstd` / `gzip` buffers so repeated reads never stall the event loop.
+ */
+function registerCachedOpenApi(
+  api: OpenAPIHono,
+  path: string,
+  config: Parameters<OpenAPIHono["getOpenAPI31Document"]>[0],
+) {
+  let cached: {
+    plain: Uint8Array<ArrayBuffer>;
+    etag: string;
+    encoded: Partial<Record<OpenApiEncoding, Uint8Array<ArrayBuffer>>>;
+  } | null = null;
+
+  const ensure = () => {
+    if (!cached) {
+      const json = JSON.stringify(api.getOpenAPI31Document(config));
+      const plain = new Uint8Array(Buffer.from(json)) as Uint8Array<ArrayBuffer>;
+      const etag = `W/"${createHash("sha256").update(plain).digest("base64url").slice(0, 22)}"`;
+      cached = { plain, etag, encoded: {} };
+    }
+    return cached;
+  };
+
+  const bodyFor = (encoding: OpenApiEncoding | null) => {
+    const entry = ensure();
+    if (!encoding) return entry.plain;
+    let buf = entry.encoded[encoding];
+    if (!buf) {
+      if (encoding === "br") {
+        buf = new Uint8Array(
+          brotliCompressSync(entry.plain, { params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 5 } }),
+        ) as Uint8Array<ArrayBuffer>;
+      } else if (encoding === "zstd") {
+        buf = Bun.zstdCompressSync(entry.plain, { level: 3 }) as Uint8Array<ArrayBuffer>;
+      } else {
+        buf = Bun.gzipSync(entry.plain, { level: 6 }) as Uint8Array<ArrayBuffer>;
+      }
+      entry.encoded[encoding] = buf;
+    }
+    return buf;
+  };
+
+  api.on(["GET", "HEAD"], path, (c) => {
+    const entry = ensure();
+    const headers = new Headers({
+      "content-type": "application/json; charset=UTF-8",
+      etag: entry.etag,
+      vary: "Accept-Encoding",
+    });
+    if (matchesIfNoneMatch(c.req.header("if-none-match"), entry.etag)) {
+      return new Response(null, { status: 304, headers });
+    }
+    const encoding = pickEncoding(c.req.header("accept-encoding"), OPENAPI_ENCODINGS);
+    const body = bodyFor(encoding);
+    if (encoding) headers.set("content-encoding", encoding);
+    headers.set("content-length", String(body.byteLength));
+    return new Response(c.req.method === "HEAD" ? null : body, { status: 200, headers });
+  });
 }

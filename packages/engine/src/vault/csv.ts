@@ -8,7 +8,7 @@
  * replaces the saved password. Within one file the first row wins.
  */
 import { MAX_SECRET_BYTES, vaultOrigin } from "@dougbot/adapters";
-import { and, eq, isNull, schema } from "@dougbot/db";
+import { and, eq, isNull, rowsOf, schema, sql } from "@dougbot/db";
 import { recordAudit } from "../audit";
 import { actingFor } from "../audit-chain";
 import { splitRecords } from "../csv-rows";
@@ -167,6 +167,16 @@ export function csvLogin(row: string[], layout: VaultCsvLayout): CsvLogin | null
 
 const loginKey = (website: string, username: string | null) => `${website}\n${username ?? ""}`;
 const SKIP_ORDER: VaultImportSkip[] = ["duplicate", "not_https", "no_password", "invalid"];
+const CRYPTO_CONCURRENCY = 32;
+const UPDATE_BATCH = 200;
+
+async function mapBatched<T, R>(items: readonly T[], size: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+  const out: R[] = [];
+  for (let i = 0; i < items.length; i += size) {
+    out.push(...(await Promise.all(items.slice(i, i + size).map(fn))));
+  }
+  return out;
+}
 
 /**
  * Imports a CSV export into the chosen scope (personal for anyone, team for who manages credentials), or with
@@ -213,7 +223,7 @@ export async function importVaultCsv(
   const skip = (reason: VaultImportSkip) => skipped.set(reason, (skipped.get(reason) ?? 0) + 1);
   const seen = new Set<string>();
   const adds: { title: string; website: string; username: string | null; password: string }[] = [];
-  const updates: { item: ItemRow; password: string }[] = [];
+  const updateCandidates: { item: ItemRow; password: string }[] = [];
   for (const row of body) {
     const login = csvLogin(row, layout);
     if (!login) continue;
@@ -232,14 +242,23 @@ export async function importVaultCsv(
       adds.push(login);
       continue;
     }
-    let current: string | null = null;
-    try {
-      current = await openItemValue(deps, saved);
-    } catch {
-      // A saved password that no longer opens here is replaced by the file's.
+    updateCandidates.push({ item: saved, password: login.password });
+  }
+  const updates: { item: ItemRow; password: string }[] = [];
+  if (updateCandidates.length > 0) {
+    const opened = await mapBatched(updateCandidates, CRYPTO_CONCURRENCY, async ({ item }) => {
+      try {
+        return await openItemValue(deps, item);
+      } catch {
+        // A saved password that no longer opens here is replaced by the file's.
+        return null;
+      }
+    });
+    for (let i = 0; i < updateCandidates.length; i++) {
+      const candidate = updateCandidates[i] as { item: ItemRow; password: string };
+      if (opened[i] === candidate.password) skip("duplicate");
+      else updates.push(candidate);
     }
-    if (current === login.password) skip("duplicate");
-    else updates.push({ item: saved, password: login.password });
   }
 
   const result: VaultImportResult = {
@@ -253,11 +272,10 @@ export async function importVaultCsv(
   await assertRoom(db, orgId, adds.length);
   const access = await cleanAccess(db, orgId, scope, undefined);
   const now = vaultNow(deps);
-  const newRows: (typeof vaultItems.$inferInsert)[] = [];
-  for (const add of adds) {
+  const newRows: (typeof vaultItems.$inferInsert)[] = await mapBatched(adds, CRYPTO_CONCURRENCY, async (add) => {
     const id = Bun.randomUUIDv7();
     const sealed = await sealItemValue(deps, { orgId, id, ownerUserId }, 1, add.password);
-    newRows.push({
+    return {
       id,
       orgId,
       kind: "login",
@@ -271,23 +289,44 @@ export async function importVaultCsv(
       createdByUserId: userId,
       createdAt: now,
       updatedAt: now,
-    });
-  }
-  const replaced: { item: ItemRow; sealed: SealedItemColumns }[] = [];
-  for (const update of updates) {
-    const sealed = await sealItemValue(deps, update.item, update.item.secretVersion + 1, update.password);
-    replaced.push({ item: update.item, sealed });
-  }
+    };
+  });
+  const replaced: { item: ItemRow; sealed: SealedItemColumns }[] = await mapBatched(
+    updates,
+    CRYPTO_CONCURRENCY,
+    async (update) => ({
+      item: update.item,
+      sealed: await sealItemValue(deps, update.item, update.item.secretVersion + 1, update.password),
+    }),
+  );
 
   await db.transaction(async (tx) => {
     for (let i = 0; i < newRows.length; i += 500) await tx.insert(vaultItems).values(newRows.slice(i, i + 500));
-    for (const { item, sealed } of replaced) {
-      const [done] = await tx
-        .update(vaultItems)
-        .set({ ...sealed, previousSecrets: [], updatedAt: now })
-        .where(and(eq(vaultItems.id, item.id), eq(vaultItems.secretVersion, item.secretVersion)))
-        .returning({ id: vaultItems.id });
-      if (!done) throw new ConflictError("Some logins changed meanwhile. Import again.", "vault.changed_meanwhile");
+    const nowIso = now.toISOString();
+    for (let i = 0; i < replaced.length; i += UPDATE_BATCH) {
+      const chunk = replaced.slice(i, i + UPDATE_BATCH);
+      const values = sql.join(
+        chunk.map(
+          ({ item, sealed }) =>
+            sql`(${item.id}::uuid, ${item.secretVersion}::int, ${sealed.secretCiphertext}::text, ${sealed.wrappedDataKey}::text, ${sealed.kekId}::text, ${sealed.secretVersion}::int)`,
+        ),
+        sql`, `,
+      );
+      const updated = rowsOf<{ id: string }>(
+        await tx.execute(sql`update ${vaultItems} as v
+          set secret_ciphertext = u.secret_ciphertext,
+              wrapped_data_key = u.wrapped_data_key,
+              kek_id = u.kek_id,
+              secret_version = u.secret_version,
+              previous_secrets = '[]'::jsonb,
+              updated_at = ${nowIso}::timestamptz
+          from (values ${values}) as u(id, expected_version, secret_ciphertext, wrapped_data_key, kek_id, secret_version)
+          where v.id = u.id and v.secret_version = u.expected_version
+          returning v.id`),
+      );
+      if (updated.length !== chunk.length) {
+        throw new ConflictError("Some logins changed meanwhile. Import again.", "vault.changed_meanwhile");
+      }
     }
     const uses = [
       ...newRows.map((row) => ({ orgId, itemId: row.id as string, action: "create", userId, createdAt: now })),

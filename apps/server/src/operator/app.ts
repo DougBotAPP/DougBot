@@ -1,9 +1,12 @@
+import { createHash } from "node:crypto";
+import { brotliCompressSync, constants as zlibConstants } from "node:zlib";
 import type { ComposioClient, HumanCheck, PubSub } from "@dougbot/adapters";
 import type { Config } from "@dougbot/config";
 import type { Database } from "@dougbot/db";
 import { type MachineHub, type SessionScreening, safeEqual } from "@dougbot/engine";
 import { OpenAPIHono } from "@hono/zod-openapi";
 import { apiError, domainErrorResponse, routeOf, validationHook } from "../http/errors";
+import { pickEncoding } from "../http/static-assets";
 import type { Logger } from "../logger";
 import { registerOperatorAccess } from "./access";
 import { registerOperatorAnalytics } from "./analytics";
@@ -98,7 +101,7 @@ export function createOperatorApp(deps: OperatorDeps, token: string, readToken?:
   registerOperatorPeople(api, deps);
   registerOperatorComposioRelay(api, deps);
   if (deps.config.TUNNEL_RELAY_SERVE === "on") registerOperatorTunnels(api, deps);
-  api.doc31("/openapi.json", {
+  registerCachedOpenApi(api, "/openapi.json", {
     openapi: "3.1.0",
     info: {
       title: "DougBot operator API",
@@ -136,4 +139,80 @@ export function serveOperatorApi(deps: OperatorDeps, port = deps.config.OPERATOR
   if (!token) return null;
   const app = createOperatorApp(deps, token, deps.config.OPERATOR_API_READ_TOKEN);
   return Bun.serve({ hostname: deps.config.HOST, port, fetch: (req) => app.fetch(req) });
+}
+
+type OpenApiEncoding = "br" | "zstd" | "gzip";
+const OPENAPI_ENCODINGS: readonly OpenApiEncoding[] = ["br", "zstd", "gzip"];
+
+function matchesIfNoneMatch(header: string | undefined, etag: string): boolean {
+  if (!header) return false;
+  const stripWeak = (tag: string) => (tag.startsWith("W/") ? tag.slice(2) : tag);
+  const target = stripWeak(etag);
+  for (const part of header.split(",")) {
+    const candidate = part.trim();
+    if (candidate === "*" || (candidate && stripWeak(candidate) === target)) return true;
+  }
+  return false;
+}
+
+/**
+ * Serves an OpenAPI 3.1 document serialized once lazily per app instance, with weak `ETag` (`304 Not Modified`),
+ * `HEAD` support, and cached `br` / `zstd` / `gzip` buffers so repeated reads never stall the event loop.
+ */
+function registerCachedOpenApi(
+  api: OpenAPIHono,
+  path: string,
+  config: Parameters<OpenAPIHono["getOpenAPI31Document"]>[0],
+) {
+  let cached: {
+    plain: Uint8Array<ArrayBuffer>;
+    etag: string;
+    encoded: Partial<Record<OpenApiEncoding, Uint8Array<ArrayBuffer>>>;
+  } | null = null;
+
+  const ensure = () => {
+    if (!cached) {
+      const json = JSON.stringify(api.getOpenAPI31Document(config));
+      const plain = new Uint8Array(Buffer.from(json)) as Uint8Array<ArrayBuffer>;
+      const etag = `W/"${createHash("sha256").update(plain).digest("base64url").slice(0, 22)}"`;
+      cached = { plain, etag, encoded: {} };
+    }
+    return cached;
+  };
+
+  const bodyFor = (encoding: OpenApiEncoding | null) => {
+    const entry = ensure();
+    if (!encoding) return entry.plain;
+    let buf = entry.encoded[encoding];
+    if (!buf) {
+      if (encoding === "br") {
+        buf = new Uint8Array(
+          brotliCompressSync(entry.plain, { params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 5 } }),
+        ) as Uint8Array<ArrayBuffer>;
+      } else if (encoding === "zstd") {
+        buf = Bun.zstdCompressSync(entry.plain, { level: 3 }) as Uint8Array<ArrayBuffer>;
+      } else {
+        buf = Bun.gzipSync(entry.plain, { level: 6 }) as Uint8Array<ArrayBuffer>;
+      }
+      entry.encoded[encoding] = buf;
+    }
+    return buf;
+  };
+
+  api.on(["GET", "HEAD"], path, (c) => {
+    const entry = ensure();
+    const headers = new Headers({
+      "content-type": "application/json; charset=UTF-8",
+      etag: entry.etag,
+      vary: "Accept-Encoding",
+    });
+    if (matchesIfNoneMatch(c.req.header("if-none-match"), entry.etag)) {
+      return new Response(null, { status: 304, headers });
+    }
+    const encoding = pickEncoding(c.req.header("accept-encoding"), OPENAPI_ENCODINGS);
+    const body = bodyFor(encoding);
+    if (encoding) headers.set("content-encoding", encoding);
+    headers.set("content-length", String(body.byteLength));
+    return new Response(c.req.method === "HEAD" ? null : body, { status: 200, headers });
+  });
 }

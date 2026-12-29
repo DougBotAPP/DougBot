@@ -34,13 +34,30 @@ export type KeyPurpose =
   | "account-tokens"
   | "wallet-recovery";
 
+const DERIVED_KEY_CACHE_MAX = 128;
+const derivedKeyCache = new Map<string, { key: Buffer; hex: string }>();
+
+function deriveEntry(masterSecret: string, purpose: KeyPurpose): { key: Buffer; hex: string } {
+  const cacheKey = `${masterSecret}\0${purpose}`;
+  const cached = derivedKeyCache.get(cacheKey);
+  if (cached) return cached;
+  const key = Buffer.from(hkdfSync("sha256", masterSecret, "agentes.chat", `agentes.chat/${purpose}/v1`, 32));
+  const entry = { key, hex: key.toString("hex") };
+  if (derivedKeyCache.size >= DERIVED_KEY_CACHE_MAX) {
+    const oldest = derivedKeyCache.keys().next().value;
+    if (oldest !== undefined) derivedKeyCache.delete(oldest);
+  }
+  derivedKeyCache.set(cacheKey, entry);
+  return entry;
+}
+
 function deriveKey(masterSecret: string, purpose: KeyPurpose): Buffer {
-  return Buffer.from(hkdfSync("sha256", masterSecret, "agentes.chat", `agentes.chat/${purpose}/v1`, 32));
+  return deriveEntry(masterSecret, purpose).key;
 }
 
 /** A purpose-specific secret (hex) for libraries that take a string secret, e.g. Better Auth. */
 export function deriveSecret(masterSecret: string, purpose: KeyPurpose): string {
-  return deriveKey(masterSecret, purpose).toString("hex");
+  return deriveEntry(masterSecret, purpose).hex;
 }
 
 /**
