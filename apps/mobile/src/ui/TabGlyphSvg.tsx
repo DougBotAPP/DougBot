@@ -1,3 +1,4 @@
+import { memo } from "react";
 import Svg, { Circle, G, Path, Rect } from "react-native-svg";
 import { TAB_GLYPH_BOLD, TAB_GLYPH_GEOMETRY, TAB_GLYPH_STROKE, TAB_GLYPH_WEB_SCALE, type TabGlyph } from "./tabGlyphs";
 
@@ -7,7 +8,7 @@ const WEB_STROKE = Number((TAB_GLYPH_STROKE / TAB_GLYPH_WEB_SCALE).toFixed(3));
  * Vector renderer for the tab bar's glyphs (`tabGlyphs.ts`), used by the web bottom tab bar so every tab icon
  * matches the native outline/filled states cleanly at any display scale without rasterizing through Skia.
  */
-export function TabGlyphSvg({
+export const TabGlyphSvg = memo(function TabGlyphSvg({
   glyph,
   selected,
   color,
@@ -111,4 +112,4 @@ export function TabGlyphSvg({
       )}
     </Svg>
   );
-}
+});

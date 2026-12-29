@@ -44,21 +44,17 @@ enum WatchTheme {
   static let hairline = Color.white.opacity(0.12)
 
   /// The bevel every glass surface carries: brightest at the top left, where the light comes from.
-  static var bevel: LinearGradient {
-    LinearGradient(
-      colors: [Color.white.opacity(0.24), Color.white.opacity(0.11), Color.white.opacity(0.05)],
-      startPoint: .topLeading, endPoint: .bottomTrailing)
-  }
+  static let bevel = LinearGradient(
+    colors: [Color.white.opacity(0.24), Color.white.opacity(0.11), Color.white.opacity(0.05)],
+    startPoint: .topLeading, endPoint: .bottomTrailing)
   static let bevelWidth: CGFloat = 0.85
 
   /// `VERDE_BOTAO`: the main action's green, lit from above.
-  static var limeButton: LinearGradient {
-    LinearGradient(
-      stops: [
-        .init(color: limeLight, location: 0), .init(color: lime, location: 0.55),
-        .init(color: limeDeep, location: 1),
-      ], startPoint: .top, endPoint: .bottom)
-  }
+  static let limeButton = LinearGradient(
+    stops: [
+      .init(color: limeLight, location: 0), .init(color: lime, location: 0.55),
+      .init(color: limeDeep, location: 1),
+    ], startPoint: .top, endPoint: .bottom)
 
   static func rgb(_ value: UInt32) -> Color {
     Color(
@@ -188,6 +184,9 @@ struct WatchGlassCircleStyle: ButtonStyle {
 
 /// A solid round button: the call dock's hang-up, with a white edge on top like the green buttons.
 struct WatchSolidCircleStyle: ButtonStyle {
+  private static let rimGradient = LinearGradient(
+    colors: [Color.white.opacity(0.5), Color.white.opacity(0.06)], startPoint: .top, endPoint: .bottom)
+
   var size: CGFloat = 52
   var fill: Color = WatchTheme.hangUp
   var foreground: Color = .white
@@ -203,10 +202,7 @@ struct WatchSolidCircleStyle: ButtonStyle {
             colors: [fill.opacity(0.92), fill, fill.opacity(0.82)], startPoint: .top, endPoint: .bottom))
       )
       .overlay(
-        Circle().strokeBorder(
-          LinearGradient(
-            colors: [Color.white.opacity(0.5), Color.white.opacity(0.06)], startPoint: .top, endPoint: .bottom),
-          lineWidth: 0.9)
+        Circle().strokeBorder(Self.rimGradient, lineWidth: 0.9)
       )
       .shadow(color: fill.opacity(0.45), radius: 8, y: 2)
       .scaleEffect(configuration.isPressed ? 0.9 : 1)
@@ -216,6 +212,10 @@ struct WatchSolidCircleStyle: ButtonStyle {
 
 /// A full-width button with the identity's 12 pt corner (never a pill): green says yes, glass the rest, red stops.
 struct WatchCapsuleStyle: ButtonStyle {
+  private static let brightEdgeGradient = LinearGradient(
+    colors: [Color.white.opacity(0.72), Color.white.opacity(0.12), Color.black.opacity(0.12)],
+    startPoint: .top, endPoint: .bottom)
+
   enum Kind {
     case lime, glass, danger
   }
@@ -263,11 +263,7 @@ struct WatchCapsuleStyle: ButtonStyle {
     case .glass:
       shape.strokeBorder(WatchTheme.bevel, lineWidth: WatchTheme.bevelWidth)
     case .lime, .danger:
-      shape.strokeBorder(
-        LinearGradient(
-          colors: [Color.white.opacity(0.72), Color.white.opacity(0.12), Color.black.opacity(0.12)],
-          startPoint: .top, endPoint: .bottom),
-        lineWidth: 0.9)
+      shape.strokeBorder(Self.brightEdgeGradient, lineWidth: 0.9)
     }
   }
 }
@@ -295,7 +291,7 @@ struct WatchBottomGlow: View {
 
 /// The phone's stage (`Stage.tsx`) for the wrist: OLED black, a restrained light in the accent at the top left that
 /// feathers to nothing, and a faint cool haze at the bottom right. Never a colored wash over the whole screen.
-struct WatchStageCanvas: View {
+struct WatchStageCanvas: View, Equatable {
   var accent: Color = WatchTheme.lime
   /// The always-on display keeps only the black.
   var dimmed = false

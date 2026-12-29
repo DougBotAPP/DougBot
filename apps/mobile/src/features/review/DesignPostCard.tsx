@@ -10,7 +10,7 @@ import {
   tallPost,
 } from "@dougbot/client/lib/instagram-post";
 import { Image } from "expo-image";
-import { useMemo, useState } from "react";
+import { memo, useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, Pressable, Text as RNText, ScrollView, StyleSheet, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
@@ -30,13 +30,15 @@ import { openReview } from "./open";
 
 const IG = { bg: "#000", ink: "#f5f5f5", muted: "#a8a8a8", line: "rgba(255,255,255,0.08)", dot: "#3897f0" };
 
-const Glyph = ({ d }: { d: string }) => (
-  <Svg width={22} height={22} viewBox="0 0 24 24" fill="none" accessible={false}>
-    <Path d={d} stroke={IG.ink} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
-  </Svg>
-);
+const Glyph = memo(function Glyph({ d }: { d: string }) {
+  return (
+    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none" accessible={false}>
+      <Path d={d} stroke={IG.ink} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
+    </Svg>
+  );
+});
 
-export function DesignPostCard({ review }: { review: VideoReviewSummary }) {
+export const DesignPostCard = memo(function DesignPostCard({ review }: { review: VideoReviewSummary }) {
   const w = useReviewWords();
   const d = w.design;
   const { t } = useTranslation();
@@ -80,6 +82,10 @@ export function DesignPostCard({ review }: { review: VideoReviewSummary }) {
           ),
       },
     ]);
+  const onMediaLayout = useCallback((e: { nativeEvent: { layout: { width: number } } }) => {
+    const w = Math.round(e.nativeEvent.layout.width);
+    setWidth((prev) => (prev === w ? prev : w));
+  }, []);
   const facts = [
     w.status[review.status],
     w.version(review.version),
@@ -99,13 +105,16 @@ export function DesignPostCard({ review }: { review: VideoReviewSummary }) {
           </RNText>
           <Icon name="more" size={18} color={IG.ink} />
         </View>
-        <View style={[styles.media, { aspectRatio: aspect }]} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+        <View style={[styles.media, { aspectRatio: aspect }]} onLayout={onMediaLayout}>
           {width > 0 && (
             <ScrollView
               horizontal
               pagingEnabled
               showsHorizontalScrollIndicator={false}
-              onMomentumScrollEnd={(e) => setPage(Math.round(e.nativeEvent.contentOffset.x / width) + 1)}
+              onMomentumScrollEnd={(e) => {
+                const next = Math.round(e.nativeEvent.contentOffset.x / width) + 1;
+                setPage((prev) => (prev === next ? prev : next));
+              }}
             >
               {sources.map((source, i) => (
                 <Pressable
@@ -116,7 +125,7 @@ export function DesignPostCard({ review }: { review: VideoReviewSummary }) {
                   accessibilityLabel={`${d.open}: ${d.slide(i + 1, count)}`}
                   style={{ width, height: "100%" }}
                 >
-                  {source && (
+                  {source && Math.abs(i - (page - 1)) <= 1 && (
                     <Image
                       source={source}
                       cachePolicy="memory-disk"
@@ -180,7 +189,7 @@ export function DesignPostCard({ review }: { review: VideoReviewSummary }) {
       <RNText style={styles.facts}>{facts}</RNText>
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   wrap: { gap: 8, maxWidth: 380, width: "100%" },

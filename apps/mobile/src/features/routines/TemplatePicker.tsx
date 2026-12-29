@@ -6,7 +6,7 @@ import {
   type RoutineTemplateOption,
   routineTemplateOptions,
 } from "@dougbot/client/lib/routine-templates";
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { Button, GroupedHeader, GroupedList, GroupedRow, type IconName, Sheet, Text } from "@/ui";
@@ -39,8 +39,59 @@ export function TemplatePicker({
   onPick: (option: RoutineTemplateOption) => void;
 }) {
   const { t } = useTranslation();
-  const orgId = useOrgId();
   const [open, setOpen] = useState(false);
+  const [sheetMounted, setSheetMounted] = useState(false);
+  const openSheet = useCallback(() => {
+    setSheetMounted(true);
+    setOpen(true);
+  }, []);
+  const closeSheet = useCallback(() => setOpen(false), []);
+  const onGone = useCallback(() => setSheetMounted(false), []);
+
+  // Avoid fetching the connector catalog or building template icons/sheet trees until opened or a template is active.
+  if (!sheetMounted && value === undefined) {
+    return (
+      <>
+        <GroupedHeader>{t("routines.presets.title")}</GroupedHeader>
+        <GroupedList>
+          <GroupedRow icon="sparkle" label={t("routines.presets.placeholder")} chevron onPress={openSheet} />
+        </GroupedList>
+      </>
+    );
+  }
+
+  return (
+    <TemplatePickerActive
+      value={value}
+      onPick={onPick}
+      open={open}
+      sheetMounted={sheetMounted}
+      onOpen={openSheet}
+      onClose={closeSheet}
+      onGone={onGone}
+    />
+  );
+}
+
+function TemplatePickerActive({
+  value,
+  onPick,
+  open,
+  sheetMounted,
+  onOpen,
+  onClose,
+  onGone,
+}: {
+  value: string | undefined;
+  onPick: (option: RoutineTemplateOption) => void;
+  open: boolean;
+  sheetMounted: boolean;
+  onOpen: () => void;
+  onClose: () => void;
+  onGone: () => void;
+}) {
+  const { t } = useTranslation();
+  const orgId = useOrgId();
   const catalog = useCatalog().data?.connectors;
   const options = useMemo(
     () =>
@@ -74,7 +125,7 @@ export function TemplatePicker({
           icon="sparkle"
           label={chosen?.label ?? t("routines.presets.placeholder")}
           chevron
-          onPress={() => setOpen(true)}
+          onPress={onOpen}
         />
       </GroupedList>
       {chosen && needsApps ? (
@@ -103,20 +154,22 @@ export function TemplatePicker({
           ) : null}
         </View>
       ) : null}
-      <Sheet open={open} onClose={() => setOpen(false)}>
-        <SheetTitle title={t("routines.presets.title")} />
-        <PickList
-          options={options}
-          value={value}
-          onPick={(o) => {
-            setOpen(false);
-            onPick(o);
-          }}
-          placeholder={t("routines.presets.searchPlaceholder")}
-          searchLabel={t("routines.presets.search")}
-          noResults={t("routines.presets.noResults")}
-        />
-      </Sheet>
+      {sheetMounted ? (
+        <Sheet open={open} onClose={onClose} onGone={onGone}>
+          <SheetTitle title={t("routines.presets.title")} />
+          <PickList
+            options={options}
+            value={value}
+            onPick={(o) => {
+              onClose();
+              onPick(o);
+            }}
+            placeholder={t("routines.presets.searchPlaceholder")}
+            searchLabel={t("routines.presets.search")}
+            noResults={t("routines.presets.noResults")}
+          />
+        </Sheet>
+      ) : null}
     </>
   );
 }

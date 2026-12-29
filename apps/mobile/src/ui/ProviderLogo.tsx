@@ -1,6 +1,7 @@
 import type { MarkId } from "@dougbot/ui/brand/marks";
 import { Image } from "expo-image";
-import { Text, View } from "react-native";
+import { memo } from "react";
+import { StyleSheet, Text, View } from "react-native";
 import Svg, { Defs, LinearGradient, Path, Stop } from "react-native-svg";
 import { LOGO_SIZES, type LogoSize, MARK_GRADIENT, markShapes, STACK_RING, stackChips } from "./provider-marks";
 import { useTheme } from "./theme";
@@ -31,7 +32,7 @@ export interface ProviderLogoProps {
  * The web's `ProviderLogo` on the phone: a maker's official mark (`brand/marks.ts`) in its brand colors on a
  * neutral tile, one-color marks in ink; an id without a mark shows its initial.
  */
-export function ProviderLogo({ id, size = "tile", off = false, label }: ProviderLogoProps) {
+export const ProviderLogo = memo(function ProviderLogo({ id, size = "tile", off = false, label }: ProviderLogoProps) {
   const { colors, scheme, shadows } = useTheme();
   const drawn = markShapes(id, scheme, colors.ink2);
   const [box, drawing] = LOGO_SIZES[size];
@@ -42,7 +43,8 @@ export function ProviderLogo({ id, size = "tile", off = false, label }: Provider
         ? { accessible: true, accessibilityRole: "image" as const, accessibilityLabel: label }
         : { accessible: false, importantForAccessibility: "no-hide-descendants" as const })}
       style={[
-        { width: box, height: box, alignItems: "center", justifyContent: "center", opacity: off ? 0.5 : 1 },
+        styles.box,
+        { width: box, height: box, opacity: off ? 0.5 : 1 },
         tile ? { borderRadius: Math.round(box / 3), backgroundColor: colors.sunken } : null,
         // A page's head: raised off the grouped gray (sunken would sink into it).
         size === "hero" ? { backgroundColor: colors.raised, boxShadow: `${shadows.e1}, ${shadows.top}` } : null,
@@ -75,34 +77,44 @@ export function ProviderLogo({ id, size = "tile", off = false, label }: Provider
       )}
     </View>
   );
-}
+});
 
 /**
  * The web's `ProviderStack`: several makers in one line, as 20 pt tiles overlapping, each ringed in the surface
- * color. Hidden from screen readers unless given `label`.
+ * color with a plain border (no offscreen boxShadow layer in lists). Hidden from screen readers unless given `label`.
  */
-export function ProviderStack({ ids, label }: { ids: readonly string[]; label?: string }) {
+export const ProviderStack = memo(function ProviderStack({ ids, label }: { ids: readonly string[]; label?: string }) {
   const { colors } = useTheme();
   const [box] = LOGO_SIZES.chip;
+  const ringRadius = Math.round(box / 3) + STACK_RING;
   return (
     <View
       {...(label
         ? { accessible: true, accessibilityRole: "image" as const, accessibilityLabel: label }
         : { accessible: false, importantForAccessibility: "no-hide-descendants" as const })}
-      style={{ flexDirection: "row" }}
+      style={styles.stack}
     >
       {stackChips(ids).map((chip) => (
         <View
           key={chip.id}
-          style={{
-            marginLeft: chip.marginLeft,
-            borderRadius: Math.round(box / 3),
-            boxShadow: `0px 0px 0px ${STACK_RING}px ${colors.surface}`,
-          }}
+          style={[
+            styles.chipRing,
+            {
+              marginLeft: chip.marginLeft === 0 ? 0 : chip.marginLeft - STACK_RING * 2,
+              borderRadius: ringRadius,
+              borderColor: colors.surface,
+            },
+          ]}
         >
           <ProviderLogo id={chip.id} size="chip" />
         </View>
       ))}
     </View>
   );
-}
+});
+
+const styles = StyleSheet.create({
+  box: { alignItems: "center", justifyContent: "center" },
+  stack: { flexDirection: "row", alignItems: "center" },
+  chipRing: { borderWidth: STACK_RING },
+});

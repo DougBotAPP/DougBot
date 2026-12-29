@@ -2,10 +2,11 @@ import { ApiError, useWhatsApp } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
 import { useQueryClient } from "@tanstack/react-query";
 import { useFocusEffect } from "expo-router";
-import { useCallback } from "react";
+import { useCallback, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { appHeaders, lastCookie } from "@/lib/auth";
 import { serverUrl } from "@/lib/server";
+import { useAppInFront } from "@/ui/motion/light";
 import { router } from "@/ui/navigation";
 import { useOrgId } from "../shared/hooks";
 import { whatsappShown } from "./rules";
@@ -51,19 +52,30 @@ export function useWhatsAppSay() {
 }
 
 /**
- * While a WhatsApp screen is in front, what it shows is asked again now and then: the phone's realtime doesn't pass the
- * user event `whatsapp.changed` on yet, which is what refreshes the web. Stops when the screen goes behind another.
+ * While a WhatsApp screen is in front and the app is active, what it shows is asked again now and then: the phone's
+ * realtime doesn't pass the user event `whatsapp.changed` on yet, which is what refreshes the web. Stops when the
+ * screen goes behind another or when the app is backgrounded, refreshing once on foreground resume.
  */
 export function useWhatsAppKeepFresh(key: readonly unknown[] | null, everyMs: number) {
   const qc = useQueryClient();
+  const active = useAppInFront();
   const keyText = key ? JSON.stringify(key) : "";
+  const backgrounded = useRef(false);
   useFocusEffect(
     // biome-ignore lint/correctness/useExhaustiveDependencies: the key is compared by its text, a new array each render
     useCallback(() => {
       if (!key) return;
+      if (!active) {
+        backgrounded.current = true;
+        return;
+      }
+      if (backgrounded.current) {
+        backgrounded.current = false;
+        void qc.invalidateQueries({ queryKey: key });
+      }
       const timer = setInterval(() => void qc.invalidateQueries({ queryKey: key }), everyMs);
       return () => clearInterval(timer);
-    }, [keyText, everyMs, qc]),
+    }, [keyText, everyMs, qc, active]),
   );
 }
 

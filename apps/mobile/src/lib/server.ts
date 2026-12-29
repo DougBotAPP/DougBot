@@ -81,7 +81,8 @@ let signedIn = serverListFrom(readValueSync(SIGNED_IN));
 
 const rawPrefixes = readValueSync(PREFIXES);
 let prefixes = claimedPrefixes(prefixesFrom(rawPrefixes, place, STORAGE_PREFIX), signedIn, STORAGE_PREFIX);
-if (JSON.stringify(prefixes) !== rawPrefixes) writeValueSync(PREFIXES, JSON.stringify(prefixes));
+const serializedPrefixes = JSON.stringify(prefixes);
+if (serializedPrefixes !== rawPrefixes) writeValueSync(PREFIXES, serializedPrefixes);
 
 /**
  * Where a server's session (cookie and cached session) is stored. A server met for the first time gets a random
@@ -103,17 +104,19 @@ export const orgValueName = (target: string) => perServer(STORED.org, target);
 
 const signedInListeners = new Set<() => void>();
 
+function subscribeSignedIn(listener: () => void) {
+  signedInListeners.add(listener);
+  return () => {
+    signedInListeners.delete(listener);
+  };
+}
+
 /** The servers this phone is signed in to, in the order they were added. */
 export const signedInServers = () => signedIn;
 
 /** The servers signed in to, for screens that list them (Workspaces). */
 export function useSignedInServers() {
-  return useSyncExternalStore((listener) => {
-    signedInListeners.add(listener);
-    return () => {
-      signedInListeners.delete(listener);
-    };
-  }, signedInServers);
+  return useSyncExternalStore(subscribeSignedIn, signedInServers);
 }
 
 function saveSignedIn(next: string[]) {
@@ -134,21 +137,29 @@ export const markSignedOut = (target: string) => saveSignedIn(withoutServer(sign
 /** Who is signed in at each place, as last seen (JSON by place): tells accounts apart with no network. */
 const ACCOUNTS = "place-accounts";
 
-let accounts = accountsFrom(readValueSync(ACCOUNTS));
+// Lazy-loaded on first account access to skip a synchronous Keychain/Keystore IPC call during cold boot.
+let accounts: Record<string, PlaceAccount> | null = null;
+
+function loadAccounts(): Record<string, PlaceAccount> {
+  if (accounts === null) accounts = accountsFrom(readValueSync(ACCOUNTS));
+  return accounts;
+}
 
 /** Who is signed in at each place this phone knows. */
-export const placeAccounts = () => accounts;
+export const placeAccounts = () => loadAccounts();
 
 const accountListeners = new Set<() => void>();
 
+function subscribeAccounts(listener: () => void) {
+  accountListeners.add(listener);
+  return () => {
+    accountListeners.delete(listener);
+  };
+}
+
 /** Who is signed in at each place, for screens that name the accounts (Workspaces). */
 export function usePlaceAccounts() {
-  return useSyncExternalStore((listener) => {
-    accountListeners.add(listener);
-    return () => {
-      accountListeners.delete(listener);
-    };
-  }, placeAccounts);
+  return useSyncExternalStore(subscribeAccounts, placeAccounts);
 }
 
 function saveAccounts(next: Record<string, PlaceAccount>) {
@@ -159,15 +170,17 @@ function saveAccounts(next: Record<string, PlaceAccount>) {
 
 /** A session at `target` is `user`'s (read whenever its session is). */
 export function rememberAccount(target: string, user: PlaceAccount) {
-  const known = accounts[target];
+  const current = loadAccounts();
+  const known = current[target];
   if (known && known.id === user.id && known.name === user.name && known.email === user.email) return;
-  saveAccounts({ ...accounts, [target]: { id: user.id, name: user.name, email: user.email } });
+  saveAccounts({ ...current, [target]: { id: user.id, name: user.name, email: user.email } });
 }
 
 /** Signed out of `target`: nobody is known there. */
 export function forgetAccount(target: string) {
-  if (!accounts[target]) return;
-  const { [target]: _gone, ...rest } = accounts;
+  const current = loadAccounts();
+  if (!current[target]) return;
+  const { [target]: _gone, ...rest } = current;
   saveAccounts(rest);
 }
 
@@ -176,7 +189,7 @@ export function forgetAccount(target: string) {
  * host would say nothing), null otherwise (the caller names the server).
  */
 export const accountLabel = (target: string): string | null =>
-  serverOf(target) === serverOf(place) ? (accounts[target]?.email ?? null) : null;
+  serverOf(target) === serverOf(place) ? (loadAccounts()[target]?.email ?? null) : null;
 
 /**
  * A place for one more account on `server`, with nobody signed in yet: the one an earlier "add account" there left
@@ -187,10 +200,10 @@ export const newAccountPlace = (server: string) =>
   placeFor(server, randomUUID());
 
 /** Where `userId` is already signed in on the server of `target`, when that is another place (`twinPlace`). */
-export const accountTwin = (target: string, userId: string) => twinPlace(target, userId, signedIn, accounts);
+export const accountTwin = (target: string, userId: string) => twinPlace(target, userId, signedIn, loadAccounts());
 
 /** The other accounts signed in on the server of `target`, by id: they share this phone's push token there. */
-export const accountsSharing = (target: string) => sharedAccounts(target, signedIn, accounts);
+export const accountsSharing = (target: string) => sharedAccounts(target, signedIn, loadAccounts());
 
 /**
  * Where the sign-in screen's back and "Voltar para …" go: the server the app came from while still signed in there,

@@ -1,5 +1,5 @@
 import { type ReactElement, type ReactNode, useCallback, useEffect, useMemo, useRef } from "react";
-import { Platform, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Dimensions, type LayoutChangeEvent, Platform, StyleSheet, View } from "react-native";
 import {
   GestureDetector,
   GestureStateManager,
@@ -47,7 +47,7 @@ export function SwipeBackHost({ enabled = true, children }: { enabled?: boolean;
 }
 
 function AndroidSwipeBack({ children }: { children: ReactElement | ReactNode }) {
-  const { width } = useWindowDimensions();
+  const widthSv = useSharedValue(Dimensions.get("window").width);
   const light = useLightMotion();
   const tx = useSharedValue(0);
   const start = useSharedValue({ x: 0, y: 0 });
@@ -55,6 +55,14 @@ function AndroidSwipeBack({ children }: { children: ReactElement | ReactNode }) 
   const fired = useSharedValue(false);
   const mounted = useRef(true);
   const resetTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const onHostLayout = useCallback(
+    (e: LayoutChangeEvent) => {
+      const next = e.nativeEvent.layout.width;
+      if (Number.isFinite(next) && next > 0 && next !== widthSv.value) widthSv.value = next;
+    },
+    [widthSv],
+  );
 
   useEffect(() => {
     mounted.current = true;
@@ -108,6 +116,7 @@ function AndroidSwipeBack({ children }: { children: ReactElement | ReactNode }) 
       },
       onUpdate: (event) => {
         "worklet";
+        const width = widthSv.value;
         const moved = Number.isFinite(event.translationX) ? Math.max(0, event.translationX) : 0;
         tx.value = Number.isFinite(width) && width > 0 ? Math.min(moved, width) : moved;
         const past = tx.value > width * COMMIT_DISTANCE_RATIO;
@@ -118,6 +127,7 @@ function AndroidSwipeBack({ children }: { children: ReactElement | ReactNode }) 
       },
       onDeactivate: (event) => {
         "worklet";
+        const width = widthSv.value;
         if (!event.canceled && !fired.value && shouldCommitSwipeBack(tx.value, event.velocityX, width)) {
           fired.value = true;
           if (light) {
@@ -146,22 +156,30 @@ function AndroidSwipeBack({ children }: { children: ReactElement | ReactNode }) 
         crossed.value = false;
       },
     }),
-    [width, light, handleBack, tx, start, crossed, fired],
+    [widthSv, light, handleBack, tx, start, crossed, fired],
   );
   const gesture = usePanGesture(config);
 
   const cardStyle = useAnimatedStyle(() => ({ transform: [{ translateX: tx.value }] }));
   const scrimStyle = useAnimatedStyle(() => {
-    const progress = swipeBackProgress(tx.value, width);
-    return { opacity: progress > 0 ? swipeBackScrimOpacity(progress) : 0 };
+    if (tx.value <= 0) return { opacity: 0, display: "none" as const };
+    const progress = swipeBackProgress(tx.value, widthSv.value);
+    return {
+      opacity: progress > 0 ? swipeBackScrimOpacity(progress) : 0,
+      display: progress > 0 ? ("flex" as const) : ("none" as const),
+    };
   });
   const shadowStyle = useAnimatedStyle(() => {
-    const progress = swipeBackProgress(tx.value, width);
-    return { opacity: progress > 0 ? 1 - progress : 0 };
+    if (tx.value <= 0) return { opacity: 0, display: "none" as const };
+    const progress = swipeBackProgress(tx.value, widthSv.value);
+    return {
+      opacity: progress > 0 ? 1 - progress : 0,
+      display: progress > 0 ? ("flex" as const) : ("none" as const),
+    };
   });
 
   return (
-    <View style={styles.host}>
+    <View style={styles.host} onLayout={onHostLayout}>
       <Animated.View pointerEvents="none" style={[styles.scrim, scrimStyle]} />
       <GestureDetector gesture={gesture}>
         <Animated.View style={[styles.card, cardStyle]}>

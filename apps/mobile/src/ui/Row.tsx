@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { memo, type ReactNode, useMemo } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Icon } from "./Icon";
 import { CARD_PAD } from "./rhythm";
@@ -30,8 +30,85 @@ export interface RowProps {
   faded?: boolean;
 }
 
+interface RowContentProps {
+  leading?: ReactNode;
+  title: string;
+  subtitle?: string | undefined;
+  subtitleLines: number;
+  meta?: ReactNode;
+  chevron: boolean;
+  divider: boolean;
+  below?: ReactNode;
+  faded: boolean;
+  tall: boolean;
+  line: { height: number; middle: number } | null;
+  pressed: boolean;
+  plateColor: string;
+  lineColor: string;
+  faintColor: string;
+}
+
+const RowContent = memo(function RowContent({
+  leading,
+  title,
+  subtitle,
+  subtitleLines,
+  meta,
+  chevron,
+  divider,
+  below,
+  faded,
+  tall,
+  line,
+  pressed,
+  plateColor,
+  lineColor,
+  faintColor,
+}: RowContentProps) {
+  const fadeStyle = useMemo(() => ({ opacity: faded ? FADED : 1 }), [faded]);
+  const dividerDynamic = useMemo(
+    () => ({
+      left: leading ? CARD_PAD + LEAD + 12 : CARD_PAD,
+      backgroundColor: lineColor,
+    }),
+    [leading, lineColor],
+  );
+  const metaDynamic = useMemo(() => (line ? { minHeight: line.height } : null), [line]);
+  const chevronStyle = useMemo(() => (line ? leadBox(line, 15) : null), [line]);
+  return (
+    <View
+      style={[
+        ROW_STYLE.box.default,
+        tall ? styles.rowTall : styles.rowCenter,
+        pressed ? { backgroundColor: plateColor } : styles.transparent,
+      ]}
+    >
+      {divider ? <View style={[styles.divider, dividerDynamic]} /> : null}
+      {/* One column for whatever leads (a 30 or 36 tile or face): the text and the hairline above start together. */}
+      {leading ? <View style={[styles.leading, fadeStyle]}>{leading}</View> : null}
+      <View style={[styles.text, fadeStyle]}>
+        <Text variant="title" numberOfLines={1}>
+          {title}
+        </Text>
+        {subtitle ? (
+          <Text variant="small" numberOfLines={subtitleLines}>
+            {subtitle}
+          </Text>
+        ) : null}
+        {below}
+      </View>
+      {meta ? <View style={[styles.meta, metaDynamic]}>{meta}</View> : null}
+      {chevron ? (
+        <View style={chevronStyle}>
+          <Icon name="right" size={15} color={faintColor} />
+        </View>
+      ) : null}
+    </View>
+  );
+});
+
 /** A list row: leading avatar or tile, title in ink, a muted line, meta on the right. */
-export function Row({
+export const Row = memo(function Row({
   leading,
   title,
   subtitle,
@@ -49,65 +126,81 @@ export function Row({
   // title's line (centred on the whole row they floated between lines). Short rows keep everything centred.
   const tall = subtitleLines > 1 || Boolean(below);
   const line = tall ? textLineOf("title", fontScale) : null;
-  const body = (pressed: boolean) => (
-    <View
-      style={{
-        flexDirection: "row",
-        alignItems: tall ? "flex-start" : "center",
-        gap: 12,
-        paddingHorizontal: CARD_PAD,
-        paddingVertical: 14,
-        minHeight: 60,
-        backgroundColor: pressed ? colors.plate : "transparent",
-      }}
-    >
-      {divider ? (
-        <View
-          style={{
-            position: "absolute",
-            top: 0,
-            left: leading ? CARD_PAD + LEAD + 12 : CARD_PAD,
-            right: 0,
-            height: StyleSheet.hairlineWidth,
-            backgroundColor: colors.line2,
-          }}
-        />
-      ) : null}
-      {/* One column for whatever leads (a 30 or 36 tile or face): the text and the hairline above start together. */}
-      {leading ? (
-        <View style={{ width: LEAD, alignItems: "center", opacity: faded ? FADED : 1 }}>{leading}</View>
-      ) : null}
-      <View style={{ flex: 1, minWidth: 0, opacity: faded ? FADED : 1 }}>
-        <Text variant="title" numberOfLines={1}>
-          {title}
-        </Text>
-        {subtitle ? (
-          <Text variant="small" numberOfLines={subtitleLines}>
-            {subtitle}
-          </Text>
-        ) : null}
-        {below}
-      </View>
-      {meta ? (
-        <View style={{ alignItems: "flex-end", gap: 4, minHeight: line?.height, justifyContent: "center" }}>
-          {meta}
-        </View>
-      ) : null}
-      {chevron ? (
-        <View style={line ? leadBox(line, 15) : null}>
-          <Icon name="right" size={15} color={colors.faint} />
-        </View>
-      ) : null}
-    </View>
-  );
-  if (!onPress) return body(false);
+  if (!onPress) {
+    return (
+      <RowContent
+        leading={leading}
+        title={title}
+        subtitle={subtitle}
+        subtitleLines={subtitleLines}
+        meta={meta}
+        chevron={chevron}
+        divider={divider}
+        below={below}
+        faded={faded}
+        tall={tall}
+        line={line}
+        pressed={false}
+        plateColor={colors.plate}
+        lineColor={colors.line2}
+        faintColor={colors.faint}
+      />
+    );
+  }
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={subtitle ? `${title}, ${subtitle}` : title}
     >
-      {({ pressed }) => body(pressed)}
+      {({ pressed }) => (
+        <RowContent
+          leading={leading}
+          title={title}
+          subtitle={subtitle}
+          subtitleLines={subtitleLines}
+          meta={meta}
+          chevron={chevron}
+          divider={divider}
+          below={below}
+          faded={faded}
+          tall={tall}
+          line={line}
+          pressed={pressed}
+          plateColor={colors.plate}
+          lineColor={colors.line2}
+          faintColor={colors.faint}
+        />
+      )}
     </Pressable>
   );
-}
+});
+
+const ROW_STYLE = {
+  box: {
+    default: StyleSheet.create({
+      row: {
+        flexDirection: "row",
+        gap: 12,
+        paddingHorizontal: CARD_PAD,
+        paddingVertical: 14,
+        minHeight: 60,
+      },
+    }).row,
+  },
+};
+
+const styles = StyleSheet.create({
+  rowTall: { alignItems: "flex-start" },
+  rowCenter: { alignItems: "center" },
+  transparent: { backgroundColor: "transparent" },
+  divider: {
+    position: "absolute",
+    top: 0,
+    right: 0,
+    height: StyleSheet.hairlineWidth,
+  },
+  leading: { width: LEAD, alignItems: "center" },
+  text: { flex: 1, minWidth: 0 },
+  meta: { alignItems: "flex-end", gap: 4, justifyContent: "center" },
+});

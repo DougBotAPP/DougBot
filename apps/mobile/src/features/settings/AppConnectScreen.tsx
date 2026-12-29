@@ -2,7 +2,7 @@ import { useApps } from "@dougbot/client";
 import { APP_CLIENT_GROUPS, APP_CLIENTS, type AppClient, type GuideStep } from "@dougbot/client/lib/app-clients";
 import { newlyConnected } from "@dougbot/client/lib/apps";
 import { settingsFrozen } from "@dougbot/client/lib/deletion";
-import { useLocalSearchParams } from "expo-router";
+import { useIsFocused, useLocalSearchParams } from "expo-router";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Text as RNText, StyleSheet, View } from "react-native";
@@ -69,7 +69,8 @@ export function AppConnectScreen() {
   const [timedOut, setTimedOut] = useState(false);
   const [watching, setWatching] = useState(false);
 
-  const list = useApps(orgId, false, watching ? POLL_MS : false);
+  const focused = useIsFocused();
+  const list = useApps(orgId, false, watching && focused ? POLL_MS : false);
   const data = list.data;
   const connected = clientId ? newlyConnected(data, known, since) : null;
 
@@ -97,8 +98,11 @@ export function AppConnectScreen() {
   useEffect(() => {
     if (opened.current || !app || !data || !APP_CLIENTS.some((item) => item.id === app)) return;
     opened.current = true;
-    selectClient(app);
-  });
+    setKnown(new Set((data.apps ?? []).map((a) => a.id)));
+    setSince(Date.now());
+    setTimedOut(false);
+    setClientId(app);
+  }, [app, data]);
 
   if (!data) {
     return (

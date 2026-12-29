@@ -6,6 +6,8 @@ struct AgentDetailView: View {
   @EnvironmentObject private var store: WatchStore
   let agentId: String
 
+  @State private var draftScrollTask: Task<Void, Never>?
+
   private var t: WatchStrings { WatchStrings(locale: store.locale) }
   private var agent: WatchAgent? { store.agents.first(where: { $0.id == agentId }) }
 
@@ -24,11 +26,15 @@ struct AgentDetailView: View {
       guard let agent else { return }
       await store.loadMessages(for: agent)
     }
+    .onDisappear {
+      draftScrollTask?.cancel()
+      draftScrollTask = nil
+    }
   }
 
-  private func messages(_ agent: WatchAgent) -> [WatchMessage] {
-    guard let channel = agent.dmChannelId else { return [] }
-    return Array((store.messagesByChannel[channel] ?? []).suffix(20))
+  private func messages(_ agent: WatchAgent) -> ArraySlice<WatchMessage> {
+    guard let channel = agent.dmChannelId, let all = store.messagesByChannel[channel] else { return [] }
+    return all.suffix(20)
   }
 
   private func draft(_ agent: WatchAgent) -> String? {
@@ -41,40 +47,65 @@ struct AgentDetailView: View {
   private func content(_ agent: WatchAgent) -> some View {
     let list = messages(agent)
     let writing = draft(agent)
+    let strings = t
+    let listenDisabled = store.callState != .idle
     return ScrollViewReader { proxy in
       ScrollView {
-        VStack(alignment: .leading, spacing: 10) {
-          header(agent)
-          actions(agent)
+        LazyVStack(alignment: .leading, spacing: 10) {
+          header(agent, t: strings)
+          actions(agent, t: strings)
           if list.isEmpty && writing == nil {
-            empty
+            empty(t: strings)
           }
           ForEach(list) { message in
-            messageRow(message, agent: agent)
-              .id(message.id)
+            MessageRowView(
+              message: message,
+              listenLabel: strings.listen,
+              listenDisabled: listenDisabled,
+              onListen: {
+                Task { await store.listenToMessage(message, agent: agent) }
+              }
+            )
+            .equatable()
+            .id(message.id)
           }
           if let writing {
-            draftRow(writing, agent: agent)
+            StreamingDraftBubbleView(text: writing, writingLabel: strings.writing)
+              .equatable()
           }
           Color.clear.frame(height: 2).id("conversation-end")
         }
         .padding(.horizontal, 4)
       }
       .onChange(of: list.last?.id) { _, _ in
+        draftScrollTask?.cancel()
+        draftScrollTask = nil
         withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo("conversation-end", anchor: .bottom) }
       }
-      .onChange(of: writing) { _, _ in
-        proxy.scrollTo("conversation-end", anchor: .bottom)
+      .onChange(of: writing) { _, next in
+        guard next != nil else {
+          draftScrollTask?.cancel()
+          draftScrollTask = nil
+          return
+        }
+        guard draftScrollTask == nil else { return }
+        draftScrollTask = Task { @MainActor in
+          try? await Task.sleep(nanoseconds: 160_000_000)
+          if !Task.isCancelled {
+            proxy.scrollTo("conversation-end", anchor: .bottom)
+          }
+          draftScrollTask = nil
+        }
       }
     }
     .containerBackground(for: .navigation) {
-      WatchStageCanvas(accent: WatchTheme.agentColor(agent))
+      WatchStageCanvas(accent: WatchTheme.agentColor(agent)).equatable()
     }
   }
 
   // MARK: Header and ways to talk
 
-  private func header(_ agent: WatchAgent) -> some View {
+  private func header(_ agent: WatchAgent, t: WatchStrings) -> some View {
     HStack(spacing: 8) {
       WatchDougFace(agent: agent, store: store, size: 44, mood: WatchFaceMood.of(status: agent.status))
       VStack(alignment: .leading, spacing: 2) {
@@ -94,7 +125,7 @@ struct AgentDetailView: View {
           Circle()
             .fill(WatchTheme.statusColor(for: agent.status))
             .frame(width: 5, height: 5)
-          Text(statusWords(agent))
+          Text(statusWords(agent, t: t))
             .font(.system(size: 11, weight: .medium))
             .foregroundStyle(agent.status == "waiting" ? WatchTheme.amber : WatchTheme.ink2)
             .lineLimit(2)
@@ -104,12 +135,12 @@ struct AgentDetailView: View {
     }
   }
 
-  private func statusWords(_ agent: WatchAgent) -> String {
+  private func statusWords(_ agent: WatchAgent, t: WatchStrings) -> String {
     if let line = agent.statusLine, !line.isEmpty, agent.status != "idle" { return line }
     return t.status(agent.status)
   }
 
-  private func actions(_ agent: WatchAgent) -> some View {
+  private func actions(_ agent: WatchAgent, t: WatchStrings) -> some View {
     HStack(spacing: 0) {
       Button {
         Task { await store.startCall(agent: agent) }
@@ -144,7 +175,7 @@ struct AgentDetailView: View {
     .padding(.horizontal, 6)
   }
 
-  private var empty: some View {
+  private func empty(t: WatchStrings) -> some View {
     VStack(spacing: 3) {
       Text(t.noMessages)
         .font(.system(size: 13, weight: .semibold))
@@ -157,10 +188,22 @@ struct AgentDetailView: View {
     .frame(maxWidth: .infinity)
     .padding(.vertical, 8)
   }
+}
 
-  // MARK: Messages
+/// Equatable message bubble row so unchanged historical messages skip redraws during streaming and audio updates.
+private struct MessageRowView: View, Equatable {
+  let message: WatchMessage
+  let listenLabel: String
+  let listenDisabled: Bool
+  let onListen: () -> Void
 
-  @ViewBuilder private func messageRow(_ message: WatchMessage, agent: WatchAgent) -> some View {
+  static func == (lhs: Self, rhs: Self) -> Bool {
+    lhs.message == rhs.message
+      && lhs.listenLabel == rhs.listenLabel
+      && lhs.listenDisabled == rhs.listenDisabled
+  }
+
+  var body: some View {
     if message.fromAgent {
       VStack(alignment: .leading, spacing: 5) {
         Text(message.body)
@@ -169,13 +212,11 @@ struct AgentDetailView: View {
           .fixedSize(horizontal: false, vertical: true)
           .frame(maxWidth: .infinity, alignment: .leading)
         if !message.isStreaming {
-          Button {
-            Task { await store.listenToMessage(message, agent: agent) }
-          } label: {
+          Button(action: onListen) {
             HStack(spacing: 4) {
               Image(systemName: "speaker.wave.2.fill")
                 .foregroundStyle(WatchTheme.lime)
-              Text(t.listen)
+              Text(listenLabel)
                 .foregroundStyle(WatchTheme.ink)
             }
             .font(.system(size: 11, weight: .semibold))
@@ -188,8 +229,8 @@ struct AgentDetailView: View {
             )
           }
           .buttonStyle(.plain)
-          .accessibilityLabel(t.listen)
-          .disabled(store.callState != .idle)
+          .accessibilityLabel(listenLabel)
+          .disabled(listenDisabled)
         }
       }
       .padding(10)
@@ -208,14 +249,20 @@ struct AgentDetailView: View {
       }
     }
   }
+}
 
-  private func draftRow(_ text: String, agent: WatchAgent) -> some View {
+/// Isolated streaming draft leaf so per-token updates redraw only this bubble.
+private struct StreamingDraftBubbleView: View, Equatable {
+  let text: String
+  let writingLabel: String
+
+  var body: some View {
     VStack(alignment: .leading, spacing: 4) {
       HStack(spacing: 4) {
         ProgressView()
           .frame(width: 12, height: 12)
           .scaleEffect(0.6)
-        Text(t.writing.uppercased())
+        Text(writingLabel.uppercased())
           .font(WatchTheme.eyebrow(9))
           .tracking(1.2)
           .foregroundStyle(WatchTheme.ink2)

@@ -1,4 +1,4 @@
-import { Children, type ReactElement, type ReactNode, useState } from "react";
+import { Children, memo, type ReactElement, type ReactNode, useState } from "react";
 import { type AccessibilityActionEvent, Pressable, Text as RNText, StyleSheet, View } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
 import { glassLook } from "./glass-look";
@@ -39,7 +39,16 @@ export interface TokenProps {
  * One picked thing in a field, the web's kit Token: a 32-point pill with what leads it, its label on one line (a long
  * address is cut in its middle, its note and × stay) and, when it can go, an × whose target is 44.
  */
-export function Token({ label, leading, note, tone = "neutral", onPress, onRemove, removeLabel, fresh }: TokenProps) {
+export const Token = memo(function Token({
+  label,
+  leading,
+  note,
+  tone = "neutral",
+  onPress,
+  onRemove,
+  removeLabel,
+  fresh,
+}: TokenProps) {
   const simple = useSimpleMode();
   const { colors: c, reducedMotion, scheme } = useTheme();
   const ink = tone === "bad" ? c.danger : tone === "soft" ? c.faint : c.ink;
@@ -116,12 +125,15 @@ export function Token({ label, leading, note, tone = "neutral", onPress, onRemov
       {pill}
     </View>
   );
+  if (!fresh || reducedMotion) {
+    return <View style={styles.shrink}>{body}</View>;
+  }
   return (
-    <Animated.View style={styles.shrink} entering={fresh && !reducedMotion ? FadeIn.duration(motion.fast) : undefined}>
+    <Animated.View style={styles.shrink} entering={FadeIn.duration(motion.fast)}>
       {body}
     </Animated.View>
   );
-}
+});
 
 const TEXT = systemText("subhead");
 
@@ -152,11 +164,15 @@ export function TokenWrap({
           <View
             key={it.key}
             style={styles.shrink}
-            onLayout={(e) => {
-              const y = Math.round(e.nativeEvent.layout.y);
-              const key = String(it.key);
-              setTops((all) => (all[key] === y ? all : { ...all, [key]: y }));
-            }}
+            onLayout={
+              limit !== null
+                ? (e) => {
+                    const y = Math.round(e.nativeEvent.layout.y);
+                    const key = String(it.key);
+                    setTops((all) => (all[key] === y ? all : { ...all, [key]: y }));
+                  }
+                : undefined
+            }
           >
             {it}
           </View>

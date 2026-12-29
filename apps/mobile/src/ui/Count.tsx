@@ -1,8 +1,29 @@
-import { formatInt } from "@dougbot/client/lib/format";
+import { memo } from "react";
 import { useTranslation } from "react-i18next";
 import { Text as RNText, View } from "react-native";
 import { useTheme } from "./theme";
 import { CHROME_MAX_SCALE, countBadge, countStyle, type Weight } from "./type-scale";
+
+const intFormatCache = new Map<string, { fmt: Intl.NumberFormat; latin: boolean }>();
+
+/**
+ * Cached locale integer formatter ("1.284" in Portuguese), bit-identical to `new Intl.NumberFormat(locale).format(Math.round(value))`.
+ * Small non-negative integers on Latin-digit locales skip ICU formatting entirely once the locale is resolved.
+ */
+export function formatInt(locale: string, value: number): string {
+  const rounded = Math.round(value);
+  let entry = intFormatCache.get(locale);
+  if (!entry) {
+    if (intFormatCache.size >= 16) intFormatCache.clear();
+    const fmt = new Intl.NumberFormat(locale);
+    entry = { fmt, latin: fmt.resolvedOptions().numberingSystem === "latn" };
+    intFormatCache.set(locale, entry);
+  }
+  if (entry.latin && (rounded > 0 || (rounded === 0 && !Object.is(rounded, -0))) && rounded < 1000) {
+    return String(rounded);
+  }
+  return entry.fmt.format(rounded);
+}
 
 export interface CountProps {
   value: number;
@@ -26,7 +47,16 @@ export interface CountProps {
  * Every counter in the app: the system font, semibold, tabular figures (badges, section counts). Doto only
  * for the rare hero number (`hero`).
  */
-export function Count({ value, size = 14, inverted = false, color, fill, max, hero = false, weight }: CountProps) {
+export const Count = memo(function Count({
+  value,
+  size = 14,
+  inverted = false,
+  color,
+  fill,
+  max,
+  hero = false,
+  weight,
+}: CountProps) {
   const { colors, fonts } = useTheme();
   const { i18n } = useTranslation();
   // In the person's language ("1.284" in Portuguese).
@@ -50,4 +80,4 @@ export function Count({ value, size = 14, inverted = false, color, fill, max, he
       {label}
     </RNText>
   );
-}
+});

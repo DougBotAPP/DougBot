@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { appHeaders, readCookie } from "@/lib/auth";
 import { serverUrl } from "@/lib/server";
+import { useSettledFocus } from "@/ui/settled-focus";
 import { useOrgId } from "../shared/hooks";
 import { type MachineOutages, type MoveAgentsResult, OUTAGES_POLL_MS } from "./logic";
 
@@ -14,8 +15,19 @@ import { type MachineOutages, type MoveAgentsResult, OUTAGES_POLL_MS } from "./l
  * re-exports (same query key, so nothing else changes).
  */
 
-const request = <T>(path: string, options?: RequestOptions) =>
-  createRequester({ baseUrl: serverUrl(), headers: async () => appHeaders(await readCookie()) })<T>(path, options);
+const authHeaders = async () => appHeaders(await readCookie());
+let cachedBaseUrl = "";
+let cachedRequester: ReturnType<typeof createRequester> | null = null;
+
+function request<T>(path: string, options?: RequestOptions) {
+  const baseUrl = serverUrl();
+  if (!cachedRequester || cachedBaseUrl !== baseUrl) {
+    cachedBaseUrl = baseUrl;
+    cachedRequester = createRequester({ baseUrl, headers: authHeaders });
+  }
+  return cachedRequester<T>(path, options);
+}
+
 const org = (orgId: string) => `/api/app/organizations/${enc(orgId)}`;
 
 /** Under `keys.machines(orgId)`, so whatever refreshes the computers refreshes this too. */
@@ -23,18 +35,20 @@ export const outagesKey = (orgId: string) => [...keys.machines(orgId), "outages"
 
 /**
  * The computers that went offline with agents waiting for them, and where those agents can go. Asked again
- * every 30 s while one shows and whenever the app comes back to the foreground. A person who can't manage
- * the agents gets an error from the server: nothing shows.
+ * every 30 s while one shows on a focused screen and whenever the app comes back to the foreground. A person who can't
+ * manage the agents gets an error from the server: nothing shows.
  */
 export function useMachineOutages() {
   const orgId = useOrgId();
+  const focused = useSettledFocus();
   const q = useQuery({
     queryKey: outagesKey(orgId),
     queryFn: () => request<MachineOutages>(`${org(orgId)}/machines/outages`),
     staleTime: 15_000,
     retry: false,
     refetchOnWindowFocus: "always",
-    refetchInterval: (query) => (visibleOutages(query.state.data?.outages).length > 0 ? OUTAGES_POLL_MS : false),
+    refetchInterval: (query) =>
+      focused && visibleOutages(query.state.data?.outages).length > 0 ? OUTAGES_POLL_MS : false,
   });
   const outages = useMemo(() => visibleOutages(q.data?.outages), [q.data]);
   return { ...q, outages, targets: q.data?.targets ?? [] };

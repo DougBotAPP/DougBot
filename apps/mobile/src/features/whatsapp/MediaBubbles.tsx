@@ -97,6 +97,10 @@ export const VideoBubble = memo(function VideoBubble({
     () => ownFile((base) => whatsappFileUrl(orgId, accountId, m.id, base)),
     [orgId, accountId, m.id],
   );
+  const thumbSource = useMemo(
+    () => (m.thumb ? ownFile((base) => whatsappThumbUrl(orgId, accountId, m.id, base)) : null),
+    [orgId, accountId, m.id, m.thumb],
+  );
   const play = () => {
     setBroken(false);
     setPlaying(true);
@@ -130,9 +134,9 @@ export const VideoBubble = memo(function VideoBubble({
       ])}
       style={[styles.picture, box, styles.video]}
     >
-      {m.thumb && !noThumb ? (
+      {thumbSource && !noThumb ? (
         <Image
-          source={ownFile((base) => whatsappThumbUrl(orgId, accountId, m.id, base))}
+          source={thumbSource}
           recyclingKey={`${m.id}:thumb`}
           style={StyleSheet.absoluteFill}
           contentFit="cover"
@@ -164,6 +168,64 @@ export const VideoBubble = memo(function VideoBubble({
   );
 });
 
+const AlbumTile = memo(function AlbumTile({
+  message: m,
+  orgId,
+  accountId,
+  tile,
+  last,
+  more,
+  onOpen,
+  onLongPress,
+}: {
+  message: WhatsAppMessage;
+  orgId: string;
+  accountId: string;
+  tile: number;
+  last: boolean;
+  more: number;
+  onOpen: (messageId: string) => void;
+  onLongPress: (message: WhatsAppMessage) => void;
+}) {
+  const wa = useWa();
+  const w = useWhatsAppWords();
+  const video = mediaKindOf(m) === "video";
+  const hasImage = !video || Boolean(m.thumb);
+  const source = useMemo(
+    () =>
+      hasImage
+        ? ownFile((base) =>
+            video && m.thumb
+              ? whatsappThumbUrl(orgId, accountId, m.id, base)
+              : whatsappFileUrl(orgId, accountId, m.id, base),
+          )
+        : null,
+    [hasImage, video, m.thumb, orgId, accountId, m.id],
+  );
+  return (
+    <Pressable
+      onPress={() => onOpen(m.id)}
+      onLongPress={() => onLongPress(m)}
+      delayLongPress={320}
+      accessibilityRole="imagebutton"
+      accessibilityLabel={last ? `${w.media.more(more)}, ${w.media.open}` : w.kind[video ? "video" : "image"]}
+      style={[styles.tile, { width: tile, height: tile, backgroundColor: wa.field }]}
+    >
+      {source ? <Image source={source} recyclingKey={m.id} style={StyleSheet.absoluteFill} contentFit="cover" /> : null}
+      {video ? (
+        <View style={styles.tileCenter}>
+          <WaGlyph name="playSolid" size={22} color="#FFFFFF" fill="#FFFFFF" weight={0.6} />
+        </View>
+      ) : null}
+      {last ? (
+        <View style={[styles.tileCenter, { backgroundColor: wa.scrim }]}>
+          <RNText style={styles.more}>{w.media.more(more)}</RNText>
+        </View>
+      ) : null}
+    </Pressable>
+  );
+});
+
 /**
  * Four or more photos and videos sent together, as WhatsApp's album: a 2×2 grid, the last tile saying how many more.
  * A tile opens the viewer on its own picture.
@@ -180,47 +242,25 @@ export const AlbumGrid = memo(function AlbumGrid({
   onLongPress: (message: WhatsAppMessage) => void;
 }) {
   const orgId = useOrgId();
-  const wa = useWa();
   const w = useWhatsAppWords();
   const tile = (MEDIA_W - GAP) / 2;
   const shown = messages.slice(0, 4);
   const more = messages.length - shown.length;
   return (
     <View style={[styles.grid, { width: MEDIA_W }]} accessibilityLabel={w.media.album(messages.length)}>
-      {shown.map((m, i) => {
-        const video = mediaKindOf(m) === "video";
-        const source = ownFile((base) =>
-          video && m.thumb
-            ? whatsappThumbUrl(orgId, accountId, m.id, base)
-            : whatsappFileUrl(orgId, accountId, m.id, base),
-        );
-        const last = i === 3 && more > 0;
-        return (
-          <Pressable
-            key={m.id}
-            onPress={() => onOpen(m.id)}
-            onLongPress={() => onLongPress(m)}
-            delayLongPress={320}
-            accessibilityRole="imagebutton"
-            accessibilityLabel={last ? `${w.media.more(more)}, ${w.media.open}` : w.kind[video ? "video" : "image"]}
-            style={[styles.tile, { width: tile, height: tile, backgroundColor: wa.field }]}
-          >
-            {!video || m.thumb ? (
-              <Image source={source} recyclingKey={m.id} style={StyleSheet.absoluteFill} contentFit="cover" />
-            ) : null}
-            {video ? (
-              <View style={styles.tileCenter}>
-                <WaGlyph name="playSolid" size={22} color="#FFFFFF" fill="#FFFFFF" weight={0.6} />
-              </View>
-            ) : null}
-            {last ? (
-              <View style={[styles.tileCenter, { backgroundColor: wa.scrim }]}>
-                <RNText style={styles.more}>{w.media.more(more)}</RNText>
-              </View>
-            ) : null}
-          </Pressable>
-        );
-      })}
+      {shown.map((m, i) => (
+        <AlbumTile
+          key={m.id}
+          message={m}
+          orgId={orgId}
+          accountId={accountId}
+          tile={tile}
+          last={i === 3 && more > 0}
+          more={more}
+          onOpen={onOpen}
+          onLongPress={onLongPress}
+        />
+      ))}
     </View>
   );
 });

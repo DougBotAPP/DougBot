@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { memo, type ReactNode } from "react";
 import { ActivityIndicator, Text as RNText, StyleSheet, View } from "react-native";
 import { VERDE_BOTAO } from "../brand/tokens";
 import { GlassFill } from "./GlassFill";
@@ -105,7 +105,7 @@ export function primaryLook(theme: Pick<Theme, "colors">, simple = false) {
  * dark words in dark, green glass with dark green words in light), secondary clear glass, both with a rim drawn as a
  * per-side border. No shadow: a button sits in list rows and cards, where a shadow is a layer redrawn on every frame.
  */
-export function Button({
+export const Button = memo(function Button({
   variant,
   size = "md",
   leading,
@@ -132,6 +132,7 @@ export function Button({
   return (
     <PressScale
       to={0.96}
+      depth={false}
       onPress={onPress}
       disabled={disabled || loading}
       sink
@@ -176,7 +177,7 @@ export function Button({
       </View>
     </PressScale>
   );
-}
+});
 
 const styles = StyleSheet.create({
   // Sized by its content and the minimum height, never grown: a growing face inside the press's growing

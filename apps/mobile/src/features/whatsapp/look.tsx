@@ -151,6 +151,12 @@ export const WA_FONT = {
  * docs/adr/doug-0057-redesign-vidro-celular.md, rule 7).
  */
 const TONES = ["#5E6460", "#6E7470", "#4F5552", "#7A807B", "#575D59", "#686E69", "#474C49", "#737974"];
+const DEFAULT_TONE_GRADIENT: readonly [string, string] = ["#5E6460", "#1A2329"];
+const TONE_GRADIENTS: Record<string, readonly [string, string]> = Object.fromEntries(
+  TONES.map((tone) => [tone, [tone, "#1A2329"] as const]),
+);
+const PHOTO_START = { x: 0.25, y: 0 } as const;
+const PHOTO_END = { x: 0.85, y: 1.1 } as const;
 
 /** A contact's photo: the picture WhatsApp has, or the initials on a tone that is always theirs. */
 export const WaPhoto = memo(function WaPhoto({
@@ -168,9 +174,9 @@ export const WaPhoto = memo(function WaPhoto({
   if (photo) return <Image source={photo} style={round} contentFit="cover" accessibilityIgnoresInvertColors />;
   return (
     <LinearGradient
-      colors={[toneOf(id, TONES), "#1A2329"]}
-      start={{ x: 0.25, y: 0 }}
-      end={{ x: 0.85, y: 1.1 }}
+      colors={TONE_GRADIENTS[toneOf(id, TONES)] ?? DEFAULT_TONE_GRADIENT}
+      start={PHOTO_START}
+      end={PHOTO_END}
       style={[round, styles.center]}
     >
       <RNText
@@ -230,7 +236,7 @@ const GLYPHS = {
 export type WaGlyphName = keyof typeof GLYPHS;
 
 /** One of the glyphs above, stroked in `color`. */
-export function WaGlyph({
+export const WaGlyph = memo(function WaGlyph({
   name,
   size = 22,
   color,
@@ -255,10 +261,10 @@ export function WaGlyph({
       />
     </Svg>
   );
-}
+});
 
 /** The ticks, as WhatsApp's: clock (sending), one (sent), two (delivered), two in the brand's lime (read); a "!" for one that didn't go. */
-export function WaTicks({
+export const WaTicks = memo(function WaTicks({
   status,
   color,
   read,
@@ -285,10 +291,10 @@ export function WaTicks({
       />
     </Svg>
   );
-}
+});
 
 /** WhatsApp's own mark (the number picker), in its green: a third party's product shows its logo (rule 22). */
-export function WhatsAppMark({ size = 20 }: { size?: number }) {
+export const WhatsAppMark = memo(function WhatsAppMark({ size = 20 }: { size?: number }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" accessibilityElementsHidden importantForAccessibility="no">
       <Path
@@ -297,7 +303,7 @@ export function WhatsAppMark({ size = 20 }: { size?: number }) {
       />
     </Svg>
   );
-}
+});
 
 const styles = StyleSheet.create({
   center: { alignItems: "center", justifyContent: "center" },

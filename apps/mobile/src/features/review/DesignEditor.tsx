@@ -106,6 +106,7 @@ export function DesignEditor({ id, version }: { id: string; version: number }) {
   const [history, setHistory] = useState({ changes: 0, undo: false, redo: false });
   const [adding, setAdding] = useState(false);
   const [showLayers, setShowLayers] = useState(false);
+  const [layersMounted, setLayersMounted] = useState(false);
   const [text, setText] = useState("");
   const pending = useRef<{ req: number; resolve: (html: string) => void } | null>(null);
   const done = useRef(false);
@@ -309,7 +310,10 @@ export function DesignEditor({ id, version }: { id: string; version: number }) {
             </>
           ) : null}
           <Pressable
-            onPress={() => setShowLayers(true)}
+            onPress={() => {
+              setLayersMounted(true);
+              setShowLayers(true);
+            }}
             hitSlop={8}
             accessibilityRole="button"
             accessibilityLabel={d.layers}
@@ -445,49 +449,51 @@ export function DesignEditor({ id, version }: { id: string; version: number }) {
         ) : null}
       </Glass>
 
-      <Sheet open={showLayers} onClose={() => setShowLayers(false)} solid>
-        <View style={styles.layers}>
-          <Text variant="subhead" style={styles.bold}>
-            {d.layers}
-          </Text>
-          {layers.length === 0 ? (
-            <Text variant="footnote" tone="muted">
-              {d.noLayers}
+      {layersMounted || showLayers ? (
+        <Sheet open={showLayers} onClose={() => setShowLayers(false)} onGone={() => setLayersMounted(false)} solid>
+          <View style={styles.layers}>
+            <Text variant="subhead" style={styles.bold}>
+              {d.layers}
             </Text>
-          ) : (
-            layers.map((l) => (
-              <View key={l.id} style={[styles.layer, sel?.id === l.id && { backgroundColor: c.chosen }]}>
-                <Pressable
-                  style={styles.layerPick}
-                  onPress={() => {
-                    tapHaptic();
-                    send({ ed: "select", id: l.id });
-                    setShowLayers(false);
-                  }}
-                  accessibilityRole="button"
-                >
-                  <Icon
-                    name={l.kind === "image" ? "image" : l.kind === "text" ? "text" : "circle"}
-                    size={16}
-                    color={c.muted}
-                  />
-                  <Text variant="body" tone={l.hidden ? "muted" : "ink"} numberOfLines={1} style={styles.grow}>
-                    {l.name}
-                  </Text>
-                </Pressable>
-                <Pressable
-                  onPress={() => send({ ed: "set", id: l.id, patch: { hidden: !l.hidden } })}
-                  hitSlop={10}
-                  accessibilityRole="button"
-                  accessibilityLabel={l.hidden ? d.show : d.hide}
-                >
-                  <Icon name={l.hidden ? "eyeoff" : "eye"} size={18} color={c.muted} />
-                </Pressable>
-              </View>
-            ))
-          )}
-        </View>
-      </Sheet>
+            {layers.length === 0 ? (
+              <Text variant="footnote" tone="muted">
+                {d.noLayers}
+              </Text>
+            ) : (
+              layers.map((l) => (
+                <View key={l.id} style={[styles.layer, sel?.id === l.id && { backgroundColor: c.chosen }]}>
+                  <Pressable
+                    style={styles.layerPick}
+                    onPress={() => {
+                      tapHaptic();
+                      send({ ed: "select", id: l.id });
+                      setShowLayers(false);
+                    }}
+                    accessibilityRole="button"
+                  >
+                    <Icon
+                      name={l.kind === "image" ? "image" : l.kind === "text" ? "text" : "circle"}
+                      size={16}
+                      color={c.muted}
+                    />
+                    <Text variant="body" tone={l.hidden ? "muted" : "ink"} numberOfLines={1} style={styles.grow}>
+                      {l.name}
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    onPress={() => send({ ed: "set", id: l.id, patch: { hidden: !l.hidden } })}
+                    hitSlop={10}
+                    accessibilityRole="button"
+                    accessibilityLabel={l.hidden ? d.show : d.hide}
+                  >
+                    <Icon name={l.hidden ? "eyeoff" : "eye"} size={18} color={c.muted} />
+                  </Pressable>
+                </View>
+              ))
+            )}
+          </View>
+        </Sheet>
+      ) : null}
     </View>
   );
 }

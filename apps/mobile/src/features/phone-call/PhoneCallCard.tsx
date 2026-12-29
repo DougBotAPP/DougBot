@@ -7,7 +7,7 @@ import {
   usePhoneCall,
   useTakeOverPhoneCall,
 } from "@dougbot/client";
-import { memo, useCallback, useEffect, useState } from "react";
+import { memo, useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text as RNText, StyleSheet, View } from "react-native";
 import { DB_FONTES } from "@/brand/tokens";
@@ -17,6 +17,7 @@ import { Button, haptics, Icon, PressScale, useTheme } from "@/ui";
 import { GlassCard } from "@/ui/GlassCard";
 import { glassInk, glassLook } from "@/ui/glass-look";
 import { useSimpleMode } from "@/ui/simple-mode";
+import { useNow } from "../shared/hooks";
 import { VoicePlayer } from "../voice/VoicePlayer";
 import { callOver, callProblemOf } from "./logic";
 
@@ -26,6 +27,28 @@ function formatClock(totalSeconds: number): string {
   const rem = s % 60;
   return `${String(m).padStart(2, "0")}:${String(rem).padStart(2, "0")}`;
 }
+
+/**
+ * Isolated 1 Hz ticking status leaf backed by the shared AppState-gated `useNow(1_000)` clock hub, so the outer
+ * `CallCardView` and its nested `GlassCard`s do not re-render every second during an active call.
+ */
+const CallStatusLine = memo(function CallStatusLine({
+  base,
+  anchorMs,
+  color,
+}: {
+  base: string;
+  anchorMs: number;
+  color: string;
+}) {
+  const now = useNow(1_000);
+  const elapsed = Math.max(0, Math.floor((now - anchorMs) / 1000));
+  return (
+    <RNText numberOfLines={1} style={[styles.line, { color }]}>
+      {`${base} · ${formatClock(elapsed)}`}
+    </RNText>
+  );
+});
 
 /**
  * A phone call in the conversation (`meta.phoneCall`, docs/adr/doug-0035-phone-calls.md):
@@ -39,7 +62,7 @@ export const PhoneCallCard = memo(function PhoneCallCard({ call }: { call: Phone
   return <CallCardView call={query.data} name={call.name} />;
 });
 
-export function CallCardView({ call, name }: { call: PhoneCall; name: string | null }) {
+export const CallCardView = memo(function CallCardView({ call, name }: { call: PhoneCall; name: string | null }) {
   const { t } = useTranslation();
   const simple = useSimpleMode();
   const { scheme, colors } = useTheme();
@@ -50,22 +73,16 @@ export function CallCardView({ call, name }: { call: PhoneCall; name: string | n
   const takeOver = useTakeOverPhoneCall(orgId, call.id);
 
   const [open, setOpen] = useState(false);
-  const [elapsed, setElapsed] = useState(0);
   const [ctrlError, setCtrlError] = useState<string | null>(null);
 
   const live = !callOver(call.status);
   const green = glassLook(scheme, "green", simple, colors);
   const who = name ? `${name} · ${call.to}` : call.to;
   const minutes = call.seconds ? Math.max(1, Math.round(call.seconds / 60)) : 0;
-
-  useEffect(() => {
-    if (!live) return;
-    const anchor = Date.parse(call.answeredAt ?? call.createdAt) || Date.now();
-    const tick = () => setElapsed(Math.max(0, Math.floor((Date.now() - anchor) / 1000)));
-    tick();
-    const timer = setInterval(tick, 1000);
-    return () => clearInterval(timer);
-  }, [live, call.answeredAt, call.createdAt]);
+  const anchorMs = useMemo(
+    () => Date.parse(call.answeredAt ?? call.createdAt) || Date.now(),
+    [call.answeredAt, call.createdAt],
+  );
 
   const recordingUrl =
     call.status === "ended" && call.hasRecording && api.phoneCalls?.recordingUrl
@@ -77,11 +94,9 @@ export function CallCardView({ call, name }: { call: PhoneCall; name: string | n
     return { uri: recordingUrl, headers: appHeaders(lastCookie()) };
   }, [recordingUrl]);
 
-  const statusText = (() => {
-    const base = t(`mobile.vidro.phone.status.${call.status}`);
-    if (live) return `${base} · ${formatClock(elapsed)}`;
-    return minutes > 0 ? `${base} · ${t("mobile.vidro.phone.minutes", { count: minutes })}` : base;
-  })();
+  const statusBase = t(`mobile.vidro.phone.status.${call.status}`);
+  const endedStatusText =
+    minutes > 0 ? `${statusBase} · ${t("mobile.vidro.phone.minutes", { count: minutes })}` : statusBase;
 
   const speakerLabel = (w: "agent" | "person" | "owner") =>
     w === "agent"
@@ -121,9 +136,13 @@ export function CallCardView({ call, name }: { call: PhoneCall; name: string | n
           <RNText numberOfLines={1} style={[styles.title, { color: ink.ink }]}>
             {t("mobile.vidro.phone.to", { who })}
           </RNText>
-          <RNText numberOfLines={1} style={[styles.line, { color: live ? ink.green : ink.ink3 }]}>
-            {statusText}
-          </RNText>
+          {live ? (
+            <CallStatusLine base={statusBase} anchorMs={anchorMs} color={ink.green} />
+          ) : (
+            <RNText numberOfLines={1} style={[styles.line, { color: ink.ink3 }]}>
+              {endedStatusText}
+            </RNText>
+          )}
           {call.fromNumber ? (
             <RNText numberOfLines={1} style={[styles.fromLine, { color: ink.ink3 }]}>
               {t("mobile.vidro.phone.fromLine", { number: call.fromNumber })}
@@ -222,7 +241,7 @@ export function CallCardView({ call, name }: { call: PhoneCall; name: string | n
       ) : null}
     </GlassCard>
   );
-}
+});
 
 const styles = StyleSheet.create({
   card: { padding: 12, gap: 8, marginTop: 8 },

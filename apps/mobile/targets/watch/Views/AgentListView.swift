@@ -21,16 +21,25 @@ struct AgentListView: View {
   private var t: WatchStrings { WatchStrings(locale: store.locale) }
 
   var body: some View {
-    List {
+    let strings = t
+    let faceRevision = store.faceRevision
+    return List {
       if store.agents.isEmpty {
-        Text(t.noAgents)
+        Text(strings.noAgents)
           .font(.system(size: 14))
           .foregroundStyle(WatchTheme.ink2)
           .listRowBackground(Color.clear)
       }
       ForEach(store.agents) { agent in
         NavigationLink(value: WatchAgentRoute(id: agent.id)) {
-          row(agent)
+          AgentListRow(
+            agent: agent,
+            fallbackName: strings.agentFallbackName,
+            subtitle: subtitle(agent, t: strings),
+            faceImageURL: agent.isRightHand ? nil : store.faceImageURL(for: agent.id),
+            faceRevision: faceRevision
+          )
+          .equatable()
         }
         .watchGlassRow(glow: agent.status == "waiting" ? WatchTheme.amber : nil)
       }
@@ -39,23 +48,48 @@ struct AgentListView: View {
           WatchHaptics.tap()
           store.requestSync()
         } label: {
-          Label(t.syncWithPhone, systemImage: "arrow.triangle.2.circlepath")
+          Label(strings.syncWithPhone, systemImage: "arrow.triangle.2.circlepath")
             .foregroundStyle(WatchTheme.ink)
         }
         .watchGlassRow()
       }
     }
     .scrollContentBackground(.hidden)
-    .containerBackground(for: .navigation) { WatchStageCanvas(accent: WatchTheme.lime) }
-    .navigationTitle(t.agents)
+    .containerBackground(for: .navigation) { WatchStageCanvas(accent: WatchTheme.lime).equatable() }
+    .navigationTitle(strings.agents)
   }
 
-  private func row(_ agent: WatchAgent) -> some View {
+  /// The agent's own status words while it works, else what it last said, else where it is.
+  private func subtitle(_ agent: WatchAgent, t: WatchStrings) -> String {
+    if agent.status != "idle", let line = agent.statusLine, !line.isEmpty { return line }
+    if let preview = agent.lastMessagePreview, !preview.isEmpty { return preview }
+    if let line = agent.statusLine, !line.isEmpty { return line }
+    return agent.role.isEmpty ? t.status(agent.status) : agent.role
+  }
+}
+
+/// Equatable agent row so unrelated `WatchStore` publishes skip re-evaluating unchanged rows.
+private struct AgentListRow: View, Equatable {
+  let agent: WatchAgent
+  let fallbackName: String
+  let subtitle: String
+  let faceImageURL: URL?
+  let faceRevision: Int
+
+  var body: some View {
     HStack(spacing: 8) {
       // The presence dot sits just outside the tile's bottom-right corner, ringed in the card's own glass
       // (docs/adr/doug-0057-redesign-vidro-celular.md, rule 7).
       ZStack(alignment: .bottomTrailing) {
-        WatchDougFace(agent: agent, store: store, size: 32, mood: WatchFaceMood.of(status: agent.status), animated: false)
+        WatchDougFace(
+          hex: WatchAgentColor.hex(agent.color),
+          imageURL: faceImageURL,
+          revision: faceRevision,
+          size: 32,
+          mood: WatchFaceMood.of(status: agent.status),
+          animated: false,
+          isDoug: agent.isRightHand
+        )
         if WatchTheme.statusShows(agent.status) || agent.status == "queued" {
           Circle()
             .fill(WatchTheme.statusColor(for: agent.status))
@@ -66,11 +100,11 @@ struct AgentListView: View {
         }
       }
       VStack(alignment: .leading, spacing: 1) {
-        Text(agent.name.isEmpty ? t.agentFallbackName : agent.name)
+        Text(agent.name.isEmpty ? fallbackName : agent.name)
           .font(.system(size: 15, weight: .bold))
           .foregroundStyle(WatchTheme.ink)
           .lineLimit(1)
-        Text(subtitle(agent))
+        Text(subtitle)
           .font(.system(size: 11))
           .foregroundStyle(agent.status == "waiting" ? WatchTheme.amber : WatchTheme.ink2)
           .lineLimit(1)
@@ -88,13 +122,5 @@ struct AgentListView: View {
     }
     .padding(.vertical, 2)
     .accessibilityElement(children: .combine)
-  }
-
-  /// The agent's own status words while it works, else what it last said, else where it is.
-  private func subtitle(_ agent: WatchAgent) -> String {
-    if agent.status != "idle", let line = agent.statusLine, !line.isEmpty { return line }
-    if let preview = agent.lastMessagePreview, !preview.isEmpty { return preview }
-    if let line = agent.statusLine, !line.isEmpty { return line }
-    return agent.role.isEmpty ? t.status(agent.status) : agent.role
   }
 }
