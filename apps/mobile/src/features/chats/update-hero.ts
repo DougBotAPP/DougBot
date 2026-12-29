@@ -100,17 +100,26 @@ export interface UpdateHeroModel {
 
 const MAX_HERO_NOTES = 24;
 
+const releaseDateFormats = new Map<string, Intl.DateTimeFormat>();
+
 /** Formats an ISO release date in UTC so display stays deterministic across timezones. */
 export function formatReleaseDate(iso: string | null | undefined, locale: string): string | null {
   if (!iso) return null;
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return null;
-  return date.toLocaleDateString(locale || "pt-BR", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    timeZone: "UTC",
-  });
+  const tag = locale || "pt-BR";
+  let fmt = releaseDateFormats.get(tag);
+  if (!fmt) {
+    if (releaseDateFormats.size >= 16) releaseDateFormats.clear();
+    fmt = new Intl.DateTimeFormat(tag, {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+      timeZone: "UTC",
+    });
+    releaseDateFormats.set(tag, fmt);
+  }
+  return fmt.format(date);
 }
 
 /** Whether the expandable changelog drawer has notes or a release guide link to show. */

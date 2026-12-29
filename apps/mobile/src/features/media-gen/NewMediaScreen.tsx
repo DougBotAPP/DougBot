@@ -59,6 +59,18 @@ import {
 import { ModelLogo } from "./parts";
 import { useMediaWords } from "./words";
 
+const numberFormats = new Map<string, Intl.NumberFormat>();
+function formatCount(locale: string, value: number) {
+  const key = locale || "default";
+  let fmt = numberFormats.get(key);
+  if (!fmt) {
+    if (numberFormats.size >= 16) numberFormats.clear();
+    fmt = new Intl.NumberFormat(locale || undefined);
+    numberFormats.set(key, fmt);
+  }
+  return fmt.format(value);
+}
+
 /** The prompt's longest, the web's field's. */
 const PROMPT_LIMIT = { max: 4000 };
 const THUMB = 72;
@@ -139,7 +151,7 @@ function Form({ models, balance }: { models: MediaModel[]; balance: number }) {
   const price = form.price ?? (needsQuote ? (quote.data ?? null) : null);
   const quoting = needsQuote && quote.isFetching;
   const short = price !== null && price > balance;
-  const fmt = (n: number) => n.toLocaleString(i18n.language);
+  const fmt = (n: number) => formatCount(i18n.language, n);
   const tooLong = overLimit(prompt, PROMPT_LIMIT);
   const ready = Boolean(model) && form.why === null && !short && !quoting && !tooLong && !generate.isPending;
 

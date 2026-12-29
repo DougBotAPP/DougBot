@@ -12,15 +12,18 @@ struct OperationsView: View {
   }
 
   private var t: WatchStrings { WatchStrings(locale: store.locale) }
-  private var openQuestions: [WatchQuestion] { store.questions.filter { $0.status == "open" } }
-  private var pendingApprovals: [WatchApproval] { store.approvals.filter { $0.status == "pending" } }
-
-  private var isEmpty: Bool {
-    store.attentionItems.isEmpty && pendingApprovals.isEmpty && openQuestions.isEmpty && store.activeRuns.isEmpty
-  }
 
   var body: some View {
-    NavigationStack {
+    let agentsById: [String: WatchAgent] = Dictionary(
+      store.agents.map { ($0.id, $0) },
+      uniquingKeysWith: { first, _ in first }
+    )
+    let pendingApprovals = store.approvals.filter { $0.status == "pending" }
+    let openQuestions = store.questions.filter { $0.status == "open" }
+    let isEmpty =
+      store.attentionItems.isEmpty && pendingApprovals.isEmpty && openQuestions.isEmpty && store.activeRuns.isEmpty
+
+    return NavigationStack {
       List {
         if isEmpty {
           allClear
@@ -29,7 +32,7 @@ struct OperationsView: View {
         if !store.attentionItems.isEmpty {
           Section {
             ForEach(store.attentionItems) { item in
-              attentionRow(item)
+              attentionRow(item, agentsById: agentsById)
             }
           } header: {
             WatchSectionHeader(title: t.needsAttention)
@@ -39,7 +42,7 @@ struct OperationsView: View {
         if !pendingApprovals.isEmpty {
           Section {
             ForEach(pendingApprovals) { approval in
-              approvalRow(approval)
+              approvalRow(approval, agentsById: agentsById)
             }
           } header: {
             WatchSectionHeader(title: t.approvals)
@@ -49,7 +52,7 @@ struct OperationsView: View {
         if !openQuestions.isEmpty {
           Section {
             ForEach(openQuestions) { question in
-              questionRow(question)
+              questionRow(question, agentsById: agentsById)
             }
           } header: {
             WatchSectionHeader(title: t.questions)
@@ -59,7 +62,7 @@ struct OperationsView: View {
         if !store.activeRuns.isEmpty {
           Section {
             ForEach(store.activeRuns) { run in
-              runRow(run)
+              runRow(run, agentsById: agentsById)
             }
           } header: {
             WatchSectionHeader(title: t.runningNow)
@@ -133,12 +136,8 @@ struct OperationsView: View {
     }
   }
 
-  private func agentOf(_ id: String) -> WatchAgent? {
-    store.agents.first(where: { $0.id == id })
-  }
-
-  private func agentLine(_ id: String, fallback: String = "") -> some View {
-    let agent = agentOf(id)
+  private func agentLine(_ id: String, agentsById: [String: WatchAgent], fallback: String = "") -> some View {
+    let agent = agentsById[id]
     let name = agent?.name ?? fallback
     return HStack(spacing: 5) {
       Circle()
@@ -154,12 +153,12 @@ struct OperationsView: View {
 
   // MARK: Needs you (on the phone)
 
-  private func attentionRow(_ item: WatchWaitingItem) -> some View {
+  private func attentionRow(_ item: WatchWaitingItem, agentsById: [String: WatchAgent]) -> some View {
     let browser = item.kind == "browser_handoff"
     let sent = store.sentToPhoneId == item.id
     return VStack(alignment: .leading, spacing: 6) {
       HStack(spacing: 5) {
-        agentLine(item.agentId)
+        agentLine(item.agentId, agentsById: agentsById)
         Spacer(minLength: 2)
         HStack(spacing: 3) {
           Image(systemName: browser ? "globe" : "key.fill")
@@ -201,10 +200,10 @@ struct OperationsView: View {
 
   // MARK: Approvals
 
-  private func approvalRow(_ approval: WatchApproval) -> some View {
+  private func approvalRow(_ approval: WatchApproval, agentsById: [String: WatchAgent]) -> some View {
     let decides = store.canDecideApprovalsOnWatch && approval.canDecide
     return VStack(alignment: .leading, spacing: 6) {
-      agentLine(approval.agentId)
+      agentLine(approval.agentId, agentsById: agentsById)
       Text(approval.title)
         .font(.system(size: 14, weight: .semibold))
         .foregroundStyle(WatchTheme.ink)
@@ -255,9 +254,9 @@ struct OperationsView: View {
 
   // MARK: Questions
 
-  private func questionRow(_ question: WatchQuestion) -> some View {
+  private func questionRow(_ question: WatchQuestion, agentsById: [String: WatchAgent]) -> some View {
     VStack(alignment: .leading, spacing: 6) {
-      agentLine(question.agentId)
+      agentLine(question.agentId, agentsById: agentsById)
       Text(question.text)
         .font(.system(size: 14, weight: .medium))
         .foregroundStyle(WatchTheme.ink)
@@ -301,7 +300,7 @@ struct OperationsView: View {
 
   // MARK: Running now
 
-  private func runRow(_ run: WatchActiveRun) -> some View {
+  private func runRow(_ run: WatchActiveRun, agentsById: [String: WatchAgent]) -> some View {
     let color = WatchTheme.statusColor(for: run.phase)
     return NavigationLink {
       TaskDetailView(runId: run.id)
@@ -309,7 +308,7 @@ struct OperationsView: View {
       VStack(alignment: .leading, spacing: 4) {
         HStack(spacing: 5) {
           WatchPulseDot(color: color)
-          Text(run.agentName.isEmpty ? (agentOf(run.agentId)?.name ?? t.agentFallbackName) : run.agentName)
+          Text(run.agentName.isEmpty ? (agentsById[run.agentId]?.name ?? t.agentFallbackName) : run.agentName)
             .font(.system(size: 12, weight: .bold))
             .foregroundStyle(WatchTheme.ink2)
             .lineLimit(1)
@@ -365,6 +364,7 @@ struct WatchPulseDot: View {
       .animation(
         isLuminanceReduced ? nil : .easeInOut(duration: 0.9).repeatForever(autoreverses: true), value: pulse)
       .onAppear { pulse = !isLuminanceReduced }
+      .onChange(of: isLuminanceReduced) { _, reduced in pulse = !reduced }
       .accessibilityHidden(true)
   }
 }

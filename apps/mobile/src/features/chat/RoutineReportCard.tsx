@@ -232,6 +232,20 @@ function Head({ title, routine }: { title: string; routine: Routine | null }) {
   );
 }
 
+const dateFormats = new Map<string, Intl.DateTimeFormat>();
+function formatShortDate(iso: string, locale: string) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return d.toString();
+  const key = locale || "default";
+  let fmt = dateFormats.get(key);
+  if (!fmt) {
+    if (dateFormats.size >= 16) dateFormats.clear();
+    fmt = new Intl.DateTimeFormat(locale || undefined, { day: "numeric", month: "short" });
+    dateFormats.set(key, fmt);
+  }
+  return fmt.format(d);
+}
+
 /** Why it came: who set it up, and when. */
 function Why({ routine }: { routine: Routine }) {
   const { t, i18n } = useTranslation();
@@ -239,7 +253,7 @@ function Why({ routine }: { routine: Routine }) {
   const dir = useDirectory();
   const by = routine.createdByUserId;
   if (!by) return null;
-  const date = new Date(routine.createdAt).toLocaleDateString(i18n.language, { day: "numeric", month: "short" });
+  const date = formatShortDate(routine.createdAt, i18n.language);
   return (
     <Text variant="footnote" tone="muted">
       {by === meId

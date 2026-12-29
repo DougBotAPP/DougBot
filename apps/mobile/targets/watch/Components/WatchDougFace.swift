@@ -250,6 +250,143 @@ struct WatchDougFace: View {
   // MARK: The Doug
 
   private var doug: some View {
+    ZStack {
+      WatchDougStaticBody(size: size)
+        .equatable()
+      dougEyes(place: .inPiece)
+    }
+    .frame(width: size, height: size)
+    .shadow(color: Color.black.opacity(0.5), radius: size * 0.06, y: size * 0.03)
+  }
+
+  /// `olhosDoDoug`: two white pills, and only their shape tells the mood. Never a mouth.
+  @ViewBuilder private func dougEyes(place: WatchPlace) -> some View {
+    let y: CGFloat = 69.6
+    ZStack {
+      ForEach(Array([CGFloat(46.6), CGFloat(73.2)].enumerated()), id: \.offset) { _, x in
+        dougEye(x: x, y: y, place: place)
+      }
+    }
+    .frame(width: size, height: size)
+    .animation(.easeOut(duration: 0.12), value: level)
+    .animation(.spring(response: 0.35, dampingFraction: 0.8), value: mood)
+  }
+
+  @ViewBuilder private func dougEye(x: CGFloat, y: CGFloat, place: WatchPlace) -> some View {
+    let k = place.k * s
+    switch mood {
+    case .happy:
+      WatchVectorShape(segs: [.m(x - 7.4, y + 4.4), .q(x, y - 10.8, x + 7.4, y + 4.4)], place: place)
+        .stroke(Color.white, style: StrokeStyle(lineWidth: 5.8 * k, lineCap: .round, lineJoin: .round))
+        .frame(width: size, height: size)
+    case .muted:
+      pill(width: 18 * k, height: 6.8 * k, at: CGPoint(x: place.x(x) * s, y: place.y(y + 1.3) * s), tilt: 0, glow: 0)
+    case .working:
+      pill(
+        width: 11 * k, height: 14.6 * k, at: CGPoint(x: place.x(x + 4.4) * s, y: place.y(y + 1.2) * s), tilt: 0,
+        glow: 0)
+    case .waiting:
+      pill(width: 11 * k, height: 20.8 * k, at: CGPoint(x: place.x(x) * s, y: place.y(y - 4.4) * s), tilt: 0, glow: 0)
+    case .listening:
+      pill(
+        width: 11 * k * 1.06, height: 20.8 * k * 1.06, at: CGPoint(x: place.x(x) * s, y: place.y(y) * s), tilt: -5,
+        glow: 0.25)
+    case .speaking:
+      pill(
+        width: 11 * k, height: 20.8 * k * (0.92 + voice * 0.16), at: CGPoint(x: place.x(x) * s, y: place.y(y) * s),
+        tilt: -5, glow: 0.2 + Double(voice) * 0.6)
+    case .idle:
+      pill(width: 11 * k, height: 20.8 * k, at: CGPoint(x: place.x(x) * s, y: place.y(y) * s), tilt: -5, glow: 0)
+    }
+  }
+
+  private func pill(width: CGFloat, height: CGFloat, at point: CGPoint, tilt: Double, glow: Double) -> some View {
+    Capsule(style: .continuous)
+      .fill(Color.white)
+      .frame(width: width, height: height)
+      .scaleEffect(x: 1, y: blinks ? 0.12 : 1)
+      .rotationEffect(.degrees(tilt))
+      .shadow(color: Color.white.opacity(glow), radius: width * 0.6)
+      .position(point)
+  }
+
+  private var blinks: Bool { blink && mood != .happy && mood != .muted }
+
+  // MARK: Another agent, before its picture came over
+
+  /// The kit's bot in the agent's color: a glass shell lit from the top left, a frosted screen and dark ink eyes,
+  /// never a mouth (`vidro`, `visor`, `olho`).
+  private var bot: some View {
+    let ink = WatchTheme.limeInk
+    return ZStack {
+      WatchBotStaticBody(hex: hex, size: size)
+        .equatable()
+      ForEach(Array([CGFloat(45.5), CGFloat(74.5)].enumerated()), id: \.offset) { _, x in
+        botEye(x: x, y: 66, ink: ink)
+      }
+    }
+    .frame(width: size, height: size)
+    .shadow(color: Color.black.opacity(0.5), radius: size * 0.06, y: size * 0.03)
+  }
+
+  @ViewBuilder private func botEye(x: CGFloat, y: CGFloat, ink: Color) -> some View {
+    switch mood {
+    case .working:
+      WatchVectorShape(segs: [.m(x - 6, y + 1), .l(x + 6, y + 1)])
+        .stroke(ink, style: StrokeStyle(lineWidth: 4.4 * s, lineCap: .round))
+        .frame(width: size, height: size)
+    case .happy:
+      WatchVectorShape(segs: [.m(x - 6, y + 3), .q(x, y - 7, x + 6, y + 3)])
+        .stroke(ink, style: StrokeStyle(lineWidth: 4.4 * s, lineCap: .round))
+        .frame(width: size, height: size)
+    case .muted:
+      WatchVectorShape(segs: [.m(x - 6, y - 1), .q(x, y + 6, x + 6, y - 1)])
+        .stroke(ink, style: StrokeStyle(lineWidth: 4 * s, lineCap: .round))
+        .frame(width: size, height: size)
+    default:
+      Capsule(style: .continuous)
+        .fill(ink)
+        .frame(width: 8 * s, height: 14 * s * (mood == .speaking ? 0.9 + voice * 0.2 : 1))
+        .scaleEffect(x: 1, y: blinks ? 0.14 : 1)
+        .position(x: x * s, y: (mood == .waiting ? y - 3 : y) * s)
+        .frame(width: size, height: size)
+    }
+  }
+
+  // MARK: Life
+
+  /// Blinks now and then; the speaking eyes follow the voice on their own.
+  private func live() async {
+    guard alive else {
+      blink = false
+      return
+    }
+    while !Task.isCancelled {
+      let pause = Double.random(in: 2.4...5)
+      try? await Task.sleep(nanoseconds: UInt64(pause * 1_000_000_000))
+      if Task.isCancelled { return }
+      guard mood != .happy, mood != .muted else { continue }
+      withAnimation(.easeIn(duration: 0.07)) { blink = true }
+      try? await Task.sleep(nanoseconds: 110_000_000)
+      withAnimation(.easeOut(duration: 0.1)) { blink = false }
+    }
+  }
+
+  /// Relative luminance of `#rrggbb` (0 dark, 1 light); the green when it isn't one.
+  static func luminance(_ hex: String) -> Double {
+    let c = WatchMix.rgb(hex)
+    return (0.2126 * c.0 + 0.7152 * c.1 + 0.0722 * c.2) / 255
+  }
+}
+
+/// Static glass body of the Doug rasterized once into a Metal backing via `.drawingGroup()` so voice-level and blink
+/// updates never re-run the five Gaussian blur passes every frame.
+private struct WatchDougStaticBody: View, Equatable {
+  let size: CGFloat
+
+  private var s: CGFloat { size / 120 }
+
+  var body: some View {
     let piece = WatchQuadroShape()
     let place = WatchPlace.inPiece
     let head = WatchDougHeadShape(place: place)
@@ -338,9 +475,7 @@ struct WatchDougFace: View {
           .clipShape(head)
       }
 
-      dougEyes(place: place)
-
-      // The piece's fine rim passes over the head, so the piece stays whole.
+      // The piece's fine rim stays on the outer border, clear of the eyes.
       piece
         .stroke(
           LinearGradient(
@@ -353,70 +488,21 @@ struct WatchDougFace: View {
         .clipShape(piece)
     }
     .frame(width: size, height: size)
-    .shadow(color: Color.black.opacity(0.5), radius: size * 0.06, y: size * 0.03)
+    .drawingGroup()
   }
+}
 
-  /// `olhosDoDoug`: two white pills, and only their shape tells the mood. Never a mouth.
-  @ViewBuilder private func dougEyes(place: WatchPlace) -> some View {
-    let y: CGFloat = 69.6
-    ZStack {
-      ForEach(Array([CGFloat(46.6), CGFloat(73.2)].enumerated()), id: \.offset) { _, x in
-        dougEye(x: x, y: y, place: place)
-      }
-    }
-    .frame(width: size, height: size)
-    .animation(.easeOut(duration: 0.12), value: level)
-    .animation(.spring(response: 0.35, dampingFraction: 0.8), value: mood)
-  }
+/// Static glass shell and frosted visor of a bot cached via `.drawingGroup()` to avoid per-frame Gaussian blurs.
+private struct WatchBotStaticBody: View, Equatable {
+  let hex: String
+  let size: CGFloat
 
-  @ViewBuilder private func dougEye(x: CGFloat, y: CGFloat, place: WatchPlace) -> some View {
-    let k = place.k * s
-    switch mood {
-    case .happy:
-      WatchVectorShape(segs: [.m(x - 7.4, y + 4.4), .q(x, y - 10.8, x + 7.4, y + 4.4)], place: place)
-        .stroke(Color.white, style: StrokeStyle(lineWidth: 5.8 * k, lineCap: .round, lineJoin: .round))
-        .frame(width: size, height: size)
-    case .muted:
-      pill(width: 18 * k, height: 6.8 * k, at: CGPoint(x: place.x(x) * s, y: place.y(y + 1.3) * s), tilt: 0, glow: 0)
-    case .working:
-      pill(
-        width: 11 * k, height: 14.6 * k, at: CGPoint(x: place.x(x + 4.4) * s, y: place.y(y + 1.2) * s), tilt: 0,
-        glow: 0)
-    case .waiting:
-      pill(width: 11 * k, height: 20.8 * k, at: CGPoint(x: place.x(x) * s, y: place.y(y - 4.4) * s), tilt: 0, glow: 0)
-    case .listening:
-      pill(
-        width: 11 * k * 1.06, height: 20.8 * k * 1.06, at: CGPoint(x: place.x(x) * s, y: place.y(y) * s), tilt: -5,
-        glow: 0.25)
-    case .speaking:
-      pill(
-        width: 11 * k, height: 20.8 * k * (0.92 + voice * 0.16), at: CGPoint(x: place.x(x) * s, y: place.y(y) * s),
-        tilt: -5, glow: 0.2 + Double(voice) * 0.6)
-    case .idle:
-      pill(width: 11 * k, height: 20.8 * k, at: CGPoint(x: place.x(x) * s, y: place.y(y) * s), tilt: -5, glow: 0)
-    }
-  }
+  private var s: CGFloat { size / 120 }
+  private var color: Color { WatchTheme.color(hex: hex) }
 
-  private func pill(width: CGFloat, height: CGFloat, at point: CGPoint, tilt: Double, glow: Double) -> some View {
-    Capsule(style: .continuous)
-      .fill(Color.white)
-      .frame(width: width, height: height)
-      .scaleEffect(x: 1, y: blinks ? 0.12 : 1)
-      .rotationEffect(.degrees(tilt))
-      .shadow(color: Color.white.opacity(glow), radius: width * 0.6)
-      .position(point)
-  }
-
-  private var blinks: Bool { blink && mood != .happy && mood != .muted }
-
-  // MARK: Another agent, before its picture came over
-
-  /// The kit's bot in the agent's color: a glass shell lit from the top left, a frosted screen and dark ink eyes,
-  /// never a mouth (`vidro`, `visor`, `olho`).
-  private var bot: some View {
+  var body: some View {
     let shell = WatchVectorShape(segs: WatchDougPaths.squircle)
     let screen = WatchVectorShape(segs: WatchDougPaths.squircleVisor)
-    let ink = WatchTheme.limeInk
     return ZStack {
       shell.fill(
         LinearGradient(
@@ -468,62 +554,9 @@ struct WatchDougFace: View {
           lineWidth: 2.8 * s
         )
         .clipShape(screen)
-
-      ForEach(Array([CGFloat(45.5), CGFloat(74.5)].enumerated()), id: \.offset) { _, x in
-        botEye(x: x, y: 66, ink: ink)
-      }
     }
     .frame(width: size, height: size)
-    .shadow(color: Color.black.opacity(0.5), radius: size * 0.06, y: size * 0.03)
-  }
-
-  @ViewBuilder private func botEye(x: CGFloat, y: CGFloat, ink: Color) -> some View {
-    switch mood {
-    case .working:
-      WatchVectorShape(segs: [.m(x - 6, y + 1), .l(x + 6, y + 1)])
-        .stroke(ink, style: StrokeStyle(lineWidth: 4.4 * s, lineCap: .round))
-        .frame(width: size, height: size)
-    case .happy:
-      WatchVectorShape(segs: [.m(x - 6, y + 3), .q(x, y - 7, x + 6, y + 3)])
-        .stroke(ink, style: StrokeStyle(lineWidth: 4.4 * s, lineCap: .round))
-        .frame(width: size, height: size)
-    case .muted:
-      WatchVectorShape(segs: [.m(x - 6, y - 1), .q(x, y + 6, x + 6, y - 1)])
-        .stroke(ink, style: StrokeStyle(lineWidth: 4 * s, lineCap: .round))
-        .frame(width: size, height: size)
-    default:
-      Capsule(style: .continuous)
-        .fill(ink)
-        .frame(width: 8 * s, height: 14 * s * (mood == .speaking ? 0.9 + voice * 0.2 : 1))
-        .scaleEffect(x: 1, y: blinks ? 0.14 : 1)
-        .position(x: x * s, y: (mood == .waiting ? y - 3 : y) * s)
-        .frame(width: size, height: size)
-    }
-  }
-
-  // MARK: Life
-
-  /// Blinks now and then; the speaking eyes follow the voice on their own.
-  private func live() async {
-    guard alive else {
-      blink = false
-      return
-    }
-    while !Task.isCancelled {
-      let pause = Double.random(in: 2.4...5)
-      try? await Task.sleep(nanoseconds: UInt64(pause * 1_000_000_000))
-      if Task.isCancelled { return }
-      guard mood != .happy, mood != .muted else { continue }
-      withAnimation(.easeIn(duration: 0.07)) { blink = true }
-      try? await Task.sleep(nanoseconds: 110_000_000)
-      withAnimation(.easeOut(duration: 0.1)) { blink = false }
-    }
-  }
-
-  /// Relative luminance of `#rrggbb` (0 dark, 1 light); the green when it isn't one.
-  static func luminance(_ hex: String) -> Double {
-    let c = WatchMix.rgb(hex)
-    return (0.2126 * c.0 + 0.7152 * c.1 + 0.0722 * c.2) / 255
+    .drawingGroup()
   }
 }
 
@@ -721,16 +754,28 @@ struct WatchWaveformView: View {
   }
 
   var body: some View {
-    TimelineView(.animation(minimumInterval: 1.0 / 15.0, paused: isLuminanceReduced)) { context in
+    let count = max(1, bars)
+    let barWidth: CGFloat = 3
+    let spacing: CGFloat = 2.5
+    let totalWidth = CGFloat(count) * barWidth + CGFloat(max(0, count - 1)) * spacing
+    let gradient = Gradient(colors: [highlight, color])
+    TimelineView(.animation(minimumInterval: 1.0 / 15.0, paused: isLuminanceReduced || level < 0.005)) { context in
       let time = context.date.timeIntervalSinceReferenceDate
-      HStack(alignment: .center, spacing: 2.5) {
-        ForEach(0..<max(1, bars), id: \.self) { index in
-          RoundedRectangle(cornerRadius: 1.5, style: .continuous)
-            .fill(LinearGradient(colors: [highlight, color], startPoint: .top, endPoint: .bottom))
-            .frame(width: 3, height: barHeight(index, time: time))
+      Canvas { ctx, canvasSize in
+        let startX = (canvasSize.width - totalWidth) / 2
+        for index in 0..<count {
+          let h = barHeight(index, time: time)
+          let x = startX + CGFloat(index) * (barWidth + spacing)
+          let y = (canvasSize.height - h) / 2
+          let rect = CGRect(x: x, y: y, width: barWidth, height: h)
+          let shading = GraphicsContext.Shading.linearGradient(
+            gradient,
+            startPoint: CGPoint(x: rect.midX, y: rect.minY),
+            endPoint: CGPoint(x: rect.midX, y: rect.maxY))
+          ctx.fill(Path(roundedRect: rect, cornerRadius: 1.5, style: .continuous), with: shading)
         }
       }
-      .frame(height: height)
+      .frame(width: totalWidth, height: height)
       .shadow(color: color.opacity(0.45), radius: 3)
     }
     .accessibilityHidden(true)

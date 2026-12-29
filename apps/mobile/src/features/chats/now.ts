@@ -41,6 +41,62 @@ export function agentRowState(
   return here ? { kind: "working", work: here } : null;
 }
 
+/**
+ * Batch version of `agentRowState` over all agent DM rows: indexes waiting and active work by agent once in O(A+W+K).
+ */
+export function agentRowStates(
+  rows: readonly ConversationRow[],
+  work: readonly WorkItem[],
+  waiting: readonly (Pick<WaitingItem, "agentId" | "kind" | "title"> & Partial<Pick<WaitingItem, "href">>)[],
+  offline: ReadonlyMap<string, { name: string }> = new Map(),
+): Map<string, AgentRowState> {
+  const firstWait = new Map<
+    string,
+    Pick<WaitingItem, "agentId" | "kind" | "title"> & Partial<Pick<WaitingItem, "href">>
+  >();
+  for (const w of waiting) {
+    if (w.agentId && !firstWait.has(w.agentId)) firstWait.set(w.agentId, w);
+  }
+  const workByAgent = new Map<string, WorkItem[]>();
+  for (const w of work) {
+    let list = workByAgent.get(w.agentId);
+    if (!list) {
+      list = [];
+      workByAgent.set(w.agentId, list);
+    }
+    list.push(w);
+  }
+  const out = new Map<string, AgentRowState>();
+  for (const r of rows) {
+    if (r.kind !== "dm" || r.with.type !== "agent") continue;
+    const agentId = r.with.id;
+    const wait = firstWait.get(agentId);
+    if (wait) {
+      out.set(r.key, {
+        kind: "waiting",
+        wait: wait.kind,
+        title: wait.title,
+        ...(wait.href ? { href: wait.href } : {}),
+      });
+      continue;
+    }
+    const computer = offline.get(agentId);
+    if (computer) {
+      out.set(r.key, { kind: "computer", computer: computer.name });
+      continue;
+    }
+    const mine = workByAgent.get(agentId);
+    if (!mine) {
+      out.set(r.key, null);
+      continue;
+    }
+    const channelId = opensAt(r);
+    const here = mine.find((w) => w.channelId === channelId) ?? mine[0];
+    out.set(r.key, here ? { kind: "working", work: here } : null);
+  }
+  return out;
+}
+
 // ── What finished ───────────────────────────────────────────────────────────
 
 /** Something an agent finished: a run seen working that ended with its answer, a mission, a routine. */
@@ -65,20 +121,27 @@ export function endedWork(prev: readonly WorkItem[], next: readonly WorkItem[]):
   return prev.filter((w) => !still.has(w.key));
 }
 
-const time = (iso: string | null | undefined) => (iso ? new Date(iso).getTime() : Number.NaN);
+const time = (iso: string | null | undefined) => (iso ? Date.parse(iso) : Number.NaN);
 
 /**
  * The ended items that really finished: the agent spoke last in that conversation, after the work started
  * (a failed or stopped run leaves no answer). A DM or channel already read (no unread) is no news.
  */
 export function confirmFinished(ended: readonly WorkItem[], rows: readonly ConversationRow[]): FinishedItem[] {
+  if (ended.length === 0) return [];
+  const byThread = new Map<string, ConversationRow>();
+  const byChannel = new Map<string, ConversationRow>();
+  for (const r of rows) {
+    if ((r.kind === "thread" || r.kind === "mission") && r.threadId) {
+      if (!byThread.has(r.threadId)) byThread.set(r.threadId, r);
+    } else if (r.kind === "dm" || r.kind === "channel") {
+      const channelId = opensAt(r);
+      if (!byChannel.has(channelId)) byChannel.set(channelId, r);
+    }
+  }
   const out: FinishedItem[] = [];
   for (const w of ended) {
-    const row = rows.find((r) =>
-      w.threadId && w.threadId !== w.channelId
-        ? (r.kind === "thread" || r.kind === "mission") && r.threadId === w.threadId
-        : (r.kind === "dm" || r.kind === "channel") && opensAt(r) === w.channelId,
-    );
+    const row = w.threadId && w.threadId !== w.channelId ? byThread.get(w.threadId) : byChannel.get(w.channelId);
     if (!row?.last || !row.at) continue;
     const author = row.last.author;
     if (author?.type !== "agent" || author.id !== w.agentId) continue;

@@ -17,6 +17,18 @@ import { faceOverlap } from "./logic";
 
 const FACES = 4;
 
+const pollDateFormats = new Map<string, Intl.DateTimeFormat>();
+function formatPollClose(iso: string, locale: string) {
+  const key = locale || "default";
+  let fmt = pollDateFormats.get(key);
+  if (!fmt) {
+    if (pollDateFormats.size >= 16) pollDateFormats.clear();
+    fmt = new Intl.DateTimeFormat(locale || undefined, { dateStyle: "short", timeStyle: "short" });
+    pollDateFormats.set(key, fmt);
+  }
+  return fmt.format(new Date(iso));
+}
+
 /**
  * A vote in the conversation (ADR 0113), drawn by the app and never by a page: a vote is an act of the person's.
  * Everyone sees the marks arrive (`poll.updated`).
@@ -58,9 +70,7 @@ export function PollCard({ id, version }: { id: string; version?: number }) {
   };
   // An option's label wraps: its box, mark and faces sit on its first line, not centred on the whole option.
   const line = textLineOf("body", fontScale);
-  const closes = new Intl.DateTimeFormat(i18n.language, { dateStyle: "short", timeStyle: "short" }).format(
-    new Date(poll.closesAt),
-  );
+  const closes = formatPollClose(poll.closesAt, i18n.language);
   return (
     <View style={[styles.card, { backgroundColor: c.raised, borderColor: c.line2 }]}>
       <Sky

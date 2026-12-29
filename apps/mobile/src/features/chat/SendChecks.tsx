@@ -11,15 +11,42 @@ import { Icon, Text } from "@/ui";
 import { ACT_LINE } from "@/ui/ActLine";
 import { useColors } from "../shared/hooks";
 
+const MAX_INTL_CACHE = 16;
+const rtfCache = new Map<string, Intl.RelativeTimeFormat>();
+const dtfCache = new Map<string, Intl.DateTimeFormat>();
+
+function dayRelativeFormat(locale: string) {
+  const key = locale || "default";
+  let fmt = rtfCache.get(key);
+  if (!fmt) {
+    if (rtfCache.size >= MAX_INTL_CACHE) rtfCache.clear();
+    fmt = new Intl.RelativeTimeFormat(locale || undefined, { numeric: "auto" });
+    rtfCache.set(key, fmt);
+  }
+  return fmt;
+}
+
+function dayDateFormat(locale: string, withDay: boolean) {
+  const key = `${locale || "default"}|${withDay ? "d" : "w"}`;
+  let fmt = dtfCache.get(key);
+  if (!fmt) {
+    if (dtfCache.size >= MAX_INTL_CACHE) dtfCache.clear();
+    fmt = new Intl.DateTimeFormat(
+      locale || undefined,
+      withDay ? { weekday: "long", day: "numeric" } : { weekday: "long" },
+    );
+    dtfCache.set(key, fmt);
+  }
+  return fmt;
+}
+
 function dayName(day: string, locale: string) {
   const today = new Date();
   const start = new Date(today.getFullYear(), today.getMonth(), today.getDate());
   const d = new Date(`${day}T12:00:00`);
   const diff = Math.round((d.getTime() - start.getTime()) / 86_400_000);
   const said =
-    diff >= 0 && diff <= 1
-      ? new Intl.RelativeTimeFormat(locale, { numeric: "auto" }).format(diff, "day")
-      : new Intl.DateTimeFormat(locale, diff < 7 ? { weekday: "long" } : { weekday: "long", day: "numeric" }).format(d);
+    diff >= 0 && diff <= 1 ? dayRelativeFormat(locale).format(diff, "day") : dayDateFormat(locale, diff >= 7).format(d);
   return capitalize(said, locale);
 }
 

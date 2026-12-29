@@ -84,6 +84,23 @@ export function useRecallItems(orgId: string, channelId: string, messages: reado
   return { items, loading: files.isLoading };
 }
 
+const recallDateFormats = new Map<string, Intl.DateTimeFormat>();
+function recallDateFormat(locale: string) {
+  const key = locale || "default";
+  let fmt = recallDateFormats.get(key);
+  if (!fmt) {
+    if (recallDateFormats.size >= 16) recallDateFormats.clear();
+    fmt = new Intl.DateTimeFormat(locale || undefined, {
+      day: "numeric",
+      month: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+    recallDateFormats.set(key, fmt);
+  }
+  return fmt;
+}
+
 /**
  * "Desta conversa" in the "+" (the clip that goes back in time, `@dougbot/client/lib/attach-recall`): what this
  * conversation already has, newest first. A file comes back attached as it is (nothing uploads again), a message's
@@ -102,11 +119,7 @@ export function RecallSheet({
 }) {
   const { t, i18n } = useTranslation();
   const { items, loading } = useRecallItems(orgId, channelId, messages);
-  const when = useMemo(
-    () =>
-      new Intl.DateTimeFormat(i18n.language, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }),
-    [i18n.language],
-  );
+  const when = recallDateFormat(i18n.language);
   return (
     <>
       <SheetTitle title={t("attachRecall.listLabel")} />

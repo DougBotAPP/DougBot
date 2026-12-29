@@ -28,6 +28,18 @@ import {
 
 const PRESET_ICON: Record<ReminderPreset, IconName> = { inHour: "clock", tonight: "moon", tomorrowMorning: "sun" };
 
+const remindDayFormats = new Map<string, Intl.DateTimeFormat>();
+function formatRemindDay(at: Date, locale: string) {
+  const key = locale || "default";
+  let fmt = remindDayFormats.get(key);
+  if (!fmt) {
+    if (remindDayFormats.size >= 16) remindDayFormats.clear();
+    fmt = new Intl.DateTimeFormat(locale || undefined, { weekday: "long", day: "numeric", month: "short" });
+    remindDayFormats.set(key, fmt);
+  }
+  return fmt.format(at);
+}
+
 /** "Hoje, 19:00", "Amanhã, 9:00", "sexta, 23 de out., 14:30". */
 export function useWhenLabel() {
   const { t } = useTranslation();
@@ -37,7 +49,7 @@ export function useWhenLabel() {
     const days = dayOffsetOf(at, now);
     if (days === 0) return t("mobile.remind.todayAt", { time });
     if (days === 1) return t("mobile.remind.tomorrowAt", { time });
-    const day = new Intl.DateTimeFormat(when.locale, { weekday: "long", day: "numeric", month: "short" }).format(at);
+    const day = formatRemindDay(at, when.locale);
     return t("mobile.remind.dayAt", { day, time });
   };
 }

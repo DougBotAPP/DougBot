@@ -54,17 +54,23 @@ export function plusDays(day: string, n: number): string {
 export const laneLate = (task: Pick<LaneTask, "dueDate" | "status">, today: string) =>
   !!task.dueDate && task.dueDate < today && CREATION.has(task.status);
 
+const LANE_COLLATOR = new Intl.Collator();
+
+function inRangeWithLast(task: LaneTask, last: string, range: LaneRange): boolean {
+  if (!CREATION.has(task.status)) return false;
+  if (UNDER_WAY.has(task.status) || task.blocked) return true;
+  if (!task.dueDate) return range === "week";
+  return task.dueDate <= last;
+}
+
 /**
  * Whether a task belongs in the creation range: in progress, late, blocked or due by its last day. Tasks already in
  * review (`in_review`) are excluded from creation queues. "Semana" also keeps an undated creation task waiting in the
  * queue.
  */
 export function inRange(task: LaneTask, today: string, range: LaneRange): boolean {
-  if (!CREATION.has(task.status)) return false;
-  if (UNDER_WAY.has(task.status) || task.blocked) return true;
-  if (!task.dueDate) return range === "week";
   const last = range === "today" ? today : plusDays(today, WEEK_DAYS - 1);
-  return task.dueDate <= last;
+  return inRangeWithLast(task, last, range);
 }
 
 /** 0: something late or blocked; 1: working on something; 2: the rest. */
@@ -82,12 +88,13 @@ export function teamLanes(
   opts: { today: string; range: LaneRange; who?: LaneWho; name?: (a: Lane["assignee"]) => string },
 ): Lane[] {
   const who = opts.who ?? "all";
+  const lastDay = opts.range === "today" ? opts.today : plusDays(opts.today, WEEK_DAYS - 1);
   const byKey = new Map<string, Lane>();
   for (const task of tasks) {
     const a = task.assignee;
     if (!a?.id || !CREATION.has(task.status)) continue;
     if ((who === "people" && a.type !== "person") || (who === "agents" && a.type !== "agent")) continue;
-    if (!inRange(task, opts.today, opts.range)) continue;
+    if (!inRangeWithLast(task, lastDay, opts.range)) continue;
     const key = `${a.type}:${a.id}`;
     let lane = byKey.get(key);
     if (!lane) {
@@ -99,12 +106,15 @@ export function teamLanes(
     if (task.blocked) lane.blocked += 1;
   }
   const name = opts.name ?? ((a: Lane["assignee"]) => a.id);
-  return [...byKey.values()].sort(
+  const lanes = [...byKey.values()];
+  const nameByKey = new Map<string, string>();
+  for (const lane of lanes) nameByKey.set(lane.key, name(lane.assignee));
+  return lanes.sort(
     (a, b) =>
       laneRank(a) - laneRank(b) ||
       b.late + b.blocked - (a.late + a.blocked) ||
       Number(a.assignee.type === "agent") - Number(b.assignee.type === "agent") ||
-      name(a.assignee).localeCompare(name(b.assignee)),
+      LANE_COLLATOR.compare(nameByKey.get(a.key) ?? "", nameByKey.get(b.key) ?? ""),
   );
 }
 

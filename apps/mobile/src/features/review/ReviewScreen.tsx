@@ -57,6 +57,25 @@ import {
   toggleScene,
 } from "./scene-logic";
 
+const reviewDateFormats = new Map<string, Intl.DateTimeFormat>();
+function formatReviewWhen(iso: string, locale: string) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return d.toString();
+  const key = locale || "default";
+  let fmt = reviewDateFormats.get(key);
+  if (!fmt) {
+    if (reviewDateFormats.size >= 16) reviewDateFormats.clear();
+    fmt = new Intl.DateTimeFormat(locale || undefined, {
+      day: "2-digit",
+      month: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+    reviewDateFormats.set(key, fmt);
+  }
+  return fmt.format(d);
+}
+
 /**
  * One video's Revisor on the phone (docs/adr/doug-0007-video-review.md), the same review as the web's: the player
  * (a tap on the picture pauses it and opens a note at that moment and point), the version's notes, the brief and its
@@ -251,13 +270,7 @@ function Detail({ review, studio }: { review: VideoReview; studio: boolean }) {
       : [];
   const parts = useMemo(() => filmNavigation(review, reviews.data ?? [], w), [review, reviews.data, w]);
   const rounds = review.rounds ?? [];
-  const fmtWhen = (iso: string) =>
-    new Date(iso).toLocaleString(i18n.language, {
-      day: "2-digit",
-      month: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
+  const fmtWhen = (iso: string) => formatReviewWhen(iso, i18n.language);
 
   const seek = (note: VideoReviewNote) => {
     controls.current?.seekNote(note);

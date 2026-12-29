@@ -20,6 +20,18 @@ import { useMediaWords } from "./words";
 /** The tallest a picture stands on the screen, against its width: a tall one doesn't push the facts off it. */
 const TALLEST = 1.25;
 
+const numberFormats = new Map<string, Intl.NumberFormat>();
+function formatCredits(locale: string, value: number) {
+  const key = locale || "default";
+  let fmt = numberFormats.get(key);
+  if (!fmt) {
+    if (numberFormats.size >= 16) numberFormats.clear();
+    fmt = new Intl.NumberFormat(locale || undefined);
+    numberFormats.set(key, fmt);
+  }
+  return fmt.format(value);
+}
+
 /**
  * One generation (`/media/<id>`): the picture or the video (a tap opens the app's own viewer, with save and share),
  * its state while it runs or why it failed, the prompt, the facts (model, quality, aspect, length, credits, who and
@@ -110,7 +122,7 @@ function Body({ g }: { g: MediaGenerationView }) {
             value={t("mediaGen.secondsValue", { count: g.options.seconds })}
           />
         ) : null}
-        <GroupedRow icon="wallet" label={w.credits} value={g.credits.toLocaleString(i18n.language)} />
+        <GroupedRow icon="wallet" label={w.credits} value={formatCredits(i18n.language, g.credits)} />
         {who ? <GroupedRow icon={g.agentId ? "agent" : "person"} label={w.by} value={who} /> : null}
         <GroupedRow icon="calendar" label={w.when} value={`${when.day(g.createdAt)}, ${when.time(g.createdAt)}`} />
       </GroupedList>

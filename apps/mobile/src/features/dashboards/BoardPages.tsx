@@ -2,7 +2,7 @@ import { busyWidgets, type Dashboard, dashboardGroups, useDashboards, type Widge
 import { mayAsk } from "@dougbot/client/lib/audience";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { rightHandOf } from "@dougbot/client/lib/right-hand";
-import { Stack } from "expo-router";
+import { Stack, useIsFocused } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -18,6 +18,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DB_FONTES } from "@/brand/tokens";
+import { useAppActive } from "@/lib/useAppActive";
 import { useOrg } from "@/providers/org";
 import { Button, EmptyState, Glass, IconButton, PressScale, Text, usePlateEdge, useTheme } from "@/ui";
 import { goBack, router } from "@/ui/navigation";
@@ -63,6 +64,9 @@ function Pages({ initial }: { initial: string }) {
   const { t } = useTranslation();
   const { colors: c } = useTheme();
   const insets = useSafeAreaInsets();
+  const appActive = useAppActive();
+  const focused = useIsFocused();
+  const inFront = appActive && focused;
   // A page is as wide as the pager itself (the window, on a phone): measured, so it holds in any frame.
   const window = usePane();
   const [width, setWidth] = useState(window.width);
@@ -131,6 +135,7 @@ function Pages({ initial }: { initial: string }) {
     }).then((key) => {
       if (key) go(pages.indexOf(key));
     });
+  const pagerExtra = useMemo(() => ({ width, activeId: inFront ? id : null }), [width, inFront, id]);
   return (
     <View
       style={[styles.screen, { backgroundColor: c.bg }]}
@@ -169,14 +174,19 @@ function Pages({ initial }: { initial: string }) {
         pagingEnabled
         showsHorizontalScrollIndicator={false}
         initialScrollIndex={at}
-        extraData={width}
+        extraData={pagerExtra}
         getItemLayout={(_, index) => ({ length: width, offset: width * index, index })}
         onMomentumScrollEnd={settled}
         windowSize={3}
         initialNumToRender={1}
         renderItem={({ item }) => (
           <View style={{ width }}>
-            <Page id={item} alone={pages.length === 1} bottom={insets.bottom + DOTS_ROOM} />
+            <Page
+              id={item}
+              alone={pages.length === 1}
+              active={inFront && item === id}
+              bottom={insets.bottom + DOTS_ROOM}
+            />
           </View>
         )}
       />
@@ -232,17 +242,17 @@ function Dots({ count, at, bottom }: { count: number; at: number; bottom: number
 }
 
 /** One board's page: its widgets in the iPhone's grid, pulled down to refresh. */
-function Page({ id, alone, bottom }: { id: string; alone: boolean; bottom: number }) {
+function Page({ id, alone, active, bottom }: { id: string; alone: boolean; active: boolean; bottom: number }) {
   const { t } = useTranslation();
   const { colors: c } = useTheme();
   const { board, loading, failed, refetch } = useBoard(id);
   const pull = usePullRefresh(refetch);
   const busy = board ? busyWidgets(board.widgets).length > 0 : false;
   useEffect(() => {
-    if (!busy) return;
+    if (!busy || !active) return;
     const timer = setInterval(() => void refetch(), BUSY_POLL_MS);
     return () => clearInterval(timer);
-  }, [busy, refetch]);
+  }, [busy, active, refetch]);
   if (!board)
     return (
       <View style={styles.center}>

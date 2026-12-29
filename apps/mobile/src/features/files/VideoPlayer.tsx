@@ -19,6 +19,18 @@ import { applySpeed, VIDEO_SOUND_MIN_W, videoClock, videoHeight } from "./logic"
 /** The bar hides this long after the last touch, while it plays. */
 const IDLE_MS = 2500;
 
+const speedNumberFormats = new Map<string, Intl.NumberFormat>();
+function formatSpeed(locale: string, value: number) {
+  const key = locale || "default";
+  let fmt = speedNumberFormats.get(key);
+  if (!fmt) {
+    if (speedNumberFormats.size >= 16) speedNumberFormats.clear();
+    fmt = new Intl.NumberFormat(locale || undefined, { maximumFractionDigits: 2 });
+    speedNumberFormats.set(key, fmt);
+  }
+  return fmt.format(value);
+}
+
 /** Only one video plays at a time: starting one pauses the one before. */
 let current: Player | null = null;
 function claim(player: Player) {
@@ -78,10 +90,7 @@ export function VideoPlayer({
   const [muted, setMuted] = useState(false);
   const [shown, setShown] = useState(true);
   const [speed, setSpeed] = useState(1);
-  const speedText = useMemo(
-    () => new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 2 }).format(speed),
-    [i18n.language, speed],
-  );
+  const speedText = useMemo(() => formatSpeed(i18n.language, speed), [i18n.language, speed]);
   const hideTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   const wake = useCallback(() => {

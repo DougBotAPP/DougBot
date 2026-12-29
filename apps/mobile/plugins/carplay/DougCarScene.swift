@@ -57,6 +57,8 @@ class DougCarKeychain: NSObject {
   private static let flag = "doug.car.keychain"
   /// expo-secure-store's: the service its items are under, with no authentication and the old name of it.
   private static let services = ["app:no-auth", "app"]
+  /// Serial utility queue so Keychain IPC stays off the main thread on foreground/background transitions.
+  private static let queue = DispatchQueue(label: "app.dougbot.carplay.keychain", qos: .utility)
 
   @objc static func watch() {
     let center = NotificationCenter.default
@@ -70,14 +72,18 @@ class DougCarKeychain: NSObject {
 
   static func open() {
     guard UIApplication.shared.isProtectedDataAvailable else { return }
-    var done = true
-    for service in services {
-      let status = SecItemUpdate(
-        [kSecClass: kSecClassGenericPassword, kSecAttrService: service] as CFDictionary,
-        [kSecAttrAccessible: kSecAttrAccessibleAfterFirstUnlock] as CFDictionary)
-      if status != errSecSuccess && status != errSecItemNotFound { done = false }
+    let services = self.services
+    let flag = self.flag
+    queue.async {
+      var done = true
+      for service in services {
+        let status = SecItemUpdate(
+          [kSecClass: kSecClassGenericPassword, kSecAttrService: service] as CFDictionary,
+          [kSecAttrAccessible: kSecAttrAccessibleAfterFirstUnlock] as CFDictionary)
+        if status != errSecSuccess && status != errSecItemNotFound { done = false }
+      }
+      if done { UserDefaults.standard.set(true, forKey: flag) }
     }
-    if done { UserDefaults.standard.set(true, forKey: flag) }
   }
 
   /// Readable now: the phone is open, or everything was opened before and it was unlocked since it restarted (the
@@ -95,6 +101,7 @@ final class DougCarScreen: NSObject, CPInterfaceControllerDelegate {
   private(set) var active = false
   private var voice: CPVoiceControlTemplate?
   private var list: CPListTemplate?
+  private var imageCache: [String: UIImage] = [:]
   /// JavaScript has put a screen of its own since the car connected.
   private var shownByScript = false
   private var locked = false
@@ -243,10 +250,18 @@ final class DougCarScreen: NSObject, CPInterfaceControllerDelegate {
   private func image(_ id: String, _ seconds: Double) -> UIImage? {
     let name = id == "connecting" || id == "listening" || id == "thinking" || id == "speaking" || id == "muted"
       ? id : "notice"
+    // Apple plays a cycle of 0.3 to 5 seconds.
+    let duration = min(5, max(0.3, seconds))
+    let key = "\(name)#\(duration)"
+    if let cached = imageCache[key] { return cached }
     var frames: [UIImage] = []
     while let frame = UIImage(named: "doug-car-\(name)-\(frames.count)") { frames.append(frame) }
-    // Apple plays a cycle of 0.3 to 5 seconds.
-    return frames.count > 1 ? UIImage.animatedImage(with: frames, duration: min(5, max(0.3, seconds))) : frames.first
+    guard let made = frames.count > 1 ? UIImage.animatedImage(with: frames, duration: duration) : frames.first else {
+      return nil
+    }
+    if imageCache.count >= 24 { imageCache.removeAll() }
+    imageCache[key] = made
+    return made
   }
 
   @available(iOS 26.4, *)
