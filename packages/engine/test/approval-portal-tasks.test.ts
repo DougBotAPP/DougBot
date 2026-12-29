@@ -655,4 +655,29 @@ describe("the tick reads the portal's list only when a review needs it (review 3
     // is in this workspace, so the review's pass — which reads the whole list again for it — is skipped.
     expect(reads).toBe(1);
   });
+
+  test("syncPortalTasks with cardIds syncs only those cards in one pass and only reads their clients' lists", async () => {
+    f = await setup();
+    const listReads: string[] = [];
+    const base = createFakeApprovalPortal();
+    const portal: typeof base = {
+      ...base,
+      lists: async (client: string) => {
+        listReads.push(client);
+        return base.lists(client);
+      },
+    };
+    await base.createList("alpha", "Semana 1", "plan");
+    await base.createList("beta", "Semana 1", "plan");
+    const a1 = await base.createCard("alpha", { title: "Post A1", type: "carousel", state: "todo" }, f.owner.id);
+    const a2 = await base.createCard("alpha", { title: "Post A2", type: "image", state: "todo" }, f.owner.id);
+    await base.createCard("beta", { title: "Post B1", type: "reel", state: "todo" }, f.owner.id);
+
+    const res = await syncPortalTasks({ db: f.db, pubsub: f.pubsub }, portal, f.org.id, { cardIds: [a1.id, a2.id] });
+    expect(res.created).toBe(2);
+    // Only alpha's lists were queried for schedulePlace, not unrelated client beta
+    expect(listReads).toEqual(["alpha"]);
+    expect(await portalTaskOf(f.db, f.org.id, a1.id)).not.toBeNull();
+    expect(await portalTaskOf(f.db, f.org.id, a2.id)).not.toBeNull();
+  });
 });

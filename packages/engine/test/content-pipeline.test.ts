@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { createMemoryBlobStore } from "@dougbot/adapters";
 import { and, eq, schema } from "@dougbot/db";
+import { statementsDuring } from "@dougbot/db/testing";
 import type { BlockPart, BlockSpec } from "@dougbot/ui/blocks/spec";
 import {
   addChannelMember,
@@ -1546,4 +1547,73 @@ describe("a block on the embedded board", () => {
       expect(await portal.items()).toHaveLength(0);
     });
   }
+
+  test("attachableFilesOf returns all channel files without per-file fileRefOf round trips", async () => {
+    const s = await studio({ judge: "none" });
+    const { t, channel } = s;
+    const madeIds: string[] = [];
+    for (let i = 0; i < 15; i++) {
+      const f = await agentFile(t, t.org.id, s.team.designer.id, channel.id, `slide-${i}.png`);
+      madeIds.push(f.id);
+    }
+    const review = await showBlock(t, t.org.id, s.team.designer.id, channel.id, "Arte do carrossel", ART_REVIEW, [
+      { id: madeIds[14] ?? "", title: "slide-14.png" },
+    ]);
+
+    let plan: Awaited<ReturnType<typeof orchestrateBlockNextStep>> | undefined;
+    const stmts = await statementsDuring(async () => {
+      plan = await orchestrateBlockNextStep(s.deps, person(s), t.org.id, review.id);
+    });
+    expect(plan?.options.attachableFiles).toHaveLength(15);
+    expect(plan?.options.attachableFiles.find((x) => x.id === madeIds[14])?.preselected).toBe(true);
+    // Constant artifact reads independent of file count (no 15x per-file fileRefOf round trips, which ran 21+ selects)
+    const artifactReads = stmts.filter((q) => q.includes('"artifacts"') && q.toLowerCase().startsWith("select"));
+    const versionReads = stmts.filter((q) => q.includes('"artifact_versions"') && q.toLowerCase().startsWith("select"));
+    expect(artifactReads.length).toBeLessThanOrEqual(6);
+    expect(versionReads.length).toBeLessThanOrEqual(4);
+  });
+
+  test("batch_schedule_cards creates cards in batches and syncs all tasks in a single syncPortalTasks pass", async () => {
+    const s = await studio({ judge: "none" });
+    const { t, portal, channel } = s;
+    let cardReads = 0;
+    let itemReads = 0;
+    const countedPortal: typeof portal = {
+      ...portal,
+      cards: async (client?: string) => {
+        cardReads++;
+        return portal.cards(client);
+      },
+      items: async () => {
+        itemReads++;
+        return portal.items();
+      },
+    };
+    const items = Array.from({ length: 10 }, (_, i) => ({
+      id: `p-${i}`,
+      day: "2026-12-18",
+      title: `Post semana #${i + 1}`,
+      format: "Carrossel",
+    }));
+    const grid = await showBlock(t, t.org.id, s.team.writer.id, channel.id, "Grade semanal", [
+      { type: "schedule_grid", name: "grade", account: "@cafeaurora", items },
+    ]);
+
+    const res = await executeBlockPipeline({ ...s.deps, portal: countedPortal }, person(s), t.org.id, grid.id, {
+      version: 1,
+      clientRequestId: "batch-single-sync-1",
+      action: "batch_schedule_cards",
+      client: "cafe-aurora",
+      listId: s.lists.thisWeek.id,
+      agentId: s.team.designer.id,
+    });
+    expect(res.execution.createdCards?.map((c) => c.title)).toEqual(items.map((i) => i.title));
+    // loadContext (1) + single syncPortalTasks (1) + post-execution re-read (1) — never 10+ per-card syncs!
+    expect(cardReads).toBeLessThanOrEqual(4);
+    expect(itemReads).toBeLessThanOrEqual(3);
+    const refs = await portalTaskRefs(t.db, t.org.id);
+    for (const c of res.execution.createdCards ?? []) {
+      expect(refs.has(c.cardId)).toBe(true);
+    }
+  });
 });

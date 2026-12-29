@@ -7,6 +7,7 @@ import {
   type MailSummary,
 } from "@dougbot/adapters";
 import { eq, schema } from "@dougbot/db";
+import { statementsDuring } from "@dougbot/db/testing";
 import {
   completeComposioConnect,
   createRoutine,
@@ -353,4 +354,64 @@ test("reconcile: a pending account that finished at Composio becomes active once
   m.composio.state.failWith = null;
   expect(await reconcileComposioAccounts(m.deps)).toEqual({ checked: 1, failed: [] });
   expect(await row()).toMatchObject({ status: "active", address: "team@example.com" });
+});
+
+test("reconcile: batches abandoned pending revocations and checks active accounts with bounded concurrency", async () => {
+  m = await mailSetup();
+  const old = new Date(Date.now() - 48 * 3600_000);
+  const abandonedIds: string[] = [];
+  for (let i = 0; i < 10; i++) {
+    const started = await startComposioConnect(m.deps, m.f.owner.id, m.f.org.id, { provider: "gmail" });
+    abandonedIds.push(started.accountId);
+    await m.f.db
+      .update(schema.mailAccounts)
+      .set({ createdAt: old })
+      .where(eq(schema.mailAccounts.id, started.accountId));
+  }
+  const activeAccounts: { accountId: string; connectedAccountId: string }[] = [];
+  for (let i = 0; i < 15; i++) {
+    activeAccounts.push(await gmailAccount(m, `acct-${i}@example.com`));
+  }
+  // Mark one active account expired and fail two specific connected accounts
+  const expiredAcc = m.composio.state.accounts.get(activeAccounts[0]?.connectedAccountId ?? "");
+  if (expiredAcc) expiredAcc.status = "expired";
+  const failIds = new Set([activeAccounts[3]?.connectedAccountId ?? "", activeAccounts[9]?.connectedAccountId ?? ""]);
+
+  let inFlight = 0;
+  let maxInFlight = 0;
+  const origGet = m.composio.client.getConnectedAccount.bind(m.composio.client);
+  m.composio.client.getConnectedAccount = async (id, userId, opts) => {
+    inFlight++;
+    maxInFlight = Math.max(maxInFlight, inFlight);
+    await new Promise((r) => setTimeout(r, 4));
+    inFlight--;
+    if (failIds.has(id)) throw new MailError(`down:${id}`, true);
+    return origGet(id, userId, opts);
+  };
+
+  let res: Awaited<ReturnType<typeof reconcileComposioAccounts>> | undefined;
+  const stmts = await statementsDuring(async () => {
+    res = await reconcileComposioAccounts(m.deps);
+  });
+  expect(res?.checked).toBe(15);
+  expect(res?.failed).toHaveLength(2);
+  expect(res?.failed.map((f) => f.accountId)).toEqual([
+    activeAccounts[3]?.accountId ?? "",
+    activeAccounts[9]?.accountId ?? "",
+  ]);
+  expect(maxInFlight).toBeGreaterThan(1);
+  expect(maxInFlight).toBeLessThanOrEqual(10);
+
+  // Only 1 batched UPDATE revokes all 10 abandoned rows (plus 1 for the 1 expired account)
+  const mailAccountUpdates = stmts.filter((s) => s.toLowerCase().startsWith('update "mail_accounts"'));
+  expect(mailAccountUpdates.length).toBeLessThanOrEqual(2);
+
+  const rows = await m.f.db.select().from(schema.mailAccounts).where(eq(schema.mailAccounts.orgId, m.f.org.id));
+  const abandoned = rows.filter((r) => abandonedIds.includes(r.id));
+  expect(abandoned).toHaveLength(10);
+  for (const r of abandoned) {
+    expect(r.revokedAt).not.toBeNull();
+    expect(r.lastError).toBe("abandoned");
+  }
+  expect(rows.find((r) => r.id === activeAccounts[0]?.accountId)?.status).toBe("needs_reconnect");
 });

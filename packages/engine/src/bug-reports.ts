@@ -3,7 +3,7 @@ import type { PubSub } from "@dougbot/adapters";
 import { and, asc, type Database, desc, eq, gt, inArray, isNotNull, isNull, like, lt, or, schema } from "@dougbot/db";
 import type * as AppApi from "@dougbot/ui/app-api";
 import { caches } from "./cache";
-import { currentSessionTitle } from "./conversation-sessions";
+import { currentSessionTitles } from "./conversation-sessions";
 import { openDm, personAgentDmKey } from "./dms";
 import { ConflictError, ForbiddenError, NotFoundError } from "./errors";
 import { can, getMembership, joinOrganization, type Membership, removeMember } from "./organizations";
@@ -179,6 +179,105 @@ export function clearReportPullCache() {
   pullCache.clear();
 }
 
+async function resolveReportPull(
+  fetcher: typeof fetch,
+  token: string | undefined,
+  n: number,
+  runningCommit: string | null | undefined,
+): Promise<Omit<ReportPull, "linkedAt">> {
+  const url = `https://github.com/${BUG_REPORTS_REPO}/pull/${n}`;
+  const pr = await gitHubJson<{
+    title?: string;
+    state?: string;
+    merged_at?: string | null;
+    merge_commit_sha?: string | null;
+  }>(fetcher, `/pulls/${n}`, token);
+  if (!pr) return { number: n, url, title: null, state: "unknown", mergedAt: null, deployed: null };
+  const merged = Boolean(pr.merged_at);
+  const state = merged ? "merged" : pr.state === "open" ? "open" : "closed";
+  let deployed: boolean | null = null;
+  if (merged && pr.merge_commit_sha && runningCommit) {
+    // A merge reached is reached for good: kept until the server restarts with another commit.
+    const compare = await gitHubJson<{ status?: string }>(
+      fetcher,
+      `/compare/${pr.merge_commit_sha}...${runningCommit}`,
+      token,
+      Number.POSITIVE_INFINITY,
+    );
+    deployed = compare?.status ? compare.status === "ahead" || compare.status === "identical" : null;
+  }
+  return { number: n, url, title: pr.title ?? null, state, mergedAt: pr.merged_at ?? null, deployed };
+}
+
+/**
+ * Batched pull-request lookup for one or more users on the bug desk: 1 joined `channels` + `messages` query
+ * grouped by user, and each unique PR resolved once from GitHub.
+ */
+async function bugReportPullsByUser(
+  deps: { db: Database; fetch?: typeof fetch },
+  desk: BugReportDesk,
+  userIds: readonly string[],
+  runningCommit: string | null | undefined,
+): Promise<Map<string, ReportPull[]>> {
+  const out = new Map<string, ReportPull[]>();
+  const uniqueUserIds = [...new Set(userIds)];
+  if (uniqueUserIds.length === 0) return out;
+  const { db } = deps;
+  const fetcher = deps.fetch ?? fetch;
+  const dmKeyToUser = new Map(uniqueUserIds.map((uid) => [personAgentDmKey(uid, desk.agentId), uid]));
+  const rows = await db
+    .select({ dmKey: channels.dmKey, body: messages.body, createdAt: messages.createdAt })
+    .from(channels)
+    .innerJoin(
+      messages,
+      and(
+        eq(messages.orgId, desk.orgId),
+        eq(messages.channelId, channels.id),
+        eq(messages.authorType, "agent"),
+        like(messages.body, "%/pull/%"),
+      ),
+    )
+    .where(and(eq(channels.orgId, desk.orgId), inArray(channels.dmKey, [...dmKeyToUser.keys()])))
+    .orderBy(asc(messages.createdAt));
+
+  const linkedByUser = new Map<string, Map<number, string>>();
+  const prNumbers = new Set<number>();
+  for (const row of rows) {
+    if (!row.dmKey) continue;
+    const uid = dmKeyToUser.get(row.dmKey);
+    if (!uid) continue;
+    let linked = linkedByUser.get(uid);
+    for (const hit of row.body.matchAll(PULL_LINK)) {
+      const n = Number(hit[1]);
+      if (!linked) {
+        linked = new Map();
+        linkedByUser.set(uid, linked);
+      }
+      if (!linked.has(n)) linked.set(n, row.createdAt.toISOString());
+      prNumbers.add(n);
+    }
+  }
+  if (prNumbers.size === 0) return out;
+
+  const resolved = new Map(
+    await Promise.all(
+      [...prNumbers].map(
+        async (n) => [n, await resolveReportPull(fetcher, desk.githubToken, n, runningCommit)] as const,
+      ),
+    ),
+  );
+  for (const [uid, linked] of linkedByUser) {
+    const pulls: ReportPull[] = [];
+    for (const [n, linkedAt] of linked) {
+      const info = resolved.get(n);
+      if (info) pulls.push({ ...info, linkedAt });
+    }
+    pulls.sort((a, b) => b.linkedAt.localeCompare(a.linkedAt));
+    out.set(uid, pulls);
+  }
+  return out;
+}
+
 /**
  * The pull requests the desk's agent linked in the person's DM, every session of it, newest first, each with what
  * GitHub says of it and whether it reached this server: merged, and the commit this server runs (`DOUG_COMMIT`)
@@ -191,59 +290,7 @@ export async function bugReportPulls(
   userId: string,
   runningCommit: string | null | undefined,
 ): Promise<ReportPull[]> {
-  const { db } = deps;
-  const fetcher = deps.fetch ?? fetch;
-  const [dm] = await db
-    .select({ id: channels.id })
-    .from(channels)
-    .where(and(eq(channels.orgId, desk.orgId), eq(channels.dmKey, personAgentDmKey(userId, desk.agentId))));
-  if (!dm) return [];
-  const rows = await db
-    .select({ body: messages.body, createdAt: messages.createdAt })
-    .from(messages)
-    .where(
-      and(
-        eq(messages.orgId, desk.orgId),
-        eq(messages.channelId, dm.id),
-        eq(messages.authorType, "agent"),
-        like(messages.body, "%/pull/%"),
-      ),
-    )
-    .orderBy(asc(messages.createdAt));
-  const linked = new Map<number, string>();
-  for (const row of rows) {
-    for (const hit of row.body.matchAll(PULL_LINK)) {
-      const n = Number(hit[1]);
-      if (!linked.has(n)) linked.set(n, row.createdAt.toISOString());
-    }
-  }
-  const pulls = await Promise.all(
-    [...linked].map(async ([n, linkedAt]): Promise<ReportPull> => {
-      const url = `https://github.com/${BUG_REPORTS_REPO}/pull/${n}`;
-      const pr = await gitHubJson<{
-        title?: string;
-        state?: string;
-        merged_at?: string | null;
-        merge_commit_sha?: string | null;
-      }>(fetcher, `/pulls/${n}`, desk.githubToken);
-      if (!pr) return { number: n, url, title: null, state: "unknown", mergedAt: null, deployed: null, linkedAt };
-      const merged = Boolean(pr.merged_at);
-      const state = merged ? "merged" : pr.state === "open" ? "open" : "closed";
-      let deployed: boolean | null = null;
-      if (merged && pr.merge_commit_sha && runningCommit) {
-        // A merge reached is reached for good: kept until the server restarts with another commit.
-        const compare = await gitHubJson<{ status?: string }>(
-          fetcher,
-          `/compare/${pr.merge_commit_sha}...${runningCommit}`,
-          desk.githubToken,
-          Number.POSITIVE_INFINITY,
-        );
-        deployed = compare?.status ? compare.status === "ahead" || compare.status === "identical" : null;
-      }
-      return { number: n, url, title: pr.title ?? null, state, mergedAt: pr.merged_at ?? null, deployed, linkedAt };
-    }),
-  );
-  return pulls.sort((a, b) => b.linkedAt.localeCompare(a.linkedAt));
+  return (await bugReportPullsByUser(deps, desk, [userId], runningCommit)).get(userId) ?? [];
 }
 
 /**
@@ -441,29 +488,33 @@ export async function listBugInvites(
     .leftJoin(users, eq(users.id, bugReportInvites.usedByUserId))
     .where(eq(bugReportInvites.orgId, desk.orgId))
     .orderBy(desc(bugReportInvites.createdAt));
-  return Promise.all(
-    rows.map(async (r): Promise<BugInviteView> => {
-      const pulls = r.userId ? await bugReportPulls(deps, desk, r.userId, runningCommit) : [];
-      const counts = {
-        opened: pulls.length,
-        merged: pulls.filter((p) => p.state === "merged").length,
-        deployed: pulls.filter((p) => p.deployed === true).length,
-        lastAt: pulls[0]?.linkedAt ?? null,
-      };
-      const state = r.revokedAt ? "revoked" : !r.usedAt ? "pending" : counts.opened > 0 ? "producing" : "accepted";
-      return {
-        id: r.id,
-        label: r.label,
-        state,
-        createdAt: r.createdAt.toISOString(),
-        usedAt: r.usedAt?.toISOString() ?? null,
-        revokedAt: r.revokedAt?.toISOString() ?? null,
-        lastSeenAt: r.lastSeenAt?.toISOString() ?? null,
-        person: r.userId && r.name !== null && r.email !== null ? { id: r.userId, name: r.name, email: r.email } : null,
-        pulls: counts,
-      };
-    }),
+  const pullsByUser = await bugReportPullsByUser(
+    deps,
+    desk,
+    rows.flatMap((r) => (r.userId ? [r.userId] : [])),
+    runningCommit,
   );
+  return rows.map((r): BugInviteView => {
+    const pulls = r.userId ? (pullsByUser.get(r.userId) ?? []) : [];
+    const counts = {
+      opened: pulls.length,
+      merged: pulls.filter((p) => p.state === "merged").length,
+      deployed: pulls.filter((p) => p.deployed === true).length,
+      lastAt: pulls[0]?.linkedAt ?? null,
+    };
+    const state = r.revokedAt ? "revoked" : !r.usedAt ? "pending" : counts.opened > 0 ? "producing" : "accepted";
+    return {
+      id: r.id,
+      label: r.label,
+      state,
+      createdAt: r.createdAt.toISOString(),
+      usedAt: r.usedAt?.toISOString() ?? null,
+      revokedAt: r.revokedAt?.toISOString() ?? null,
+      lastSeenAt: r.lastSeenAt?.toISOString() ?? null,
+      person: r.userId && r.name !== null && r.email !== null ? { id: r.userId, name: r.name, email: r.email } : null,
+      pulls: counts,
+    };
+  });
 }
 
 /**
@@ -554,36 +605,37 @@ export async function bugDeskNow(
     );
   const dmOf = new Map(dms.map((d) => [d.dmKey, d.id]));
   const dmIds = dms.map((d) => d.id);
-  const busy =
+  const [busy, titles] =
     dmIds.length > 0
-      ? await db
-          .selectDistinct({ channelId: agentRuns.channelId })
-          .from(agentRuns)
-          .where(
-            and(
-              eq(agentRuns.orgId, desk.orgId),
-              eq(agentRuns.agentId, desk.agentId),
-              inArray(agentRuns.channelId, dmIds),
-              inArray(agentRuns.status, ["queued", "running", "waiting_approval", "waiting_input"]),
+      ? await Promise.all([
+          db
+            .selectDistinct({ channelId: agentRuns.channelId })
+            .from(agentRuns)
+            .where(
+              and(
+                eq(agentRuns.orgId, desk.orgId),
+                eq(agentRuns.agentId, desk.agentId),
+                inArray(agentRuns.channelId, dmIds),
+                inArray(agentRuns.status, ["queued", "running", "waiting_approval", "waiting_input"]),
+              ),
             ),
-          )
-      : [];
+          currentSessionTitles(db, desk.orgId, dmIds),
+        ])
+      : [[], new Map<string, string | null>()];
   const working = new Set(busy.map((b) => b.channelId));
   // The first name alone: enough to know who is on, and less of the account shown to the others.
   const shortName = (name: string) => name.trim().split(/\s+/)[0] || name;
-  return Promise.all(
-    peers.map(async (p): Promise<BugDeskPeer> => {
-      const channelId = dmOf.get(personAgentDmKey(p.id, desk.agentId)) ?? null;
-      const title = channelId ? await currentSessionTitle(db, desk.orgId, channelId) : null;
-      return {
-        id: p.id,
-        name: shortName(p.name),
-        title,
-        working: channelId !== null && working.has(channelId),
-        seenAt: (p.seenAt ?? now).toISOString(),
-      };
-    }),
-  );
+  return peers.map((p): BugDeskPeer => {
+    const channelId = dmOf.get(personAgentDmKey(p.id, desk.agentId)) ?? null;
+    const title = channelId ? (titles.get(channelId) ?? null) : null;
+    return {
+      id: p.id,
+      name: shortName(p.name),
+      title,
+      working: channelId !== null && working.has(channelId),
+      seenAt: (p.seenAt ?? now).toISOString(),
+    };
+  });
 }
 
 /** A pull request the desk's agent opened, with whom it was for, as the operator's panel lists them. */
@@ -606,12 +658,15 @@ export async function listDeskPulls(
     .from(organizationMembers)
     .innerJoin(users, eq(users.id, organizationMembers.userId))
     .where(eq(organizationMembers.orgId, desk.orgId));
-  const all = await Promise.all(
-    people.map(async (person) =>
-      (await bugReportPulls(deps, desk, person.id, runningCommit)).map(
-        ({ title: _title, ...pull }): DeskPull => ({ ...pull, person }),
-      ),
-    ),
+  const pullsByUser = await bugReportPullsByUser(
+    deps,
+    desk,
+    people.map((p) => p.id),
+    runningCommit,
   );
-  return all.flat().sort((a, b) => b.linkedAt.localeCompare(a.linkedAt));
+  return people
+    .flatMap((person) =>
+      (pullsByUser.get(person.id) ?? []).map(({ title: _title, ...pull }): DeskPull => ({ ...pull, person })),
+    )
+    .sort((a, b) => b.linkedAt.localeCompare(a.linkedAt));
 }

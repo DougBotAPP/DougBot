@@ -1,5 +1,5 @@
 import type { PubSub } from "@dougbot/adapters";
-import { and, type Database, desc, type Executor, eq, gte, isNull, lt, ne, schema, sql } from "@dougbot/db";
+import { and, type Database, desc, type Executor, eq, gte, inArray, isNull, lt, ne, schema, sql } from "@dougbot/db";
 import { runAuthorityById } from "./authority";
 import { readableChannelIds, requireChannelAccess } from "./channels";
 import { findMember, plainName } from "./chat-tools";
@@ -388,6 +388,37 @@ export async function withdrawQuestion(deps: { db: Database; pubsub?: PubSub }, 
 }
 
 /**
+ * Open questions waiting on departing people (`channelId`, or the whole workspace) go back to the room in one batch.
+ */
+export async function releaseQuestionsOfUsers(
+  deps: { db: Database; pubsub?: PubSub },
+  orgId: string,
+  userIds: readonly string[],
+  channelId?: string,
+) {
+  const unique = [...new Set(userIds)];
+  if (unique.length === 0) return;
+  const where = and(
+    eq(agentQuestions.orgId, orgId),
+    inArray(agentQuestions.requestedForUserId, unique),
+    eq(agentQuestions.status, "open"),
+    channelId ? eq(agentQuestions.channelId, channelId) : undefined,
+  );
+  const [anyOpen] = await deps.db.select({ id: agentQuestions.id }).from(agentQuestions).where(where).limit(1);
+  if (!anyOpen) return;
+  const released = await deps.db.transaction(async (tx) => {
+    const rows = await tx.update(agentQuestions).set({ requestedForUserId: null }).where(where).returning();
+    for (const row of rows) await syncQuestionMessage(tx, row);
+    return rows;
+  });
+  for (const row of released) {
+    await publishQuestion(deps.pubsub, row, "question.asked");
+    await resolveQuestionNotifications(deps, orgId, row.id).catch(() => {});
+    await notifyQuestion(deps, row).catch(() => {});
+  }
+}
+
+/**
  * The person open questions wait on left (`channelId`, or the whole workspace): each goes back to the room, or
  * nobody could answer it until it expires.
  */
@@ -397,27 +428,7 @@ export async function releaseQuestionsOf(
   userId: string,
   channelId?: string,
 ) {
-  const released = await deps.db.transaction(async (tx) => {
-    const rows = await tx
-      .update(agentQuestions)
-      .set({ requestedForUserId: null })
-      .where(
-        and(
-          eq(agentQuestions.orgId, orgId),
-          eq(agentQuestions.requestedForUserId, userId),
-          eq(agentQuestions.status, "open"),
-          channelId ? eq(agentQuestions.channelId, channelId) : undefined,
-        ),
-      )
-      .returning();
-    for (const row of rows) await syncQuestionMessage(tx, row);
-    return rows;
-  });
-  for (const row of released) {
-    await publishQuestion(deps.pubsub, row, "question.asked");
-    await resolveQuestionNotifications(deps, orgId, row.id).catch(() => {});
-    await notifyQuestion(deps, row).catch(() => {});
-  }
+  return releaseQuestionsOfUsers(deps, orgId, [userId], channelId);
 }
 
 /**
