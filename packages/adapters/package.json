@@ -25,7 +25,7 @@
     "./upstream-proxy": "./src/upstream-proxy.ts"
   },
   "scripts": {
-    "typecheck": "tsc -p tsconfig.json"
+    "typecheck": "tsc -p tsconfig.json --incremental --tsBuildInfoFile node_modules/.cache/typecheck/tsconfig.tsbuildinfo"
   },
   "dependencies": {
     "@1password/sdk": "0.5.0",

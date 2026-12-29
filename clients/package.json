@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "typecheck": "tsc -p tsconfig.json"
+    "typecheck": "tsc -p tsconfig.json --incremental --tsBuildInfoFile node_modules/.cache/typecheck/tsconfig.tsbuildinfo"
   },
   "dependencies": {
     "@dougbot/modules": "workspace:*"
