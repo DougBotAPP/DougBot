@@ -73,7 +73,17 @@
     return undefined;
   };
   const words = (el) => (el.textContent ?? "").trim().replace(/\s+/g, " ").slice(0, 60);
-  const style = (el) => getComputedStyle(el);
+  let styleCache = null;
+  let visibleTextCache = null;
+  const style = (el) => {
+    if (!styleCache) return getComputedStyle(el);
+    let s = styleCache.get(el);
+    if (!s) {
+      s = getComputedStyle(el);
+      styleCache.set(el, s);
+    }
+    return s;
+  };
   const painted = (color) => color !== "transparent" && !/rgba\(.*,\s*0\)$/.test(color);
   const hasSurface = (s) =>
     painted(s.backgroundColor) ||
@@ -221,12 +231,21 @@
       .filter((v) => v > 0);
   /** Words the eye reads: a text node laid out wider than a pixel (a visually hidden label is one pixel wide). */
   const visibleText = (el) => {
+    if (visibleTextCache) {
+      const hit = visibleTextCache.get(el);
+      if (hit !== undefined) return hit;
+    }
     const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    let found = false;
     for (let n = walker.nextNode(); n; n = walker.nextNode()) {
       if (!n.textContent.trim() || !seen(n.parentElement)) continue;
-      if ([...textRange(n).getClientRects()].some((r) => r.width > 1 && r.height > 1)) return true;
+      if ([...textRange(n).getClientRects()].some((r) => r.width > 1 && r.height > 1)) {
+        found = true;
+        break;
+      }
     }
-    return false;
+    if (visibleTextCache) visibleTextCache.set(el, found);
+    return found;
   };
   /** Words a button has, shown or hidden at this width, but not a label only a screen reader reads (one pixel, clipped). */
   const hasWords = (el) => {
@@ -1580,13 +1599,20 @@
         if (Math.abs(px) > 1) push(lead, "lead", px, row);
       }
       const glyphs = `svg,${MARKS}`;
-      for (const svg of document.body.querySelectorAll(glyphs)) {
-        if (!seen(svg) || leads.has(svg) || svg.parentElement?.closest("svg,.ac-avatar,.ac-rolemark")) continue;
+      const allSeenGlyphs = [...document.body.querySelectorAll(glyphs)].filter(seen);
+      const glyphCount = new Map();
+      for (const g of allSeenGlyphs) {
+        for (let p = g.parentElement; p && p !== document.body; p = p.parentElement) {
+          glyphCount.set(p, (glyphCount.get(p) ?? 0) + 1);
+        }
+      }
+      for (const svg of allSeenGlyphs) {
+        if (leads.has(svg) || svg.parentElement?.closest("svg,.ac-avatar,.ac-rolemark")) continue;
         let glyph = svg;
         for (let p = svg.parentElement; p && p !== document.body; p = p.parentElement) {
           const ps = style(p);
           if (ps.display === "contents") continue;
-          if (visibleText(p) || hasSurface(ps) || [...p.querySelectorAll(glyphs)].filter(seen).length !== 1) break;
+          if (visibleText(p) || hasSurface(ps) || (glyphCount.get(p) ?? 0) !== 1) break;
           if (p.matches("button,a,[role=button]") && !p.matches(".ac-hint")) break;
           if (style(glyph).display.startsWith("inline") && !ps.display.startsWith("inline")) break;
           glyph = p;
@@ -2993,9 +3019,16 @@
       stackToolbars();
       seenOf = new Map();
       srHiddenOf = new Map();
+      styleCache = new Map();
+      visibleTextCache = new Map();
       const out = [];
-      for (const rule of Object.values(rules)) rule(out);
-      return out.map(({ node, ...f }) => (kitOnly(f.el) && kitOnly(f.box) && node ? { ...f, at: placeOf(node) } : f));
+      try {
+        for (const rule of Object.values(rules)) rule(out);
+        return out.map(({ node, ...f }) => (kitOnly(f.el) && kitOnly(f.box) && node ? { ...f, at: placeOf(node) } : f));
+      } finally {
+        styleCache = null;
+        visibleTextCache = null;
+      }
     },
     /**
      * `cascadeorder`: one hash per element over what a tie between two sheets can change, for `check.ts` to compare

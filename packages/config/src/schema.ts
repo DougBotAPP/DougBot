@@ -13,7 +13,9 @@ import { parseFirebaseServiceAccount, parsePemKey } from "./pem";
  */
 export interface EnvVarDefinition {
   /** Zod schema that parses the raw string value. Include `.default()` for optional vars. */
-  schema: z.ZodType;
+  schema: z.core.$ZodType & {
+    safeParse(input: unknown): { success: true; data: unknown } | { success: false };
+  };
   /** Shown in `.env.example`. Write it for a self-hoster, not for us. */
   description: string;
   /** Grouping used in `.env.example`. */

@@ -12,7 +12,7 @@ import {
   type RealtimeEvent,
 } from "@dougbot/adapters";
 import { and, arrayContains, type Database, eq, schema, sql } from "@dougbot/db";
-import { createTestDatabase } from "@dougbot/db/testing";
+import { acquireSeededTestDatabase } from "@dougbot/db/testing";
 import { PROVIDER_IDS } from "@dougbot/providers";
 import { createFakeEmbeddings, createFakeProvider, type FakeProvider } from "@dougbot/providers/testing";
 import {
@@ -20,6 +20,8 @@ import {
   type ArtifactDeps,
   addChannelMember,
   type ContextDeps,
+  cachesEnabled,
+  clearCaches,
   createAgent,
   createAgentGifPoster,
   createArtifactToolSource,
@@ -301,42 +303,62 @@ export async function setup(
     brains?: RunExecutorDeps["brains"];
   } = {},
 ) {
-  const { db, close } = await createTestDatabase();
   const keyWrapper: KeyWrapper = createLocalKeyWrapper(SECRET);
-  const owner = await addUser(db, "ana");
-  const { organization: org, general } = await createOrganization(db, owner.id, {
-    name: "Acme",
-    context: "Acme builds rockets.",
-  });
-  // Every workspace comes with its right hand (ADR 0137); the tests about it keep it, the others count only theirs.
-  if (!options.rightHand) await db.delete(schema.agents).where(eq(schema.agents.orgId, org.id));
-  const credential = await createCredential(db, keyWrapper, owner.id, org.id, {
-    provider: "anthropic",
-    label: "main",
-    apiKey: "sk-ant-test-key-1234",
-  });
-  const first = await createAgent(
+  const seedKey = options.rightHand ? "engine-setup-rh" : "engine-setup-default";
+  const {
     db,
-    owner.id,
-    org.id,
-    {
-      name: "Dev",
-      handle: "dev",
-      role: "Developer",
-      instructions: "Answer briefly.",
-      credentialId: credential.id,
-      monthlyBudgetNanoUsd: options.budgetNanoUsd ?? null,
-    },
-    { model: "claude-sonnet-5-5" },
-  );
-  const agent = first;
-  // New agents get their computer and the task board by default; tests that use them grant them themselves.
-  await db
-    .delete(schema.agentScopes)
-    .where(
-      sql`${schema.agentScopes.agentId} = ${agent.id} and ${schema.agentScopes.scope} in ('sandbox:run', 'browser:use', 'desktop:use', 'issues:write')`,
+    close: closeDb,
+    seedData,
+  } = await acquireSeededTestDatabase(seedKey, async (sdb) => {
+    const owner = await addUser(sdb, "ana");
+    const { organization: org, general } = await createOrganization(sdb, owner.id, {
+      name: "Acme",
+      context: "Acme builds rockets.",
+    });
+    // Every workspace comes with its right hand (ADR 0137); the tests about it keep it, the others count only theirs.
+    if (!options.rightHand) await sdb.delete(schema.agents).where(eq(schema.agents.orgId, org.id));
+    const credential = await createCredential(sdb, keyWrapper, owner.id, org.id, {
+      provider: "anthropic",
+      label: "main",
+      apiKey: "sk-ant-test-key-1234",
+    });
+    const first = await createAgent(
+      sdb,
+      owner.id,
+      org.id,
+      {
+        name: "Dev",
+        handle: "dev",
+        role: "Developer",
+        instructions: "Answer briefly.",
+        credentialId: credential.id,
+        monthlyBudgetNanoUsd: null,
+      },
+      { model: "claude-sonnet-5-5" },
     );
-  await addChannelMember(db, owner.id, org.id, general.id, { agentId: agent.id });
+    // New agents get their computer and the task board by default; tests that use them grant them themselves.
+    await sdb
+      .delete(schema.agentScopes)
+      .where(
+        sql`${schema.agentScopes.agentId} = ${first.id} and ${schema.agentScopes.scope} in ('sandbox:run', 'browser:use', 'desktop:use', 'issues:write')`,
+      );
+    await addChannelMember(sdb, owner.id, org.id, general.id, { agentId: first.id });
+    return { owner, org, general, credential, agent: first };
+  });
+  const { owner, org, general, credential } = structuredClone(seedData);
+  let agent = structuredClone(seedData.agent);
+  if (options.budgetNanoUsd != null) {
+    const [updated] = await db
+      .update(schema.agents)
+      .set({ monthlyBudgetNanoUsd: options.budgetNanoUsd })
+      .where(eq(schema.agents.id, agent.id))
+      .returning();
+    if (updated) agent = updated;
+  }
+  const close = async () => {
+    if (cachesEnabled()) clearCaches();
+    await closeDb();
+  };
 
   const provider: FakeProvider = createFakeProvider(options.reply);
   const openaiProvider: FakeProvider = createFakeProvider(options.reply);

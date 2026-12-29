@@ -4,6 +4,7 @@ import { aiGovPtBR, type LooseWords } from "./ai-gov";
 import { centralToolsPtBR } from "./central-tools";
 import { creativeReviewPtBR } from "./creative-review";
 import { devAreaPtBR } from "./dev-area";
+import type { enRest } from "./en-rest";
 import { impactReviewPtBR } from "./impact-review";
 import type { LocaleStrings } from "./plurals";
 import { proactivityPtBR } from "./proactivity";
@@ -11,7 +12,7 @@ import { scrollTestPtBR } from "./scroll-test";
 import { settingsFinderPtBR } from "./settings-finder";
 import { strategyCardPtBR } from "./strategy-card";
 
-export const ptBRRest = {
+const ptBRRestData: LocaleStrings = {
   origin: {
     loadingMemory: "Abrindo memória…",
     unavailable: "Esta memória não está disponível para consulta.",
@@ -29477,4 +29478,6 @@ export const ptBRRest = {
       hint: "Abre com o Doug de cada workspace reunido",
     },
   },
-} satisfies LocaleStrings;
+};
+
+export const ptBRRest = ptBRRestData as unknown as typeof enRest;
