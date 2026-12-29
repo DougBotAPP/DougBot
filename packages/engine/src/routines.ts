@@ -523,6 +523,62 @@ export interface RoutineDeps {
 
 type RoutineRow = typeof routines.$inferSelect;
 type RunRow = typeof routineRuns.$inferSelect;
+/** Non-TOAST routine run columns read by views and run history (avoids transferring large `event` payloads). */
+type RunSummaryRow = Pick<
+  RunRow,
+  | "id"
+  | "routineId"
+  | "at"
+  | "agentRunId"
+  | "status"
+  | "summary"
+  | "code"
+  | "brain"
+  | "messageId"
+  | "finishedAt"
+  | "createdAt"
+>;
+type RecentRunRow = RunSummaryRow & { gathered: boolean };
+
+const RUN_SUMMARY_COLUMNS = {
+  id: routineRuns.id,
+  routineId: routineRuns.routineId,
+  at: routineRuns.at,
+  agentRunId: routineRuns.agentRunId,
+  status: routineRuns.status,
+  summary: routineRuns.summary,
+  code: routineRuns.code,
+  brain: routineRuns.brain,
+  messageId: routineRuns.messageId,
+  finishedAt: routineRuns.finishedAt,
+  createdAt: routineRuns.createdAt,
+};
+
+const UUID_V7_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const MIN_UUID_V7_MS = Date.UTC(2020, 0, 1);
+const MAX_UUID_V7_MS = Date.UTC(2100, 0, 1);
+const UUID_V7_SLACK_MS = 24 * 3600_000;
+
+/** Extracts the embedded millisecond timestamp from a UUIDv7, or null for non-v7 / out-of-range ids. */
+function uuidV7TimestampMs(id: string): number | null {
+  if (!UUID_V7_RE.test(id)) return null;
+  const ms = Number.parseInt(id.slice(0, 8) + id.slice(9, 13), 16);
+  return Number.isFinite(ms) && ms >= MIN_UUID_V7_MS && ms <= MAX_UUID_V7_MS ? ms : null;
+}
+
+/** Conservative `created_at` bounds derived from UUIDv7 message ids for partition pruning; null if any id is non-v7. */
+function messageCreatedAtBounds(ids: readonly string[]): { from: Date; to: Date } | null {
+  if (ids.length === 0) return null;
+  let min = Number.POSITIVE_INFINITY;
+  let max = Number.NEGATIVE_INFINITY;
+  for (const id of ids) {
+    const ms = uuidV7TimestampMs(id);
+    if (ms === null) return null;
+    if (ms < min) min = ms;
+    if (ms > max) max = ms;
+  }
+  return { from: new Date(min - UUID_V7_SLACK_MS), to: new Date(max + UUID_V7_SLACK_MS) };
+}
 
 const targetOf = (r: RoutineRow) => r.target as unknown as RoutineTarget;
 
@@ -658,7 +714,7 @@ const endedAs = (status: string): RoutineRunStatus | null =>
   OPEN_RUN.includes(status) ? null : ENDED_RUN.has(status) ? (status as RoutineRunStatus) : "reported";
 
 /** A run's status: its open state read with its agent run (queued, running, waiting), else its end as stored. */
-function runStatus(run: RunRow, agentRun: AgentRunInfo | undefined): RoutineRunStatus {
+function runStatus(run: RunSummaryRow, agentRun: AgentRunInfo | undefined): RoutineRunStatus {
   if (run.status === "queued" || run.status === "starting") return "queued";
   if (run.status !== "started") return endedAs(run.status) ?? "running";
   // For a person (an approval, an answer) or for its computer.
@@ -691,9 +747,9 @@ function lookup<T>(keys: readonly unknown[], query: () => PromiseLike<T[]>): Pro
   return keys.length === 0 ? Promise.resolve([]) : Promise.resolve(query());
 }
 
-async function runDetails(db: Database, orgId: string, runs: RunRow[]): Promise<RunDetails> {
-  const ids = runs.flatMap((r) => (r.agentRunId ? [r.agentRunId] : []));
-  const messageIds = runs.flatMap((r) => (r.messageId ? [r.messageId] : []));
+async function runDetails(db: Database, orgId: string, runs: RunSummaryRow[]): Promise<RunDetails> {
+  const ids = [...new Set(runs.flatMap((r) => (r.agentRunId ? [r.agentRunId] : [])))];
+  const messageIds = [...new Set(runs.flatMap((r) => (r.messageId ? [r.messageId] : [])))];
   const [agentRows, usageRows, linkRows] = await Promise.all([
     lookup(ids, () =>
       db
@@ -738,12 +794,20 @@ async function runDetails(db: Database, orgId: string, runs: RunRow[]): Promise<
         .where(and(eq(usageRecords.orgId, orgId), inArray(usageRecords.runId, ids)))
         .groupBy(usageRecords.runId),
     ),
-    lookup(messageIds, () =>
-      db
+    lookup(messageIds, () => {
+      const bounds = messageCreatedAtBounds(messageIds);
+      return db
         .select({ id: messages.id, channelId: messages.channelId, threadId: messages.threadId })
         .from(messages)
-        .where(and(eq(messages.orgId, orgId), inArray(messages.id, messageIds))),
-    ),
+        .where(
+          and(
+            eq(messages.orgId, orgId),
+            inArray(messages.id, messageIds),
+            bounds ? gte(messages.createdAt, bounds.from) : undefined,
+            bounds ? lte(messages.createdAt, bounds.to) : undefined,
+          ),
+        );
+    }),
   ]);
   const waiting = agentRows.filter((a) => a.status === "waiting_approval").map((a) => a.id);
   // Who stopped a run: in its agent run's error, or kept on the routine run when it never started one.
@@ -777,7 +841,7 @@ async function runDetails(db: Database, orgId: string, runs: RunRow[]): Promise<
 }
 
 /** One run; `detailed`: the viewer reads the routine's records (else only its outcome). */
-function runView(run: RunRow, details: RunDetails, detailed: boolean): RoutineRunView {
+function runView(run: RunSummaryRow, details: RunDetails, detailed: boolean): RoutineRunView {
   const agentRun = run.agentRunId ? details.agentRuns.get(run.agentRunId) : undefined;
   const status = runStatus(run, agentRun);
   // Stopped by a person: their name (the stop cancels the agent run in their name; a run that never
@@ -819,10 +883,10 @@ function runView(run: RunRow, details: RunDetails, detailed: boolean): RoutineRu
  * A routine's recent runs, each with its weight in the run strip: its cost as a share of the priciest
  * of them, or its tokens when none cost anything (a computer brain's plan pays).
  */
-function recentViews(runs: RunRow[], details: RunDetails, detailed: boolean): RoutineRunView[] {
-  const used = (r: RunRow) => details.usage.get(r.agentRunId ?? "") ?? { cost: 0, tokens: 0 };
+function recentViews(runs: RunSummaryRow[], details: RunDetails, detailed: boolean): RoutineRunView[] {
+  const used = (r: RunSummaryRow) => details.usage.get(r.agentRunId ?? "") ?? { cost: 0, tokens: 0 };
   const byCost = runs.some((r) => used(r).cost > 0);
-  const amount = (r: RunRow) => (byCost ? used(r).cost : used(r).tokens);
+  const amount = (r: RunSummaryRow) => (byCost ? used(r).cost : used(r).tokens);
   const max = Math.max(0, ...runs.map(amount));
   return runs.map((r) => {
     const view = runView(r, details, detailed);
@@ -963,7 +1027,6 @@ async function views(
   const first = rows[0];
   if (!first) return [];
   const orgId = first.orgId;
-  const closed = closedRefusal(await orgStanding(db, orgId)) !== null;
   const ids = rows.map((r) => r.id);
   const since = new Date(now.getTime() - ROUTINE_WEEK_MS);
   const selected = db
@@ -972,25 +1035,41 @@ async function views(
     .where(and(eq(routines.orgId, orgId), inArray(routines.id, ids)))
     .as("selected");
   const latest = db
-    .select()
+    .select({
+      ...RUN_SUMMARY_COLUMNS,
+      // Only a queued run can be gathering events: skip detoasting `event` for all non-queued runs.
+      gathered:
+        sql<boolean>`case when ${routineRuns.status} = 'queued' then coalesce(${routineRuns.event}->'gathered' = 'true'::jsonb, false) else false end`.as(
+          "gathered",
+        ),
+    })
     .from(routineRuns)
     .where(and(eq(routineRuns.orgId, orgId), eq(routineRuns.routineId, selected.id), NOT_HELD))
     .orderBy(desc(routineRuns.createdAt))
     .limit(RECENT_RUNS)
     .as("latest");
-  const result = await db.select().from(selected).innerJoinLateral(latest, sql`true`).orderBy(desc(latest.createdAt));
-  const recentRows = result.map((row) => row.latest);
-  const recent = new Map<string, RunRow[]>();
-  for (const run of recentRows) {
-    const group = recent.get(run.routineId);
-    if (group) group.push(run);
-    else recent.set(run.routineId, [run]);
-  }
   const inWeek = and(eq(routineRuns.orgId, orgId), inArray(routineRuns.routineId, ids), gte(routineRuns.at, since));
   const webhookOf = (r: RoutineRow) => (r.triggerType === "event" ? EVENT_WEBHOOK[r.event as RoutineEvent] : undefined);
   const wantedHooks = [...new Set(rows.flatMap((r) => webhookOf(r) ?? []))];
-  const [details, rights, watches, hookKeys, weekRows, usageRows, agentRows, hookRows, ahead] = await Promise.all([
-    runDetails(db, orgId, recentRows),
+  const routineAccountIds = [...new Set(rows.flatMap((r) => routineBrainOf(r.brain)?.account ?? []))];
+  // A widget's routine is shown with its widget (ADR 0135 §4).
+  const widgetIds = [...new Set(rows.map(widgetIdOf).filter(Boolean))];
+  const [
+    standing,
+    latestResult,
+    rights,
+    watches,
+    hookKeys,
+    weekRows,
+    usageRows,
+    agentRows,
+    hookRows,
+    ahead,
+    routineAccountRows,
+    widgetRows,
+  ] = await Promise.all([
+    orgStanding(db, orgId),
+    db.select().from(selected).innerJoinLateral(latest, sql`true`).orderBy(desc(latest.createdAt)),
     viewerRights(db, orgId, rows, viewerId),
     watchesOf(
       db,
@@ -1050,39 +1129,85 @@ async function views(
         ),
     ),
     routinesAhead(db, orgId, ids, viewerId, now),
+    lookup(routineAccountIds, () =>
+      db
+        .select({ id: machineAccounts.id, machineId: machineAccounts.machineId })
+        .from(machineAccounts)
+        .where(and(eq(machineAccounts.orgId, orgId), inArray(machineAccounts.id, routineAccountIds))),
+    ),
+    lookup(widgetIds, () =>
+      db
+        .select({ id: dashboardWidgets.id, dashboardId: dashboardWidgets.dashboardId, title: dashboardWidgets.title })
+        .from(dashboardWidgets)
+        .where(and(eq(dashboardWidgets.orgId, orgId), inArray(dashboardWidgets.id, widgetIds))),
+    ),
   ]);
+  const closed = closedRefusal(standing) !== null;
+  const recentRows: RecentRunRow[] = latestResult.map((row) => ({
+    ...row.latest,
+    gathered: Boolean(row.latest.gathered),
+  }));
+  const recent = new Map<string, RecentRunRow[]>();
+  for (const run of recentRows) {
+    const group = recent.get(run.routineId);
+    if (group) group.push(run);
+    else recent.set(run.routineId, [run]);
+  }
   const hooked = new Set(hookRows.map((h) => h.provider));
-  const routineAccountIds = [...new Set(rows.flatMap((r) => routineBrainOf(r.brain)?.account ?? []))];
-  const routineAccountRows = await lookup(routineAccountIds, () =>
-    db
-      .select({ id: machineAccounts.id, machineId: machineAccounts.machineId })
-      .from(machineAccounts)
-      .where(and(eq(machineAccounts.orgId, orgId), inArray(machineAccounts.id, routineAccountIds))),
-  );
   const accountMachineId = new Map(routineAccountRows.map((a) => [a.id, a.machineId]));
-  const machineIds = [
-    ...new Set([
-      ...agentRows.flatMap((a) => a.machineId ?? []),
-      ...routineAccountRows.map((a) => a.machineId),
-      ...[...details.agentRuns.values()].flatMap((a) => a.waitingMachineId ?? []),
-    ]),
+  const baseMachineIds = [
+    ...new Set([...agentRows.flatMap((a) => a.machineId ?? []), ...routineAccountRows.map((a) => a.machineId)]),
   ];
-  const machineRows = await lookup(machineIds, () =>
-    db
-      .select({ id: machines.id, name: machines.name })
-      .from(machines)
-      .where(and(eq(machines.orgId, orgId), inArray(machines.id, machineIds))),
-  );
-  const machineName = new Map(machineRows.map((m) => [m.id, m.name]));
+  const personalIds = [...new Set([...hookKeys.values()].flatMap((h) => h.source?.connectionId ?? []))];
+  const managedHooks = hooks ? [...hookKeys].filter(([routineId]) => rights.get(routineId)?.manages) : [];
+  const [details, baseMachineRows, personalRows, resolvedHookUrls] = await Promise.all([
+    runDetails(db, orgId, recentRows),
+    lookup(baseMachineIds, () =>
+      db
+        .select({ id: machines.id, name: machines.name })
+        .from(machines)
+        .where(and(eq(machines.orgId, orgId), inArray(machines.id, baseMachineIds))),
+    ),
+    lookup(personalIds, () =>
+      db
+        .select({ id: connectorConnections.id, owner: connectorConnections.ownerUserId })
+        .from(connectorConnections)
+        .where(and(eq(connectorConnections.orgId, orgId), inArray(connectorConnections.id, personalIds))),
+    ),
+    hooks && managedHooks.length > 0
+      ? Promise.all(
+          managedHooks.map(async ([routineId, hook]) => [routineId, await liveHookUrl(db, hooks, hook)] as const),
+        )
+      : Promise.resolve([] as readonly (readonly [string, string])[]),
+  ]);
+  const baseMachineSet = new Set(baseMachineIds);
+  const extraMachineIds = [
+    ...new Set(
+      [...details.agentRuns.values()].flatMap((a) =>
+        a.waitingMachineId && !baseMachineSet.has(a.waitingMachineId) ? [a.waitingMachineId] : [],
+      ),
+    ),
+  ];
+  // Paused plan runs Continuar agora would take past the plan with extra usage off: their button is greyed.
+  const pausedPlanRunIds = [...details.agentRuns.values()]
+    .filter((a) => a.waitingCode === "usage_pause" && a.waitSource !== "budget" && usageWaiting(a))
+    .map((a) => a.id);
+  const [extraMachineRows, pastPlanEntries] =
+    extraMachineIds.length > 0 || pausedPlanRunIds.length > 0
+      ? await Promise.all([
+          lookup(extraMachineIds, () =>
+            db
+              .select({ id: machines.id, name: machines.name })
+              .from(machines)
+              .where(and(eq(machines.orgId, orgId), inArray(machines.id, extraMachineIds))),
+          ),
+          Promise.all(
+            pausedPlanRunIds.map(async (runId) => [runId, await pauseContinuesPastPlan(db, orgId, runId)] as const),
+          ),
+        ])
+      : [[], [] as readonly (readonly [string, PastPlanReason | null])[]];
+  const machineName = new Map([...baseMachineRows, ...extraMachineRows].map((m) => [m.id, m.name]));
   const agentById = new Map(agentRows.map((a) => [a.id, a]));
-  // A widget's routine is shown with its widget (ADR 0135 §4).
-  const widgetIds = [...new Set(rows.map(widgetIdOf).filter(Boolean))];
-  const widgetRows = await lookup(widgetIds, () =>
-    db
-      .select({ id: dashboardWidgets.id, dashboardId: dashboardWidgets.dashboardId, title: dashboardWidgets.title })
-      .from(dashboardWidgets)
-      .where(and(eq(dashboardWidgets.orgId, orgId), inArray(dashboardWidgets.id, widgetIds))),
-  );
   const widgetById = new Map(widgetRows.map((w) => [w.id, w]));
   const week = new Map<string, { status: string; runs: number; started: number }[]>();
   for (const w of weekRows) {
@@ -1090,29 +1215,11 @@ async function views(
     week.set(w.routineId, [...(week.get(w.routineId) ?? []), entry]);
   }
   const usageOf = new Map(usageRows.map((u) => [u.routineId, u]));
-  const personalIds = [...new Set([...hookKeys.values()].flatMap((h) => h.source?.connectionId ?? []))];
-  const personalOf = new Map(
-    (
-      await lookup(personalIds, () =>
-        db
-          .select({ id: connectorConnections.id, owner: connectorConnections.ownerUserId })
-          .from(connectorConnections)
-          .where(and(eq(connectorConnections.orgId, orgId), inArray(connectorConnections.id, personalIds))),
-      )
-    ).flatMap((c) => (c.owner ? [[c.id, c.owner] as const] : [])),
-  );
-  const hookUrls = new Map<string, string>();
-  if (hooks) {
-    for (const [routineId, hook] of hookKeys) {
-      if (rights.get(routineId)?.manages) hookUrls.set(routineId, await liveHookUrl(db, hooks, hook));
-    }
-  }
-  // Paused plan runs Continuar agora would take past the plan with extra usage off: their button is greyed.
+  const personalOf = new Map(personalRows.flatMap((c) => (c.owner ? [[c.id, c.owner] as const] : [])));
+  const hookUrls = new Map<string, string>(resolvedHookUrls);
   const pastPlan = new Map<string, PastPlanReason>();
-  for (const a of details.agentRuns.values()) {
-    if (a.waitingCode !== "usage_pause" || a.waitSource === "budget" || !usageWaiting(a)) continue;
-    const reason = await pauseContinuesPastPlan(db, orgId, a.id);
-    if (reason) pastPlan.set(a.id, reason);
+  for (const [runId, reason] of pastPlanEntries) {
+    if (reason) pastPlan.set(runId, reason);
   }
   return rows.map((r): RoutineView => {
     const right = rights.get(r.id) as ViewerRights;
@@ -1123,7 +1230,7 @@ async function views(
     // left of it (its own record) says nothing new for the routine, so only a wait of it shows.
     const open = lastRuns.filter((run) => {
       // A run gathering events (behind the one working, or until the cooldown is over) is no run at work.
-      if (run.status === "queued" && run.event?.gathered === true) return false;
+      if (run.status === "queued" && run.gathered) return false;
       if (run.status === "queued" || run.status === "starting") return true;
       if (run.status !== "started" && run.status !== "reported") return false;
       const agentRun = run.agentRunId ? details.agentRuns.get(run.agentRunId) : undefined;
@@ -2809,7 +2916,7 @@ export async function listRoutineRuns(
   if (!(await routineSeer(db, orgId, actorId))(routine)) throw new NotFoundError("Routine not found");
   const [runs, rights] = await Promise.all([
     db
-      .select()
+      .select(RUN_SUMMARY_COLUMNS)
       .from(routineRuns)
       .where(and(eq(routineRuns.orgId, orgId), eq(routineRuns.routineId, routine.id), NOT_HELD))
       .orderBy(desc(routineRuns.at))

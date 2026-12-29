@@ -10,6 +10,7 @@ import {
   isNotNull,
   isNull,
   lt,
+  lte,
   ne,
   or,
   rowsOf,
@@ -24,7 +25,7 @@ import { currentHandles } from "./agents";
 import { type AiStatusDeps, agentAiState } from "./ai-status";
 import { canReadArtifact } from "./artifacts";
 import { canTalkTo, speakerFor } from "./audience";
-import { runAuthorityById } from "./authority";
+import { type RunAuthority, type RunHeader, runAuthorityById, runAuthorityForHeader } from "./authority";
 import { routineBriefOfRun } from "./background";
 import { type BrakeOutcome, brakeWakes, callableAgents, LATER_JOB, notCallableText } from "./brakes";
 import { caches, cachesEnabled, hasOrgResource, markOrgResource } from "./cache";
@@ -53,7 +54,7 @@ import {
 import { notifyAgentUnreached } from "./notification-producers";
 import { runReadOutsideById, runsReadingOutside } from "./outside";
 import { actingRoutineOfCall, personBehindCall, routineCreatorOf } from "./requester";
-import { isRoutineRoomKey } from "./routine-brief";
+import { isRoutineRoomKey, routineBriefOf } from "./routine-brief";
 import { stoppedToSend, withoutInboxMessage } from "./run-inbox";
 import { deliverNoticeToRun, resumeRunWithResult } from "./run-resume";
 import { inChannelRun, inSessionOf } from "./run-scope";
@@ -96,6 +97,31 @@ const {
 } = schema;
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID_V7_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const MIN_UUID_V7_MS = Date.UTC(2020, 0, 1);
+const MAX_UUID_V7_MS = Date.UTC(2100, 0, 1);
+const UUID_V7_SLACK_MS = 24 * 3600_000;
+
+/** Extracts the embedded millisecond timestamp from a UUIDv7, or null for non-v7 / out-of-range ids. */
+function uuidV7TimestampMs(id: string): number | null {
+  if (!UUID_V7_RE.test(id)) return null;
+  const ms = Number.parseInt(id.slice(0, 8) + id.slice(9, 13), 16);
+  return Number.isFinite(ms) && ms >= MIN_UUID_V7_MS && ms <= MAX_UUID_V7_MS ? ms : null;
+}
+
+/** Conservative `created_at` bounds derived from UUIDv7 message ids for partition pruning; null if any id is non-v7. */
+function messageCreatedAtBounds(ids: readonly string[]): { from: Date; to: Date } | null {
+  if (ids.length === 0) return null;
+  let min = Number.POSITIVE_INFINITY;
+  let max = Number.NEGATIVE_INFINITY;
+  for (const id of ids) {
+    const ms = uuidV7TimestampMs(id);
+    if (ms === null) return null;
+    if (ms < min) min = ms;
+    if (ms > max) max = ms;
+  }
+  return { from: new Date(min - UUID_V7_SLACK_MS), to: new Date(max + UUID_V7_SLACK_MS) };
+}
 
 /** Appends verified Drive file metadata lines for any valid `artifact_ids` readable by the sender. */
 async function appendArtifacts(ctx: ToolContext, text: string, rawIds: unknown): Promise<string> {
@@ -878,12 +904,21 @@ export const normalizeNote = (text: string) =>
 async function sameNoteSent(tx: Executor, ctx: NoteInput, channelId: string): Promise<boolean> {
   const since = new Date(Date.now() - NOTE_DEDUPE_MS);
   const wanted = normalizeNote(ctx.body);
-  let sender: Awaited<ReturnType<typeof runAuthorityById>> | undefined;
-  // Walk the full hour in bounded pages under the sender's lock. A mention may have no consultation row.
+  let sender: RunAuthority | undefined;
+  const authorities = new Map<string, RunAuthority>();
+  // Walk the full hour in bounded keyset pages under the sender's lock. A mention may have no consultation row.
   const pageSize = 50;
-  for (let offset = 0; ; offset += pageSize) {
+  let cursor: { createdAt: string; id: string } | null = null;
+  for (;;) {
     const recent = await tx
-      .select({ body: messages.body, status: agentConsultations.status, runId: messages.agentRunId })
+      .select({
+        id: messages.id,
+        // Preserve full PostgreSQL microsecond precision for lossless `(created_at, id)` keyset continuation.
+        createdAtRaw: sql<string>`${messages.createdAt}::text`,
+        body: messages.body,
+        status: agentConsultations.status,
+        runId: messages.agentRunId,
+      })
       .from(messages)
       .leftJoin(
         agentConsultations,
@@ -906,28 +941,128 @@ async function sameNoteSent(tx: Executor, ctx: NoteInput, channelId: string): Pr
             ? undefined
             : sql`${agentConsultations.expectsReply} is not false and
             ${messages.meta} -> 'agentNote' ->> 'headsUp' is distinct from 'true'`,
+          cursor
+            ? sql`(${messages.createdAt}, ${messages.id}) < (${cursor.createdAt}::timestamptz, ${cursor.id}::uuid)`
+            : undefined,
         ),
       )
       .orderBy(desc(messages.createdAt), desc(messages.id))
-      .limit(pageSize)
-      .offset(offset);
+      .limit(pageSize);
+
+    const candidates: typeof recent = [];
     for (const m of recent) {
       if (m.status === "failed" || m.status === "expired" || normalizeNote(m.body) !== wanted) continue;
       if (m.runId === ctx.runId) return true;
-      // Only a collision needs the two runs' authority. Background runs are independent events.
-      sender ??= await runAuthorityById(tx, ctx.orgId, ctx.runId);
-      if (sender.kind === "routine" || !m.runId) continue;
-      const previous = await runAuthorityById(tx, ctx.orgId, m.runId);
-      if (sender.kind === "person" && sender.personId === previous.personId) return true;
-      if (
-        sender.kind === "unattended" &&
-        previous.kind === sender.kind &&
-        sender.reason === previous.reason &&
-        sender.appId === previous.appId
-      )
-        return true;
+      candidates.push(m);
     }
+
+    if (candidates.length > 0 && sender?.kind !== "routine") {
+      // Only a collision needs the runs' authority. Batch header and direct trigger reads across the page's candidates.
+      const missingRunIds = [
+        ...new Set([
+          ...(sender ? [] : [ctx.runId]),
+          ...candidates.flatMap((m) => (m.runId && !authorities.has(m.runId) ? [m.runId] : [])),
+        ]),
+      ];
+      const validRunIds = missingRunIds.filter((id) => UUID_RE.test(id));
+      const headerRows: RunHeader[] =
+        validRunIds.length > 0
+          ? await tx
+              .select({
+                id: agentRuns.id,
+                orgId: agentRuns.orgId,
+                agentId: agentRuns.agentId,
+                channelId: agentRuns.channelId,
+                threadRootId: agentRuns.threadRootId,
+                triggerMessageId: agentRuns.triggerMessageId,
+                background: agentRuns.background,
+              })
+              .from(agentRuns)
+              .where(and(eq(agentRuns.orgId, ctx.orgId), inArray(agentRuns.id, validRunIds)))
+          : [];
+      const headerById = new Map(headerRows.map((h) => [h.id.toLowerCase(), h]));
+
+      const triggerIds = [...new Set(headerRows.filter((h) => !h.background).map((h) => h.triggerMessageId))];
+      const triggerBounds = messageCreatedAtBounds(triggerIds);
+      const triggerRows =
+        triggerIds.length > 0
+          ? await tx
+              .select({
+                id: messages.id,
+                authorType: messages.authorType,
+                authorUserId: messages.authorUserId,
+                meta: messages.meta,
+              })
+              .from(messages)
+              .where(
+                and(
+                  eq(messages.orgId, ctx.orgId),
+                  inArray(messages.id, triggerIds),
+                  triggerBounds ? gte(messages.createdAt, triggerBounds.from) : undefined,
+                  triggerBounds ? lte(messages.createdAt, triggerBounds.to) : undefined,
+                ),
+              )
+          : [];
+      const triggerById = new Map(triggerRows.map((m) => [m.id.toLowerCase(), m]));
+
+      const resolveAuthority = async (runId: string): Promise<RunAuthority> => {
+        const cached = authorities.get(runId);
+        if (cached) return cached;
+        const header = UUID_RE.test(runId) ? headerById.get(runId.toLowerCase()) : undefined;
+        let resolved: RunAuthority;
+        if (!header) {
+          resolved = { kind: "unattended", personId: null, reason: "agent" };
+        } else if (header.background) {
+          resolved = { kind: "routine", personId: null, brief: null };
+        } else {
+          const trigger = triggerById.get(header.triggerMessageId.toLowerCase());
+          if (
+            trigger?.authorType === "person" &&
+            trigger.authorUserId &&
+            !routineBriefOf(trigger.meta) &&
+            trigger.meta.background !== true
+          ) {
+            resolved = { kind: "person", personId: trigger.authorUserId };
+          } else if (
+            trigger?.authorType === "app" &&
+            typeof (trigger.meta.app as { id?: unknown } | undefined)?.id === "string"
+          ) {
+            resolved = {
+              kind: "unattended",
+              personId: null,
+              reason: "app",
+              appId: (trigger.meta.app as { id: string }).id,
+            };
+          } else {
+            resolved = await runAuthorityForHeader(tx, header);
+          }
+        }
+        authorities.set(runId, resolved);
+        return resolved;
+      };
+
+      // Background runs are independent events (only self-run collisions match above).
+      sender ??= await resolveAuthority(ctx.runId);
+      if (sender.kind !== "routine") {
+        for (const m of candidates) {
+          if (!m.runId) continue;
+          const previous = await resolveAuthority(m.runId);
+          if (sender.kind === "person" && sender.personId === previous.personId) return true;
+          if (
+            sender.kind === "unattended" &&
+            previous.kind === sender.kind &&
+            sender.reason === previous.reason &&
+            sender.appId === previous.appId
+          )
+            return true;
+        }
+      }
+    }
+
     if (recent.length < pageSize) return false;
+    const last = recent.at(-1);
+    if (!last) return false;
+    cursor = { createdAt: last.createdAtRaw, id: last.id };
   }
 }
 
@@ -1253,7 +1388,10 @@ export const sentOpen = (db: Executor, run: Pick<AgentRun, "id" | "orgId">) => o
  * sender's answer neither waits for nor carries.
  */
 const headsUpSql = (row: SQL) => sql<boolean>`exists (select 1 from ${messages} hm
-  where hm.org_id = ${row}.org_id and hm.id = ${row}.message_id and hm.meta -> 'agentNote' ->> 'headsUp' = 'true')`;
+  where hm.org_id = ${row}.org_id and hm.channel_id = ${row}.channel_id and hm.id = ${row}.message_id
+    and hm.created_at >= ${row}.created_at - interval '1 day'
+    and hm.created_at <= ${row}.created_at + interval '1 day'
+    and hm.meta -> 'agentNote' ->> 'headsUp' = 'true')`;
 
 // Before expects_reply existed only the message distinguished a heads-up.
 const expectsAnswer = () =>

@@ -415,33 +415,73 @@ async function membersOf(db: Database, twinId: string) {
     .where(and(eq(agents.twinId, twinId), syncedCopy));
 }
 
+const SYNC_ALL_CONCURRENCY = 4;
+const SINGLE_GROUP_ID = "00000000-0000-0000-0000-000000000000";
+
+/**
+ * Computes the sync fingerprint for multiple twin groups in one SQL round trip: profiles, memories, skills (and
+ * their versions), and access scopes, grouped by `twin_id`. Matches `fingerprintOf` byte-for-byte.
+ */
+async function fingerprintsOf(
+  db: Database,
+  groups: readonly { id: string; memberIds: readonly string[] }[],
+): Promise<Map<string, string>> {
+  if (groups.length === 0) return new Map();
+  const groupIds: string[] = [];
+  const memberTwinIds: string[] = [];
+  const memberAgentIds: string[] = [];
+  for (const g of groups) {
+    groupIds.push(g.id);
+    for (const agentId of g.memberIds) {
+      memberTwinIds.push(g.id);
+      memberAgentIds.push(agentId);
+    }
+  }
+  const groupArray = `{${groupIds.join(",")}}`;
+  const memberTwinArray = `{${memberTwinIds.join(",")}}`;
+  const memberAgentArray = `{${memberAgentIds.join(",")}}`;
+  const rows = rowsOf<{ twin_id: string; f: string }>(
+    await db.execute(sql`
+    with group_ids(twin_id) as (
+      select unnest(${groupArray}::uuid[])
+    ),
+    members(twin_id, agent_id) as (
+      select * from unnest(${memberTwinArray}::uuid[], ${memberAgentArray}::uuid[])
+    )
+    select t.twin_id, md5(coalesce(string_agg(t.x, ',' order by t.x), '')) as f from (
+      -- The rules' version: a group syncs once again when what travels changes (addendum 2026-11-19).
+      select g.twin_id, 'v2'::text as x
+        from group_ids g
+      union all
+      select m.twin_id,
+        a.id::text || md5(a.name || '|' || a.role || '|' || a.instructions || '|' || coalesce(a.appearance::text, '')
+          || '|' || coalesce(a.voice, '') || '|' || coalesce(a.live_call_notes, '') || '|' || a.media_replies::text) as x
+        from members m join agents a on a.id = m.agent_id
+      union all
+      select m.twin_id,
+        'm' || ci.agent_id::text || count(*)::text || max(ci.updated_at)::text || max(ci.created_at)::text as x
+        from members m join context_items ci on ci.agent_id = m.agent_id
+        group by m.twin_id, ci.agent_id
+      union all
+      select m.twin_id,
+        's' || s.agent_id::text || string_agg(k.id::text || ':' || k.version::text || ':' || s.enabled::text, ',' order by k.id) as x
+        from members m join agent_skills s on s.agent_id = m.agent_id join skills k on k.id = s.skill_id
+        group by m.twin_id, s.agent_id
+      union all
+      select m.twin_id,
+        'p' || g.agent_id::text || string_agg(g.id::text, ',' order by g.id) as x
+        from members m join agent_scopes g on g.agent_id = m.agent_id
+        group by m.twin_id, g.agent_id
+    ) t
+    group by t.twin_id`),
+  );
+  return new Map(rows.map((r) => [r.twin_id, r.f]));
+}
+
 /** Whether anything a sync reads changed: the profiles, the memories, the skills (and their versions), the access. */
 async function fingerprintOf(db: Database, ids: string[]): Promise<string> {
-  const list = sql.join(
-    ids.map((id) => sql`${id}::uuid`),
-    sql`, `,
-  );
-  const rows = rowsOf<{ f: string }>(
-    await db.execute(sql`
-    select md5(coalesce(string_agg(x, ',' order by x), '')) as f from (
-      -- The rules' version: a group syncs once again when what travels changes (addendum 2026-11-19).
-      select 'v2' as x
-      union all
-      select a.id::text || md5(a.name || '|' || a.role || '|' || a.instructions || '|' || coalesce(a.appearance::text, '')
-        || '|' || coalesce(a.voice, '') || '|' || coalesce(a.live_call_notes, '') || '|' || a.media_replies::text) as x
-        from agents a where a.id in (${list})
-      union all
-      select 'm' || ci.agent_id::text || count(*)::text || max(ci.updated_at)::text || max(ci.created_at)::text
-        from context_items ci where ci.agent_id in (${list}) group by ci.agent_id
-      union all
-      select 's' || s.agent_id::text || string_agg(k.id::text || ':' || k.version::text || ':' || s.enabled::text, ',' order by k.id)
-        from agent_skills s join skills k on k.id = s.skill_id where s.agent_id in (${list}) group by s.agent_id
-      union all
-      select 'p' || g.agent_id::text || string_agg(g.id::text, ',' order by g.id)
-        from agent_scopes g where g.agent_id in (${list}) group by g.agent_id
-    ) t`),
-  );
-  return rows[0]?.f ?? "";
+  const map = await fingerprintsOf(db, [{ id: SINGLE_GROUP_ID, memberIds: ids }]);
+  return map.get(SINGLE_GROUP_ID) ?? "";
 }
 
 /** Syncs the group `agentId` is in, if any (after a person changed it, so they see it right away). */
@@ -476,13 +516,26 @@ export async function syncAllTwins(deps: TwinDeps): Promise<number> {
     .where(syncedCopy)
     .groupBy(agentTwins.id)
     .having(sql`count(*) > 1`);
+  if (groups.length === 0) return 0;
+  // Compute fingerprints for all groups with a stored baseline in one batched SQL query.
+  const checkable = groups
+    .filter((g) => g.hasProfile && g.fingerprint !== null)
+    .map((g) => ({ id: g.id, memberIds: g.members.split(",") }));
+  const fingerprints = await fingerprintsOf(db, checkable);
+  // No fingerprint (or no profile in base): a sync was asked for (a fence changed, or copies were left for this tick).
+  const dirty = groups.filter(
+    (g) => !(g.hasProfile && g.fingerprint !== null && g.fingerprint === fingerprints.get(g.id)),
+  );
+  if (dirty.length === 0) return 0;
   let synced = 0;
-  for (const g of groups) {
-    // No fingerprint: a sync was asked for (a fence changed, or copies were left for this tick).
-    const idle =
-      g.hasProfile && g.fingerprint !== null && g.fingerprint === (await fingerprintOf(db, g.members.split(",")));
-    if (!idle && (await syncTwins(deps, g.id))?.synced) synced++;
-  }
+  let next = 0;
+  const workers = Array.from({ length: Math.min(SYNC_ALL_CONCURRENCY, dirty.length) }, async () => {
+    while (next < dirty.length) {
+      const g = dirty[next++];
+      if (g && (await syncTwins(deps, g.id))?.synced) synced++;
+    }
+  });
+  await Promise.all(workers);
   return synced;
 }
 
