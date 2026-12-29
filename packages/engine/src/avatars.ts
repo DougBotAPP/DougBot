@@ -280,16 +280,36 @@ export async function orgLogoFile(
  * ADR 0036: the caller authenticated the machine token, and the machine belongs to `orgId`) and an invitation's
  * page (`invitationLogoFile`). Null without a logo. `file` (a content hash) doubles as the ETag.
  */
-export async function currentOrgLogo(deps: { db: Database; blobs: BlobStore }, orgId: string) {
+export async function currentOrgLogo(
+  deps: { db: Database; blobs: BlobStore },
+  orgId: string,
+  options: { ifNoneMatch?: string | null },
+): Promise<{ file: string; body: Uint8Array; contentType: string } | { file: string; notModified: true } | null>;
+export async function currentOrgLogo(
+  deps: { db: Database; blobs: BlobStore },
+  orgId: string,
+): Promise<{ file: string; body: Uint8Array; contentType: string } | null>;
+export async function currentOrgLogo(
+  deps: { db: Database; blobs: BlobStore },
+  orgId: string,
+  options?: { ifNoneMatch?: string | null },
+) {
   const [org] = await deps.db
     .select({ logo: organizations.logo })
     .from(organizations)
     .where(eq(organizations.id, orgId));
   const m = org?.logo ? LOGO_PATH.exec(org.logo) : null;
   if (!m?.[2] || decodeURIComponent(m[1] ?? "") !== orgId) return null;
-  const object = await deps.blobs.get(`org-logos/${orgId}/${m[2]}`);
+  const file = m[2];
+  const etag = `"${file}"`;
+  const match = options?.ifNoneMatch?.trim() ?? "";
+  // Check If-None-Match against the DB content-hash filename before downloading the blob from storage.
+  if (match && (match === "*" || match.split(",").some((tag) => tag.trim().replace(/^W\//, "") === etag))) {
+    return { file, notModified: true as const };
+  }
+  const object = await deps.blobs.get(`org-logos/${orgId}/${file}`);
   if (!object) return null;
-  return { file: m[2], ...object };
+  return { file, ...object };
 }
 
 /**

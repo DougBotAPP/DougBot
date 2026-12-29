@@ -206,9 +206,35 @@ describe("pictures", () => {
     expect(got.headers.get("content-security-policy")).toBe("sandbox");
     expect(got.headers.get("x-content-type-options")).toBe("nosniff");
     const etag = got.headers.get("etag") ?? "";
-    expect(
-      (await api(`/artifacts/${canvas.id}/assets/${asset.id}`, { headers: { "if-none-match": etag } })).status,
-    ).toBe(304);
+    const origStream = t.adapters.platformBlobs.stream;
+    const origGet = t.adapters.platformBlobs.get.bind(t.adapters.platformBlobs);
+    let blobReads = 0;
+    t.adapters.platformBlobs.stream = async (...args) => {
+      blobReads++;
+      if (origStream) return origStream.call(t.adapters.platformBlobs, ...args);
+      const obj = await origGet(...args);
+      return obj
+        ? new ReadableStream({
+            start: (c) => {
+              c.enqueue(obj.body);
+              c.close();
+            },
+          })
+        : null;
+    };
+    t.adapters.platformBlobs.get = async (...args) => {
+      blobReads++;
+      return origGet(...args);
+    };
+    try {
+      expect(
+        (await api(`/artifacts/${canvas.id}/assets/${asset.id}`, { headers: { "if-none-match": etag } })).status,
+      ).toBe(304);
+      expect(blobReads).toBe(0);
+    } finally {
+      t.adapters.platformBlobs.stream = origStream;
+      t.adapters.platformBlobs.get = origGet;
+    }
 
     // Its type is read from the bytes: a page called a picture is refused.
     const page = new TextEncoder().encode("<html><script>alert(1)</script></html>");

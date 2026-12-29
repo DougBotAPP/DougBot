@@ -260,6 +260,10 @@ export const caches = {
   storageConfig: new TtlCache<unknown>(TTL_MS, 1000),
   /** Workspace limits row (`orgId:limits`), invalidated on `setOrgLimits`. */
   orgLimits: new TtlCache<unknown>(TTL_MS, 1000),
+  /** Wallet relay installation rows (`installationId`), 5s TTL; invalidated on block/reattach/move/workspace/reclaim. */
+  walletRelayAuth: new TtlCache<unknown>(5_000, 4096),
+  /** Live local-app site/release/collection specs (`orgId:appId`), invalidated on publish/unpublish/rollback/pause/access/suspend/delete. */
+  localAppLiveRelease: new TtlCache<unknown>(15_000, 2000),
 };
 
 /** `caches.contextPresence`'s key for whether an agent holds a rule people gave (`rulesForRun`). */

@@ -1,6 +1,15 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { and, eq, schema } from "@dougbot/db";
-import { APP_TOOL_NAMES, APP_WRITE_TOOL_NAMES, openWaits, sha256 } from "@dougbot/engine";
+import {
+  APP_TOOL_NAMES,
+  APP_WRITE_TOOL_NAMES,
+  appPrincipal,
+  authenticateAppBearer,
+  enableCaches,
+  openWaits,
+  sha256,
+  touchGrant,
+} from "@dougbot/engine";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { everyoneWithout } from "../../../packages/engine/test/fixtures";
@@ -637,5 +646,38 @@ describe("Settings: apps and personal tokens", () => {
       .from(schema.appGrants)
       .where(and(eq(schema.appGrants.kind, "oauth")));
     expect(grant?.revokedAt).not.toBeNull();
+  });
+
+  test("MCP bearer auth reuses cached membership + joined org name and skips redundant touchGrant within 60s", async () => {
+    const { b, orgId } = await setup();
+    const app = await connectApp(t, b, orgId);
+    enableCaches(true);
+    try {
+      // Warm membership cache and initial lastUsedAt.
+      const warm = await authenticateAppBearer(t.db, `Bearer ${app.access}`);
+      expect(warm?.orgName).toBe("Acme");
+      const warmPrincipal = await appPrincipal(t.db, warm!);
+      expect(warmPrincipal?.orgName).toBe("Acme");
+      await touchGrant(t.db, warmPrincipal!.grantId, warm!.grant.lastUsedAt);
+
+      const raw = (t.db as unknown as { $client: { query: (...a: unknown[]) => Promise<unknown> } }).$client;
+      const origQuery = raw.query.bind(raw);
+      let sqlCalls = 0;
+      raw.query = async (...args: unknown[]) => {
+        sqlCalls++;
+        return origQuery(...args);
+      };
+      try {
+        const row = await authenticateAppBearer(t.db, `Bearer ${app.access}`);
+        const principal = await appPrincipal(t.db, row!);
+        await touchGrant(t.db, principal!.grantId, row!.grant.lastUsedAt);
+        expect(principal?.orgName).toBe("Acme");
+        expect(sqlCalls).toBe(1);
+      } finally {
+        raw.query = origQuery;
+      }
+    } finally {
+      enableCaches(false);
+    }
   });
 });

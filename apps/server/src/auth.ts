@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import { randomBytes, sign as signWithKey } from "node:crypto";
+import { createHmac, randomBytes, sign as signWithKey, timingSafeEqual } from "node:crypto";
 import { expo } from "@better-auth/expo";
 import type { HumanAction, HumanCheck, PubSub, RateLimiter } from "@dougbot/adapters";
 import { jwtClaims, nameIsPassword } from "@dougbot/client/lib/text";
@@ -160,7 +160,8 @@ export function createAuth(deps: {
     return startedAt !== null && (await undoneSince(db, userId, startedAt));
   };
 
-  return betterAuth({
+  let authRef: Auth | null = null;
+  const auth = betterAuth({
     appName: BRAND_NAME,
     baseURL: config.PUBLIC_URL,
     basePath: "/api/auth",
@@ -286,6 +287,7 @@ export function createAuth(deps: {
         }
         // A new password cuts off every AI app and personal token the old one let in (ADR 0119).
         await revokeUserApps(db, user.id);
+        if (authRef) invalidateAuthSessionCache(authRef, user.id);
       },
     },
     ...(emailEnabled
@@ -497,6 +499,7 @@ export function createAuth(deps: {
           // Their name (`/update-user`, from the web or the phone): open apps show the new one at once. A new address
           // (its link opened): the one it left is told, with "This wasn't me".
           after: async (user) => {
+            if (authRef) invalidateAuthSessionCache(authRef, user.id);
             await announceProfile(db, deps.pubsub, user.id).catch((error) =>
               log.error("profile change not announced", { userId: user.id, error }),
             );
@@ -505,6 +508,11 @@ export function createAuth(deps: {
               { db, publicUrl: config.PUBLIC_URL },
               { id: user.id, email: user.email, locale },
             ).catch((error) => log.error("email change notice not queued", { userId: user.id, error }));
+          },
+        },
+        delete: {
+          after: async (user) => {
+            if (authRef) invalidateAuthSessionCache(authRef, user.id);
           },
         },
       },
@@ -550,9 +558,17 @@ export function createAuth(deps: {
             );
           },
         },
+        delete: {
+          after: async (session) => {
+            if (authRef && session?.userId) invalidateAuthSessionCache(authRef, session.userId);
+          },
+        },
       },
     },
   });
+  authRef = auth;
+  authFastMeta.set(auth, { db, resolved: null, resolving: null });
+  return auth;
 }
 
 export type Auth = ReturnType<typeof createAuth>;
@@ -641,12 +657,17 @@ export function authHandler(auth: Auth, db: Database, trustedProxies?: readonly 
     else request.headers.set(AUTH_CLIENT_IP_HEADER, ip);
     const seen: { startedAt: number; email?: string } = { startedAt: Date.now() };
     return authRequest.run(seen, async () => {
-      let res: Response;
+      let res: Response | undefined;
       try {
         res = await auth.handler(request);
       } finally {
-        // A sign-in, sign-out, new password or address, a session left: what was kept of any session may be gone.
-        if (request.method !== "GET" && request.method !== "HEAD") invalidateAuthSessionCache(auth);
+        // Non-mutating 4xx responses (wrong password, pending desktop poll, rate limit) never change any session.
+        // On 2xx/3xx/5xx, evict only the caller's own session cookies; databaseHooks evict by userId on every
+        // session delete, password reset, or user update so unrelated tenants' cached sessions stay intact.
+        if (request.method !== "GET" && request.method !== "HEAD") {
+          const status = res?.status ?? 500;
+          if (status < 400 || status >= 500) invalidateAuthSessionCacheForHeaders(auth, request.headers);
+        }
       }
       const location = res.headers.get("location");
       if (!seen.email || !location) return res;
@@ -837,7 +858,10 @@ export async function switchDeviceAccount(auth: Auth, headers: Headers, userId: 
   const moved = await auth.api
     .setActiveSession({ headers, body: { sessionToken: target.token }, returnHeaders: true })
     .catch(() => null);
-  invalidateAuthSessionCache(auth);
+  const current = accounts.find((a) => a.current);
+  invalidateAuthSessionCache(auth, target.user.id);
+  if (current && current.user.id !== target.user.id) invalidateAuthSessionCache(auth, current.user.id);
+  invalidateAuthSessionCacheForHeaders(auth, headers);
   return moved ? [...cookies, ...moved.headers.getSetCookie()] : null;
 }
 
@@ -859,7 +883,8 @@ export async function signOutDeviceAccount(
     body: { sessionToken: target.token, ...(next ? { nextToken: next.token } : {}) },
     returnHeaders: true,
   });
-  invalidateAuthSessionCache(auth);
+  invalidateAuthSessionCache(auth, target.user.id);
+  invalidateAuthSessionCacheForHeaders(auth, headers);
   // The leaving account's cookie was renewed a moment before: its removal comes after, so it wins.
   return { cookies: [...cookies, ...left.headers.getSetCookie()], signedIn: left.response.signedIn };
 }
@@ -932,9 +957,174 @@ export function invalidateAuthSessionCache(auth: Auth, userId?: string) {
   for (const [key, entry] of cache.entries) if (entry.userId === userId) cache.entries.delete(key);
 }
 
+interface ResolvedAuthCookieConfig {
+  sessionTokenName: string;
+  dontRememberName: string;
+  sessionDataName: string;
+  secret: string;
+  expiresInMs: number;
+  updateAgeMs: number;
+  disableSessionRefresh: boolean;
+  deferSessionRefresh: boolean;
+  cookieCacheEnabled: boolean;
+}
+
+interface FastAuthMeta {
+  db: Database;
+  resolved: ResolvedAuthCookieConfig | null;
+  resolving: Promise<ResolvedAuthCookieConfig> | null;
+}
+
+const authFastMeta = new WeakMap<Auth, FastAuthMeta>();
+const nonKeepableSessions = new WeakSet<NonNullable<SessionRead>>();
+
+function getFastAuthConfig(auth: Auth): ResolvedAuthCookieConfig | Promise<ResolvedAuthCookieConfig> | null {
+  const meta = authFastMeta.get(auth);
+  if (!meta) return null;
+  if (meta.resolved) return meta.resolved;
+  if (!meta.resolving) {
+    meta.resolving = auth.$context.then((ctx) => {
+      const sessionOpts = ctx.options.session as
+        | { disableSessionRefresh?: boolean; deferSessionRefresh?: boolean; cookieCache?: { enabled?: boolean } }
+        | undefined;
+      const cfg: ResolvedAuthCookieConfig = {
+        sessionTokenName: ctx.authCookies.sessionToken.name,
+        dontRememberName: ctx.authCookies.dontRememberToken.name,
+        sessionDataName: ctx.authCookies.sessionData.name,
+        secret: ctx.secret,
+        expiresInMs: ctx.sessionConfig.expiresIn * 1000,
+        updateAgeMs: ctx.sessionConfig.updateAge * 1000,
+        disableSessionRefresh: Boolean(sessionOpts?.disableSessionRefresh),
+        deferSessionRefresh: Boolean(sessionOpts?.deferSessionRefresh),
+        cookieCacheEnabled: sessionOpts?.cookieCache?.enabled === true,
+      };
+      meta.resolved = cfg;
+      return cfg;
+    });
+  }
+  return meta.resolving;
+}
+
+/** Verifies Better Auth's `<token>.<base64-hmac-sha256>` cookie value synchronously with constant-time compare. */
+function verifySignedCookieValue(value: string, secret: string): string | null {
+  const dot = value.lastIndexOf(".");
+  if (dot < 1) return null;
+  const signedValue = value.slice(0, dot);
+  const signature = value.slice(dot + 1);
+  if (signature.length !== 44 || signature.charCodeAt(43) !== 61 /* '=' */) return null;
+  const expected = createHmac("sha256", secret).update(signedValue).digest("base64");
+  if (expected.length !== 44) return null;
+  return timingSafeEqual(Buffer.from(expected, "utf8"), Buffer.from(signature, "utf8")) ? signedValue : null;
+}
+
+function verifySessionCookie(headers: Headers, cfg: ResolvedAuthCookieConfig): { token: string } | "delegate" | null {
+  if (headers.has("authorization") || cfg.cookieCacheEnabled || cfg.deferSessionRefresh) return "delegate";
+  const cookieHeader = headers.get("cookie");
+  if (!cookieHeader) return null;
+  const cookies = parseCookies(cookieHeader);
+  if (cookies.has(cfg.sessionDataName) || cookies.has(cfg.dontRememberName)) return "delegate";
+  const raw = cookies.get(cfg.sessionTokenName);
+  if (!raw) return null;
+  const token = verifySignedCookieValue(raw, cfg.secret);
+  return token ? { token } : null;
+}
+
+/**
+ * Verifies the Better Auth session cookie synchronously (HMAC-SHA256 + `timingSafeEqual`) for callers that query
+ * `sessions` directly (such as cold WebSocket upgrades joining `sessions + users + organization_members`).
+ * Returns `"delegate"` when the caller should fall back to `auth.api.getSession`, or `null` when absent/invalid.
+ */
+export async function extractVerifiedSessionCookie(
+  auth: Auth,
+  headers: Headers,
+): Promise<
+  { token: string; expiresInMs: number; updateAgeMs: number; disableSessionRefresh: boolean } | "delegate" | null
+> {
+  const cfgOrPromise = getFastAuthConfig(auth);
+  if (!cfgOrPromise) return "delegate";
+  const cfg = "then" in cfgOrPromise ? await cfgOrPromise : cfgOrPromise;
+  const verified = verifySessionCookie(headers, cfg);
+  if (verified === "delegate" || verified === null) return verified;
+  return {
+    token: verified.token,
+    expiresInMs: cfg.expiresInMs,
+    updateAgeMs: cfg.updateAgeMs,
+    disableSessionRefresh: cfg.disableSessionRefresh,
+  };
+}
+
+/**
+ * Fast-path session lookup on cache miss: verifies the Better Auth signed cookie with `node:crypto` HMAC-SHA256 and
+ * executes a single `sessions INNER JOIN users` query, delegating to `auth.api.getSession` whenever the session is
+ * expired, due for an `updateAge` refresh, or carries non-standard cookies/headers.
+ */
+async function loadSession(auth: Auth, headers: Headers): Promise<SessionRead> {
+  const meta = authFastMeta.get(auth);
+  const cfgOrPromise = meta ? getFastAuthConfig(auth) : null;
+  if (!meta || !cfgOrPromise) return auth.api.getSession({ headers });
+  const cfg = "then" in cfgOrPromise ? await cfgOrPromise : cfgOrPromise;
+  const verified = verifySessionCookie(headers, cfg);
+  if (verified === "delegate") return auth.api.getSession({ headers });
+  if (verified === null) return null;
+  const [row] = await meta.db
+    .select({
+      session: {
+        id: schema.sessions.id,
+        expiresAt: schema.sessions.expiresAt,
+        token: schema.sessions.token,
+        createdAt: schema.sessions.createdAt,
+        updatedAt: schema.sessions.updatedAt,
+        ipAddress: schema.sessions.ipAddress,
+        userAgent: schema.sessions.userAgent,
+        userId: schema.sessions.userId,
+        activeOrganizationId: schema.sessions.activeOrganizationId,
+      },
+      user: {
+        id: schema.users.id,
+        name: schema.users.name,
+        email: schema.users.email,
+        emailVerified: schema.users.emailVerified,
+        image: schema.users.image,
+        createdAt: schema.users.createdAt,
+        updatedAt: schema.users.updatedAt,
+        locale: schema.users.locale,
+      },
+      blockedAt: schema.users.blockedAt,
+      deletionDueAt: schema.users.deletionDueAt,
+    })
+    .from(schema.sessions)
+    .innerJoin(schema.users, eq(schema.users.id, schema.sessions.userId))
+    .where(eq(schema.sessions.token, verified.token))
+    .limit(1);
+  if (!row) return null;
+  const now = Date.now();
+  const expiresAtMs = row.session.expiresAt.getTime();
+  if (expiresAtMs < now) return auth.api.getSession({ headers });
+  const shouldBeUpdated = expiresAtMs - cfg.expiresInMs + cfg.updateAgeMs <= now;
+  if (shouldBeUpdated && !cfg.disableSessionRefresh) return auth.api.getSession({ headers });
+  const result = { session: row.session, user: row.user } as NonNullable<SessionRead>;
+  if (row.blockedAt || row.deletionDueAt) nonKeepableSessions.add(result);
+  return result;
+}
+
+/** Evicts only the cached session entry (and user, if known) referenced by `headers` without disturbing other tenants. */
+function invalidateAuthSessionCacheForHeaders(auth: Auth, headers: Headers) {
+  const cache = sessionCaches.get(auth);
+  if (!cache) return;
+  const key = sessionCacheKey(headers);
+  if (!key) return;
+  cache.loading.delete(key);
+  const existing = cache.entries.get(key);
+  if (existing) {
+    cache.entries.delete(key);
+    invalidateAuthSessionCache(auth, existing.userId);
+  }
+}
+
 /** Whether a session read may be kept: a live session of an account neither blocked nor waiting for its deletion. */
 function keepable(read: SessionRead, now: number): read is NonNullable<SessionRead> {
   if (!read?.session || !read.user) return false;
+  if (nonKeepableSessions.has(read)) return false;
   const user = read.user as { blockedAt?: unknown; deletionDueAt?: unknown };
   if (user.blockedAt || user.deletionDueAt) return false;
   return new Date(read.session.expiresAt).getTime() > now + SESSION_CACHE_TTL_MS;
@@ -948,7 +1138,7 @@ function keepable(read: SessionRead, now: number): read is NonNullable<SessionRe
  */
 function readSession(auth: Auth, headers: Headers): Promise<SessionRead> {
   const key = cachesEnabled() ? sessionCacheKey(headers) : null;
-  if (!key) return auth.api.getSession({ headers });
+  if (!key) return loadSession(auth, headers);
   const cache = sessionCacheOf(auth);
   const now = Date.now();
   const kept = cache.entries.get(key);
@@ -962,14 +1152,16 @@ function readSession(auth: Auth, headers: Headers): Promise<SessionRead> {
   const inflight = cache.loading.get(key);
   if (inflight && inflight.generation === generation) return inflight.promise;
   const startedSeq = cache.seq;
-  const read = auth.api.getSession({ headers });
+  const read = loadSession(auth, headers);
   const entry = {
     generation,
     promise: read.then(
       (session) => {
-        if (cache.loading.get(key) === entry) cache.loading.delete(key);
+        const stillCurrent = cache.loading.get(key) === entry;
+        if (stillCurrent) cache.loading.delete(key);
         const at = Date.now();
         if (
+          stillCurrent &&
           cache.generation === generation &&
           keepable(session, at) &&
           (cache.userSeq.get(session.user.id) ?? 0) <= startedSeq
@@ -1410,6 +1602,7 @@ export async function replacePassword(auth: Auth, db: Database, userId: string, 
   await context.internalAdapter.updatePassword(userId, await context.password.hash(password));
   await db.delete(schema.sessions).where(and(eq(schema.sessions.userId, userId), ne(schema.sessions.token, keepToken)));
   await revokeUserApps(db, userId);
+  invalidateAuthSessionCache(auth, userId);
 }
 
 /**

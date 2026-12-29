@@ -427,3 +427,70 @@ test("private OpenAPI routes: slug-check, scan, publish authority & hash verific
   expect(unpub.status).toBe(200);
   expect(await unpub.json()).toEqual({ unpublished: true });
 });
+
+test("preview/db/:op enforces live publisher check and avoids loading local_app_versions", async () => {
+  t = await createTestServer({ env: { ALLOW_SIGNUP: "true", APPS_HOSTING: "true" } });
+  const owner = browser(t);
+  await signUp(owner, "la-preview-owner@example.com");
+  const { orgId, channelId, agentId } = await seedOrg(owner);
+  const member = await joinByInvitation(t, owner, orgId, "la-preview-member@example.com");
+  const base = `/api/app/organizations/${orgId}/local-apps`;
+
+  const html = "<!doctype html><h1>Items</h1>";
+  const art = await createArtifact(t.engine.artifacts, { type: "agent", agentId, channelId }, orgId, {
+    title: "Items App",
+    channelId,
+    content: { kind: "html", html, uses: ["state"] },
+  });
+  const manifest = {
+    version: 1,
+    uses: ["state"],
+    collections: [{ name: "items", preset: "shared", fields: { title: "string" } }],
+  };
+  const saved = (await (await owner(base, { json: { artifactId: art.id, manifest } })).json()) as {
+    app: { id: string };
+  };
+  const { report } = (await (await owner(`${base}/${saved.app.id}/scan`, { json: { rev: 1 } })).json()) as {
+    report: { htmlSha256: string };
+  };
+  expect(
+    (
+      await owner(`${base}/${saved.app.id}/publish`, {
+        json: {
+          rev: 1,
+          htmlSha256: report.htmlSha256,
+          slug: "items-preview-app",
+          visibility: "workspace",
+          authPolicy: "required",
+          acknowledgeWarnings: true,
+        },
+      })
+    ).status,
+  ).toBe(200);
+
+  // Non-publisher member can query draft preview, but is refused (403) on live env.
+  expect(
+    (await member(`${base}/${saved.app.id}/preview/db/list`, { json: { collection: "items", env: "draft" } })).status,
+  ).toBe(200);
+  expect(
+    (await member(`${base}/${saved.app.id}/preview/db/list`, { json: { collection: "items", env: "live" } })).status,
+  ).toBe(403);
+
+  // Owner live preview/db/list succeeds without querying local_app_versions.
+  const raw = (t.db as unknown as { $client: { query: (...a: unknown[]) => Promise<unknown> } }).$client;
+  const origQuery = raw.query.bind(raw);
+  const queries: string[] = [];
+  raw.query = async (...args: unknown[]) => {
+    queries.push(String(args[0] ?? ""));
+    return origQuery(...args);
+  };
+  try {
+    const res = await owner(`${base}/${saved.app.id}/preview/db/list`, {
+      json: { collection: "items", env: "live" },
+    });
+    expect(res.status).toBe(200);
+    expect(queries.some((q) => q.includes("local_app_versions"))).toBe(false);
+  } finally {
+    raw.query = origQuery;
+  }
+});

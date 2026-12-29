@@ -1981,12 +1981,13 @@ export function registerMachinePublicRoutes(api: OpenAPIHono, deps: AppDeps) {
     const token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
     const machine = token ? await authenticateMachine(db, token) : null;
     if (!machine) return apiError(c, 401, "machine.unauthorized", "This computer's token is not valid");
-    const logo = await currentOrgLogo({ db, blobs: adapters.platformBlobs }, machine.orgId);
+    const logo = await currentOrgLogo({ db, blobs: adapters.platformBlobs }, machine.orgId, {
+      ifNoneMatch: c.req.header("if-none-match"),
+    });
     if (!logo) return apiError(c, 404, "org.logo_not_found", "The organization has no logo");
     const etag = `"${logo.file}"`;
     const headers = { etag, "cache-control": "private, max-age=300", "x-content-type-options": "nosniff" };
-    const match = c.req.header("if-none-match") ?? "";
-    if (match.split(",").some((tag) => tag.trim().replace(/^W\//, "") === etag)) {
+    if ("notModified" in logo) {
       return new Response(null, { status: 304, headers });
     }
     return new Response(logo.body, {

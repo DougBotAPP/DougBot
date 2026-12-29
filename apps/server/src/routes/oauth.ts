@@ -148,11 +148,11 @@ export function registerAppsRoot(app: OpenAPIHono, deps: AppDeps, options: AppsR
   const sessionPrincipal = async (c: Context) => {
     const row = await authenticateAppBearer(deps.db, c.req.header("authorization"));
     const principal = row ? await appPrincipal(deps.db, row) : null;
-    if (!principal)
+    if (!row || !principal)
       return c.json({ jsonrpc: "2.0", id: null, error: { code: -32010, message: "Authorization required" } }, 401, {
         "www-authenticate": challenge,
       });
-    return principal;
+    return { principal, lastUsedAt: row.grant.lastUsedAt };
   };
 
   // With and without the trailing slash people paste: the resource matching accepts both.
@@ -164,8 +164,9 @@ export function registerAppsRoot(app: OpenAPIHono, deps: AppDeps, options: AppsR
     app.get(path, async (c) => {
       const sessionId = c.req.header("mcp-session-id");
       if (!sessionId || isIntegrationBearer(c.req.header("authorization"))) return notAllowed(c);
-      const principal = await sessionPrincipal(c);
-      if (principal instanceof Response) return principal;
+      const auth = await sessionPrincipal(c);
+      if (auth instanceof Response) return auth;
+      const { principal, lastUsedAt } = auth;
       const limit = await deps.adapters.rateLimiter.consume(`mcp:m:${principal.grantId}`, LIMITS.mcpMinute);
       if (!limit.allowed) {
         const retry = retryInSeconds(limit.resetAt);
@@ -197,7 +198,7 @@ export function registerAppsRoot(app: OpenAPIHono, deps: AppDeps, options: AppsR
         session,
         c.req.raw.signal,
       );
-      await touchGrant(deps.db, principal.grantId);
+      await touchGrant(deps.db, principal.grantId, lastUsedAt);
       return new Response(stream, {
         status: 200,
         headers: {
@@ -212,9 +213,9 @@ export function registerAppsRoot(app: OpenAPIHono, deps: AppDeps, options: AppsR
     app.delete(path, async (c) => {
       const sessionId = c.req.header("mcp-session-id");
       if (!sessionId || isIntegrationBearer(c.req.header("authorization"))) return notAllowed(c);
-      const principal = await sessionPrincipal(c);
-      if (principal instanceof Response) return principal;
-      if (!(await closeMcpSession(deps.db, sessionId, principal))) return noSession(c);
+      const auth = await sessionPrincipal(c);
+      if (auth instanceof Response) return auth;
+      if (!(await closeMcpSession(deps.db, sessionId, auth.principal))) return noSession(c);
       return c.body(null, 204);
     });
     app.post(
@@ -292,23 +293,22 @@ export function registerAppsRoot(app: OpenAPIHono, deps: AppDeps, options: AppsR
             { "www-authenticate": challenge },
           );
         if (!row) return unauthorized();
-        for (const [suffix, rule] of [
-          ["m", LIMITS.mcpMinute],
-          ["d", LIMITS.mcpDay],
-        ] as const) {
-          const r = await deps.adapters.rateLimiter.consume(`mcp:${suffix}:${row.grant.id}`, rule);
-          if (!r.allowed) {
-            const retry = Math.max(1, Math.ceil((r.resetAt.getTime() - Date.now()) / 1000));
-            return c.json(
-              {
-                jsonrpc: "2.0",
-                id,
-                error: { code: -32013, message: "Too many requests", data: { retry_after: retry } },
-              },
-              429,
-              { "retry-after": String(retry) },
-            );
-          }
+        const [minuteLimit, dayLimit] = await Promise.all([
+          deps.adapters.rateLimiter.consume(`mcp:m:${row.grant.id}`, LIMITS.mcpMinute),
+          deps.adapters.rateLimiter.consume(`mcp:d:${row.grant.id}`, LIMITS.mcpDay),
+        ]);
+        const denied = !minuteLimit.allowed ? minuteLimit : !dayLimit.allowed ? dayLimit : null;
+        if (denied) {
+          const retry = Math.max(1, Math.ceil((denied.resetAt.getTime() - Date.now()) / 1000));
+          return c.json(
+            {
+              jsonrpc: "2.0",
+              id,
+              error: { code: -32013, message: "Too many requests", data: { retry_after: retry } },
+            },
+            429,
+            { "retry-after": String(retry) },
+          );
         }
         const principal = await appPrincipal(deps.db, row);
         if (!principal) return unauthorized();
@@ -327,7 +327,7 @@ export function registerAppsRoot(app: OpenAPIHono, deps: AppDeps, options: AppsR
           signal: c.req.raw.signal,
         });
         const res = await serve(request, principal, { session, stream: shape.streams });
-        await touchGrant(deps.db, principal.grantId);
+        await touchGrant(deps.db, principal.grantId, row.grant.lastUsedAt);
         if (shape.streams && (res.headers.get("content-type") ?? "").includes("text/event-stream")) {
           const headers = new Headers(res.headers);
           headers.set("cache-control", "no-cache, no-transform");

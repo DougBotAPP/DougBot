@@ -1,10 +1,11 @@
 import type { Presence, PubSub } from "@dougbot/adapters";
 import { and, type Database, eq, schema } from "@dougbot/db";
 import type * as AppApi from "@dougbot/ui/app-api";
+import { caches } from "./cache";
 import { ValidationError } from "./errors";
 import { publishOrgEvent } from "./events";
 import { rerouteApprovals } from "./notification-producers";
-import { requirePermission } from "./organizations";
+import { getMembership, requirePermission } from "./organizations";
 
 /**
  * A person's status in an organization: what they chose to show (`availability`) and a line they
@@ -109,6 +110,7 @@ export async function setMyStatus(
     .update(schema.organizationMembers)
     .set(set)
     .where(and(eq(schema.organizationMembers.orgId, orgId), eq(schema.organizationMembers.userId, userId)));
+  if (set.availability !== undefined) caches.membership.delete(`${orgId}:${userId}`);
   await publishOrgEvent(deps.pubsub, {
     type: "org.broadcast",
     orgId,
@@ -121,20 +123,33 @@ export async function setMyStatus(
 /**
  * Tells the workspace a person came online or went offline (their first connection opened, their last one
  * closed), so the people lists follow live. Never for a hidden person: the event alone would give them away.
+ * Accepts an optional preloaded `availability` (e.g. from the WebSocket upgrade query) or falls back to cached
+ * `getMembership` to avoid uncached DB queries during reconnect storms.
  */
 export async function announcePresence(
   deps: { db: Database; pubsub?: PubSub },
   orgId: string,
   userId: string,
+  availability?: Availability,
 ): Promise<void> {
-  const [row] = await deps.db
-    .select({ availability: schema.organizationMembers.availability })
-    .from(schema.organizationMembers)
-    .where(and(eq(schema.organizationMembers.orgId, orgId), eq(schema.organizationMembers.userId, userId)));
-  if (!row || row.availability === "hidden") return;
+  let current = availability;
+  if (current === undefined) {
+    const membership = await getMembership(deps.db, userId, orgId);
+    if (!membership) return;
+    current = membership.availability;
+  }
+  if (current === undefined) {
+    const [row] = await deps.db
+      .select({ availability: schema.organizationMembers.availability })
+      .from(schema.organizationMembers)
+      .where(and(eq(schema.organizationMembers.orgId, orgId), eq(schema.organizationMembers.userId, userId)));
+    if (!row) return;
+    current = row.availability;
+  }
+  if (current === "hidden") return;
   await publishOrgEvent(deps.pubsub, { type: "org.broadcast", orgId, event: { type: "member.status", orgId, userId } });
 }
 
 /** Whether `userId` has a connection open in `orgId` now. */
 export const isConnected = async (presence: Presence, orgId: string, userId: string) =>
-  (await presence.online(orgId)).includes(userId);
+  presence.has ? presence.has(orgId, userId) : (await presence.online(orgId)).includes(userId);

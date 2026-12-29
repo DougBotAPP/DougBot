@@ -336,7 +336,7 @@ function waitForMail(pubsub: PubSub, installationId: string, ms: number, signal:
   const done = new Promise<void>((resolve) => {
     let over = false;
     const timer = setTimeout(() => finish(), ms);
-    const unsubscribe = pubsub.subscribe(AGENT_MAIL_RELAY_TOPIC, (event) => {
+    const unsubscribe = pubsub.subscribe(`${AGENT_MAIL_RELAY_TOPIC}:${installationId}`, (event) => {
       if (event.installationId === installationId) finish();
     });
     finish = () => {

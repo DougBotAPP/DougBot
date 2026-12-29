@@ -16,6 +16,7 @@ import {
 import type { Config } from "@dougbot/config";
 import { and, type Database, eq, inArray, isNotNull, isNull, or, schema, sql } from "@dougbot/db";
 import {
+  type Availability,
   activityAudience,
   adminChannelSql,
   announcePresence,
@@ -49,7 +50,7 @@ import {
   taskReaderSql,
   touchLastSeen,
 } from "@dougbot/engine";
-import type { Auth, SessionUser } from "../auth";
+import { type Auth, extractVerifiedSessionCookie, type SessionUser } from "../auth";
 import type { Logger } from "../logger";
 import { allowedOrigins, socketOriginAllowed } from "../routes/app/context";
 import type { WalletRelayVoiceSockets, WalletVoiceSocketData } from "../routes/wallet-relay/voice";
@@ -133,6 +134,8 @@ export interface BrowserSocketData {
   sessionCheckInFlight: Promise<boolean> | null;
   sessionTimer: ReturnType<typeof setInterval> | null;
   orgId: string;
+  /** Preloaded from the upgrade JOIN so `announcePresence` on `open` needs 0 SQL. */
+  availability?: Availability;
   subscriptions: Map<string, Unsubscribe>;
   /** Org and user topic listeners. */
   system: Unsubscribe[];
@@ -250,23 +253,90 @@ export async function personUpgrade(
   origins: Set<string>,
   req: Request,
   orgId: string,
-): Promise<(SessionUser & { sessionToken: string }) | Response> {
+): Promise<(SessionUser & { sessionToken: string; availability?: Availability }) | Response> {
   if (!socketOriginAllowed(origins, req.headers)) {
     return new Response("Cross-origin WebSocket refused", { status: 403 });
   }
   if (!UUID.test(orgId)) return new Response("orgId is required", { status: 400 });
-  // An upgrade is a new long-lived capability: resolve the session against the
-  // database instead of accepting a signed cookie that outlived its DB row.
+  // Fast path for signed cookie upgrades: verify the HMAC cookie synchronously and load session + user + membership
+  // + standing + availability in a single JOIN query (1 SQL instead of 3 SQL on cold reconnects).
+  const verified = await extractVerifiedSessionCookie(deps.auth, req.headers);
+  let needBetterAuth = verified === "delegate";
+  if (verified && verified !== "delegate") {
+    const [row] = await deps.db
+      .select({
+        userId: schema.users.id,
+        name: schema.users.name,
+        email: schema.users.email,
+        image: schema.users.image,
+        blockedAt: schema.users.blockedAt,
+        deletionDueAt: schema.users.deletionDueAt,
+        expiresAt: schema.sessions.expiresAt,
+        memberRole: schema.organizationMembers.role,
+        availability: schema.organizationMembers.availability,
+        orgStanding: schema.organizations.standing,
+        orgStandingReason: schema.organizations.standingReason,
+        orgStandingNotice: schema.organizations.standingNotice,
+        orgDeletionDueAt: schema.organizations.deletionDueAt,
+      })
+      .from(schema.sessions)
+      .innerJoin(schema.users, eq(schema.users.id, schema.sessions.userId))
+      .leftJoin(
+        schema.organizationMembers,
+        and(eq(schema.organizationMembers.userId, schema.users.id), eq(schema.organizationMembers.orgId, orgId)),
+      )
+      .leftJoin(schema.organizations, eq(schema.organizations.id, schema.organizationMembers.orgId))
+      .where(eq(schema.sessions.token, verified.token))
+      .limit(1);
+    if (row) {
+      const now = Date.now();
+      const expiresAtMs = row.expiresAt.getTime();
+      const expired = expiresAtMs < now;
+      const shouldRefresh =
+        !verified.disableSessionRefresh && expiresAtMs - verified.expiresInMs + verified.updateAgeMs <= now;
+      if (expired || shouldRefresh) {
+        needBetterAuth = true;
+      } else {
+        const standing = row.orgStanding
+          ? {
+              state: row.orgStanding,
+              reason: row.orgStandingReason,
+              notice: row.orgStandingNotice ?? "shown",
+              deletionDueAt: row.orgDeletionDueAt,
+            }
+          : undefined;
+        if (
+          !row.memberRole ||
+          row.blockedAt !== null ||
+          row.deletionDueAt !== null ||
+          !standing ||
+          readRefusal(standing)
+        ) {
+          return new Response("Not a member of this organization", { status: 403 });
+        }
+        return {
+          id: row.userId,
+          name: row.name,
+          email: row.email,
+          image: row.image,
+          sessionToken: verified.token,
+          availability: row.availability ?? undefined,
+        };
+      }
+    }
+  }
+  // Fallback (non-cookie, refresh-due, expired cleanup, or one-use `?ticket=`): authoritative Better Auth / ticket check.
   const session =
-    (await deps.auth.api.getSession({ headers: req.headers, query: { disableCookieCache: true } })) ??
-    (await ticketSession(deps, req, orgId));
+    (needBetterAuth
+      ? await deps.auth.api.getSession({ headers: req.headers, query: { disableCookieCache: true } })
+      : null) ?? (await ticketSession(deps, req, orgId));
   if (!session) return new Response("Sign in to continue", { status: 401 });
   const user = session.user as SessionUser;
   const membership = await getMembership(deps.db, user.id, orgId);
   if (!membership || readRefusal(membership.standing)) {
     return new Response("Not a member of this organization", { status: 403 });
   }
-  return { ...user, sessionToken: session.session.token };
+  return { ...user, sessionToken: session.session.token, availability: membership.availability };
 }
 
 /**
@@ -477,7 +547,18 @@ export function createRealtime(deps: RealtimeDeps) {
     };
     if (typeof channelId !== "string" || !UUID.test(channelId)) return;
     const hintOrgId = typeof rawOrgId === "string" && UUID.test(rawOrgId) ? rawOrgId : undefined;
-    if (hintOrgId && !browsersByOrg.has(hintOrgId)) return;
+    const scopeBrowsers = hintOrgId ? browsersByOrg.get(hintOrgId) : browsers;
+    if (!scopeBrowsers || scopeBrowsers.size === 0) return;
+    if (typeof authorUserId === "string") {
+      let hasOther = false;
+      for (const ws of scopeBrowsers) {
+        if (ws.readyState === 1 && ws.data.user.id !== authorUserId) {
+          hasOther = true;
+          break;
+        }
+      }
+      if (!hasOther) return;
+    }
     const thread = typeof threadId === "string" && UUID.test(threadId) ? threadId : null;
     const mentioned = Array.isArray(mentionedUserIds)
       ? mentionedUserIds.filter((id): id is string => typeof id === "string")
@@ -980,7 +1061,7 @@ export function createRealtime(deps: RealtimeDeps) {
       const orgId = new URL(req.url).searchParams.get("orgId") ?? "";
       const user = await personUpgrade(deps, origins, req, orgId);
       if (user instanceof Response) return user;
-      const { sessionToken, ...person } = user;
+      const { sessionToken, availability, ...person } = user;
       const data: BrowserSocketData = {
         kind: "browser",
         connectionId: crypto.randomUUID(),
@@ -991,6 +1072,7 @@ export function createRealtime(deps: RealtimeDeps) {
         sessionCheckInFlight: null,
         sessionTimer: null,
         orgId,
+        availability,
         subscriptions: new Map(),
         system: [],
         pending: new Map(),
@@ -1097,7 +1179,7 @@ export function createRealtime(deps: RealtimeDeps) {
         // Closed while it connected: `close` found nothing to disconnect, so nobody stays online for this socket.
         if (ws.readyState !== 1) return void (await deps.presence.disconnect(orgId, user.id, ws.data.connectionId));
         await touchLastSeenThrottled(orgId, user.id);
-        if (!wasConnected) await announcePresence(deps, orgId, user.id).catch(() => {});
+        if (!wasConnected) await announcePresence(deps, orgId, user.id, ws.data.availability).catch(() => {});
         send(ws, { type: "ready", orgId: ws.data.orgId, userId: ws.data.user.id });
       },
       async message(socket: Bun.ServerWebSocket<SocketData>, raw: string | Buffer): Promise<void> {

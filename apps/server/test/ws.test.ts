@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { channelTopic, listenResumedTopic, orgTopic } from "@dougbot/adapters";
-import { schema } from "@dougbot/db";
+import { eq, schema } from "@dougbot/db";
+import { enableCaches, setUserBlocked } from "@dougbot/engine";
+import { sessionOf } from "../src/auth";
 import { createLogger } from "../src/logger";
 import {
   authorizeSubscription,
@@ -9,6 +11,7 @@ import {
   currentSubscriptions,
   MEMBERSHIP_RECHECK_TICKS,
   parseClientFrame,
+  personUpgrade,
   SESSION_RECHECK_MS,
   type SocketData,
   sessionRecheckPeriod,
@@ -794,4 +797,93 @@ test("an event goes to every socket on its channel, or in its workspace, as the 
   expect(texts[1]).toEqual(texts[0] as string[]);
   expect(texts[2]).toEqual(texts[0] as string[]);
   for (const c of sockets) c.ws.close();
+});
+
+test("cookie session fast path preserves signature, expiry, updateAge refresh, blocked checks and 1-SQL cold WS upgrade", async () => {
+  const owner = browser(t);
+  await signUp(owner, "fastpath@example.com");
+  const { orgId, channelId } = await seedOrg(owner);
+  const meJson = (await (await owner("/api/app/me")).json()) as { user: { id: string } };
+  const cookie = owner.cookie();
+
+  // 1. Valid cookie hits 1-SQL JOIN fast path on cache miss.
+  const raw = (t.db as unknown as { $client: { query: (...a: unknown[]) => Promise<unknown> } }).$client;
+  const origQuery = raw.query.bind(raw);
+  let sqlCalls = 0;
+  raw.query = async (...args: unknown[]) => {
+    sqlCalls++;
+    return origQuery(...args);
+  };
+  try {
+    sqlCalls = 0;
+    const ok = await sessionOf(t.auth, new Headers({ cookie }));
+    expect(ok?.user.id).toBe(meJson.user.id);
+    expect(sqlCalls).toBe(1);
+
+    // 2. Tampered cookie signature rejected with 0 SQL.
+    sqlCalls = 0;
+    const tampered = cookie.replace(/\.([^.;]+)(?=;|$)/, ".AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=");
+    expect(await sessionOf(t.auth, new Headers({ cookie: tampered }))).toBeNull();
+    expect(sqlCalls).toBe(0);
+
+    // 3. Cold WS upgrade (personUpgrade) resolves session + user + membership in 1 SQL.
+    sqlCalls = 0;
+    const upgradedAuth = await personUpgrade(
+      { auth: t.auth, db: t.db },
+      new Set([ORIGIN]),
+      new Request(`${ORIGIN}/api/ws?orgId=${orgId}`, { headers: { origin: ORIGIN, cookie } }),
+      orgId,
+    );
+    expect(upgradedAuth instanceof Response).toBe(false);
+    expect(sqlCalls).toBe(1);
+
+    // Full connect + open runs 1 upgrade JOIN + 1 touchLastSeen (0 extra announcePresence SQL).
+    sqlCalls = 0;
+    const upgraded = connect(wsUrl(orgId), { origin: ORIGIN, cookie });
+    await upgraded.next((f) => f.type === "ready");
+    expect(sqlCalls).toBe(2);
+
+    // 4. Solo author in org skips DB lookup on chat-activity fanout (0 SQL).
+    sqlCalls = 0;
+    await t.adapters.pubsub.publish("chat-activity", {
+      type: "channel.activity",
+      orgId,
+      channelId,
+      authorUserId: meJson.user.id,
+    });
+    await Bun.sleep(20);
+    expect(sqlCalls).toBe(0);
+    upgraded.ws.close();
+  } finally {
+    raw.query = origQuery;
+  }
+
+  // 5. Session past updateAge delegates to Better Auth and refreshes expiresAt in DB.
+  const [before] = await t.db.select().from(schema.sessions).where(eq(schema.sessions.userId, meJson.user.id));
+  const nearRefresh = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000);
+  await t.db.update(schema.sessions).set({ expiresAt: nearRefresh }).where(eq(schema.sessions.id, before!.id));
+  const refreshed = await sessionOf(t.auth, new Headers({ cookie }));
+  expect(refreshed?.user.id).toBe(meJson.user.id);
+  const [after] = await t.db.select().from(schema.sessions).where(eq(schema.sessions.id, before!.id));
+  expect(after!.expiresAt.getTime()).toBeGreaterThan(nearRefresh.getTime());
+
+  // 6. Expired session returns null.
+  await t.db
+    .update(schema.sessions)
+    .set({ expiresAt: new Date(Date.now() - 60_000) })
+    .where(eq(schema.sessions.id, before!.id));
+  expect(await sessionOf(t.auth, new Headers({ cookie }))).toBeNull();
+
+  // 7. Blocked user is rejected even when caches are enabled.
+  await t.db
+    .update(schema.sessions)
+    .set({ expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000) })
+    .where(eq(schema.sessions.id, before!.id));
+  enableCaches(true);
+  try {
+    await setUserBlocked({ db: t.db, pubsub: t.adapters.pubsub }, meJson.user.id, { blocked: true, reason: null });
+    expect((await owner("/api/app/me")).status).toBe(401);
+  } finally {
+    enableCaches(false);
+  }
 });

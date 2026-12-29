@@ -505,4 +505,41 @@ describe("replies back to the app", () => {
     });
     expect(calls).toBe(1);
   });
+
+  test("authenticateIntegrationApp resolves app and channels in 1 SQL and skips last_used_at write within 60s", async () => {
+    f = await setup();
+    const extra = await newChannel("support");
+    const archived = await newChannel("old-support");
+    const { token, app } = await bot([extra.id, archived.id]);
+    await f.db.update(schema.channels).set({ archivedAt: new Date() }).where(eq(schema.channels.id, archived.id));
+
+    // Warm lastUsedAt once (already done in bot()).
+    const raw = (f.db as unknown as { $client: { query: (...a: unknown[]) => Promise<unknown> } }).$client;
+    const origQuery = raw.query.bind(raw);
+    let sqlCalls = 0;
+    raw.query = async (...args: unknown[]) => {
+      sqlCalls++;
+      return origQuery(...args);
+    };
+    try {
+      const p = await authenticateIntegrationApp(f.db, `Bearer ${token}`);
+      expect(sqlCalls).toBe(1);
+      expect(p?.appId).toBe(app.id);
+      expect(p?.channels.has(f.general.id)).toBe(true);
+      expect(p?.channels.has(extra.id)).toBe(true);
+      expect(p?.channels.has(archived.id)).toBe(false);
+
+      // Once lastUsedAt is older than 60s, the touch UPDATE runs again.
+      await f.db
+        .update(schema.integrationApps)
+        .set({ lastUsedAt: new Date(Date.now() - 120_000) })
+        .where(eq(schema.integrationApps.id, app.id));
+      sqlCalls = 0;
+      const refreshed = await authenticateIntegrationApp(f.db, `Bearer ${token}`);
+      expect(refreshed?.appId).toBe(app.id);
+      expect(sqlCalls).toBe(2);
+    } finally {
+      raw.query = origQuery;
+    }
+  });
 });

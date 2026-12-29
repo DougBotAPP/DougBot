@@ -8,7 +8,12 @@ import {
   type MeetingMediaAuthHeaders,
 } from "@dougbot/adapters";
 import { and, eq, gt, gte, isNull, schema, sql } from "@dougbot/db";
-import { formatTransparencyNotice, MEETING_DEFAULT_DISPLAY_NAME, parseMeetingUrl } from "@dougbot/engine";
+import {
+  cachesEnabled,
+  formatTransparencyNotice,
+  MEETING_DEFAULT_DISPLAY_NAME,
+  parseMeetingUrl,
+} from "@dougbot/engine";
 import type { Context } from "hono";
 import { requestLimitIp } from "../../http/client-ip";
 import { relayError, requireOrg, type WalletRelayDeps, type WalletRelayEnv, walletRelayRouter } from "./kit";
@@ -37,6 +42,9 @@ const FORGOTTEN_MS = 11 * 60_000;
 const SERVED_TTL_MS = 60_000;
 const PULL_WAIT_MAX_SEC = 20;
 const MEDIA_ID_RE = /^[A-Za-z0-9_-]{1,80}$/;
+/** Short-TTL bounded cache for active meeting sessions (30fps video/PCM frames hit `mine(c)` every ~33 ms). */
+const MEETING_SESSION_CACHE_TTL_MS = 30_000;
+const MEETING_SESSION_CACHE_MAX = 1024;
 
 export interface WalletRelayMeetingsDeps {
   bridge: MeetingBridge;
@@ -100,27 +108,60 @@ export function walletRelayMeetingsRoutes(deps: WalletRelayDeps) {
   app.use("/meetings/*", requireOrg);
   const { db } = deps;
   type C = Context<WalletRelayEnv>;
+  type MeetingSessionRow = typeof sessions.$inferSelect & { workerUrl: string };
+  const sessionCache = new Map<string, { row: MeetingSessionRow; expiresAt: number }>();
+  const sessionKeyById = new Map<string, string>();
+  const cacheKeyOf = (installationId: string, wallet: string, key: string) => `${installationId}:${wallet}:${key}`;
+  const evictSessionKey = (cacheKey: string) => {
+    const existing = sessionCache.get(cacheKey);
+    if (existing) {
+      sessionCache.delete(cacheKey);
+      if (sessionKeyById.get(existing.row.id) === cacheKey) sessionKeyById.delete(existing.row.id);
+    }
+  };
+  const evictSessionById = (id: string) => {
+    const cacheKey = sessionKeyById.get(id);
+    if (cacheKey) evictSessionKey(cacheKey);
+  };
+  const putSessionCache = (cacheKey: string, row: MeetingSessionRow, now: number) => {
+    if (!sessionCache.has(cacheKey) && sessionCache.size >= MEETING_SESSION_CACHE_MAX) {
+      const oldest = sessionCache.keys().next().value;
+      if (oldest !== undefined) evictSessionKey(oldest);
+    }
+    sessionCache.delete(cacheKey);
+    sessionCache.set(cacheKey, { row, expiresAt: now + MEETING_SESSION_CACHE_TTL_MS });
+    sessionKeyById.set(row.id, cacheKey);
+  };
 
   const mine = async (c: C) => {
+    const installationId = c.get("installation").id;
+    const wallet = c.get("wallet");
+    const key = c.req.param("id") ?? "";
+    const cacheKey = cacheKeyOf(installationId, wallet, key);
+    const useCache = cachesEnabled();
+    if (useCache) {
+      const cached = sessionCache.get(cacheKey);
+      const now = Date.now();
+      if (cached && cached.expiresAt > now) return cached.row;
+      if (cached) evictSessionKey(cacheKey);
+    }
     const [row] = await db
       .select()
       .from(sessions)
-      .where(
-        and(
-          eq(sessions.installationId, c.get("installation").id),
-          eq(sessions.wallet, c.get("wallet")),
-          eq(sessions.key, c.req.param("id") ?? ""),
-        ),
-      );
-    return row?.workerUrl ? { ...row, workerUrl: row.workerUrl } : null;
+      .where(and(eq(sessions.installationId, installationId), eq(sessions.wallet, wallet), eq(sessions.key, key)));
+    const found = row?.workerUrl ? { ...row, workerUrl: row.workerUrl } : null;
+    if (useCache && found && !found.endedAt) putSessionCache(cacheKey, found, Date.now());
+    return found;
   };
   const notFound = (c: C) => relayError(c, 404, "meeting_not_found", "No such meeting");
   const off = (c: C) => relayError(c, 404, "meetings_unavailable", "This relay has no meeting bot");
-  const over = (id: string) =>
-    db
+  const over = async (id: string) => {
+    evictSessionById(id);
+    await db
       .update(sessions)
       .set({ endedAt: new Date() })
       .where(and(eq(sessions.id, id), isNull(sessions.endedAt)));
+  };
 
   app.put("/meetings/sessions/:id", async (c) => {
     const meetings = deps.services?.meetings;
@@ -240,6 +281,7 @@ export function walletRelayMeetingsRoutes(deps: WalletRelayDeps) {
         await meetings.bridge.cleanup(started.workerUrl, id).catch(() => {});
         return notFound(c);
       }
+      evictSessionKey(cacheKeyOf(installation, wallet, key));
       return c.json(
         {
           bootId: started.bootId,
@@ -270,8 +312,11 @@ export function walletRelayMeetingsRoutes(deps: WalletRelayDeps) {
     if (!row) return notFound(c);
     const after = whole(c.req.query("after"), 0, Number.MAX_SAFE_INTEGER, 0);
     const wait = whole(c.req.query("wait"), 0, PULL_WAIT_MAX_SEC, PULL_WAIT_MAX_SEC);
-    if (!row.endedAt && Date.now() - row.pulledAt.getTime() > 30_000)
-      await db.update(sessions).set({ pulledAt: new Date() }).where(eq(sessions.id, row.id));
+    if (!row.endedAt && Date.now() - row.pulledAt.getTime() > 30_000) {
+      const pulledAt = new Date();
+      await db.update(sessions).set({ pulledAt }).where(eq(sessions.id, row.id));
+      row.pulledAt = pulledAt;
+    }
     try {
       const feed = await bridge.pullFeed(row.workerUrl, row.id, after, wait);
       if (MEETING_TERMINAL_STATES.has(feed.state) || feed.events.some((e) => e.kind === "ended" || e.kind === "failed"))
@@ -345,7 +390,9 @@ export function walletRelayMeetingsRoutes(deps: WalletRelayDeps) {
 
   const touchPulled = async (row: { id: string; endedAt: Date | null; pulledAt: Date }) => {
     if (!row.endedAt && Date.now() - row.pulledAt.getTime() > 30_000) {
-      await db.update(sessions).set({ pulledAt: new Date() }).where(eq(sessions.id, row.id));
+      const pulledAt = new Date();
+      await db.update(sessions).set({ pulledAt }).where(eq(sessions.id, row.id));
+      row.pulledAt = pulledAt;
     }
   };
 
@@ -530,17 +577,16 @@ export function walletRelayMeetingsRoutes(deps: WalletRelayDeps) {
   });
 
   app.delete("/meetings/sessions/:id", async (c) => {
+    const installationId = c.get("installation").id;
+    const wallet = c.get("wallet");
+    const key = c.req.param("id");
+    evictSessionKey(cacheKeyOf(installationId, wallet, key));
     const [row] = await db
       .update(sessions)
       .set({ endedAt: sql`coalesce(${sessions.endedAt}, now())` })
-      .where(
-        and(
-          eq(sessions.installationId, c.get("installation").id),
-          eq(sessions.wallet, c.get("wallet")),
-          eq(sessions.key, c.req.param("id")),
-        ),
-      )
+      .where(and(eq(sessions.installationId, installationId), eq(sessions.wallet, wallet), eq(sessions.key, key)))
       .returning();
+    if (row) evictSessionById(row.id);
     if (row?.workerUrl) await deps.services?.meetings?.bridge.cleanup(row.workerUrl, row.id).catch(() => {});
     return c.json({ ok: true }, 200);
   });

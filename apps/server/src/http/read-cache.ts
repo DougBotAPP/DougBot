@@ -95,8 +95,22 @@ const READS_PATH = /^channels\/([^/]+)\/reads$/;
 const ARTIFACT_DETAIL_PATH = /^artifacts\/([0-9a-f-]{36})$/i;
 const CHANNEL_READ_WRITE = /^channels\/([^/]+)\/read$/;
 const SIDEBAR_VIEW_WRITE = /^me\/sidebar\/view$/;
-/** Ephemeral presence ping (`POST …/typing`): mutates zero DB state and must never wipe the org's read cache. */
-const WHATSAPP_TYPING_WRITE = /^whatsapp\/accounts\/[^/]+\/chats\/[^/]+\/typing$/;
+/**
+ * Ephemeral heartbeats, pure read-only POST checks/previews, and media/dictation helpers under an org that mutate zero
+ * cached org/user read state and must never evict the workspace's read cache.
+ */
+const NO_CACHE_EFFECT_ORG_WRITE =
+  /^(?:tab-link|tab-calls\/[^/]+|usage\/sidebar|promise-check|wiki\/resolve|channels\/[^/]+\/links\/check|roles\/[^/]+\/members\/preview|governance\/dlp\/test|dashboards\/[^/]+\/widgets\/test|storage\/test|local-apps\/[^/]+\/preview\/db\/(?:list|get|aggregate)|channels\/[^/]+\/voice\/dictate|whatsapp\/accounts\/[^/]+\/chats\/[^/]+\/(?:typing|voice-text|suggest)|live-voice\/sessions\/[^/]+\/screen|live-rooms\/[^/]+\/screen)$/;
+/**
+ * User-only read receipts & notification preference updates: change only the acting person's unread/inbox views, never
+ * any other member's `/boot`, `/me`, or static workspace lists.
+ */
+const USER_SCOPED_ORG_WRITE =
+  /^(?:notifications\/(?:read-all|done-all|[^/]+\/(?:read|done|snooze))|notification-prefs|threads\/[^/]+\/read|channels\/[^/]+\/threads\/read|whatsapp\/accounts\/[^/]+\/chats\/[^/]+\/read)$/;
+/** Non-mutating client/auth/throttle error responses that leave database state untouched (409 Conflict still invalidates). */
+const NON_MUTATING_ERROR_STATUSES = new Set([400, 401, 403, 404, 405, 413, 415, 422, 429]);
+/** `/api/auth/*` write paths whose successful 2xx response can change public server answers (`firstRun`, `signup`). */
+const AUTH_SIGNUP_PATH = /^\/api\/auth\/(?:sign-up(?:\/|$)|owner-(?:claim|key)$)/;
 /** Never kept, whatever a rule above says: secrets, logins and the exports of a log. */
 const NEVER = /\/(?:vault|secrets?|credentials?)(?:\/|$)|\/audit\/export/;
 
@@ -314,6 +328,7 @@ export function createReadCache(options: ReadCacheOptions) {
   }
 
   const invalidateChannel = (channelId: unknown, orgId: unknown, readsOnly = false) => {
+    if (typeof orgId === "string" && typeof channelId === "string") note(channelId, orgId);
     const resolvedOrg =
       typeof orgId === "string" ? orgId : typeof channelId === "string" ? channelOrgs.get(channelId) : undefined;
     if (resolvedOrg && typeof channelId === "string") {
@@ -438,8 +453,8 @@ export function createReadCache(options: ReadCacheOptions) {
     if (!user) return null;
     const ue = epochOf(userEpochs, user.id);
     const ule = epochOf(userListEpochs, user.id);
-    if (rule.scope === "user" || rule.scope === "public")
-      return `u|${globalEpoch}|${publicEpoch}|${ue}|${ule}|${user.id}|${tail}`;
+    if (rule.scope === "public") return `u|${globalEpoch}|${publicEpoch}|${ue}|${ule}|${user.id}|${tail}`;
+    if (rule.scope === "user") return `u|${globalEpoch}|${ue}|${ule}|${user.id}|${tail}`;
     if (!rule.orgId) return null;
     const oe = epochOf(orgEpochs, rule.orgId);
     if (rule.partKind === "channel" && rule.channelId) {
@@ -624,7 +639,11 @@ export function createReadCache(options: ReadCacheOptions) {
         if (who) invalidateUser(who.id);
         return;
       }
-      if (WHATSAPP_TYPING_WRITE.test(rest)) return;
+      if (NO_CACHE_EFFECT_ORG_WRITE.test(rest)) return;
+      if (USER_SCOPED_ORG_WRITE.test(rest) && who) {
+        invalidateUserLists(who.id);
+        return;
+      }
       if (SIDEBAR_VIEW_WRITE.test(rest) && who) {
         invalidateUser(who.id);
         return;
@@ -634,24 +653,33 @@ export function createReadCache(options: ReadCacheOptions) {
       return;
     }
     if (path.startsWith("/api/auth/")) {
-      // A sign-in, a sign-out, a new password or address: sessions read before it may be gone, and the server's own
-      // answers (`firstRun`, `signup`) may change with a first account.
-      invalidateAuthSessionCache(auth);
-      publicEpoch++;
+      const status = c.res?.status ?? 500;
+      if (status < 200 || status >= 300) return;
+      // Session-cache invalidation is handled once (and scoped by user/cookie) in `auth.ts` (`authHandler` and
+      // `databaseHooks`). Only a successful sign-up / owner-claim changes public answers (`firstRun`, `signup`).
+      if (AUTH_SIGNUP_PATH.test(path)) publicEpoch++;
       if (user) invalidateUser(user.id);
       return;
     }
     if (path.startsWith("/api/app/")) {
       const who = (c.var as { user?: SessionUser }).user ?? user;
-      // Outside a workspace: the account, its sessions, invitations, a new workspace. Rare, so every kept session
-      // goes too (signing another account of the browser out, deleting the account).
-      invalidateAuthSessionCache(auth);
-      if (who) invalidateUser(who.id);
-      else invalidateAllPrivate();
+      // Outside a workspace: the account, its sessions, invitations, a new workspace. Scope to the acting user when
+      // known (`signOutDeviceAccount` / `switchDeviceAccount` invalidate any other browser account they touch).
+      if (who) {
+        invalidateAuthSessionCache(auth, who.id);
+        invalidateUser(who.id);
+      } else {
+        invalidateAuthSessionCache(auth);
+        invalidateAllPrivate();
+      }
       return;
     }
-    // Writes elsewhere under `/api` (integration apps, webhooks): their events say what changed; else the TTL.
-    if (path.startsWith("/api/v1/")) invalidateAllPrivate();
+    // Writes under `/api/v1/*` (integration apps) publish scoped `channel:<id>` and `chat-activity` events via pub/sub;
+    // when pub/sub isn't wired, scope invalidation to the acting integration app's org rather than wiping all tenants.
+    if (path.startsWith("/api/v1/") && !options.pubsub) {
+      const appOrgId = (c.var as { app?: { orgId?: string } }).app?.orgId;
+      if (appOrgId) invalidateOrg(appOrgId);
+    }
   }
 
   const middleware: MiddlewareHandler = async (c, next) => {
@@ -660,13 +688,18 @@ export function createReadCache(options: ReadCacheOptions) {
     if (method !== "GET" && method !== "HEAD") {
       // Who writes, read before the write: a sign-out ends the session it would be read from.
       const user =
-        enabled() && path.startsWith("/api/auth/") && c.req.header("cookie")
+        enabled() && path.startsWith("/api/auth/") && mayHaveSession(c.req.raw.headers)
           ? await sessionUser(auth, c.req.raw.headers).catch(() => null)
           : null;
+      let threw = false;
       try {
         await next();
+      } catch (error) {
+        threw = true;
+        throw error;
       } finally {
-        await afterWrite(c, path, user);
+        const status = threw ? 500 : (c.res?.status ?? 500);
+        if (!NON_MUTATING_ERROR_STATUSES.has(status)) await afterWrite(c, path, user);
       }
       return;
     }

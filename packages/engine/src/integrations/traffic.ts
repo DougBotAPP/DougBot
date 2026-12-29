@@ -167,7 +167,7 @@ export async function postAsApp(deps: TrafficDeps, p: IntegrationPrincipal, inpu
     { startRuns: true },
   );
   const view = messageView(message);
-  await publishMessageCreated(deps.pubsub, view);
+  await publishMessageCreated(deps.pubsub, view, { orgId: p.orgId });
   const answering = [
     ...runs.map((r) => ({ agentId: r.agentId, runId: r.id })),
     ...steered.map((s) => ({ agentId: s.agentId, runId: s.id })),

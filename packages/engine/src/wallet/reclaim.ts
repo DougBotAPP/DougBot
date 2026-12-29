@@ -15,6 +15,7 @@ import {
   schema,
   sql,
 } from "@dougbot/db";
+import { caches } from "../cache";
 import { deriveSecret, randomToken, safeEqual, sha256 } from "../crypto";
 import { outboundFetch, type ResolveHost } from "../net-guard";
 import { isUuid, relayWalletKey, type WalletRelayInstallation, walletKeyId } from "./relay";
@@ -95,6 +96,7 @@ export async function noteWalletRecovery(db: Database, installation: WalletRelay
       claimNextAt: new Date(),
     })
     .where(eq(installations.id, installation.id));
+  caches.walletRelayAuth.delete(installation.id);
 }
 
 export interface ReclaimDeps {
@@ -281,6 +283,7 @@ async function succeed(
     )
     .returning({ id: installations.id });
   if (!marked) return null;
+  caches.walletRelayAuth.delete(from);
   try {
     if (!(await owes(deps.db, from, now))) return await take(deps, from, to);
   } catch (error) {
@@ -291,8 +294,10 @@ async function succeed(
   return null;
 }
 
-const unmark = (db: Database, id: string) =>
-  db.update(installations).set({ succeededBy: null, succeededAt: null }).where(eq(installations.id, id));
+const unmark = async (db: Database, id: string) => {
+  await db.update(installations).set({ succeededBy: null, succeededAt: null }).where(eq(installations.id, id));
+  caches.walletRelayAuth.delete(id);
+};
 
 async function take(deps: ReclaimDeps, from: string, to: WalletRelayInstallation): Promise<ReclaimedCredits> {
   if (!to.firstOrgId) throw new Error("an installation with no workspace has no wallet to receive credits");

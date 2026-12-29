@@ -163,8 +163,10 @@ export function walletRelayAiRoutes(deps: WalletRelayDeps) {
     const wallet = c.get("wallet");
     const id = crypto.randomUUID();
     const maxOut = body.max_tokens as number;
+    // Serialize once and reuse the JSON string for both prompt estimation and the upstream request.
+    const serialized = JSON.stringify(body);
     // The request's bytes bound its prompt, up to the model's window (`estimatedTokens`).
-    const promptEstimate = estimatedTokens(JSON.stringify(body), contextWindowOf(HOUSE_AI_MODEL));
+    const promptEstimate = estimatedTokens(serialized, contextWindowOf(HOUSE_AI_MODEL));
     const price = await houseAiPrice(deps);
     const creditsOf = (t: { input: number; cached: number; output: number }) =>
       (t.input * price.input + t.cached * price.cachedInput + t.output * price.output) / 1_000_000;
@@ -242,7 +244,7 @@ export function walletRelayAiRoutes(deps: WalletRelayDeps) {
       http,
       `${(slot.houseBaseUrl ?? DEEPSEEK_BASE).replace(/\/+$/, "")}/v1/messages${query}`,
       headers,
-      body,
+      serialized,
     );
     // Past the relay's deadline before any header: the provider had the prompt, so it is charged as sent.
     if (upstream === "timeout") {
@@ -320,9 +322,11 @@ export function walletRelayAiRoutes(deps: WalletRelayDeps) {
     const wallet = c.get("wallet");
     const id = crypto.randomUUID();
     const maxOut = body.max_tokens as number;
+    // Serialize once and reuse the JSON string for both prompt estimation and the upstream request.
+    const serialized = JSON.stringify(body);
     // A model this server knows is capped at its window; any other only by the request's own size limit.
     const promptEstimate = estimatedTokens(
-      JSON.stringify(body),
+      serialized,
       isKnownModel(model) ? contextWindowOf(model) : Number.POSITIVE_INFINITY,
     );
     // The most it can cost, at the price above every navigator model's, held while it runs (§6).
@@ -369,7 +373,7 @@ export function walletRelayAiRoutes(deps: WalletRelayDeps) {
         authorization: `Bearer ${providerKey}`,
         ...(mercury ? {} : { "HTTP-Referer": "https://dougbot.app", "X-OpenRouter-Title": "DougBot" }),
       },
-      body,
+      serialized,
     );
     if (upstream === "timeout") {
       life.end(settle(0));
@@ -562,13 +566,13 @@ async function reach(
   http: typeof fetch,
   url: string,
   headers: Record<string, string>,
-  body: Record<string, unknown>,
+  serializedBody: string,
 ): Promise<Response | "timeout" | null> {
   try {
     return await http(url, {
       method: "POST",
       headers,
-      body: JSON.stringify(body),
+      body: serializedBody,
       signal: AbortSignal.timeout(PROVIDER_DEADLINE_MS),
     });
   } catch (error) {

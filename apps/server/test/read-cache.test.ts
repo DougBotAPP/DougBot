@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { enableCaches, setUserBlocked } from "@dougbot/engine";
+import { createIntegrationApp, enableCaches, setUserBlocked } from "@dougbot/engine";
 import { pickEncoding, readCacheRule } from "../src/http/read-cache";
 import { BOOT_PARTS } from "../src/routes/app/boot";
 import { browser, createTestServer, joinByInvitation, seedOrg, signUp, type TestServer } from "./harness";
@@ -317,4 +317,133 @@ test("POST .../whatsapp/.../typing does not invalidate cached org or user reads"
   for (const path of ["/api/app/me", `${org}/channels`, `${org}/agents`, `${org}/boot`]) {
     expect(cacheOf(await owner(path))).toBe("HIT");
   }
+});
+
+test("non-mutating 4xx writes, unrelated tenant auth, and /api/v1 writes never evict unaffected caches", async () => {
+  const ownerA = browser(t);
+  await signUp(ownerA, "tenant-a@example.com");
+  const orgA = await seedOrg(ownerA);
+  const meA = (await (await ownerA("/api/app/me")).json()) as { user: { id: string } };
+
+  const ownerB = browser(t);
+  await signUp(ownerB, "tenant-b@example.com");
+  const orgB = await seedOrg(ownerB);
+
+  const warm = async (b: typeof ownerA, paths: string[]) => {
+    for (const p of paths) {
+      await b(p);
+      expect(cacheOf(await b(p))).toBe("HIT");
+    }
+  };
+  const pathsA = ["/api/app/me", `/api/app/organizations/${orgA.orgId}/boot`];
+  const pathsB = ["/api/app/me", `/api/app/organizations/${orgB.orgId}/boot`];
+
+  // 1. Non-mutating 400 validation error in Org A must not wipe Org A's own cache or Tenant B's.
+  await warm(ownerA, pathsA);
+  await warm(ownerB, pathsB);
+  const bad = await ownerA(`/api/app/organizations/${orgA.orgId}/channels`, { json: { name: "" } });
+  expect(bad.status).toBe(400);
+  for (const p of pathsA) expect(cacheOf(await ownerA(p))).toBe("HIT");
+  for (const p of pathsB) expect(cacheOf(await ownerB(p))).toBe("HIT");
+
+  // 2. Failed login (401) and unrelated Tenant C sign-up (200) must not evict Tenant B's /me or /boot.
+  const failedLogin = await t.app.request("/api/auth/sign-in/email", {
+    method: "POST",
+    headers: { "content-type": "application/json", origin: "http://localhost:3000" },
+    body: JSON.stringify({ email: "nobody@example.com", password: "wrong-password" }),
+  });
+  expect(failedLogin.status).toBeGreaterThanOrEqual(400);
+  for (const p of pathsB) expect(cacheOf(await ownerB(p))).toBe("HIT");
+
+  const tenantC = browser(t);
+  await signUp(tenantC, "tenant-c@example.com");
+  for (const p of pathsB) expect(cacheOf(await ownerB(p))).toBe("HIT");
+
+  // 3. Integration app POST /api/v1/messages in Org A (even on a channel never read/cached yet) invalidates Org A's
+  //    channel messages without evicting Tenant B's /me or /boot.
+  const coldChannel = (await (
+    await ownerA(`/api/app/organizations/${orgA.orgId}/channels`, { json: { name: "cold-v1" } })
+  ).json()) as { id: string };
+  const created = await createIntegrationApp(
+    { db: t.db, keyWrappers: [t.adapters.keyWrapper] },
+    meA.user.id,
+    orgA.orgId,
+    {
+      name: "SupportBot",
+      channels: [
+        { channelId: orgA.channelId, canPost: true },
+        { channelId: coldChannel.id, canPost: true },
+      ],
+    },
+  );
+  const msgPathA = `/api/app/organizations/${orgA.orgId}/channels/${orgA.channelId}/messages`;
+  await warm(ownerA, [msgPathA]);
+  await warm(ownerB, pathsB);
+  const postedCold = await t.app.request("/api/v1/messages", {
+    method: "POST",
+    headers: { authorization: `Bearer ${created.token}`, "content-type": "application/json" },
+    body: JSON.stringify({ channel_id: coldChannel.id, text: "hello cold channel" }),
+  });
+  expect(postedCold.status).toBe(201);
+  for (const p of pathsB) expect(cacheOf(await ownerB(p))).toBe("HIT");
+
+  const posted = await t.app.request("/api/v1/messages", {
+    method: "POST",
+    headers: { authorization: `Bearer ${created.token}`, "content-type": "application/json" },
+    body: JSON.stringify({ channel_id: orgA.channelId, text: "hello from v1" }),
+  });
+  expect(posted.status).toBe(201);
+  expect(cacheOf(await ownerA(msgPathA))).toBe("MISS");
+  for (const p of pathsB) expect(cacheOf(await ownerB(p))).toBe("HIT");
+});
+
+test("ephemeral/read-only org POSTs leave org cache warm and user-scoped writes never evict peer members", async () => {
+  const owner = browser(t);
+  await signUp(owner, "owner-scope@example.com");
+  const { orgId, channelId } = await seedOrg(owner);
+  const peer = await joinByInvitation(t, owner, orgId, "peer-scope@example.com");
+  const org = `/api/app/organizations/${orgId}`;
+  const watched = ["/api/app/me", `${org}/boot`];
+
+  const warmBoth = async () => {
+    for (const p of watched) {
+      await owner(p);
+      expect(cacheOf(await owner(p))).toBe("HIT");
+      await peer(p);
+      expect(cacheOf(await peer(p))).toBe("HIT");
+    }
+  };
+
+  await warmBoth();
+  // Ephemeral & pure read-only POST/PUT/DELETE routes (200/204) must leave both members' caches HIT.
+  expect(
+    (await owner(`${org}/tab-link`, { method: "PUT", json: { linkId: "link_12345678", allowed: true } })).status,
+  ).toBeLessThan(300);
+  expect((await owner(`${org}/tab-link`, { method: "DELETE", json: { linkId: "link_12345678" } })).status).toBeLessThan(
+    300,
+  );
+  expect(
+    (await owner(`${org}/usage/sidebar`, { json: { sections: [{ key: "main", channelIds: [channelId] }] } })).status,
+  ).toBe(200);
+  expect((await owner(`${org}/promise-check`, { json: { day: "2026-12-28", timezone: "UTC" } })).status).toBe(200);
+  for (const p of watched) {
+    expect(cacheOf(await owner(p))).toBe("HIT");
+    expect(cacheOf(await peer(p))).toBe("HIT");
+  }
+
+  // User-scoped org writes (notifications/read-all, threads/read) invalidate the actor's user/boot views, not peer's.
+  expect((await owner(`${org}/notifications/read-all`, { json: {} })).status).toBeLessThan(300);
+  expect(cacheOf(await owner(`${org}/boot`))).toBe("MISS");
+  for (const p of watched) expect(cacheOf(await peer(p))).toBe("HIT");
+
+  await warmBoth();
+  expect(
+    (
+      await owner(`${org}/channels/${channelId}/threads/read`, {
+        json: { ids: [crypto.randomUUID()], through: new Date().toISOString() },
+      })
+    ).status,
+  ).toBe(204);
+  expect(cacheOf(await owner(`${org}/boot`))).toBe("MISS");
+  for (const p of watched) expect(cacheOf(await peer(p))).toBe("HIT");
 });

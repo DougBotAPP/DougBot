@@ -146,6 +146,8 @@ export interface Membership {
   hiddenTools?: WorkspaceTool[];
   /** The workspace has Gestão de projetos on (listMemberships, docs/adr/doug-0228-project-management-switch.md). */
   projectManagement?: boolean;
+  /** What the person chose to show (`organization_members.availability`), loaded by `getMembership` for presence checks. */
+  availability?: typeof organizationMembers.$inferSelect.availability;
 }
 
 /** What opens when the app starts in a workspace (ADR 0108), the person's own. */
@@ -252,6 +254,7 @@ export async function getMembership(
         orgId: organizations.id,
         orgName: organizations.name,
         role: organizationMembers.role,
+        availability: organizationMembers.availability,
         standing: STANDING_COLUMNS,
         ...ROLE_COLUMNS,
       })

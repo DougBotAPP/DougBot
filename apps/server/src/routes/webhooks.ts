@@ -1,4 +1,4 @@
-import { createPublicKey, timingSafeEqual, verify } from "node:crypto";
+import { createPublicKey, type KeyObject, timingSafeEqual, verify } from "node:crypto";
 import {
   AGENT_MAIL_MAX_BYTES,
   AgentMailSignatureError,
@@ -111,23 +111,33 @@ const GOOGLE_JWKS_TTL_MS = 5 * 60_000;
 const GOOGLE_ISSUERS = new Set(["accounts.google.com", "https://accounts.google.com"]);
 
 type GoogleJwk = Record<string, unknown> & { kid?: string };
-let cachedGoogleJwks: { url: string; fetchedAt: number; keys: GoogleJwk[] } | null = null;
+interface CachedGoogleJwkEntry {
+  jwk: GoogleJwk;
+  keyObject?: KeyObject | null;
+}
+let cachedGoogleJwks: { url: string; fetchedAt: number; byKid: Map<string, CachedGoogleJwkEntry> } | null = null;
 
 /** Clears cached Google JWKS entries (intended for tests). */
 export function resetGoogleJwksCache() {
   cachedGoogleJwks = null;
 }
 
-async function fetchGoogleJwks(http: typeof fetch, force = false): Promise<GoogleJwk[]> {
+async function fetchGoogleJwks(http: typeof fetch, force = false): Promise<Map<string, CachedGoogleJwkEntry>> {
   if (!force && cachedGoogleJwks && Date.now() - cachedGoogleJwks.fetchedAt < GOOGLE_JWKS_TTL_MS) {
-    return cachedGoogleJwks.keys;
+    return cachedGoogleJwks.byKid;
   }
   const res = await http(GOOGLE_JWKS_URL, { signal: AbortSignal.timeout(10_000) });
   if (!res.ok) throw new Error(`Google JWKS HTTP ${res.status}`);
   const data = (await res.json()) as { keys?: GoogleJwk[] };
   const keys = Array.isArray(data.keys) ? data.keys : [];
-  cachedGoogleJwks = { url: GOOGLE_JWKS_URL, fetchedAt: Date.now(), keys };
-  return keys;
+  const byKid = new Map<string, CachedGoogleJwkEntry>();
+  for (const jwk of keys) {
+    if (typeof jwk.kid === "string" && !byKid.has(jwk.kid)) {
+      byKid.set(jwk.kid, { jwk });
+    }
+  }
+  cachedGoogleJwks = { url: GOOGLE_JWKS_URL, fetchedAt: Date.now(), byKid };
+  return byKid;
 }
 
 /**
@@ -170,16 +180,28 @@ export async function verifyGooglePubSubJwt(
   if (!options.audience || payload.aud !== options.audience) return null;
 
   const http = options.http ?? fetch;
-  let keys = await fetchGoogleJwks(http).catch(() => [] as GoogleJwk[]);
-  let jwk = keys.find((k) => k.kid === header.kid);
-  if (!jwk) {
-    keys = await fetchGoogleJwks(http, true).catch(() => [] as GoogleJwk[]);
-    jwk = keys.find((k) => k.kid === header.kid);
+  let byKid = await fetchGoogleJwks(http).catch(() => new Map<string, CachedGoogleJwkEntry>());
+  let entry = byKid.get(header.kid);
+  if (!entry) {
+    byKid = await fetchGoogleJwks(http, true).catch(() => new Map<string, CachedGoogleJwkEntry>());
+    entry = byKid.get(header.kid);
   }
-  if (!jwk) return null;
+  if (!entry) return null;
   try {
-    const key = createPublicKey({ key: jwk as never, format: "jwk" });
-    const ok = verify("RSA-SHA256", Buffer.from(`${headerB64}.${payloadB64}`), key, Buffer.from(sigB64, "base64url"));
+    if (entry.keyObject === undefined) {
+      try {
+        entry.keyObject = createPublicKey({ key: entry.jwk as never, format: "jwk" });
+      } catch {
+        entry.keyObject = null;
+      }
+    }
+    if (!entry.keyObject) return null;
+    const ok = verify(
+      "RSA-SHA256",
+      Buffer.from(`${headerB64}.${payloadB64}`),
+      entry.keyObject,
+      Buffer.from(sigB64, "base64url"),
+    );
     return ok ? payload : null;
   } catch {
     return null;
