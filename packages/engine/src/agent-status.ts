@@ -1036,6 +1036,12 @@ export async function loadDelegatorAgentStats(
     let minTurnStartMs: number | null = null;
     let status: DelegatorAgentStats["status"] = wakes.length ? "queued" : "ready";
     const waits = new Set<AgentWaitReason>();
+    let maxActivityMs = lastAtByAgent.get(agentId) ?? null;
+    const bump = (d: Date | null | undefined) => {
+      if (!d) return;
+      const ms = d.getTime();
+      if (maxActivityMs === null || ms > maxActivityMs) maxActivityMs = ms;
+    };
     for (const r of runs) {
       queuedMessages += r.messages;
       if (r.status === "running") {
@@ -1053,20 +1059,13 @@ export async function loadDelegatorAgentStats(
       if (r.outage) waits.add("outage");
       if (r.question || (r.status === "waiting_input" && !r.computer && !r.usage && !r.outage && !r.secret))
         waits.add("input");
-    }
-    if (wakes.some((w) => w.parkReason === "task_limit")) waits.add("task_limit");
-
-    let maxActivityMs = lastAtByAgent.get(agentId) ?? null;
-    const bump = (d: Date | null | undefined) => {
-      if (!d) return;
-      const ms = d.getTime();
-      if (maxActivityMs === null || ms > maxActivityMs) maxActivityMs = ms;
-    };
-    for (const r of runs) {
       bump(r.heartbeatAt);
       bump(r.updatedAt);
     }
-    for (const w of wakes) bump(w.createdAt);
+    for (const w of wakes) {
+      if (w.parkReason === "task_limit") waits.add("task_limit");
+      bump(w.createdAt);
+    }
 
     result.set(agentId, {
       agentId,

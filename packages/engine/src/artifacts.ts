@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import {
   type BlobLocation,
+  type BlobStore,
   type BlobStoreResolver,
   firstWords,
   type GlanceVideo,
@@ -3985,21 +3986,54 @@ export async function restoreArtifact(deps: ArtifactDeps, userId: string, orgId:
   return view(row, true);
 }
 
+const DROP_VERSION_DELETE_CONCURRENCY = 12;
+const DROP_VERSION_DB_BATCH = 500;
+
+function versionBlobKeys(blobKey: string): string[] {
+  const keys = [blobKey, transcriptKey(blobKey), lightKey(blobKey), postKey(blobKey)];
+  for (const w of DESIGN_PREVIEW_WIDTHS) keys.push(previewKey(blobKey, w));
+  for (const s of PICTURE_SIZES) keys.push(pictureKey(blobKey, s));
+  return keys;
+}
+
 /** Removes these versions' blobs and rows (the artifact row stays as a tombstone). */
 async function dropVersions(deps: ArtifactDeps, list: { version: VersionRow; orgId: string }[]) {
+  if (list.length === 0) return 0;
+  const byStore = new Map<string, { orgId: string; storageConfigId: string | null; keys: string[] }>();
   for (const { version: v, orgId } of list) {
-    const store = await deps.blobs.forConfig(orgId, v.storageConfigId).catch(() => null);
-    await store?.delete(v.blobKey).catch(() => undefined);
-    await store?.delete(transcriptKey(v.blobKey)).catch(() => undefined);
-    await store?.delete(lightKey(v.blobKey)).catch(() => undefined);
-    await store?.delete(postKey(v.blobKey)).catch(() => undefined);
-    for (const w of DESIGN_PREVIEW_WIDTHS) {
-      await store?.delete(previewKey(v.blobKey, w)).catch(() => undefined);
+    const storeKey = v.storageConfigId === null ? `${orgId}\0null` : `${orgId}\0id:${v.storageConfigId}`;
+    let group = byStore.get(storeKey);
+    if (!group) {
+      group = { orgId, storageConfigId: v.storageConfigId, keys: [] };
+      byStore.set(storeKey, group);
     }
-    for (const s of PICTURE_SIZES) {
-      await store?.delete(pictureKey(v.blobKey, s)).catch(() => undefined);
-    }
-    await deps.db.delete(artifactVersions).where(eq(artifactVersions.id, v.id));
+    group.keys.push(...versionBlobKeys(v.blobKey));
+  }
+  const deleteTasks: { store: BlobStore; key: string }[] = [];
+  for (const group of byStore.values()) {
+    const store = await deps.blobs.forConfig(group.orgId, group.storageConfigId).catch(() => null);
+    if (!store) continue;
+    for (const key of group.keys) deleteTasks.push({ store, key });
+  }
+  if (deleteTasks.length > 0) {
+    let next = 0;
+    const worker = async () => {
+      for (;;) {
+        const i = next++;
+        if (i >= deleteTasks.length) return;
+        const task = deleteTasks[i];
+        if (task) await task.store.delete(task.key).catch(() => undefined);
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(DROP_VERSION_DELETE_CONCURRENCY, deleteTasks.length) }, worker));
+  }
+  const versionIds = list.map(({ version }) => version.id);
+  for (let i = 0; i < versionIds.length; i += DROP_VERSION_DB_BATCH) {
+    await deps.db
+      .delete(artifactVersions)
+      .where(inArray(artifactVersions.id, versionIds.slice(i, i + DROP_VERSION_DB_BATCH)));
+  }
+  for (const { version: v, orgId } of list) {
     caches.artifactVersions.delete(`${orgId}:${v.artifactId}:${v.version}`);
   }
   return list.length;

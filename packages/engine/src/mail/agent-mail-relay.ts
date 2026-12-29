@@ -293,10 +293,29 @@ export async function claimRelayAddress(
   }
 }
 
+const RELAY_BLOB_DELETE_CONCURRENCY = 8;
+
+async function deleteBlobsConcurrent(blobs: BlobStore, keys: readonly string[]) {
+  if (keys.length === 0) return;
+  let next = 0;
+  const worker = async () => {
+    for (;;) {
+      const i = next++;
+      if (i >= keys.length) return;
+      const key = keys[i];
+      if (key) await blobs.delete(key).catch(() => {});
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(RELAY_BLOB_DELETE_CONCURRENCY, keys.length) }, worker));
+}
+
 /** Deletes inbox rows and their blobs. */
 async function dropInbox(db: Database, blobs: BlobStore, rows: { id: string; rawKey: string }[]) {
   if (rows.length === 0) return;
-  for (const r of rows) await blobs.delete(r.rawKey).catch(() => {});
+  await deleteBlobsConcurrent(
+    blobs,
+    rows.map((r) => r.rawKey),
+  );
   await db.delete(relayInbox).where(
     inArray(
       relayInbox.id,
@@ -548,7 +567,10 @@ export async function ackRelayInbox(
     .set({ ackedAt: now })
     .where(and(eq(relayInbox.installationId, installation.id), inArray(relayInbox.id, ids), isNull(relayInbox.ackedAt)))
     .returning({ rawKey: relayInbox.rawKey });
-  for (const t of taken) await deps.blobs.delete(t.rawKey).catch(() => {});
+  await deleteBlobsConcurrent(
+    deps.blobs,
+    taken.map((t) => t.rawKey),
+  );
   return taken.length;
 }
 

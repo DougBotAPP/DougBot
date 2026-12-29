@@ -436,9 +436,34 @@ const extensionOf = (name: string) => {
 export const portalNoteKey = (orgId: string, id: string, name = "") =>
   `orgs/${orgId}/portal/notes/${id}${extensionOf(name)}`;
 
+const PORTAL_BLOB_CONCURRENCY = 8;
+
+async function runConcurrent<T>(items: readonly T[], limit: number, fn: (item: T) => Promise<void>): Promise<void> {
+  if (items.length === 0) return;
+  let next = 0;
+  let firstError: unknown;
+  let hasError = false;
+  const worker = async () => {
+    while (!hasError) {
+      const i = next++;
+      if (i >= items.length) return;
+      try {
+        await fn(items[i] as T);
+      } catch (error) {
+        if (!hasError) {
+          hasError = true;
+          firstError = error;
+        }
+        return;
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  if (hasError) throw firstError;
+}
+
 async function keepAttachments(blobs: BlobStore, orgId: string, files: ClientFile[]) {
-  const kept: PortalNoteAttachment[] = [];
-  for (const file of files) {
+  const prepared = files.map((file) => {
     const contentType = file.contentType.split(";")[0]?.trim().toLowerCase() ?? "";
     if (!ATTACHMENT_TYPE.test(contentType) || !looksLike(file.bytes, contentType)) {
       throw new ValidationError(`"${file.name}": this kind of file isn't taken`, "portal.bad_file");
@@ -449,10 +474,15 @@ async function keepAttachments(blobs: BlobStore, orgId: string, files: ClientFil
     const id = Bun.randomUUIDv7();
     const name = file.name.replace(/[\\/\r\n\t]/g, "_").slice(0, 160) || "file";
     const key = portalNoteKey(orgId, id, name);
-    await blobs.put(key, file.bytes, { contentType });
-    kept.push({ id, name, contentType, size: file.bytes.byteLength, key });
-  }
-  return kept;
+    return {
+      bytes: file.bytes,
+      attachment: { id, name, contentType, size: file.bytes.byteLength, key } satisfies PortalNoteAttachment,
+    };
+  });
+  await runConcurrent(prepared, PORTAL_BLOB_CONCURRENCY, ({ bytes, attachment }) =>
+    blobs.put(attachment.key, bytes, { contentType: attachment.contentType }),
+  );
+  return prepared.map((item) => item.attachment);
 }
 
 export interface ClientMarkInput {
@@ -613,9 +643,8 @@ export async function removeClientMark(deps: { db: Database; blobs: BlobStore },
     )
     .returning();
   if (!gone) throw new ConflictError("This change was already sent", "portal.mark_sent");
-  for (const key of [gone.voice?.key, ...gone.attachments.map((a) => a.key)]) {
-    if (key) await deps.blobs.delete(key).catch(() => undefined);
-  }
+  const keys = [gone.voice?.key, ...gone.attachments.map((a) => a.key)].filter((key): key is string => Boolean(key));
+  await runConcurrent(keys, PORTAL_BLOB_CONCURRENCY, (key) => deps.blobs.delete(key).catch(() => undefined));
 }
 
 /**
