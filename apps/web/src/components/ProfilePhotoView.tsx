@@ -55,6 +55,7 @@ export function PersonAvatar({
             src={imageUrl}
             alt=""
             loading="lazy"
+            decoding="async"
             onLoad={onAvatarLoad}
             onError={() => setPhotoFailed(true)}
           />
@@ -104,7 +105,8 @@ export function OrgMark({
   size?: number;
   className?: string;
 }) {
-  if (logo) return <img className={cx("org-mark", className)} src={logo} alt="" width={size} height={size} />;
+  if (logo)
+    return <img className={cx("org-mark", className)} src={logo} alt="" width={size} height={size} decoding="async" />;
   if (name)
     return (
       <span

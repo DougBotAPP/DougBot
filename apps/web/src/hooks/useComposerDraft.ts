@@ -1,6 +1,9 @@
 import {
+  ATTACHMENT_TTL_MS,
   type ComposerDraft,
+  DRAFT_TTL_MS,
   type DraftAttachment,
+  type DraftBook,
   readDraftBook,
   withDraft,
   withDraftAttachments,
@@ -13,20 +16,112 @@ export { forgetComposerDrafts, withComposerDraftsSignOut } from "@/lib/composer-
 
 /** How long typing settles before the text is written down (the last change is also written when leaving). */
 const SAVE_DELAY_MS = 400;
+const EMPTY_BOOK: DraftBook = {};
+const MAX_CACHED_BOOKS = 8;
+
+interface CachedBook {
+  raw: string | null;
+  book: DraftBook;
+  earliestExpiry: number;
+  parsedAt: number;
+}
+
+const bookCache = new Map<string, CachedBook>();
+let storageListenerInstalled = false;
 
 const bookKey = (userId: string) => `${STORAGE_KEYS.composerDrafts}.${userId}`;
 
+function ensureStorageInvalidation() {
+  if (storageListenerInstalled || typeof window === "undefined") return;
+  storageListenerInstalled = true;
+  const prefix = `${STORAGE_KEYS.composerDrafts}.`;
+  window.addEventListener("storage", (event: StorageEvent) => {
+    if (event.key === null) bookCache.clear();
+    else if (event.key.startsWith(prefix)) bookCache.delete(event.key);
+  });
+}
+
+function isEmptyBook(book: DraftBook): boolean {
+  for (const _ in book) return false;
+  return true;
+}
+
+function earliestExpiryOf(book: DraftBook): number {
+  let earliest = Number.POSITIVE_INFINITY;
+  for (const key in book) {
+    const item = book[key];
+    if (!item) continue;
+    if (item.text !== "") {
+      const textExpiry = item.at + DRAFT_TTL_MS;
+      if (textExpiry < earliest) earliest = textExpiry;
+    }
+    if (item.attachments) {
+      for (const file of item.attachments) {
+        const fileExpiry = file.at + ATTACHMENT_TTL_MS;
+        if (fileExpiry < earliest) earliest = fileExpiry;
+      }
+    }
+  }
+  return earliest;
+}
+
+function cacheBook(name: string, entry: CachedBook) {
+  if (!bookCache.has(name) && bookCache.size >= MAX_CACHED_BOOKS) {
+    const oldest = bookCache.keys().next().value;
+    if (oldest !== undefined) bookCache.delete(oldest);
+  }
+  bookCache.set(name, entry);
+}
+
+/**
+ * Reads and caches the parsed book keyed by its raw serialized value and earliest TTL expiry.
+ * Comparing against the current raw string guarantees immediate invalidation on sign-out,
+ * cross-tab updates, or direct storage clears without re-parsing unchanged books.
+ */
+function readCachedBook(name: string, now: number): { raw: string | null; book: DraftBook } {
+  ensureStorageInvalidation();
+  const raw = storage.get(name);
+  const cached = bookCache.get(name);
+  if (cached && cached.raw === raw && now >= cached.parsedAt && now <= cached.earliestExpiry) {
+    return { raw, book: cached.book };
+  }
+  if (!raw) {
+    cacheBook(name, { raw: null, book: EMPTY_BOOK, earliestExpiry: Number.POSITIVE_INFINITY, parsedAt: now });
+    return { raw: null, book: EMPTY_BOOK };
+  }
+  const book = readDraftBook(raw, now);
+  cacheBook(name, { raw, book, earliestExpiry: earliestExpiryOf(book), parsedAt: now });
+  return { raw, book };
+}
+
+function persistBook(name: string, prevRaw: string | null, next: DraftBook, now: number) {
+  if (isEmptyBook(next)) {
+    if (prevRaw !== null) storage.remove(name);
+    cacheBook(name, { raw: null, book: EMPTY_BOOK, earliestExpiry: Number.POSITIVE_INFINITY, parsedAt: now });
+    return;
+  }
+  const serialized = JSON.stringify(next);
+  if (serialized === prevRaw) return;
+  storage.set(name, serialized);
+  cacheBook(name, { raw: serialized, book: next, earliestExpiry: earliestExpiryOf(next), parsedAt: now });
+}
+
 /** The text this person left unsent in a conversation, from this browser's storage. */
 export function readComposerDraft(userId: string, key: string): ComposerDraft | undefined {
-  return readDraftBook(storage.get(bookKey(userId)), Date.now())[key];
+  return readCachedBook(bookKey(userId), Date.now()).book[key];
 }
 
 /** Writes (or, blank, removes) one entry of this person's book of unsent texts. */
 export function writeComposerDraft(userId: string, key: string, text: string) {
   const name = bookKey(userId);
-  const next = withDraft(readDraftBook(storage.get(name), Date.now()), key, text, Date.now());
-  if (Object.keys(next).length === 0) storage.remove(name);
-  else storage.set(name, JSON.stringify(next));
+  const now = Date.now();
+  const { raw, book } = readCachedBook(name, now);
+  const existing = book[key];
+  const blank = text.trim() === "";
+  if (blank && !existing) return;
+  if (existing && (blank ? existing.text === "" : existing.text === text) && raw !== null) return;
+  const next = withDraft(book, key, text, now);
+  persistBook(name, raw, next, now);
 }
 
 /** The files left attached and unsent in a conversation (in the Drive already), for a day. */
@@ -37,11 +132,11 @@ export function readDraftAttachments(userId: string, key: string): DraftAttachme
 /** Writes this conversation's unsent files (none: removed, the text stays). */
 export function writeDraftAttachments(userId: string, key: string, files: Omit<DraftAttachment, "at">[]) {
   const name = bookKey(userId);
-  const book = readDraftBook(storage.get(name), Date.now());
-  const next = withDraftAttachments(book, key, files, Date.now());
+  const now = Date.now();
+  const { raw, book } = readCachedBook(name, now);
+  const next = withDraftAttachments(book, key, files, now);
   if (next === book) return;
-  if (Object.keys(next).length === 0) storage.remove(name);
-  else storage.set(name, JSON.stringify(next));
+  persistBook(name, raw, next, now);
 }
 
 /**

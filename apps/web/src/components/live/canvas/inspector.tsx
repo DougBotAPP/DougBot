@@ -63,7 +63,13 @@ export function ImageInspector({
             onClick={onOpen}
             style={shape.nw && shape.nh ? { aspectRatio: `${shape.nw} / ${shape.nh}` } : undefined}
           >
-            <img src={assetUrl(shape.asset)} alt={shape.alt ?? gen?.prompt ?? ""} draggable={false} />
+            <img
+              src={assetUrl(shape.asset)}
+              alt={shape.alt ?? gen?.prompt ?? ""}
+              loading="lazy"
+              decoding="async"
+              draggable={false}
+            />
           </button>
         )}
         {gen ? (
@@ -94,7 +100,7 @@ export function ImageInspector({
                 <dt>{t("live.canvas.inspector.references")}</dt>
                 <dd className="cnv-insp__refs">
                   {gen.from.map((asset) => (
-                    <img key={asset} src={assetUrl(asset)} alt="" />
+                    <img key={asset} src={assetUrl(asset)} alt="" loading="lazy" decoding="async" />
                   ))}
                 </dd>
               </>

@@ -3,7 +3,7 @@ import { dougCentralCounts } from "@dougbot/client/lib/doug-central-view";
 import { errorText } from "@dougbot/client/lib/errors";
 import { Button, Dialog, DialogBody, DialogFooter, DougTileLogo, Icon } from "@dougbot/ui";
 import { useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useToast } from "@/lib/toast";
 import "./entry.css";
@@ -11,13 +11,31 @@ import "./entry.css";
 /** Closed with × or Esc: not asked again in this tab, but not a "no" either (only "Agora não" is). */
 const SKIPPED_KEY = "dougbot:doug-central-offer-skipped";
 
-const skippedThisSession = () => {
+/** Cached dismissal for this tab, reset automatically whenever `sessionStorage` is empty or cleared. */
+let skippedInTab = false;
+
+function skippedThisSession(): boolean {
   try {
-    return sessionStorage.getItem(SKIPPED_KEY) === "1";
+    if (sessionStorage.length === 0) {
+      skippedInTab = false;
+      return false;
+    }
+    if (skippedInTab) return true;
+    const skipped = sessionStorage.getItem(SKIPPED_KEY) === "1";
+    if (skipped) skippedInTab = true;
+    return skipped;
   } catch {
     return false;
   }
-};
+}
+
+function markOfferSkipped(): void {
+  try {
+    if (skippedInTab && sessionStorage.length > 0) return;
+    sessionStorage.setItem(SKIPPED_KEY, "1");
+    skippedInTab = true;
+  } catch {}
+}
 
 /**
  * The offer (docs/adr/doug-0212-doug-central.md §8): once the person works in two or more workspaces, their Dougs side
@@ -39,9 +57,12 @@ export function DougCentralOffer({
   const prefs = useUpdateDougCentralPrefs();
   const navigate = useNavigate();
   const toast = useToast();
-  const counts = dougCentralCounts(overview.data);
-  const working = overview.data?.workspaces.reduce((n, w) => n + w.activity.working, 0) ?? 0;
-  const colors = (overview.data?.workspaces ?? []).slice(0, 6);
+  const counts = useMemo(() => dougCentralCounts(overview.data), [overview.data]);
+  const working = useMemo(
+    () => overview.data?.workspaces.reduce((n, w) => n + w.activity.working, 0) ?? 0,
+    [overview.data],
+  );
+  const colors = useMemo(() => (overview.data?.workspaces ?? []).slice(0, 6), [overview.data]);
   const answer = (patch: { enabled: true } | { offerDismissed: true }) =>
     prefs.mutate(patch, {
       onSuccess: () => {
@@ -101,9 +122,7 @@ export function DougCentralOffer({
       open
       onOpenChange={(open) => {
         if (open) return;
-        try {
-          sessionStorage.setItem(SKIPPED_KEY, "1");
-        } catch {}
+        markOfferSkipped();
         onClose?.();
       }}
       title={t("dougCentral.offer.title")}

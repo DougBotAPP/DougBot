@@ -22,7 +22,7 @@ export const IgGlyph = ({ d }: { d: string }) => (
 export function IgAvatar({ name, logo }: { name: string; logo?: string | null | undefined }) {
   return (
     <span className="ig-avatar" aria-hidden>
-      {logo ? <img src={logo} alt="" /> : igInitials(name)}
+      {logo ? <img src={logo} alt="" loading="lazy" decoding="async" /> : igInitials(name)}
     </span>
   );
 }

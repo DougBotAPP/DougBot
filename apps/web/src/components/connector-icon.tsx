@@ -39,7 +39,7 @@ export function ConnectorIcon({
   if (own && own !== failed) {
     return (
       <span className={`${cls} connector-icon--brand`} aria-hidden="true">
-        <img className="connector-icon__img" src={own} alt="" onError={() => setFailed(own)} />
+        <img className="connector-icon__img" src={own} alt="" decoding="async" onError={() => setFailed(own)} />
       </span>
     );
   }

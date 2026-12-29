@@ -15,7 +15,7 @@ import {
   Input,
   List,
 } from "@dougbot/ui";
-import { useId, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { ConnectorIcon } from "@/components/connector-icon";
@@ -46,14 +46,20 @@ export function OperationDialog({
   const install = useInstallMarketplaceOperation(org.id);
   const catalog = useCatalog();
   // Only what this server knows, by name and logo: an id never reaches a person.
-  const apps = operation.connectors.flatMap((cid) => catalog.data?.connectors.find((c) => c.id === cid) ?? []);
+  const apps = useMemo(() => {
+    const connectors = catalog.data?.connectors;
+    if (!connectors || operation.connectors.length === 0) return [];
+    const byId = new Map<string, (typeof connectors)[number]>();
+    for (const c of connectors) if (!byId.has(c.id)) byId.set(c.id, c);
+    return operation.connectors.flatMap((cid) => byId.get(cid) ?? []);
+  }, [catalog.data?.connectors, operation.connectors]);
   const id = useId();
   const initialProject = operation.guide ? operation.name : "";
   const [project, setProject] = useState(initialProject);
   const existingLead = project.trim() === initialProject ? operation.installedLeadId : undefined;
   const [startNow, setStartNow] = useState(false);
-  const faces = operationFaces(operation);
-  const lead = operation.members.find((m) => m.lead) ?? operation.members[0];
+  const faces = useMemo(() => operationFaces(operation), [operation]);
+  const lead = useMemo(() => operation.members.find((m) => m.lead) ?? operation.members[0], [operation.members]);
   const close = () => {
     if (!install.isPending) onClose();
   };
@@ -213,24 +219,38 @@ export function OperationDialog({
   );
 }
 
+function readChecklistItem(storageKey: string, line: string): boolean {
+  try {
+    if (localStorage.length === 0) return false;
+    return localStorage.getItem(storageKey) === line;
+  } catch {
+    return false;
+  }
+}
+
+function writeChecklistItem(storageKey: string, line: string, on: boolean): void {
+  try {
+    const current = localStorage.length === 0 ? null : localStorage.getItem(storageKey);
+    if (on) {
+      if (current === line) return;
+      localStorage.setItem(storageKey, line);
+    } else {
+      if (current === null) return;
+      localStorage.removeItem(storageKey);
+    }
+  } catch {
+    /* Storage unavailable, keep the current dialog usable. */
+  }
+}
+
 /** A personal checklist on this device. Checking an item never grants access to the app. */
 function IntegrationCheck({ storageKey, line }: { storageKey: string; line: string }) {
   const id = useId();
-  const [checked, setChecked] = useState(() => {
-    try {
-      return localStorage.getItem(storageKey) === line;
-    } catch {
-      return false;
-    }
-  });
+  const [checked, setChecked] = useState(() => readChecklistItem(storageKey, line));
   const toggle = (on: boolean) => {
+    if (on === checked) return;
     setChecked(on);
-    try {
-      if (on) localStorage.setItem(storageKey, line);
-      else localStorage.removeItem(storageKey);
-    } catch {
-      /* Storage unavailable, keep the current dialog usable. */
-    }
+    writeChecklistItem(storageKey, line, on);
   };
   return (
     <span className="mp-check">
