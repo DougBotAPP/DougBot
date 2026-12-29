@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import { bigint, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import { artifacts } from "./storage";
 import { organizations } from "./tenancy";
@@ -109,5 +110,11 @@ export const liveAssets = pgTable(
     runId: uuid(),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [primaryKey({ columns: [t.artifactId, t.id] }), index().on(t.orgId)],
+  (t) => [
+    primaryKey({ columns: [t.artifactId, t.id] }),
+    index().on(t.orgId),
+    // Daily platform-storage upload sum; `INCLUDE ("size")` is added in `EXTRA_COLUMNS` for index-only scans.
+    index("live_assets_org_platform_created_idx").on(t.orgId, t.createdAt).where(sql`${t.storageConfigId} IS NULL`),
+    index("live_assets_artifact_sha256_size_idx").on(t.artifactId, t.sha256, t.size),
+  ],
 );

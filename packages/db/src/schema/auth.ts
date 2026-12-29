@@ -106,5 +106,8 @@ export const verifications = pgTable(
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index().on(t.identifier)],
+  (t) => [
+    index().on(t.identifier),
+    index("verifications_identifier_pattern_expires_index").on(t.identifier.op("text_pattern_ops"), t.expiresAt),
+  ],
 );

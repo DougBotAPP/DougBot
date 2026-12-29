@@ -27,7 +27,10 @@ export const houseAiUses = pgTable(
     chargedAt: timestamp({ withTimezone: true }),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index().on(t.orgId, t.createdAt)],
+  (t) => [
+    index().on(t.orgId, t.createdAt),
+    index("house_ai_uses_owed_index").on(t.createdAt).where(sql`${t.chargedAt} IS NULL`),
+  ],
 );
 
 /**

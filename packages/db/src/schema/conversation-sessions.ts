@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import { index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { users } from "./auth";
 import { organizations } from "./tenancy";
@@ -112,5 +113,11 @@ export const sessionSummaries = pgTable(
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [uniqueIndex().on(t.closedBy), index().on(t.orgId, t.channelId, t.untilAt)],
+  (t) => [
+    uniqueIndex().on(t.closedBy),
+    index().on(t.orgId, t.channelId, t.untilAt),
+    index("session_summaries_org_channel_done_until_idx")
+      .on(t.orgId, t.channelId, t.untilAt)
+      .where(sql`${t.status} = 'done'`),
+  ],
 );

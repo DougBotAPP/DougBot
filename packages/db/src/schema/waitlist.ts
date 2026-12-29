@@ -1,4 +1,5 @@
-import { integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import { index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 /**
  * People waiting for access (the landing page has no sign-up, only this
@@ -31,6 +32,7 @@ export const waitlistEntries = pgTable(
   (t) => [
     uniqueIndex("waitlist_entries_email").on(t.email),
     uniqueIndex("waitlist_entries_confirm_token").on(t.confirmTokenHash),
+    index("waitlist_entries_confirmed_created_id_idx").on(t.createdAt, t.id).where(sql`${t.confirmedAt} IS NOT NULL`),
   ],
 );
 
