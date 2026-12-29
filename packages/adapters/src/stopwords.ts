@@ -30,9 +30,76 @@ without would yes yet you your yours yourself yourselves
 
 export const STOPWORDS: ReadonlySet<string> = new Set(`${PT} ${EN}`.split(/\s+/).filter(Boolean));
 
+const WORD_RE = /[\p{L}\p{N}]{3,}/gu;
+// Code points that can join a word or affect contextual lowercasing (Greek final sigma).
+const SPLIT_BLOCKER_RE = /[\p{L}\p{N}\p{Cased}\p{Case_Ignorable}]/u;
+
 /** The distinct words of 3+ letters or digits in `text`, lowercased, without stopwords, at most `max`. */
 export function contentWords(text: string, max = 30): string[] {
-  return [...new Set(text.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? [])]
-    .filter((w) => !STOPWORDS.has(w))
-    .slice(0, max);
+  if (!(max > 0) || text.length < 3) return [];
+  const limit = Number.isFinite(max) ? Math.floor(max) : Number.POSITIVE_INFINITY;
+  if (limit <= 0) return [];
+
+  const seen = new Set<string>();
+  const out: string[] = [];
+  const len = text.length;
+  let pos = 0;
+  let chunkSize = Number.isFinite(limit) ? Math.max(512, limit * 24) : len;
+
+  while (pos < len) {
+    let end = pos + chunkSize < len ? pos + chunkSize : len;
+    if (end < len) {
+      // Never start scanning on the low surrogate of a surrogate pair (e.g. astral letters).
+      const lead = text.charCodeAt(end);
+      if (lead >= 0xdc00 && lead <= 0xdfff && end > pos) {
+        const prev = text.charCodeAt(end - 1);
+        if (prev >= 0xd800 && prev <= 0xdbff) end--;
+      }
+      // Advance to a non-word, non-cased, non-case-ignorable boundary so chunk lowercasing matches full-string lowercasing.
+      while (end < len) {
+        const cp = text.codePointAt(end);
+        if (cp === undefined) break;
+        if (cp < 128) {
+          end++;
+          if (
+            !(
+              (cp >= 97 && cp <= 122) ||
+              (cp >= 65 && cp <= 90) ||
+              (cp >= 48 && cp <= 57) ||
+              cp === 39 ||
+              cp === 46 ||
+              cp === 58 ||
+              cp === 94 ||
+              cp === 96
+            )
+          ) {
+            break;
+          }
+        } else {
+          const step = cp > 0xffff ? 2 : 1;
+          const ch = text.slice(end, end + step);
+          end += step;
+          if (!SPLIT_BLOCKER_RE.test(ch)) break;
+        }
+      }
+    }
+    const slice = pos === 0 && end === len ? text : text.slice(pos, end);
+    const matches = slice.toLowerCase().match(WORD_RE);
+    if (matches) {
+      for (let i = 0; i < matches.length; i++) {
+        const word = matches[i];
+        if (word !== undefined && !seen.has(word)) {
+          seen.add(word);
+          if (!STOPWORDS.has(word)) {
+            out.push(word);
+            if (out.length >= limit) return out;
+          }
+        }
+      }
+    }
+    pos = end;
+    chunkSize = Math.min(chunkSize * 2, len - pos);
+  }
+
+  return out;
 }

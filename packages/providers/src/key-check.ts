@@ -20,7 +20,20 @@ export function keyRefusalOf(error: Pick<ProviderError, "status" | "message">): 
 }
 
 /** The provider's own words in a failure the adapters shaped as `what (status code): words`. */
-export const keyFailureWords = (message: string) => /\): (.+)$/.exec(message)?.[1] ?? "";
+export function keyFailureWords(message: string): string {
+  // Linear-time equivalent of `/\): (.+)$/`: in ECMAScript without `/s`, `.` excludes LineTerminator
+  // (\n, \r, \u2028, \u2029), so any match must lie on the final line after the last LineTerminator.
+  const lineStart =
+    Math.max(
+      message.lastIndexOf("\n"),
+      message.lastIndexOf("\r"),
+      message.lastIndexOf("\u2028"),
+      message.lastIndexOf("\u2029"),
+    ) + 1;
+  const at = message.indexOf("): ", lineStart);
+  if (at === -1 || at + 3 >= message.length) return "";
+  return message.slice(at + 3);
+}
 
 /**
  * What a workspace endpoint's own model checks say of its key (`options.endpoint.models[].check`, ADR 0146): `ok` once
