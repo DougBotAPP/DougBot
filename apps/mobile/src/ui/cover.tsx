@@ -1,5 +1,5 @@
 import { LinearGradient } from "expo-linear-gradient";
-import { type ReactNode, useEffect } from "react";
+import { memo, type ReactNode, useEffect, useMemo } from "react";
 import { Platform, type StyleProp, StyleSheet, View, type ViewStyle } from "react-native";
 import Animated, {
   type SharedValue,
@@ -118,6 +118,17 @@ export function FadingHeaderTitle({
 const legacyBlur = needsHeaderBlur(Platform.OS, Platform.Version);
 const liquidGlass = Platform.OS === "ios" && !legacyBlur;
 
+const ANDROID_LOCATIONS: [number, number, number] = [0, 0.62, 1];
+
+type CoverBarBackdropProps = {
+  y: SharedValue<number>;
+  from: number;
+  to: number;
+  height: number;
+  /** The screen's color the content fades into on Android (`#rrggbb`; the plain background by default). */
+  tone?: string;
+};
+
 /**
  * What a clear native bar becomes once content scrolls under it: the bar's blur on iOS before 26; on
  * Android, which has no blur, no bar at all: the content fades into the screen's color under the floating
@@ -125,32 +136,29 @@ const liquidGlass = Platform.OS === "ios" && !legacyBlur;
  * draws it (the scroll edge effect of the Liquid Glass bar), so this renders nothing. Place it after the
  * scroll view (it lies over the content, under the native bar), `height` = the header height.
  */
-export function CoverBarBackdrop({
+export function CoverBarBackdrop(props: CoverBarBackdropProps) {
+  if (liquidGlass) return null;
+  return <CoverBarBackdropInner {...props} />;
+}
+
+const CoverBarBackdropInner = memo(function CoverBarBackdropInner({
   y,
   from,
   to,
   height,
   tone,
-}: {
-  y: SharedValue<number>;
-  from: number;
-  to: number;
-  height: number;
-  /** The screen's color the content fades into on Android (`#rrggbb`; the plain background by default). */
-  tone?: string;
-}) {
+}: CoverBarBackdropProps) {
   const { colors } = useTheme();
   const fade = useScrollFade(y, from, to, true);
-  if (liquidGlass) return null;
+  const base = tone ?? colors.bg;
+  const androidColors = useMemo<[string, string, string]>(
+    () => [base, withAlpha(base, 0.86), withAlpha(base, 0)],
+    [base],
+  );
   if (Platform.OS === "android") {
-    const base = tone ?? colors.bg;
     return (
       <Animated.View pointerEvents="none" style={[styles.backdrop, { height: height + EDGE_FADE }, fade]}>
-        <LinearGradient
-          colors={[base, withAlpha(base, 0.86), withAlpha(base, 0)]}
-          locations={[0, 0.62, 1]}
-          style={StyleSheet.absoluteFill}
-        />
+        <LinearGradient colors={androidColors} locations={ANDROID_LOCATIONS} style={StyleSheet.absoluteFill} />
       </Animated.View>
     );
   }
@@ -160,7 +168,7 @@ export function CoverBarBackdrop({
       <View style={[styles.hairline, { backgroundColor: colors.line }]} />
     </Animated.View>
   );
-}
+});
 
 /** How far below the bar the content's fade reaches (Android), as the conversation's under its glass header. */
 const EDGE_FADE = 28;

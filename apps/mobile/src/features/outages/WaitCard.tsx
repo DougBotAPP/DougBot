@@ -1,7 +1,7 @@
 import { type Message, useMachines } from "@dougbot/client";
 import { awayText } from "@dougbot/client/lib/computer-queue";
 import { brainUnavailableOf, waitCardState, waitsForComputer } from "@dougbot/client/lib/machine-outages";
-import type { ReactNode } from "react";
+import { memo, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { EventPillAction, EventPillText, LineIcon, ProviderLogo, Text } from "@/ui";
@@ -42,20 +42,34 @@ export function BrainWait({ message, fallback }: { message: Pick<Message, "meta"
  * "Away 3 min" on the waiting card's name line, beside its time, while its computer is still away and the agent
  * still waits for it (never in the card's own words).
  */
-export function AwayPill({ message: m }: { message: Pick<Message, "meta" | "author"> }) {
+export const AwayPill = memo(function AwayPill({ message: m }: { message: Pick<Message, "meta" | "author"> }) {
+  const info = brainUnavailableOf(m.meta);
+  if (!info?.machineId) return null;
+  return <AwayPillLive info={info} agentId={m.author.type === "agent" ? m.author.id : null} />;
+});
+
+function AwayPillLive({
+  info,
+  agentId,
+}: {
+  info: NonNullable<ReturnType<typeof brainUnavailableOf>>;
+  agentId: string | null;
+}) {
+  const outages = useMachineOutages();
+  const state = waitCardState(info, outages.data?.outages, agentId);
+  const o = state.kind === "waiting" ? outages.data?.outages.find((x) => x.machineId === state.machineId) : undefined;
+  if (!o) return null;
+  return <AwayPillClock offlineSince={o.offlineSince} />;
+}
+
+function AwayPillClock({ offlineSince }: { offlineSince: string }) {
   const { t } = useTranslation();
   const c = useColors();
   const now = useNow(30_000);
-  const outages = useMachineOutages();
-  const info = brainUnavailableOf(m.meta);
-  if (!info?.machineId) return null;
-  const state = waitCardState(info, outages.data?.outages, m.author.type === "agent" ? m.author.id : null);
-  const o = state.kind === "waiting" ? outages.data?.outages.find((x) => x.machineId === state.machineId) : undefined;
-  if (!o) return null;
   return (
     <View style={[styles.pill, { backgroundColor: `${c.amber}22` }]}>
       <Text variant="caption" numberOfLines={1} style={[styles.pillText, { color: c.amberInk }]}>
-        {awayText(t, o.offlineSince, now)}
+        {awayText(t, offlineSince, now)}
       </Text>
     </View>
   );

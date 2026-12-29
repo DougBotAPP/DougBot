@@ -11,6 +11,7 @@ import {
   queueStopText,
   waitingFor,
 } from "@dougbot/client/lib/computer-queue";
+import { memo } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { Button, Chip, LineIcon, Text } from "@/ui";
@@ -95,7 +96,20 @@ export function QueueWaitRow({ channelId, wait: { agentId, runId } }: { channelI
  * 2 answered · 2 working · 8 in line", a chip per agent (answered, working, its place in line), live, and "See
  * queue". It goes once none works or waits: each reply is its own message.
  */
-export function FanStrip({ message: m, receipt }: { message: Message; receipt: MessageReceipt | undefined }) {
+export const FanStrip = memo(function FanStrip({
+  message: m,
+  receipt,
+}: {
+  message: Message;
+  receipt: MessageReceipt | undefined;
+}) {
+  // `fanOutOf(receipt)` without `queue` has identical `working + inLine` totals, so historical/settled
+  // messages exit here before mounting `useAgentsQueue` (and its 30 s queue polling) or layout hooks.
+  if (!receipt || !fanShows(m, fanOutOf(receipt), receipt)) return null;
+  return <FanStripBody message={m} receipt={receipt} />;
+});
+
+function FanStripBody({ message: m, receipt }: { message: Message; receipt: MessageReceipt }) {
   const rhythm = useRhythm();
   const inset = useQuietInset();
   const { t, i18n } = useTranslation();

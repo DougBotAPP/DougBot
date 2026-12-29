@@ -1,4 +1,5 @@
 import { codeAndBoldParts } from "@dougbot/client/lib/markdown";
+import { memo } from "react";
 import { Text as RNText, StyleSheet } from "react-native";
 import { fonts, useTheme } from "./theme";
 
@@ -6,7 +7,12 @@ import { fonts, useTheme } from "./theme";
  * Words with their `code` as the inline code pill and their **bold**, the rest as typed (the web's `codeAndBold`), to
  * go inside a `Text`: a sentence that names a command, a path or a setting, a task's title. Never a link or a mention.
  */
-export function CodeWords({ text }: { text: string }) {
+export const CodeWords = memo(function CodeWords({ text }: { text: string }) {
+  if (!text.includes("`") && !text.includes("**")) return text;
+  return <RichCodeWords text={text} />;
+});
+
+function RichCodeWords({ text }: { text: string }) {
   const c = useTheme().colors;
   return codeAndBoldParts(text).map((part, k) =>
     part.mark ? (

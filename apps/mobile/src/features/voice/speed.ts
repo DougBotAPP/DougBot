@@ -2,10 +2,13 @@ import { voiceSpeedOf } from "@dougbot/client/lib/voice";
 import { readValueSync, STORED, writeValue } from "@/lib/storage";
 
 /** The speed voice messages play at, picked on any of them, for all of them, kept on this phone. */
-let speed = voiceSpeedOf(readValueSync(STORED.voiceSpeed));
+let speed: number | null = null;
 const listeners = new Set<() => void>();
 
-export const voiceSpeed = () => speed;
+export const voiceSpeed = (): number => {
+  speed ??= voiceSpeedOf(readValueSync(STORED.voiceSpeed));
+  return speed;
+};
 
 export const subscribeVoiceSpeed = (cb: () => void) => {
   listeners.add(cb);

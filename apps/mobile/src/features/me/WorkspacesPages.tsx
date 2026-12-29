@@ -4,7 +4,7 @@ import { CLOUD_SERVER, serverHost } from "@dougbot/client/lib/server";
 import { isPersonal, modeKey } from "@dougbot/client/lib/workspace-mode";
 import { useQueries } from "@tanstack/react-query";
 import { fetch as expoFetch } from "expo/fetch";
-import { useState } from "react";
+import { memo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { addAccount, addressProblem, openWorkspace, problemText } from "@/features/server";
@@ -62,18 +62,27 @@ export function useWorkspacesAcross(): { groups: ServerWorkspaces[]; elsewhere: 
   const signedIn = useSignedInServers();
   const known = usePlaceAccounts();
   const org = useOrgMaybe();
+  const currentMe = useMe().data;
   const api = useApi();
   const servers = orderedServers(signedIn, server);
   const results = useQueries({
-    queries: servers.map((s) => ({
-      queryKey: ["workspaces-across", s] as const,
-      staleTime: FRESH_MS,
-      queryFn: async (): Promise<{ me: Me | null; unread: { orgId: string; unread: number }[] }> => {
-        const client = s === server ? api : createApi(s);
-        const [me, unread] = await Promise.all([client.account.me(), client.account.unread().catch(() => null)]);
-        return { me, unread: unread?.organizations ?? [] };
-      },
-    })),
+    queries: servers.map((s) => {
+      const currentWithOrgs = s === server && Boolean(org);
+      return {
+        queryKey: ["workspaces-across", s, currentWithOrgs ? "current" : "other"] as const,
+        staleTime: FRESH_MS,
+        queryFn: async (): Promise<{ me: Me | null; unread: { orgId: string; unread: number }[] }> => {
+          const client = s === server ? api : createApi(s);
+          // The active server already has `org.orgs` and `useMe()` in cache: only ask for unread counts here.
+          if (currentWithOrgs) {
+            const unread = await client.account.unread().catch(() => null);
+            return { me: null, unread: unread?.organizations ?? [] };
+          }
+          const [me, unread] = await Promise.all([client.account.me(), client.account.unread().catch(() => null)]);
+          return { me, unread: unread?.organizations ?? [] };
+        },
+      };
+    }),
   });
   const groups = servers.map((s, i) => {
     const r = results[i];
@@ -81,7 +90,7 @@ export function useWorkspacesAcross(): { groups: ServerWorkspaces[]; elsewhere: 
     return workspacesOf({
       server: serverOf(s),
       place: s,
-      email: r?.data?.me?.user.email ?? known[s]?.email ?? null,
+      email: (s === server ? currentMe?.user.email : r?.data?.me?.user.email) ?? known[s]?.email ?? null,
       several: servers.filter((other) => serverOf(other) === serverOf(s)).length > 1,
       current: s === server,
       orgs: openOrgs(me?.organizations ?? []),
@@ -122,7 +131,7 @@ export function useOpenWorkspaceRow() {
  * A workspace's mark in a list: its logo (or the agent mark); a personal workspace of yours (ADR 0159) is you, so
  * your own photo, as the tabs' bar shows it. One shared with you keeps its logo: that face would be someone else's.
  */
-export function WorkspaceMark({
+export const WorkspaceMark = memo(function WorkspaceMark({
   org,
   server,
   size = 30,
@@ -132,10 +141,13 @@ export function WorkspaceMark({
   server?: string;
   size?: number;
 }) {
-  const face = useMyFace();
-  if (isPersonal(org) && org.role === "owner")
-    return <PersonAvatar name={face.name || "?"} size={size} photo={face.photo} />;
+  if (isPersonal(org) && org.role === "owner") return <PersonalWorkspaceMark size={size} />;
   return <OrgAvatar logo={org.logo} size={size} {...(server ? { server } : {})} />;
+});
+
+function PersonalWorkspaceMark({ size }: { size: number }) {
+  const face = useMyFace();
+  return <PersonAvatar name={face.name || "?"} size={size} photo={face.photo} />;
 }
 
 /**

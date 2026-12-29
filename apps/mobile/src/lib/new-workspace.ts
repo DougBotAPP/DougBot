@@ -46,16 +46,16 @@ export const newWorkspaceShown = (from: string | null) => {
 
 export const newWorkspaceDone = () => set(null);
 
+const subscribe = (listener: () => void) => {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+};
+const getSnapshot = () => asked;
+
 export function useNewWorkspaceAsk() {
-  return useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener);
-      return () => {
-        listeners.delete(listener);
-      };
-    },
-    () => asked,
-  );
+  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 }
 
 /**

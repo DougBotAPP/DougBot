@@ -19,10 +19,41 @@ type Caught = (where: string, error: unknown) => void;
 // biome-ignore lint/suspicious/noExplicitAny: the UI runtime's globals are Reanimated's private ones.
 type UiGlobal = Record<string, any>;
 
-/** `fn`, made unable to throw: an exception goes to `caught` and the call returns undefined. */
-export function guarded<T extends (...args: never[]) => unknown>(where: string, fn: T, caught: Caught): T {
+/**
+ * `fn`, made unable to throw: an exception goes to `caught` and the call returns undefined.
+ * Passing `arity` (`0` for mappers, `1` for frame callbacks and `requestAnimationFrame`) avoids allocating
+ * a rest-parameter `args` array on every 60–120 fps UI-thread frame.
+ */
+export function guarded<T extends (...args: never[]) => unknown>(
+  where: string,
+  fn: T,
+  caught: Caught,
+  arity?: 0 | 1,
+): T {
   "worklet";
   if (typeof fn !== "function") return fn;
+  if (arity === 0) {
+    const safe0 = () => {
+      try {
+        return (fn as () => unknown)();
+      } catch (error) {
+        caught(where, error);
+        return undefined;
+      }
+    };
+    return safe0 as unknown as T;
+  }
+  if (arity === 1) {
+    const safe1 = (arg: unknown) => {
+      try {
+        return (fn as unknown as (a: unknown) => unknown)(arg);
+      } catch (error) {
+        caught(where, error);
+        return undefined;
+      }
+    };
+    return safe1 as unknown as T;
+  }
   const safe = (...args: never[]) => {
     try {
       return fn(...args);
@@ -45,7 +76,7 @@ export function guardUiRuntime(g: UiGlobal, caught: Caught): boolean {
     if (!registry || registry.__dougGuarded === true || typeof registry.start !== "function") return registry;
     const start = registry.start;
     registry.start = (id: number, worklet: () => void, inputs: unknown, outputs: unknown) =>
-      start(id, guarded("mapper", worklet, caught), inputs, outputs);
+      start(id, guarded("mapper", worklet, caught, 0), inputs, outputs);
     registry.__dougGuarded = true;
     return registry;
   };
@@ -65,7 +96,7 @@ export function guardUiRuntime(g: UiGlobal, caught: Caught): boolean {
       return registry;
     const register = registry.registerFrameCallback.bind(registry);
     registry.registerFrameCallback = (callback: (info: unknown) => void, id: number) =>
-      register(guarded("frame_callback", callback, caught), id);
+      register(guarded("frame_callback", callback, caught, 1), id);
     registry.__dougGuarded = true;
     return registry;
   };
@@ -82,7 +113,7 @@ export function guardUiRuntime(g: UiGlobal, caught: Caught): boolean {
   // A frame's callbacks: an animation's next step, the frame-callback registry's loop.
   const raf = g.requestAnimationFrame;
   if (typeof raf === "function")
-    g.requestAnimationFrame = (callback: (timestamp: number) => void) => raf(guarded("frame", callback, caught));
+    g.requestAnimationFrame = (callback: (timestamp: number) => void) => raf(guarded("frame", callback, caught, 1));
 
   // The frame's microtasks (where the mappers' run is queued): Hermes takes a job off its queue before running it, so
   // after one throws the drain goes on with the rest instead of leaving the frame with the exception.
