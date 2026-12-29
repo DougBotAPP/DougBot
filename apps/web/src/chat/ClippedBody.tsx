@@ -18,11 +18,14 @@ import { useReveal } from "@/hooks/useReveal";
 export function ClippedBody({
   lead,
   whole = false,
+  streaming = false,
   children,
 }: {
   lead?: string | undefined;
   /** Shown whole: a reply with search cards (docs/adr/doug-0054-rich-answers.md) would fold them away. */
   whole?: boolean;
+  /** Streaming draft growth: pause ResizeObserver overflow measurements until the message settles. */
+  streaming?: boolean;
   children: (className: string, lead?: string) => ReactNode;
 }) {
   const { t } = useTranslation();
@@ -30,18 +33,25 @@ export function ClippedBody({
   const fullMessages = fullMessagesOf(useOrg().org.chatPrefs);
   const foot = useRef<HTMLDivElement>(null);
   const words = useRef<HTMLElement | null>(null);
+  const [childStreaming, setChildStreaming] = useState(streaming);
+  // Inspect the rendered sibling before `useOverflows` runs so streaming drafts pause ResizeObserver churn even when
+  // `streaming` is set directly on the child `<MessageBody>` / `<Markdown>` node.
   useLayoutEffect(() => {
     const el = foot.current?.previousElementSibling;
-    words.current = el instanceof HTMLElement ? el : null;
-  }, []);
+    const htmlEl = el instanceof HTMLElement ? el : null;
+    const activeStream = Boolean(streaming || htmlEl?.dataset.streaming === "true");
+    words.current = activeStream ? null : htmlEl;
+    setChildStreaming(activeStream);
+  });
   const [open, setOpen] = useState(false);
+  const isStreaming = Boolean(streaming || childStreaming);
   const expanded = open || fullMessages || whole;
-  const cut = useOverflows(words, !expanded, LONG_MESSAGE.over);
+  const cut = useOverflows(words, !expanded && !isStreaming, LONG_MESSAGE.over);
   const reveal = useReveal(words, open);
-  const folded = !expanded && (cut || lead !== undefined);
+  const folded = !expanded && !isStreaming && (cut || lead !== undefined);
   return (
     <>
-      {children(cut && !expanded ? "msg-clip msg-clip--cut" : "msg-clip", expanded ? undefined : lead)}
+      {children(cut && !expanded && !isStreaming ? "msg-clip msg-clip--cut" : "msg-clip", expanded ? undefined : lead)}
       {/* Always there, to find the words by; empty under a message that shows whole, so its text reads as its words alone. */}
       <div ref={foot} className="msg-clip__foot" hidden={!folded}>
         {folded && (

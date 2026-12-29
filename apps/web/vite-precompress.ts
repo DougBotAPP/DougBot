@@ -12,8 +12,8 @@ const ZSTD_BUILD_LEVEL = 17;
 /** Bound concurrent compression workers so zstd + brotli use available cores without spiking RAM. */
 const PRECOMPRESS_CONCURRENCY = Math.min(8, Math.max(4, availableParallelism()));
 
-/** Text the server may send compressed. Source maps stay as they are: only developer tools ask for them. */
-export const COMPRESSED = /\.(?:js|mjs|css|html|svg|json|txt|xml|webmanifest)$/;
+/** Text and WebAssembly assets the server may send precompressed. Source maps stay uncompressed: only developer tools ask for them. */
+export const COMPRESSED = /\.(?:js|mjs|css|html|svg|json|txt|xml|webmanifest|wasm)$/;
 /** Under this a compressed copy saves less than its headers cost. */
 export const MIN_BYTES = 1024;
 

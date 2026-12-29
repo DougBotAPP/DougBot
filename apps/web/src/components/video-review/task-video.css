@@ -127,6 +127,7 @@ html:not([data-pointer]) .tvd-drop:focus-visible {
   height: 8px;
   border-radius: var(--radius-full);
   background: var(--sunken);
+  contain: layout paint style;
 }
 
 .tvd-progress__bar > span {
@@ -134,7 +135,6 @@ html:not([data-pointer]) .tvd-drop:focus-visible {
   height: 100%;
   border-radius: inherit;
   background: var(--ink);
-  transition: width 0.2s ease;
 }
 
 .tvd-cover {

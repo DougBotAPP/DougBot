@@ -14,9 +14,46 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { LoadingCards } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
-import { mountWidgets, type WidgetsController, type WidgetsView } from "./app.js";
-import contentCss from "./content.shadow.css?inline";
+import type { WidgetsController, WidgetsView } from "./app.js";
 import "./widgets-page.css";
+
+let cachedShadowCss: string | null = null;
+let cachedShadowSheet: CSSStyleSheet | null = null;
+let shadowCssPromise: Promise<string> | null = null;
+
+function loadShadowCss(): Promise<string> {
+  if (cachedShadowCss !== null) return Promise.resolve(cachedShadowCss);
+  shadowCssPromise ??= import("./content.shadow.css?inline")
+    .then((m) => {
+      cachedShadowCss = typeof m.default === "string" ? m.default : "";
+      return cachedShadowCss;
+    })
+    .catch((error) => {
+      shadowCssPromise = null;
+      throw error;
+    });
+  return shadowCssPromise;
+}
+
+function applyShadowCss(root: ShadowRoot, css: string): HTMLStyleElement | null {
+  if (!css) return null;
+  if (
+    typeof CSSStyleSheet !== "undefined" &&
+    typeof CSSStyleSheet.prototype.replaceSync === "function" &&
+    "adoptedStyleSheets" in root
+  ) {
+    if (!cachedShadowSheet) {
+      const sheet = new CSSStyleSheet();
+      sheet.replaceSync(css);
+      cachedShadowSheet = sheet;
+    }
+    root.adoptedStyleSheets = [cachedShadowSheet];
+    return null;
+  }
+  const sheet = document.createElement("style");
+  sheet.textContent = css;
+  return sheet;
+}
 
 export function WidgetsPage() {
   const { org, me } = useOrg();
@@ -43,22 +80,29 @@ export function WidgetsWorkspace({ orgId, userId, locale }: { orgId: string; use
     const el = host.current;
     if (!el) return;
     const root = el.shadowRoot ?? el.attachShadow({ mode: "open" });
-    const sheet = document.createElement("style");
-    sheet.textContent = contentCss;
-    const panel = document.createElement("div");
-    panel.className = "widget-space";
-    panel.innerHTML = '<div id="app"></div><div id="toast" class="toast" role="status" aria-live="polite"></div>';
-    root.replaceChildren(sheet, panel);
-    const theme = () => {
-      switchTheme(document.documentElement.dataset.theme === "light" ? "light" : "dark", panel);
-    };
-    theme();
-    const off = onThemeChange(theme);
-    const tab = mountWidgets(root, { orgId, userId, locale, logo: DOUG_LOGO_URL, onView: setView });
-    controller.current = tab;
+    let disposed = false;
+    let off: (() => void) | null = null;
+    let tab: WidgetsController | null = null;
+    void Promise.all([loadShadowCss(), import("./app.js")]).then(([css, { mountWidgets }]) => {
+      if (disposed) return;
+      const styleEl = applyShadowCss(root, css);
+      const panel = document.createElement("div");
+      panel.className = "widget-space";
+      panel.innerHTML = '<div id="app"></div><div id="toast" class="toast" role="status" aria-live="polite"></div>';
+      if (styleEl) root.replaceChildren(styleEl, panel);
+      else root.replaceChildren(panel);
+      const theme = () => {
+        switchTheme(document.documentElement.dataset.theme === "light" ? "light" : "dark", panel);
+      };
+      theme();
+      off = onThemeChange(theme);
+      tab = mountWidgets(root, { orgId, userId, locale, logo: DOUG_LOGO_URL, onView: setView });
+      controller.current = tab;
+    });
     return () => {
-      off();
-      tab.dispose();
+      disposed = true;
+      off?.();
+      tab?.dispose();
       controller.current = null;
       root.replaceChildren();
     };

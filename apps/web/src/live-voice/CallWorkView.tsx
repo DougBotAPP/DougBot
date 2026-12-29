@@ -1,28 +1,31 @@
 import type { Artifact, LiveCallStageWork, LiveKind } from "@dougbot/client";
 import { useLivePeers } from "@dougbot/client/live";
 import { Button, Icon, Skeleton } from "@dougbot/ui";
-import { type ComponentType, useCallback, useMemo, useState } from "react";
+import { type ComponentType, lazy, Suspense, useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
-import { Canvas } from "@/components/live/canvas";
-import { DocumentEditor } from "@/components/live/document";
 import type { LiveEditorProps, LiveEditorSearch } from "@/components/live/editor";
 import { FollowingIsland } from "@/components/live/peers";
-import { Slides } from "@/components/live/slides";
-import { Spreadsheet } from "@/components/live/spreadsheet";
 import { useLiveRoomWeb } from "@/components/live/useLiveRoomWeb";
 import { useOrg } from "@/components/org-context";
 import "@/components/live/live.css";
 
+const LazySpreadsheet = lazy(() => import("@/components/live/spreadsheet").then((m) => ({ default: m.Spreadsheet })));
+const LazySlides = lazy(() => import("@/components/live/slides").then((m) => ({ default: m.Slides })));
+const LazyCanvas = lazy(() => import("@/components/live/canvas").then((m) => ({ default: m.Canvas })));
+const LazyDocumentEditor = lazy(() =>
+  import("@/components/live/document").then((m) => ({ default: m.DocumentEditor })),
+);
+
 const editorOf = (kind: LiveKind): ComponentType<LiveEditorProps> | null =>
   kind === "spreadsheet"
-    ? Spreadsheet
+    ? LazySpreadsheet
     : kind === "slides"
-      ? Slides
+      ? LazySlides
       : kind === "canvas"
-        ? Canvas
+        ? LazyCanvas
         : kind === "document"
-          ? DocumentEditor
+          ? LazyDocumentEditor
           : null;
 
 const iconOf = (kind: LiveKind) =>
@@ -114,19 +117,28 @@ export function CallWorkView({
         {following && <FollowingIsland peer={following} onStop={onStopFollowing} />}
         {ready && Editor && live.room ? (
           <div className="lf-editor lv-work__editor" data-kind={kind}>
-            <Editor
-              key={work.fileId}
-              room={live.room}
-              orgId={org.id}
-              artifact={artifact}
-              readOnly
-              locale={i18n.language}
-              search={search}
-              onSearch={onSearch}
-              following={following}
-              onStopFollowing={onStopFollowing}
-              onSelection={noopSelection}
-            />
+            <Suspense
+              fallback={
+                <div className="lv-work__loading">
+                  <Skeleton height={24} width="40%" />
+                  <Skeleton height={180} width="100%" />
+                </div>
+              }
+            >
+              <Editor
+                key={work.fileId}
+                room={live.room}
+                orgId={org.id}
+                artifact={artifact}
+                readOnly
+                locale={i18n.language}
+                search={search}
+                onSearch={onSearch}
+                following={following}
+                onStopFollowing={onStopFollowing}
+                onSelection={noopSelection}
+              />
+            </Suspense>
           </div>
         ) : (
           <div className="lv-work__loading">

@@ -19,24 +19,101 @@ async function raster(file: File, max: number) {
   }
 }
 
-async function readLines(data: ImageData, signal: AbortSignal) {
+type PrintWorkerLike = Pick<Worker, "postMessage" | "terminate" | "onmessage" | "onerror">;
+type PrintWorkerFactory = () => Promise<PrintWorkerLike>;
+
+const PRINT_WORKER_IDLE_MS = 60_000;
+const PRINT_SCAN_TIMEOUT_MS = 20_000;
+
+const defaultWorkerFactory: PrintWorkerFactory = async () => {
   const { default: Reader } = await import("./print-worker?worker");
-  signal.throwIfAborted();
-  const worker = new Reader();
-  return new Promise<PrintLine[] | null>((resolve) => {
-    function stop(lines: PrintLine[] | null) {
-      clearTimeout(timer);
-      signal.removeEventListener("abort", cancel);
-      worker.terminate();
-      resolve(lines);
-    }
-    const cancel = () => stop(null);
-    const timer = setTimeout(cancel, 20000);
-    signal.addEventListener("abort", cancel, { once: true });
-    worker.onmessage = (event) => stop(event.data);
-    worker.onerror = cancel;
-    worker.postMessage(data, [data.data.buffer]);
+  return new Reader();
+};
+
+let workerFactory: PrintWorkerFactory = defaultWorkerFactory;
+let workerIdleMs = PRINT_WORKER_IDLE_MS;
+let pooledWorker: PrintWorkerLike | null = null;
+let idleTimer: ReturnType<typeof setTimeout> | undefined;
+let workerQueue: Promise<void> = Promise.resolve();
+
+function clearIdleTimer() {
+  if (idleTimer !== undefined) {
+    clearTimeout(idleTimer);
+    idleTimer = undefined;
+  }
+}
+
+function disposePooledWorker() {
+  clearIdleTimer();
+  const worker = pooledWorker;
+  pooledWorker = null;
+  if (worker) {
+    worker.onmessage = null;
+    worker.onerror = null;
+    worker.terminate();
+  }
+}
+
+function scheduleIdleDispose() {
+  clearIdleTimer();
+  idleTimer = setTimeout(() => {
+    idleTimer = undefined;
+    disposePooledWorker();
+  }, workerIdleMs);
+  (idleTimer as unknown as { unref?: () => void }).unref?.();
+}
+
+/** Tests: swap the OCR worker factory and idle TTL (`null` restores the real Tesseract worker and 60 s TTL). */
+export function setPrintWorkerFactory(factory: PrintWorkerFactory | null, idleMs = PRINT_WORKER_IDLE_MS) {
+  disposePooledWorker();
+  workerFactory = factory ?? defaultWorkerFactory;
+  workerIdleMs = idleMs;
+}
+
+async function readLines(data: ImageData, signal: AbortSignal): Promise<PrintLine[] | null> {
+  if (signal.aborted) return null;
+  let release = () => {};
+  const prev = workerQueue;
+  workerQueue = new Promise<void>((resolve) => {
+    release = resolve;
   });
+  await prev;
+  try {
+    if (signal.aborted) return null;
+    clearIdleTimer();
+    const worker = pooledWorker ?? (await workerFactory());
+    if (signal.aborted) {
+      if (!pooledWorker) worker.terminate();
+      else scheduleIdleDispose();
+      return null;
+    }
+    pooledWorker = worker;
+    return await new Promise<PrintLine[] | null>((resolve) => {
+      let settled = false;
+      function finish(lines: PrintLine[] | null, poison: boolean) {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        signal.removeEventListener("abort", onAbortOrError);
+        worker.onmessage = null;
+        worker.onerror = null;
+        if (poison) {
+          disposePooledWorker();
+        } else {
+          scheduleIdleDispose();
+        }
+        resolve(lines);
+      }
+      const onAbortOrError = () => finish(null, true);
+      const timer = setTimeout(onAbortOrError, PRINT_SCAN_TIMEOUT_MS);
+      signal.addEventListener("abort", onAbortOrError, { once: true });
+      worker.onmessage = (event: MessageEvent) => finish(event.data as PrintLine[] | null, false);
+      worker.onerror = onAbortOrError;
+      worker.postMessage(data, [data.data.buffer]);
+    });
+  } finally {
+    release();
+  }
 }
 
 export async function scanPrint(file: File, signal: AbortSignal): Promise<PrintScan> {
