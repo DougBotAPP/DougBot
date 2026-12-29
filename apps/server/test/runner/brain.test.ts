@@ -1077,7 +1077,8 @@ test.if(posix)("a short answer reuses the work launch and an action resumes with
   const [a, b] = spawns().map((spawn) => spawn.args);
   expect(a?.join(" ")).toContain("--tools ToolSearch ");
   expect(a).toContain("--permission-prompt-tool");
-  expect(a).toContain("--system-prompt");
+  // ADR doug-0251: preserve Claude Code's native preset system prompt instead of overriding --system-prompt.
+  expect(a).not.toContain("--system-prompt");
   expect(a).toContain("--disable-slash-commands");
   expect(b?.slice(-2)).toEqual(["--resume", SESSION(1)]);
   expect(b?.join(" ")).toContain(`--tools ${EVERYDAY_BUILTIN_TOOLS.join(",")} `);
@@ -1125,18 +1126,21 @@ test.if(posix)(
   },
 );
 
-test.if(posix)("only a turn that programs gets Claude Code's helper agents and file searches", async () => {
-  const { spawns, turn } = setup();
-  const permissions = { mode: "work", branchPrefix: "agentes/dev/" } as const;
-  const requests: Partial<BrainTurnRequest>[] = [{}, { idleTier: "default" }, { idleTier: "coding" }];
-  for (const [i, request] of requests.entries()) {
-    const r = await turn(i + 1, "work", { session: { id: SESSION(i + 1), resume: false }, permissions, ...request });
-    expect(r.final.type).toBe("done");
-  }
-  const tools = spawns().map(({ args }) => args[args.indexOf("--tools") + 1]);
-  const everyday = "Bash,Read,Edit,Write,ToolSearch,TodoWrite,Skill";
-  expect(tools).toEqual([everyday, everyday, BRAIN_BUILTIN_TOOLS.join(",")]);
-});
+test.if(posix)(
+  "everyday and coding work turns both keep Claude Code's native helper agents and file searches",
+  async () => {
+    const { spawns, turn } = setup();
+    const permissions = { mode: "work", branchPrefix: "agentes/dev/" } as const;
+    const requests: Partial<BrainTurnRequest>[] = [{}, { idleTier: "default" }, { idleTier: "coding" }];
+    for (const [i, request] of requests.entries()) {
+      const r = await turn(i + 1, "work", { session: { id: SESSION(i + 1), resume: false }, permissions, ...request });
+      expect(r.final.type).toBe("done");
+    }
+    const tools = spawns().map(({ args }) => args[args.indexOf("--tools") + 1]);
+    const full = BRAIN_BUILTIN_TOOLS.join(",");
+    expect(tools).toEqual([full, full, full]);
+  },
+);
 
 test.if(posix)("the work hint cannot change chat, plan or a native skill's tool set", async () => {
   const { spawns, turn } = setup();

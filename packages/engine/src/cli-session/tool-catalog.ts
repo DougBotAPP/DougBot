@@ -97,6 +97,167 @@ export const CATALOG_DESCRIBE = "tool_describe";
 export const CATALOG_CALL = "tool_call";
 export const DISCOVERY_TOOLS: ReadonlySet<string> = new Set([CATALOG_SEARCH, CATALOG_DESCRIBE, CATALOG_CALL]);
 
+/**
+ * MCP tool exposure mode (docs/adr/doug-0251-lean-context-and-dynamic-mcp-tools.md):
+ * - `dynamic`: lean core set + `tool_search`; matched tools load into the session via `notifications/tools/list_changed`.
+ * - `deferred-proxy`: lean core set + `tool_search` + `tool_call`, capped at `MAX_PROXY_SCHEMA_BYTES` per search.
+ * - `legacy`: historical `DIRECT_TOOLS` listing with `tool_search`, `tool_describe`, `tool_call`.
+ */
+export type McpExposureMode = "dynamic" | "deferred-proxy" | "legacy";
+
+/** Inline MCP tool search schema budget for static-list clients (e.g. Antigravity caps ~10 KB). */
+export const MAX_PROXY_SCHEMA_BYTES = 8_000;
+
+/** Bounded session cache size for dynamically activated MCP tools. */
+const MAX_EXPOSURE_SESSIONS = 256;
+
+/**
+ * Minimal core tools listed up front in `dynamic` and `deferred-proxy` modes (ADR doug-0251).
+ * Everything else (connectors, browser, issues, wiki, skills, etc.) loads on demand via `tool_search`.
+ */
+export const DYNAMIC_DIRECT_TOOLS: ReadonlySet<string> = new Set([
+  "say_now",
+  "ask_user",
+  "ask_choices",
+  "request_approval",
+  "request_secret",
+  "upload_file",
+  "create_artifact",
+  "search_context",
+  "orchestrator_capabilities",
+  "delegate_task",
+  "task_status",
+  "permission_prompt",
+]);
+
+/** Tracks deferred tools dynamically promoted via `tool_search` for each active run/session. */
+export function createDynamicToolExposure(maxSessions = MAX_EXPOSURE_SESSIONS) {
+  const loaded = new Map<string, Set<string>>();
+  return {
+    record(sessionKey: string, names: readonly string[]): boolean {
+      if (!sessionKey || names.length === 0) return false;
+      const existing = loaded.get(sessionKey);
+      const set = existing ?? new Set<string>();
+      loaded.delete(sessionKey);
+      loaded.set(sessionKey, set);
+      let added = false;
+      for (const name of names) {
+        if (!DISCOVERY_TOOLS.has(name) && !set.has(name)) {
+          set.add(name);
+          added = true;
+        }
+      }
+      for (const oldest of loaded.keys()) {
+        if (loaded.size <= maxSessions) break;
+        loaded.delete(oldest);
+      }
+      return added;
+    },
+    loadedFor(sessionKey: string): ReadonlySet<string> {
+      return loaded.get(sessionKey) ?? EMPTY_SET;
+    },
+    clear(sessionKey: string): void {
+      loaded.delete(sessionKey);
+    },
+  };
+}
+
+const EMPTY_SET: ReadonlySet<string> = new Set();
+
+/** Process-wide tracker for dynamically discovered tools per run (ADR doug-0251). */
+export const dynamicToolExposure = createDynamicToolExposure();
+
+/** Discovery tools for `dynamic` (search only) or `deferred-proxy` (search + call). */
+export function exposureDiscoveryTools(mode: Exclude<McpExposureMode, "legacy">): BrainTool[] {
+  const [search, , call] = discoveryTools();
+  if (!search || !call) return discoveryTools();
+  if (mode === "dynamic") {
+    return [
+      {
+        ...search,
+        description:
+          "Find deferred tools by keyword or app name. Matched tools load directly into your tool list immediately.",
+      },
+    ];
+  }
+  return [
+    {
+      ...search,
+      description: `Find deferred tools by keyword or app name (schemas capped at ${MAX_PROXY_SCHEMA_BYTES} B). Run matches with tool_call.`,
+    },
+    call,
+  ];
+}
+
+/**
+ * Tool list for `dynamic` or `deferred-proxy` exposure (ADR doug-0251):
+ * lists only `DYNAMIC_DIRECT_TOOLS`, explicit `upFront` tools, any tools already discovered in `loaded`
+ * (for `dynamic` mode), and the minimal discovery tools.
+ */
+export function dynamicCatalogList(
+  all: readonly BrainTool[],
+  mode: Exclude<McpExposureMode, "legacy">,
+  loaded: ReadonlySet<string> = EMPTY_SET,
+): BrainTool[] {
+  const included = new Set<string>();
+  const out: BrainTool[] = [];
+  for (const tool of all) {
+    const keep =
+      tool.upFront === true || DYNAMIC_DIRECT_TOOLS.has(tool.name) || (mode === "dynamic" && loaded.has(tool.name));
+    if (keep && !included.has(tool.name)) {
+      included.add(tool.name);
+      out.push(tool);
+    }
+  }
+  const hasDeferred = all.some((t) => !included.has(t.name) && !DISCOVERY_TOOLS.has(t.name));
+  if (hasDeferred || mode === "deferred-proxy") {
+    for (const d of exposureDiscoveryTools(mode)) {
+      if (!included.has(d.name)) {
+        included.add(d.name);
+        out.push(d);
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * Caps a `deferred-proxy` search result to `maxBytes` UTF-8 bytes so static-list clients never truncate schemas.
+ * Keeps full schemas for top matches while room allows, falling back to name + description when tight.
+ */
+export function boundProxySearchAnswer(
+  found: readonly Record<string, unknown>[],
+  maxBytes = MAX_PROXY_SCHEMA_BYTES,
+): { found: Record<string, unknown>[]; notice?: string } {
+  const results: Record<string, unknown>[] = [];
+  const byteSize = (value: unknown) => Buffer.byteLength(JSON.stringify(value), "utf8");
+  for (const item of found) {
+    if (byteSize({ found: [...results, item] }) <= maxBytes) {
+      results.push(item);
+      continue;
+    }
+    const compact: Record<string, unknown> = {
+      name: item.name,
+      description: item.description,
+    };
+    if (byteSize({ found: [...results, compact] }) <= maxBytes) {
+      results.push(compact);
+      continue;
+    }
+    if (results.length === 0) {
+      results.push({
+        name: item.name,
+        description: `${String(item.description ?? "").slice(0, 200)} (Truncated: exceeds response budget.)`,
+      });
+    }
+    break;
+  }
+  const omitted = found.length - results.length;
+  return omitted > 0
+    ? { found: results, notice: `More tools matched than fit (${omitted} omitted). Search a more specific name.` }
+    : { found: results };
+}
+
 /** How many results a search gives at most, and by default. */
 const SEARCH_MAX = 10;
 const SEARCH_DEFAULT = 8;

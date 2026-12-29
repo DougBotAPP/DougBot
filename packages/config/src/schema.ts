@@ -2497,9 +2497,9 @@ export const envVars = {
     schema: z
       .stringbool()
       .transform((on) => (on ? "on" : "off") as "on" | "off")
-      .default("off"),
+      .default("on"),
     description:
-      "`on`: an agent made from now on runs as a CLI session (docs/adr/doug-0068-agent-as-cli-session.md), unless its workspace turned that off in its settings. `off` (default): new agents don't, whatever the workspace says; existing agents never change.",
+      "`on` (default, ADR doug-0251): an agent made from now on runs as a CLI session (docs/adr/doug-0068-agent-as-cli-session.md), unless its workspace turned that off in its settings. `off`: new agents don't, whatever the workspace says; existing agents never change.",
     section: "Operator",
   },
   LAB_PATH_DEFAULT: {
