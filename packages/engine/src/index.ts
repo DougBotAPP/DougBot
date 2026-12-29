@@ -503,6 +503,7 @@ export * from "./member-status";
 export * from "./message-links";
 export * from "./message-memories";
 export * from "./message-origin";
+export * from "./message-partition";
 export * from "./message-place";
 export * from "./message-preview";
 export * from "./messages";

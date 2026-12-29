@@ -87,10 +87,14 @@ export type Arrival =
  * the same agent, so each tab's work stays its own. A run asked from the app (no tab) still takes it, as before.
  */
 /**
- * SQL: run `r` answers a panel session (doug-0079, addendum 2026-12-11). A session's follow-ups arrive in its thread, so
- * a new message of the main timeline (typed in the app) never joins one: it would be done in that tab and answered there.
+ * SQL: run `r` answers a thread started by `userId` that is not a DougBot panel session (doug-0079, addendum
+ * 2026-12-11). Combines `askedBy` and `notPanelSession` into a single probe of `messages` so partitioned scans
+ * are not duplicated.
  */
-const notPanelSession = (r: SQL) => sql`not ${panelSessionRootSql(sql`${r}.org_id`, sql`${r}.thread_root_id`)}`;
+const askedByNonPanel = (r: SQL, userId: string | null) =>
+  sql`exists (select 1 from messages ja where ja.org_id = ${r}.org_id and ja.id = ${r}.thread_root_id
+    and coalesce(ja.author_user_id, ja.meta->'turnThread'->>'askedBy') = ${userId}
+    and ja.meta->>'panelSession' is distinct from 'true')`;
 
 const sameTab = (r: SQL, tabLink: string) =>
   sql`not exists (select 1 from messages jt where jt.org_id = ${r}.org_id and jt.id = ${r}.trigger_message_id
@@ -109,7 +113,7 @@ export const joinsRun = (r: SQL, at: Arrival): SQL => {
   const { userId, several, tabLink, panelSession } = at.main;
   // A new panel session joins nothing: it is a conversation of its own from its first message.
   if (panelSession) return sql`false`;
-  const asked = sql`(${inChannelRun(r)} or (${r}.reply_in_thread and ${askedBy(r, userId)} and ${notPanelSession(r)}))`;
+  const asked = sql`(${inChannelRun(r)} or (${r}.reply_in_thread and ${askedByNonPanel(r, userId)}))`;
   const joins = tabLink ? sql`(${asked} and ${sameTab(r, tabLink)})` : asked;
   if (several === false) return joins;
   return sql`(${joins} and not (${several === true ? sql`true` : several} and exists (select 1 from channels jc
