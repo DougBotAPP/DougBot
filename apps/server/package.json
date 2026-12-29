@@ -34,15 +34,15 @@
     "better-auth": "^1.7.7",
     "chart.js": "4.6.3",
     "hono": "^4.13.13",
-    "lib0": "0.2.120",
     "three": "0.187.0",
-    "y-protocols": "1.0.7",
-    "yjs": "13.6.33",
     "zod": "^4.6.5"
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.5.8",
-    "@modelcontextprotocol/sdk": "^1.32.1"
+    "@modelcontextprotocol/sdk": "^1.32.1",
+    "lib0": "0.2.120",
+    "y-protocols": "1.0.7",
+    "yjs": "13.6.33"
   },
   "license": "AGPL-3.0-only"
 }

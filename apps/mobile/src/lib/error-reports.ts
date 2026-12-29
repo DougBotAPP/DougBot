@@ -1,11 +1,11 @@
+import type { ErrorReportsConfig } from "@dougbot/client";
 import {
   type CaptureExtra,
   createErrorReporter,
   type ErrorReporter,
   type ErrorTags,
   noErrorReports,
-} from "@dougbot/adapters/error-reports";
-import type { ErrorReportsConfig } from "@dougbot/client";
+} from "@dougbot/tokens/error-reports";
 import Constants from "expo-constants";
 import { Platform } from "react-native";
 import { breadcrumbsForReport, getBreadcrumbs, lastContext } from "./breadcrumbs";
