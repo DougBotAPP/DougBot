@@ -94,12 +94,18 @@ function passwdUsers(text: string) {
  */
 function sideBySide(groupText: string, groups: number[]): Set<string> | null {
   let host = false;
+  const groupSet = new Set(groups);
   const members = new Set<string>();
   for (const line of groupText.split("\n")) {
     const [name = "", , gid = "", list = ""] = line.split(":");
     if (!isOrgSharedGroup(name)) continue;
     host = true;
-    if (groups.includes(Number(gid))) for (const m of list.split(",")) if (m.trim()) members.add(m.trim());
+    if (groupSet.has(Number(gid))) {
+      for (const m of list.split(",")) {
+        const member = m.trim();
+        if (member) members.add(member);
+      }
+    }
   }
   return host ? members : null;
 }
@@ -125,19 +131,19 @@ export async function computerNow(io: ComputerIo = {}): Promise<string> {
       return null;
     }
   })();
-  const usage = (u: number) => cgroupCounters(path.join(cgroup, `agents-${u}.slice`, "cpu.stat"))?.usage_usec ?? null;
-  const machineBefore = cpuTimes(readText(path.join(proc, "stat")) ?? "");
-  const before = new Map((slices ?? []).map((u) => [u, usage(u)]));
-  await (io.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms))))(sampleMs);
-  const machineAfter = cpuTimes(readText(path.join(proc, "stat")) ?? "");
-  const after = new Map((slices ?? []).map((u) => [u, usage(u)]));
-  const meminfo = readText(path.join(proc, "meminfo")) ?? "";
-
   const lines = [
     `This computer: ${cpus} CPUs and ${gb(totalBytes)} of memory${slices ? ", shared by all its agents" : ""}.`,
   ];
+  const usage = (u: number) => cgroupCounters(path.join(cgroup, `agents-${u}.slice`, "cpu.stat"))?.usage_usec ?? null;
+  const machineBefore = cpuTimes(readText(path.join(proc, "stat")) ?? "");
   // No /proc: not Linux, where the agents don't have users of their own anyway.
-  if (!machineBefore || !machineAfter) return lines.join("\n");
+  if (!machineBefore) return lines.join("\n");
+  const before = new Map((slices ?? []).map((u) => [u, usage(u)]));
+  await (io.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms))))(sampleMs);
+  const machineAfter = cpuTimes(readText(path.join(proc, "stat")) ?? "");
+  if (!machineAfter) return lines.join("\n");
+  const after = new Map((slices ?? []).map((u) => [u, usage(u)]));
+  const meminfo = readText(path.join(proc, "meminfo")) ?? "";
   const free = meminfoBytes(meminfo, "MemAvailable") ?? os.freemem();
   // The window the samples cover, from /proc/stat's own clock (all CPUs' ticks): a late wake doesn't inflate CPU use.
   const ticks = machineAfter.total - machineBefore.total;
@@ -185,7 +191,8 @@ export async function computerNow(io: ComputerIo = {}): Promise<string> {
     .sort((a, b) => b.bytes + b.swapBytes - (a.bytes + a.swapBytes) || b.cpus - a.cpus);
   if (active.length === 0) return [...lines, "No agent is using it now."].join("\n");
   const listed = active.filter((a) => a.name).slice(0, LISTED);
-  const others = active.filter((a) => !listed.includes(a));
+  const listedSet = new Set(listed);
+  const others = active.filter((a) => !listedSet.has(a));
   const row = (name: string, bytes: number, swapBytes: number, n: number) =>
     `- ${name}: ${gb(bytes)}${swapBytes >= IDLE_BYTES ? ` (and ${gb(swapBytes)} in swap)` : ""}, ${cpu(n)} CPUs`;
   lines.push("Using the most now:", ...listed.map((a) => row(a.name, a.bytes, a.swapBytes, a.cpus)));

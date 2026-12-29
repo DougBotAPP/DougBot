@@ -1,4 +1,5 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync } from "node:fs";
+import { mkdir, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import type { CommandProfile } from "@dougbot/adapters/command-policy";
@@ -100,6 +101,19 @@ export function devinConfig(profile: CommandProfile, chat: boolean): Record<stri
         : {}),
   };
 }
+
+type DevinConfigVariant = "chat" | "plan" | "work";
+const devinConfigVariant = (profile: CommandProfile, chat: boolean): DevinConfigVariant =>
+  chat ? "chat" : profile === "plan" ? "plan" : "work";
+
+const DEVIN_CONFIG_JSON: Record<DevinConfigVariant, string> = {
+  chat: `${JSON.stringify(devinConfig("work", true), null, 2)}\n`,
+  plan: `${JSON.stringify(devinConfig("plan", false), null, 2)}\n`,
+  work: `${JSON.stringify(devinConfig("work", false), null, 2)}\n`,
+};
+
+const MAX_DEVIN_CONFIG_CACHE = 256;
+const writtenDevinConfigs = new Map<string, DevinConfigVariant>();
 
 /** The session mode a turn runs in: `bypass` for `work`, `ask` (no code changes) for `plan` and `chat`. */
 export const devinMode = (profile: CommandProfile, chat: boolean) => (chat || profile === "plan" ? "ask" : "bypass");
@@ -203,10 +217,17 @@ export async function runDevinTurn(input: DevinTurnInput, opts: DevinTurnOptions
   const env = devinTurnEnv({ inherited, cwd: input.cwd, home: input.account.home, platform });
   try {
     const configDir = path.join(env.XDG_CONFIG_HOME ?? path.join(input.account.home, "config"), "devin");
-    mkdirSync(configDir, { recursive: true, mode: 0o700 });
-    writeFileSync(path.join(configDir, "config.json"), `${JSON.stringify(devinConfig(profile, chat), null, 2)}\n`, {
-      mode: 0o600,
-    });
+    const configPath = path.join(configDir, "config.json");
+    const variant = devinConfigVariant(profile, chat);
+    if (writtenDevinConfigs.get(configPath) !== variant || !existsSync(configPath)) {
+      await mkdir(configDir, { recursive: true, mode: 0o700 });
+      await writeFile(configPath, DEVIN_CONFIG_JSON[variant], { mode: 0o600 });
+      if (!writtenDevinConfigs.has(configPath) && writtenDevinConfigs.size >= MAX_DEVIN_CONFIG_CACHE) {
+        const oldest = writtenDevinConfigs.keys().next().value;
+        if (oldest !== undefined) writtenDevinConfigs.delete(oldest);
+      }
+      writtenDevinConfigs.set(configPath, variant);
+    }
   } catch (err) {
     return fail("devin_failed", `The Devin CLI's settings couldn't be written: ${(err as Error).message}`, true);
   }

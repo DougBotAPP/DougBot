@@ -324,13 +324,12 @@ agy_to() {
  * join. Run as root on Linux where systemd keeps agents apart (`+BPF_FRAMEWORK`), it installs the runner for the
  * whole computer as `--system` does; anywhere else, for the user who runs it.
  */
-export function installScript(publicUrl: string, options: { link?: string } = {}): string {
-  const server = shQuote(withoutTrailingSlashes(publicUrl.trim()));
-  const uids = DEFAULT_AGENT_UID_RANGE.join("-");
-  const shaCases = Object.entries(RUNNER_BUN_SHA256)
-    .map(([target, sha]) => `    ${target}) BUN_SHA256=${shQuote(sha)} ;;`)
-    .join("\n");
-  return `#!/bin/sh
+const DEFAULT_UID_RANGE_STR = DEFAULT_AGENT_UID_RANGE.join("-");
+const SH_SHA_CASES = Object.entries(RUNNER_BUN_SHA256)
+  .map(([target, sha]) => `    ${target}) BUN_SHA256=${shQuote(sha)} ;;`)
+  .join("\n");
+
+const INSTALL_SH_PREFIX = `#!/bin/sh
 # DougBot runner installer: connects this computer to your organization.
 # Usage: curl -fsSL <server>/api/machines/install.sh | sh -s -- [--dir DIR] [--no-exec] [--name NAME] [--no-service] [--enroll-file FILE | --link CODE]
 # With a link made under Settings › Devices (the link's maker lets this computer join): curl -fsSL <server>/i/<code> | sh
@@ -338,8 +337,11 @@ export function installScript(publicUrl: string, options: { link?: string } = {}
 #        curl -fsSL <server>/api/machines/install.sh | sh -s -- --system [--desktop] [--no-pair] [--no-start] [--agent-uid-range FIRST-LAST] [--enroll-file FILE]
 set -eu
 
-SERVER=${server}
-LINK=${shQuote(options.link ?? "")}
+SERVER=`;
+
+const INSTALL_SH_MID = "\nLINK=";
+
+const INSTALL_SH_SUFFIX = `
 BUN_VERSION=${shQuote(RUNNER_BUN_VERSION)}
 ISOLATION_PACKAGES=${shQuote(ISOLATION_APT_PACKAGES.join(" "))}
 DESKTOP_PACKAGES=${shQuote(DESKTOP_APT_PACKAGES.join(" "))}
@@ -422,7 +424,7 @@ usage() {
     "  --no-pair          with --system: don't connect it to the server now" \\
     "  --no-start         with --system: install or update without starting or restarting the service" \\
     "  --when-idle        an update: a runner already running restarts into it once nothing runs there" \\
-    "  --agent-uid-range  with --system: the uids agent users get (default ${uids})" \\
+    "  --agent-uid-range  with --system: the uids agent users get (default ${DEFAULT_UID_RANGE_STR})" \\
     "  --runner-sha256    install the runner only if its download has this SHA-256 (64 hex digits)" \\
     "  --server           where this computer reaches the server, if not at $SERVER" \\
     "  --host-token-file  with --system (alone on a Mac, or on Linux as another user): this server's own computer, with HOST_COMPUTER_TOKEN from this file" \\
@@ -580,7 +582,7 @@ fetch_bun() {
     *) WHY="there is no build of it for $(uname -s) on $(uname -m)"; return 1 ;;
   esac
   case "$BUN_TARGET" in
-${shaCases}
+${SH_SHA_CASES}
   esac
   WORK=$(mktemp -d) || { WHY="no temporary folder for it"; return 1; }
   if ! t_run "Downloading Bun $BUN_VERSION" download "https://github.com/oven-sh/bun/releases/download/bun-v$BUN_VERSION/bun-$BUN_TARGET.zip" "$WORK/bun.zip"; then
@@ -1363,14 +1365,35 @@ main() {
 
 main "$@"
 `;
+
+const MAX_SCRIPT_CACHE = 64;
+const installShCache = new Map<string, string>();
+
+export function installScript(publicUrl: string, options: { link?: string } = {}): string {
+  const server = shQuote(withoutTrailingSlashes(publicUrl.trim()));
+  const link = options.link;
+  if (!link) {
+    const cached = installShCache.get(server);
+    if (cached !== undefined) return cached;
+    const script = `${INSTALL_SH_PREFIX}${server}${INSTALL_SH_MID}''${INSTALL_SH_SUFFIX}`;
+    if (installShCache.size >= MAX_SCRIPT_CACHE) {
+      const oldest = installShCache.keys().next().value;
+      if (oldest !== undefined) installShCache.delete(oldest);
+    }
+    installShCache.set(server, script);
+    return script;
+  }
+  return `${INSTALL_SH_PREFIX}${server}${INSTALL_SH_MID}${shQuote(link)}${INSTALL_SH_SUFFIX}`;
 }
 
 /** What `/i/<code>` serves for a link that was used, expired or never existed. */
 export const LINK_EXPIRED = "This link expired. Make a new one under Settings › Devices.";
 
+const EXPIRED_LINK_SH = `#!/bin/sh\nprintf '%s\\n' ${shQuote(LINK_EXPIRED)} >&2\nexit 1\n`;
+
 /** The shell installer for a used or expired link: one line, exit 1. */
 export function expiredLinkScript(): string {
-  return `#!/bin/sh\nprintf '%s\\n' ${shQuote(LINK_EXPIRED)} >&2\nexit 1\n`;
+  return EXPIRED_LINK_SH;
 }
 
 /** Quotes a value for PowerShell (single quotes; a `'` becomes `''`). */
@@ -1382,22 +1405,34 @@ export function psQuote(value: string): string {
  * PowerShell's text for `text`, ASCII only: `irm` decodes a script without a charset as Latin-1, so anything else
  * (Settings › Devices) is built from its code points.
  */
-export const psText = (text: string) =>
-  [...text]
-    .map((c) => (c.charCodeAt(0) < 128 ? psQuote(c) : `[char]0x${c.charCodeAt(0).toString(16).padStart(4, "0")}`))
-    .reduce<string[]>((parts, part) => {
-      const last = parts.at(-1);
-      // Neighbouring ASCII characters stay one quoted string.
-      if (last?.startsWith("'") && part.startsWith("'"))
-        parts[parts.length - 1] = `${last.slice(0, -1)}${part.slice(1)}`;
-      else parts.push(part);
-      return parts;
-    }, [])
-    .join(" + ");
+export const psText = (text: string): string => {
+  const parts: string[] = [];
+  let runStart = -1;
+  let i = 0;
+  while (i < text.length) {
+    const cp = text.codePointAt(i) as number;
+    const step = cp > 0xffff ? 2 : 1;
+    const code = text.charCodeAt(i);
+    if (code < 128) {
+      if (runStart < 0) runStart = i;
+    } else {
+      if (runStart >= 0) {
+        parts.push(psQuote(text.slice(runStart, i)));
+        runStart = -1;
+      }
+      parts.push(`[char]0x${code.toString(16).padStart(4, "0")}`);
+    }
+    i += step;
+  }
+  if (runStart >= 0) parts.push(psQuote(text.slice(runStart)));
+  return parts.join(" + ");
+};
+
+const EXPIRED_LINK_PS = `Write-Host (${psText(LINK_EXPIRED)}) -ForegroundColor Red\n`;
 
 /** The PowerShell installer for a used or expired link: one line in red (no `exit`, which would close the window). */
 export function expiredLinkScriptPowerShell(): string {
-  return `Write-Host (${psText(LINK_EXPIRED)}) -ForegroundColor Red\n`;
+  return EXPIRED_LINK_PS;
 }
 
 /** SHA-256 (hex) of each Windows `bun-<target>.zip` of `RUNNER_BUN_VERSION` (x64: the baseline build, any CPU). */
@@ -1425,10 +1460,7 @@ export const RUNNER_BUN_WINDOWS_SHA256 = {
  * download cut short runs nothing, and nothing calls `exit` (under `iex` it would close the window). The text is
  * ASCII only (`psText`).
  */
-export function installScriptPowerShell(publicUrl: string, options: { link?: string } = {}): string {
-  const server = psQuote(withoutTrailingSlashes(publicUrl.trim()));
-  const sha = RUNNER_BUN_WINDOWS_SHA256;
-  return `# DougBot runner installer for Windows: connects this computer to your organization.
+const INSTALL_PS_PREFIX = `# DougBot runner installer for Windows: connects this computer to your organization.
 # Usage, with a link made under Settings > Devices: irm <server>/i/<code>/ps | iex
 
 function Install-DougBotRunner {
@@ -1436,8 +1468,11 @@ function Install-DougBotRunner {
   $ErrorActionPreference = 'Stop'
   $ProgressPreference = 'SilentlyContinue'
   [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-  $Server = ${server}
-  $Link = ${psQuote(options.link ?? "")}
+  $Server = `;
+
+const INSTALL_PS_MID = "\n  $Link = ";
+
+const INSTALL_PS_SUFFIX = `
   $BunVersion = ${psQuote(RUNNER_BUN_VERSION)}
   $Name = ${psQuote(DOUGBOT_NAMES.command)}
   $Devices = ${psText("Settings › Devices")}
@@ -1458,8 +1493,8 @@ function Install-DougBotRunner {
   if (-not $Link) { throw "This installer needs a link. Make one under $Devices." }
   $Arch = if ($env:PROCESSOR_ARCHITEW6432) { $env:PROCESSOR_ARCHITEW6432 } else { $env:PROCESSOR_ARCHITECTURE }
   switch ($Arch) {
-    'AMD64' { $Target = 'windows-x64-baseline'; $Sha = ${psQuote(sha["windows-x64-baseline"])} }
-    'ARM64' { $Target = 'windows-aarch64'; $Sha = ${psQuote(sha["windows-aarch64"])} }
+    'AMD64' { $Target = 'windows-x64-baseline'; $Sha = ${psQuote(RUNNER_BUN_WINDOWS_SHA256["windows-x64-baseline"])} }
+    'ARM64' { $Target = 'windows-aarch64'; $Sha = ${psQuote(RUNNER_BUN_WINDOWS_SHA256["windows-aarch64"])} }
     default { throw "There's no runner for Windows on $Arch." }
   }
   $Legacy = Join-Path $env:USERPROFILE ${psQuote(LEGACY_NAMES.dir)}
@@ -1615,4 +1650,22 @@ function Install-DougBotRunner {
 
 try { Install-DougBotRunner } catch { Write-Host "$([char]0x25A0)  $($_.Exception.Message)" -ForegroundColor Red }
 `;
+
+const installPsCache = new Map<string, string>();
+
+export function installScriptPowerShell(publicUrl: string, options: { link?: string } = {}): string {
+  const server = psQuote(withoutTrailingSlashes(publicUrl.trim()));
+  const link = options.link;
+  if (!link) {
+    const cached = installPsCache.get(server);
+    if (cached !== undefined) return cached;
+    const script = `${INSTALL_PS_PREFIX}${server}${INSTALL_PS_MID}''${INSTALL_PS_SUFFIX}`;
+    if (installPsCache.size >= MAX_SCRIPT_CACHE) {
+      const oldest = installPsCache.keys().next().value;
+      if (oldest !== undefined) installPsCache.delete(oldest);
+    }
+    installPsCache.set(server, script);
+    return script;
+  }
+  return `${INSTALL_PS_PREFIX}${server}${INSTALL_PS_MID}${psQuote(link)}${INSTALL_PS_SUFFIX}`;
 }

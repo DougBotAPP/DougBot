@@ -636,25 +636,34 @@ const reach = ([host, port]) =>
     s.once("error", () => resolve(false));
   });
 const runs = (t) => new Promise((resolve) => execFile(t.name, t.args, { timeout: 10000 }, (err) => resolve(!err)));
-(async () => {
+const checkReach = async () => {
   let lost = plan.reach;
   for (let attempt = 0; attempt < 2 && lost.length > 0; attempt++) {
     const got = await Promise.all(lost.map(reach));
     lost = lost.filter((_, i) => !got[i]);
   }
+  return lost;
+};
+const checkTools = async () => {
   const ran = await Promise.all(plan.tools.map(runs));
-  const broken = plan.tools.filter((_, i) => !ran[i]).map((t) => t.name);
+  return plan.tools.filter((_, i) => !ran[i]).map((t) => t.name);
+};
+const checkServer = async () => {
+  if (!plan.server) return true;
+  try {
+    await fetch(plan.server + "/api/health", { signal: AbortSignal.timeout(8000) });
+    return true;
+  } catch {
+    return false;
+  }
+};
+(async () => {
+  const [lost, broken, serverOk] = await Promise.all([checkReach(), checkTools(), checkServer()]);
   if (lost.length > 0) said("reach", lost.map(([host]) => host));
   if (broken.length > 0) said("tools", broken);
   if (lost.length > 0) process.exit(${PROBE_EXITS.reach});
   if (broken.length > 0) process.exit(${PROBE_EXITS.tools});
-  if (plan.server) {
-    try {
-      await fetch(plan.server + "/api/health", { signal: AbortSignal.timeout(8000) });
-    } catch {
-      process.exit(${PROBE_EXITS.server});
-    }
-  }
+  if (!serverOk) process.exit(${PROBE_EXITS.server});
   process.exit(0);
 })();
 `;

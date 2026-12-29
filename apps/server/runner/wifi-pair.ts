@@ -286,14 +286,17 @@ export class WifiPairer {
     let tried = "";
     while (this.opts.now() < until && !p.abort.signal.aborted) {
       // adb connects a paired phone by itself when its mDNS sees it; else we do.
-      const listed = parseAdbDevices((await this.adb(adb, ["devices", "-l"], p.abort.signal, 10_000)).text);
+      const [devicesRes, services] = mdns
+        ? await Promise.all([this.adb(adb, ["devices", "-l"], p.abort.signal, 10_000), this.services(adb, p)])
+        : [await this.adb(adb, ["devices", "-l"], p.abort.signal, 10_000), [] as MdnsService[]];
+      const listed = parseAdbDevices(devicesRes.text);
       const mine = listed.find(
         (e) =>
           e.state === "device" &&
           ((paired.guid !== null && e.serial.startsWith(`${paired.guid}.`)) || (tried !== "" && e.serial === tried)),
       );
       if (mine) return this.ready(p, adb, mine.serial);
-      const connect = (await this.services(adb, p)).find(
+      const connect = services.find(
         (s) =>
           s.kind === "connect" &&
           (paired.guid !== null ? s.name === paired.guid : s.address.slice(0, s.address.lastIndexOf(":")) === host),
