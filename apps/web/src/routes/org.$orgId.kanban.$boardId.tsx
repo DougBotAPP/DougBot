@@ -12,6 +12,17 @@ function boardSearch(search: Record<string, unknown>): { card?: string; view?: "
 
 /** One board (docs/adr/doug-0050-boards.md, doug-0088). */
 export const Route = createFileRoute("/org/$orgId/kanban/$boardId")({
+  loader: ({ context, params: { orgId, boardId }, cause }) => {
+    if (cause === "stay" || !orgId || !boardId) return;
+    if ("membership" in context && (!context.membership || context.membership.standing?.state === "suspended")) return;
+    const kanban = context.api.kanban;
+    if (!kanban?.get) return;
+    void context.queryClient.prefetchQuery({
+      queryKey: ["org", orgId, "kanban", "board", boardId] as const,
+      queryFn: () => kanban.get(orgId, boardId),
+      staleTime: 15_000,
+    });
+  },
   validateSearch: boardSearch,
   component: function Page() {
     const { boardId } = Route.useParams();

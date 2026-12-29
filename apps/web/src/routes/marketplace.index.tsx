@@ -1,3 +1,4 @@
+import { keys, type Me } from "@dougbot/client/boot";
 import { createFileRoute } from "@tanstack/react-router";
 import { requireUser } from "@/app/guards";
 import { PublicMarketplacePage } from "@/pages/PublicMarketplacePage";
@@ -8,5 +9,17 @@ import { PublicMarketplacePage } from "@/pages/PublicMarketplacePage";
  */
 export const Route = createFileRoute("/marketplace/")({
   beforeLoad: ({ context, location }) => requireUser(context, location.href),
+  loader: ({ context: { queryClient, api }, cause }) => {
+    const marketplace = api.marketplace;
+    if (cause === "stay" || !marketplace?.publicCatalog) return;
+    const me = queryClient.getQueryData<Me | null>(keys.me);
+    if (!me) return;
+    const locale = (typeof document !== "undefined" && document.documentElement.lang) || me.user.locale || "en";
+    void queryClient.prefetchQuery({
+      queryKey: ["marketplace-public", locale] as const,
+      queryFn: () => marketplace.publicCatalog(locale),
+      staleTime: 5 * 60_000,
+    });
+  },
   component: PublicMarketplacePage,
 });

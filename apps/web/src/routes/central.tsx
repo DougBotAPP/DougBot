@@ -1,3 +1,4 @@
+import { keys, type Me } from "@dougbot/client/boot";
 import { createFileRoute } from "@tanstack/react-router";
 import { requireUser } from "@/app/guards";
 import { DougCentralPage } from "@/pages/DougCentralPage";
@@ -13,6 +14,19 @@ export const Route = createFileRoute("/central")({
   },
   beforeLoad: async ({ context, location }) => {
     await requireUser(context, location.href);
+  },
+  loader: ({ context: { queryClient, api }, cause }) => {
+    const central = api.dougCentral;
+    if (cause === "stay" || !central?.overview) return;
+    const me = queryClient.getQueryData<Me | null>(keys.me);
+    const person = me?.user.id;
+    if (!person || !me.dougCentral) return;
+    void queryClient.prefetchQuery({
+      queryKey: ["doug-central", "overview", person] as const,
+      queryFn: () => central.overview(),
+      staleTime: 10_000,
+      retry: false,
+    });
   },
   component: function DougCentral() {
     const { ws, view } = Route.useSearch();

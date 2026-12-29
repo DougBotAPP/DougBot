@@ -1,3 +1,4 @@
+import { keys } from "@dougbot/client/boot";
 import { createFileRoute } from "@tanstack/react-router";
 import { useCallback } from "react";
 import { LiveFilePage, type LiveFileSearch } from "@/components/live/LiveFilePage";
@@ -12,6 +13,17 @@ const ID = /^[A-Za-z0-9_-]{1,64}$/;
  * `/drive?artifact=…` (`filePath`): the Drive sends live files here.
  */
 export const Route = createFileRoute("/org/$orgId/drive_/$fileId")({
+  loader: ({ context, params: { orgId, fileId }, cause }) => {
+    if (cause === "stay" || !orgId || !fileId) return;
+    if ("membership" in context && (!context.membership || context.membership.standing?.state === "suspended")) return;
+    const artifacts = context.api.artifacts;
+    if (!artifacts?.get) return;
+    void context.queryClient.prefetchQuery({
+      queryKey: keys.artifact(orgId, fileId),
+      queryFn: () => artifacts.get(orgId, fileId),
+      staleTime: 0,
+    });
+  },
   validateSearch: (search: Record<string, unknown>): LiveFileSearch => ({
     v: typeof search.v === "number" && Number.isInteger(search.v) && search.v > 0 ? search.v : undefined,
     sheet: typeof search.sheet === "string" && ID.test(search.sheet) ? search.sheet : undefined,
