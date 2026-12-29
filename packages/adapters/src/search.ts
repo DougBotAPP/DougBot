@@ -276,6 +276,18 @@ export function createPostgresSearchResolver(db: Database): SearchIndexResolver 
           }
           const titleOf = (d: (typeof docs)[number]) =>
             d.keywords?.trim() ? `${(d.title ?? "").replace(/\n/g, " ")}\n${d.keywords.trim()}` : (d.title ?? "");
+          // Skip rewriting the heap tuple, TOASTed vector, GIN postings and HNSW edges when every stored column matches.
+          const onConflictUpdate = sql`on conflict (kind, source_id) do update set
+            org_id = excluded.org_id, channel_ids = excluded.channel_ids, title = excluded.title,
+            body = excluded.body, embedding = excluded.embedding, embedding_model = excluded.embedding_model,
+            source_created_at = excluded.source_created_at, updated_at = now()
+          where ${t.orgId} is distinct from excluded.org_id
+            or ${t.sourceCreatedAt} is distinct from excluded.source_created_at
+            or ${t.embeddingModel} is distinct from excluded.embedding_model
+            or ${t.channelIds} is distinct from excluded.channel_ids
+            or ${t.title} is distinct from excluded.title
+            or ${t.body} is distinct from excluded.body
+            or ${t.embedding} is distinct from excluded.embedding`;
           // Non-message batches (artifacts, issues, wiki, context items) do not need the channel FOR SHARE lock,
           // so deduplicate by (kind, sourceId) and upsert in a single multi-row statement.
           if (docs.length > 1 && docs.every((d) => d.kind !== "message")) {
@@ -290,10 +302,7 @@ export function createPostgresSearchResolver(db: Database): SearchIndexResolver 
             await db.execute(sql`insert into ${t}
               (org_id, kind, source_id, channel_ids, title, body, embedding, embedding_model, source_created_at)
               values ${sql.join(values, sql`, `)}
-              on conflict (kind, source_id) do update set
-                org_id = excluded.org_id, channel_ids = excluded.channel_ids, title = excluded.title,
-                body = excluded.body, embedding = excluded.embedding, embedding_model = excluded.embedding_model,
-                source_created_at = excluded.source_created_at, updated_at = now()`);
+              ${onConflictUpdate}`);
             return;
           }
           for (const d of docs) {
@@ -311,10 +320,7 @@ export function createPostgresSearchResolver(db: Database): SearchIndexResolver 
               select ${orgId}, ${d.kind}, ${d.sourceId}, ${uuids(d.channelIds)}, ${title}, ${d.body},
                 ${d.embedding ? sql.param(d.embedding, t.embedding) : null}, ${d.embedding ? (d.embeddingModel ?? null) : null},
                 ${d.createdAt.toISOString()}::timestamptz ${messageChannel}
-              on conflict (kind, source_id) do update set
-                org_id = excluded.org_id, channel_ids = excluded.channel_ids, title = excluded.title,
-                body = excluded.body, embedding = excluded.embedding, embedding_model = excluded.embedding_model,
-                source_created_at = excluded.source_created_at, updated_at = now()`);
+              ${onConflictUpdate}`);
           }
         },
         async delete(refs) {

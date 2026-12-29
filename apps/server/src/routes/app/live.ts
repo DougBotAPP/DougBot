@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { and, eq, inArray, isNull, schema, sql } from "@dougbot/db";
 import {
   type ArtifactDeps,
@@ -20,11 +21,13 @@ import {
   renameLiveFile,
   requireActiveMembership,
   requireLiveFile,
+  type SpooledFile,
   withPersonFacts,
 } from "@dougbot/engine";
 import { z } from "@hono/zod-openapi";
-import { bodyLimit } from "hono/body-limit";
+import { HTTPException } from "hono/http-exception";
 import { apiError, errorResponse } from "../../http/errors";
+import { BadUpload, readStreamedUpload, type StreamedUpload, UploadTooLarge } from "../../http/multipart-stream";
 import { Artifact } from "./artifacts";
 import {
   type AppDeps,
@@ -97,10 +100,11 @@ const AssetSource = z.union([
   z.object({ fileId: z.uuid(), assetId: z.uuid() }),
 ]);
 
-/** A file upload (multipart). */
-const fileField = z
-  .any()
-  .openapi({ type: "string", format: "binary", description: `The picture (≤ ${LIVE_ASSET_MB} MB).` });
+async function readSpooledBytes(file: SpooledFile): Promise<Uint8Array> {
+  if (file.bytes) return file.bytes;
+  const buf = await readFile(file.path);
+  return new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
+}
 
 /**
  * Live files (ADR 0196): spreadsheets, presentations and canvases people and agents edit together. Made here, opened
@@ -112,17 +116,6 @@ export function liveRoutes(deps: AppDeps) {
   const app = createAppRouter(deps);
   const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
-  // The picture's bytes are counted as they arrive, so a request that states no length is held to the same size.
-  app.use(
-    "/organizations/:orgId/artifacts/:artifactId/assets",
-    bodyLimit({
-      maxSize: LIVE_ASSET_BYTES + MULTIPART_SLACK_BYTES,
-      onError: (c) =>
-        apiError(c, 413, "live.asset_too_large", `The picture is too large (max ${LIVE_ASSET_MB} MB)`, {
-          max: LIVE_ASSET_MB,
-        }),
-    }),
-  );
 
   const docs = (): LiveDocs => {
     const live = deps.extras?.live;
@@ -405,29 +398,66 @@ export function liveRoutes(deps: AppDeps) {
       description: "Its type is read from its bytes. Whoever reads the file sees it, and it goes with the file.",
       request: {
         params: ArtifactParams,
-        body: { required: true, content: { "multipart/form-data": { schema: z.object({ file: fileField }) } } },
+        body: {
+          required: true,
+          content: {
+            "multipart/form-data": {
+              schema: {
+                type: "object" as const,
+                required: ["file"],
+                properties: {
+                  file: {
+                    type: "string" as const,
+                    format: "binary",
+                    description: `The picture (≤ ${LIVE_ASSET_MB} MB).`,
+                  },
+                },
+              },
+            },
+          },
+        },
       },
       responses: { 201: json(LiveAsset, "Added"), 413: errorResponse("The picture is too large"), ...errors },
     },
     async (c) => {
+      if (!/^multipart\/form-data\b/i.test(c.req.header("content-type") ?? "")) {
+        throw new HTTPException(415, { message: "Unsupported Media Type" });
+      }
       const { orgId, artifactId } = c.req.valid("param");
-      const { file } = c.req.valid("form");
-      if (!(file instanceof File)) {
-        return apiError(c, 400, "artifact.file_required", "send the picture in the field file");
-      }
-      if (file.size > LIVE_ASSET_BYTES) {
-        return apiError(c, 413, "live.asset_too_large", `The picture is too large (max ${LIVE_ASSET_MB} MB)`, {
-          max: LIVE_ASSET_MB,
-        });
-      }
       const userId = c.get("user").id;
-      await changing(userId, orgId, artifactId);
-      const asset = await putAsset(liveDeps(), person(userId), orgId, artifactId, {
-        bytes: new Uint8Array(await file.arrayBuffer()),
-        contentType: file.type,
-        source: "upload",
-      });
-      return c.json(assetView(asset), 201);
+      let upload: StreamedUpload<SpooledFile>;
+      try {
+        upload = await readStreamedUpload(c.req.raw, {
+          maxFileBytes: LIVE_ASSET_BYTES,
+          fieldBytes: MULTIPART_SLACK_BYTES,
+          inMemoryMaxBytes: LIVE_ASSET_BYTES,
+        });
+      } catch (error) {
+        if (error instanceof UploadTooLarge) {
+          return apiError(c, 413, "live.asset_too_large", `The picture is too large (max ${LIVE_ASSET_MB} MB)`, {
+            max: LIVE_ASSET_MB,
+          });
+        }
+        if (error instanceof BadUpload) return apiError(c, 400, "artifact.file_required", error.message);
+        throw error;
+      }
+      try {
+        const file = upload.file;
+        if (!file) {
+          return apiError(c, 400, "artifact.file_required", "send the picture in the field file");
+        }
+        await changing(userId, orgId, artifactId);
+        const bytes = await readSpooledBytes(file);
+        await upload.discard();
+        const asset = await putAsset(liveDeps(), person(userId), orgId, artifactId, {
+          bytes,
+          contentType: file.contentType ?? "",
+          source: "upload",
+        });
+        return c.json(assetView(asset), 201);
+      } finally {
+        await upload.discard();
+      }
     },
   );
 

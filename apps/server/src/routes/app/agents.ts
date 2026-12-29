@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import {
   AGENT_FALLBACKS_MAX,
   AGENT_PHOTO_LIMITS,
@@ -108,6 +109,7 @@ import {
   rightHandWidgetsReady,
   routineTimezone,
   SETUP_AGENTS_MAX,
+  type SpooledFile,
   saveBrand,
   seesAgentDetails,
   setAgentBrain,
@@ -139,9 +141,10 @@ import { contextWindowOf, nanoUsdToUsd, pricesAt, usdToNanoUsd } from "@dougbot/
 import { learnedPlanModels } from "@dougbot/providers/plans";
 import { z } from "@hono/zod-openapi";
 import type { Context } from "hono";
-import { bodyLimit } from "hono/body-limit";
+import { HTTPException } from "hono/http-exception";
 import { apiError, errorResponse } from "../../http/errors";
 import { imageFile } from "../../http/image-file";
+import { BadUpload, readStreamedUpload, type StreamedUpload, UploadTooLarge } from "../../http/multipart-stream";
 import { modelFeedSourceOf } from "../../model-feed";
 import {
   type AppDeps,
@@ -2428,11 +2431,6 @@ export function agentRoutes(deps: AppDeps) {
   // ── Its real photo (like a person's): whoever may change its look; the org's members see it ──────────────────
   const photos = { db, blobs: adapters.platformBlobs, pubsub: adapters.pubsub };
   const photoTooLarge = (c: Context) => apiError(c, 413, "agent_photo.too_large", "The image can be up to 5 MB");
-  app.use("/organizations/:orgId/agents/:agentId/photo", async (c, next) =>
-    c.req.method === "PUT"
-      ? bodyLimit({ maxSize: AGENT_PHOTO_LIMITS.maxBytes + MULTIPART_SLACK_BYTES, onError: photoTooLarge })(c, next)
-      : next(),
-  );
   endpoints.put(
     "/organizations/{orgId}/agents/{agentId}/photo",
     {
@@ -2444,7 +2442,13 @@ export function agentRoutes(deps: AppDeps) {
           required: true,
           content: {
             "multipart/form-data": {
-              schema: z.object({ file: z.any().openapi({ type: "string", format: "binary" }) }),
+              schema: {
+                type: "object" as const,
+                required: ["file"],
+                properties: {
+                  file: { type: "string" as const, format: "binary" },
+                },
+              },
             },
           },
         },
@@ -2457,14 +2461,35 @@ export function agentRoutes(deps: AppDeps) {
       },
     },
     async (c) => {
+      if (!/^multipart\/form-data\b/i.test(c.req.header("content-type") ?? "")) {
+        throw new HTTPException(415, { message: "Unsupported Media Type" });
+      }
       const { orgId, agentId } = c.req.valid("param");
-      const file: unknown = c.req.valid("form").file;
-      if (!(file instanceof File)) throw new ValidationError("Send the image in the field file", "agent_photo.file");
-      if (file.size > AGENT_PHOTO_LIMITS.maxBytes) return photoTooLarge(c);
       const limit = await adapters.rateLimiter.consume(`agent-photo:${agentId}`, { limit: 20, windowMs: 3600_000 });
       if (!limit.allowed) return apiError(c, 429, "rate_limited", "Too many photo changes. Try again later.");
-      const bytes = new Uint8Array(await file.arrayBuffer());
-      return c.json(await setAgentPhoto(photos, c.get("user").id, orgId, agentId, bytes), 200);
+      let upload: StreamedUpload<SpooledFile>;
+      try {
+        upload = await readStreamedUpload(c.req.raw, {
+          maxFileBytes: AGENT_PHOTO_LIMITS.maxBytes,
+          fieldBytes: MULTIPART_SLACK_BYTES,
+          inMemoryMaxBytes: AGENT_PHOTO_LIMITS.maxBytes,
+        });
+      } catch (error) {
+        if (error instanceof UploadTooLarge) return photoTooLarge(c);
+        if (error instanceof BadUpload) throw new ValidationError(error.message, "agent_photo.file");
+        throw error;
+      }
+      try {
+        const file = upload.file;
+        if (!file) throw new ValidationError("Send the image in the field file", "agent_photo.file");
+        const bytes = file.bytes
+          ? file.bytes
+          : await readFile(file.path).then((buf) => new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength));
+        await upload.discard();
+        return c.json(await setAgentPhoto(photos, c.get("user").id, orgId, agentId, bytes), 200);
+      } finally {
+        await upload.discard();
+      }
     },
   );
   endpoints.delete(
