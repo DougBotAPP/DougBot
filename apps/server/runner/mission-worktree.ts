@@ -10,6 +10,7 @@ import {
   rmdirSync,
   writeFileSync,
 } from "node:fs";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { AGENT_STATE_DIR } from "@dougbot/adapters/command-policy";
 import type {
@@ -363,19 +364,60 @@ async function copyIgnored(root: string, target: string, config: ProjectConfig):
   return copied;
 }
 
+function fastGitCommonDir(cwd: string): string | null {
+  try {
+    const dotGit = path.join(cwd, ".git");
+    if (lstatSync(dotGit).isDirectory()) return dotGit;
+  } catch {
+    // Not a top-level .git directory (linked worktree or subdirectory): fall back to git rev-parse.
+  }
+  return null;
+}
+
+function appendMissingExcludePatterns(current: string, patterns: readonly string[]): string | null {
+  const existing = new Set(current.split("\n"));
+  const missing = patterns.filter((pattern) => !existing.has(pattern));
+  if (missing.length === 0) return null;
+  const prefix = current && !current.endsWith("\n") ? `${current}\n` : current;
+  return `${prefix}${missing.join("\n")}\n`;
+}
+
 /**
  * Adds a pattern to the repository's `info/exclude` (never committed, never
  * shown as untracked; shared by all its worktrees). Best effort.
  */
 export function excludeLocally(cwd: string, pattern: string) {
-  const gitDir = spawnSync("git", ["rev-parse", "--git-common-dir"], { cwd, encoding: "utf8", windowsHide: true });
-  if (gitDir.error || gitDir.status !== 0) return;
-  const exclude = path.join(path.resolve(cwd, gitDir.stdout.trim()), "info", "exclude");
+  let resolvedGitDir = fastGitCommonDir(cwd);
+  if (!resolvedGitDir) {
+    const gitDir = spawnSync("git", ["rev-parse", "--git-common-dir"], { cwd, encoding: "utf8", windowsHide: true });
+    if (gitDir.error || gitDir.status !== 0) return;
+    resolvedGitDir = path.resolve(cwd, gitDir.stdout.trim());
+  }
+  const exclude = path.join(resolvedGitDir, "info", "exclude");
   try {
     const current = existsSync(exclude) ? readFileSync(exclude, "utf8") : "";
-    if (!current.split("\n").includes(pattern)) {
+    const next = appendMissingExcludePatterns(current, [pattern]);
+    if (next !== null) {
       mkdirSync(path.dirname(exclude), { recursive: true });
-      writeFileSync(exclude, `${current}${current && !current.endsWith("\n") ? "\n" : ""}${pattern}\n`);
+      writeFileSync(exclude, next);
+    }
+  } catch {
+    // only cosmetic
+  }
+}
+
+/** Async batched variant of `excludeLocally` avoiding sync git forks when updating multiple exclude patterns. */
+export async function excludeLocallyMany(cwd: string, patterns: readonly string[], knownCommonDir?: string) {
+  if (patterns.length === 0) return;
+  const resolvedGitDir = knownCommonDir || fastGitCommonDir(cwd) || (await commonDir(cwd));
+  if (!resolvedGitDir) return;
+  const exclude = path.join(resolvedGitDir, "info", "exclude");
+  try {
+    const current = await readFile(exclude, "utf8").catch(() => "");
+    const next = appendMissingExcludePatterns(current, patterns);
+    if (next !== null) {
+      await mkdir(path.dirname(exclude), { recursive: true });
+      await writeFile(exclude, next);
     }
   } catch {
     // only cosmetic
@@ -394,8 +436,8 @@ export async function ensureMissionWorktree(
   if (req.baseSha !== undefined && !baseSha) throw new RunnerError("bad_request", "baseSha is not a commit id");
   const relPath = path.relative(folder, target).split(path.sep).join("/");
   const repoBranch = await currentBranch(root);
-  if (isInside(folder, root)) excludeLocally(root, ".worktrees/");
-  excludeLocally(root, `${AGENT_STATE_DIR}/`);
+  const excludePatterns = isInside(folder, root) ? [".worktrees/", `${AGENT_STATE_DIR}/`] : [`${AGENT_STATE_DIR}/`];
+  await excludeLocallyMany(root, excludePatterns);
 
   let created = false;
   let newBase: string | undefined;

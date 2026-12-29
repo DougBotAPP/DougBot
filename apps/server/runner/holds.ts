@@ -53,7 +53,8 @@ export const keepScope = (id: string) => `agentes-keep-${id}.scope`;
  */
 const PROGRAM_WAIT =
   // biome-ignore lint/suspicious/noTemplateCurlyInString: the shell's own expansion, not JavaScript's.
-  'set -f; t=$1; while s=$(/bin/cat "$0" 2>/dev/null); do set -- ${s##*) }; [ "$1" != Z ] || exit 0; shift 19; [ "$1" = "$t" ] || exit 0; /bin/sleep 1; done';
+  'set -f; t=$1; while true; do s=; { while IFS= read -r l || [ -n "$l" ]; do s="$s$l "; done <"$0"; } 2>/dev/null; [ -n "$s" ] || exit 0; set -- ${s##*) }; [ "$1" != Z ] || exit 0; shift 19; [ "$1" = "$t" ] || exit 0; /bin/sleep 1; done';
+const BROWSER_WAIT = `n=0; while [ "$n" -lt ${BROWSER_GONE_LOOKS} ]; do ok=0; { while IFS= read -r l; do [ "$l" = "populated 1" ] && { ok=1; break; }; done <"$0"; } 2>/dev/null; if [ "$ok" = 1 ]; then n=0; else n=$((n+1)); fi; /bin/sleep 2; done`;
 const browserCgroup = (uid: number) => `/agents.slice/${agentSlice(uid)}/${agentCategorySlice(uid, "browser")}`;
 
 interface Running {
@@ -173,12 +174,7 @@ export function lockCommand(
   const wait = hold.pid
     ? ["/bin/sh", "-c", PROGRAM_WAIT, `/proc/${hold.pid.pid}/stat`, hold.pid.started]
     : hold.browser
-      ? [
-          "/bin/sh",
-          "-c",
-          `n=0; while [ "$n" -lt ${BROWSER_GONE_LOOKS} ]; do if /usr/bin/grep -qs '^populated 1' "$0"; then n=0; else n=$((n+1)); fi; /bin/sleep 2; done`,
-          `/sys/fs/cgroup${browserCgroup(hold.uid)}/cgroup.events`,
-        ]
+      ? ["/bin/sh", "-c", BROWSER_WAIT, `/sys/fs/cgroup${browserCgroup(hold.uid)}/cgroup.events`]
       : ["/bin/sleep", String(Math.max(1, Math.ceil((Date.parse(hold.until ?? "") - now) / 1000)))];
   return [inhibit, "--what=idle", "--mode=block", "--who=DougBot", "--why=keep_running", ...wait];
 }
@@ -302,7 +298,17 @@ export class Holds {
       const lockPid = system.spawn(argv);
       const lockStarted = lockPid ? system.started(lockPid) : null;
       if (!lockPid || !lockStarted) throw new RunnerError("internal", "This computer couldn't take the lock");
-      await new Promise((resolve) => setTimeout(resolve, this.opts.takeMs ?? TAKE_MS));
+      const takeMs = this.opts.takeMs ?? TAKE_MS;
+      const pollStep = 20;
+      let waited = 0;
+      while (waited < takeMs) {
+        const step = Math.min(pollStep, takeMs - waited);
+        await new Promise((resolve) => setTimeout(resolve, step));
+        waited += step;
+        if (system.started(lockPid) !== lockStarted) {
+          throw new RunnerError("internal", "This computer refused the lock (systemd-inhibit didn't hold)");
+        }
+      }
       if (system.started(lockPid) !== lockStarted) {
         throw new RunnerError("internal", "This computer refused the lock (systemd-inhibit didn't hold)");
       }

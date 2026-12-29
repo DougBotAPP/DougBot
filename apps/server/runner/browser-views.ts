@@ -1,4 +1,9 @@
-import { BROWSER_VIEW, encodeBrowserFrame, type RunnerFrame, STREAM_CLOSE } from "@dougbot/adapters/machine-protocol";
+import {
+  BROWSER_VIEW,
+  encodeBrowserFrameFromBase64,
+  type RunnerFrame,
+  STREAM_CLOSE,
+} from "@dougbot/adapters/machine-protocol";
 import { RunnerError } from "./errors";
 import type { DataSocket } from "./streams";
 
@@ -166,8 +171,7 @@ export class BrowserViews {
   }
 
   private send(view: View, frame: Frame) {
-    const jpeg = Buffer.from(frame.data, "base64");
-    const bytes = encodeBrowserFrame({ seq: frame.seq, metadata: frame.metadata }, jpeg);
+    const bytes = encodeBrowserFrameFromBase64({ seq: frame.seq, metadata: frame.metadata }, frame.data);
     view.socket.send(bytes);
     view.inflight++;
     view.sent++;

@@ -3,7 +3,7 @@ import { constants } from "node:os";
 import path from "node:path";
 import { StringDecoder } from "node:string_decoder";
 import type { MachineReplies } from "@dougbot/adapters/machine-protocol";
-import { type ChildProcess, spawn, spawnSync } from "./spawn";
+import { type ChildProcess, execFile, spawn, spawnSync } from "./spawn";
 
 /** Kept per stream (head and tail when larger). */
 export const MAX_OUTPUT_BYTES = 2 * 1024 * 1024;
@@ -170,21 +170,68 @@ export function killTree(
   }
 }
 
+/** Parses `ps -A -o pid=,ppid=` output in O(N) time and returns every descendant pid under `pid`. */
+export function parseDescendantPids(output: string, pid: number): number[] {
+  const children = new Map<number, number[]>();
+  const len = output.length;
+  let i = 0;
+  while (i < len) {
+    while (i < len && output.charCodeAt(i) <= 32) i++;
+    if (i >= len) break;
+    let child = 0;
+    let hasChild = false;
+    while (i < len) {
+      const c = output.charCodeAt(i);
+      if (c >= 48 && c <= 57) {
+        child = child * 10 + (c - 48);
+        hasChild = true;
+        i++;
+      } else break;
+    }
+    while (i < len && (output.charCodeAt(i) === 32 || output.charCodeAt(i) === 9)) i++;
+    let parent = 0;
+    let hasParent = false;
+    while (i < len) {
+      const c = output.charCodeAt(i);
+      if (c >= 48 && c <= 57) {
+        parent = parent * 10 + (c - 48);
+        hasParent = true;
+        i++;
+      } else break;
+    }
+    while (i < len && output.charCodeAt(i) !== 10) i++;
+    if (hasChild && hasParent && child > 0 && parent > 0) {
+      const list = children.get(parent);
+      if (list) list.push(child);
+      else children.set(parent, [child]);
+    }
+  }
+  const found: number[] = [];
+  for (let idx = -1; idx < found.length; idx++) {
+    const next = children.get(idx < 0 ? pid : (found[idx] as number));
+    if (next) {
+      for (let j = 0; j < next.length; j++) found.push(next[j] as number);
+    }
+  }
+  return found;
+}
+
 /**
  * Every process under `pid` on macOS and Linux, from `ps`, even those in a process group of their own (Claude Code
  * starts each shell command detached); empty when `ps` can't say.
  */
 export function descendantPids(pid: number): number[] {
   const ps = spawnSync("ps", ["-A", "-o", "pid=,ppid="], { encoding: "utf8", timeout: 5000 });
-  const children = new Map<number, number[]>();
-  for (const row of (ps.stdout ?? "").split("\n")) {
-    const [child, parent] = row.trim().split(/\s+/).map(Number);
-    if (!child || !parent) continue;
-    children.set(parent, [...(children.get(parent) ?? []), child]);
-  }
-  const found: number[] = [];
-  for (let i = -1; i < found.length; i++) found.push(...(children.get(i < 0 ? pid : (found[i] as number)) ?? []));
-  return found;
+  return parseDescendantPids(ps.stdout ?? "", pid);
+}
+
+/** Non-blocking variant of `descendantPids` for async callers. */
+export function descendantPidsAsync(pid: number): Promise<number[]> {
+  return new Promise((resolve) => {
+    execFile("ps", ["-A", "-o", "pid=,ppid="], { encoding: "utf8", timeout: 5000 }, (_err, stdout) => {
+      resolve(parseDescendantPids(stdout ?? "", pid));
+    });
+  });
 }
 
 const PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
