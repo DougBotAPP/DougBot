@@ -7,6 +7,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { createPeopleToolSource } from "../src/people";
 import type { ToolContext } from "../src/tools/types";
+import { mapPool, parseConcurrencyArg } from "./pool";
 
 const ASKS: [activity: string, city: string, state?: string][] = [
   ["dentista", "Curitiba"],
@@ -57,19 +58,18 @@ const [tool] = await source.tools({} as ToolContext);
 if (!tool) throw new Error("no tool");
 
 const limit = Number(arg("limit") ?? 8);
+const pauseMs = Number(arg("pause") ?? (folder ? 0 : PAUSE_MS));
+const concurrency = parseConcurrencyArg(process.argv, folder && pauseMs === 0 ? 6 : 1);
 const sum = { asks: 0, answered: 0, companies: 0, owner: 0, email: 0, siteEmail: 0, reach: 0, site: 0 };
-const times: number[] = [];
-for (const [activity, city, state] of ASKS) {
+const results = await mapPool(ASKS, concurrency, async ([activity, city, state], idx) => {
   const started = performance.now();
   const out = await tool.execute({ activity, city, ...(state ? { state } : {}), limit }, {
     db,
     orgId: "eval",
     agentId: "eval",
-    runId: `eval-${sum.asks}`,
+    runId: `eval-${idx}`,
   } as unknown as ToolContext);
   const ms = Math.round(performance.now() - started);
-  sum.asks++;
-  times.push(ms);
   const blocks = out.content.split(/\n(?=\[p\d+\] )/).filter((b) => /^\[p\d+\] /.test(b));
   const having = (pattern: RegExp) => blocks.filter((b) => pattern.test(b)).length;
   const got = {
@@ -79,15 +79,21 @@ for (const [activity, city, state] of ASKS) {
     reach: having(/ {3}(?:email|WhatsApp|phone): /),
     site: having(/ {3}site: /),
   };
-  if (blocks.length) sum.answered++;
   // The index is what is measured: an answer without a total came from the register's own busy search.
   if (blocks.length && out.data?.total == null) throw new Error("the index didn't answer");
-  sum.companies += blocks.length;
-  for (const key of Object.keys(got) as (keyof typeof got)[]) sum[key] += got[key];
+  if (pauseMs > 0) await Bun.sleep(pauseMs);
+  return { activity, city, blocksCount: blocks.length, total: out.data?.total, code: out.data?.code, ms, got };
+});
+const times: number[] = [];
+for (const r of results) {
+  sum.asks++;
+  times.push(r.ms);
+  if (r.blocksCount) sum.answered++;
+  sum.companies += r.blocksCount;
+  for (const key of Object.keys(r.got) as (keyof typeof r.got)[]) sum[key] += r.got[key];
   console.log(
-    `${activity}, ${city}: ${blocks.length ? `${blocks.length} of ${out.data?.total ?? "?"}` : out.data?.code} in ${ms} ms, ${JSON.stringify(got)}`,
+    `${r.activity}, ${r.city}: ${r.blocksCount ? `${r.blocksCount} of ${r.total ?? "?"}` : r.code} in ${r.ms} ms, ${JSON.stringify(r.got)}`,
   );
-  await Bun.sleep(PAUSE_MS);
 }
 times.sort((a, b) => a - b);
 const share = (n: number) => `${Math.round((100 * n) / Math.max(1, sum.companies))}%`;

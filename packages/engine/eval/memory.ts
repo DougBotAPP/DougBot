@@ -20,6 +20,7 @@ import { similarity } from "../src/context/items";
 import { decide, judgeRelations, type Plan, RELATIONS, type Relation } from "../src/context/judgments";
 import { createJevJudge, createLlmJudge, type Judge } from "../src/judge";
 import { jevCostNanoUsd } from "../src/router-jev";
+import { mapPool, parseConcurrencyArg } from "./pool";
 
 interface Case {
   id: string;
@@ -122,6 +123,7 @@ function viaJudge(name: string, judge: Judge): Strategy {
 }
 
 const only = process.argv.includes("--only") ? process.argv[process.argv.indexOf("--only") + 1]?.split(",") : null;
+const concurrency = parseConcurrencyArg(process.argv, 8);
 const labels = Object.keys(RELATIONS) as Relation[];
 const pct = (n: number, d: number) => (d === 0 ? "  -  " : `${((100 * n) / d).toFixed(0).padStart(3)}%`);
 
@@ -143,11 +145,15 @@ for (const [key, make] of Object.entries(strategies)) {
   const per = new Map(labels.map((l) => [l, { tp: 0, fp: 0, fn: 0 }]));
   const wrong: string[] = [];
   const started = performance.now();
-  for (const c of cases) {
-    let got: { relation: Relation; p: number };
+  const outcomes = await mapPool(cases, concurrency, async (c) => {
     try {
-      got = await s.judge(c);
+      return { c, got: await s.judge(c), error: null as unknown };
     } catch (error) {
+      return { c, got: null, error };
+    }
+  });
+  for (const { c, got, error } of outcomes) {
+    if (error || !got) {
       failed++;
       wrong.push(`  ${c.id}: error ${error instanceof Error ? error.message : String(error)}`);
       continue;
