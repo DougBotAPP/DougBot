@@ -752,6 +752,17 @@ export const envVars = {
       "Depth backstop: the most agent replies in a row along one chain without a person. The per-stretch limit (50 runs agents start on their own since a person last acted) stops them long before; reaching this means some path lost its stretch.",
     section: "Agents",
   },
+  EVAL_HARNESS_OPENAI_BASE_URL: {
+    schema: z.url().optional(),
+    description:
+      "Optional Chat Completions base URL (including /v1) for the manual harness eval. Receives OPENAI_API_KEY.",
+    section: "Agents",
+  },
+  EVAL_HARNESS_ANTHROPIC_BASE_URL: {
+    schema: z.url().optional(),
+    description: "Optional Messages base URL (before /v1) for the manual harness eval. Receives ANTHROPIC_API_KEY.",
+    section: "Agents",
+  },
   PLATFORM_ANTHROPIC_API_KEY: {
     schema: z.string().optional(),
     description:
