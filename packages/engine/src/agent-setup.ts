@@ -1,17 +1,28 @@
 import { type BrainSpeed, isBrainSpeed } from "@dougbot/adapters";
-import { and, type Database, eq, inArray, isNull, schema, sql } from "@dougbot/db";
-import { type ContextLimit, isAutoModel, isContextLimit } from "@dougbot/providers";
-import { type CodingPlan, planOf } from "@dougbot/providers/plans";
+import { and, type Database, eq, inArray, isNotNull, isNull, ne, schema, sql } from "@dougbot/db";
+import {
+  AUTO_MODEL,
+  type ContextLimit,
+  customModelId,
+  endpointModelId,
+  isAutoModel,
+  isContextLimit,
+  parseCustomModel,
+} from "@dougbot/providers";
+import { type CodingPlan, planModelById, planOf } from "@dougbot/providers/plans";
 import type * as AppApi from "@dougbot/ui/app-api";
 import {
   type Agent,
   type AgentInput,
   rememberAgentSetup,
+  sameAgentValue,
   setupOfAgent,
   updateAgent,
   validateAgentFields,
 } from "./agents";
 import { managesAgent } from "./audience";
+import { type AuditEntry, recordAuditBatch } from "./audit";
+import { actingFor } from "./audit-chain";
 import {
   type AgentBrainInput,
   type BrainEffortSetting,
@@ -28,6 +39,7 @@ import {
 import { planThinksFor } from "./brains/select";
 import type { BrainKind } from "./brains/types";
 import { caches } from "./cache";
+import { modelInfoFor } from "./credentials";
 import { ValidationError } from "./errors";
 import { defaultAccountLabel, listMachineAccounts, type MachineAccountView } from "./machine-accounts";
 import { getMachine } from "./machines";
@@ -38,8 +50,13 @@ import {
   DEFAULT_MISSION_COMMAND_APPROVAL,
   isCommandApproval,
 } from "./missions";
+import { planModelDroppedGroup } from "./notification-producers";
+import { resolveNotifications } from "./notifications";
 import { requirePermission } from "./organizations";
+import { wakeParkedOnAiChange } from "./outage-wake";
 import { accountServes, ownSignInServes } from "./plan-access";
+import { isRightHand } from "./right-hand";
+import { wakeAgentsBrainWaits } from "./usage-pause";
 
 /*
  * One agent's "Quem pensa" and its Autonomia on others (ADR 0094): "Usar em outros agentes" applies them to each agent
@@ -183,15 +200,12 @@ function refusal(error: unknown): Pick<SetupResult, "reason" | "params"> {
   return { reason: "failed" };
 }
 
-/** Thrown to roll a preview back: it ran every agent's change as it would, and keeps none. */
-class PreviewOnly extends Error {}
-
 /**
- * `POST …/agent-setup`: the setup on each agent picked, in the order asked, each by its own rules and in its own
- * savepoint, audited as its own change (`agent.brain`, `agent.mission_command_approval`, with `via: "setup"`). Its
- * Autonomia goes to every agent the person may set it on by hand, through the editor that sets it on one agent ("Usar
- * como padrão": an admin or the agent's owner), even one that can't take the AI. With `preview`, the same run rolled
- * back: what each would do, nothing kept. Taken whole by one of them, it is what new agents start with.
+ * `POST …/agent-setup`: the setup on each agent picked, in the order asked, each by its own rules, audited as its own
+ * change (`agent.brain`, `agent.mission_command_approval`, with `via: "setup"`). Its Autonomia goes to every agent the
+ * person may set it on by hand, through the editor that sets it on one agent ("Usar como padrão": an admin or the
+ * agent's owner), even one that can't take the AI. With `preview`, computed purely in memory from pre-fetched state
+ * with zero writes, row locks, or savepoints. Taken whole by one of them, it is what new agents start with.
  */
 export async function applyAgentSetup(
   deps: { db: Database },
@@ -222,12 +236,14 @@ export async function applyAgentSetup(
   const account = setup.account ? theirs.find((a) => a.id === setup.account) : undefined;
   // The computer's own sign-in is its pairer's plan: who else may pick it says whose it is.
   const pairer = machine?.pairedByUserId && machine.pairedByUserId !== userId ? machine.pairedByUserId : null;
-  const [paired] = pairer
-    ? await deps.db.select({ name: schema.users.name }).from(schema.users).where(eq(schema.users.id, pairer))
-    : [];
-  // What the agents that keep their own accounts think with now, and the computers the others work on.
+  // What the agents that keep their own accounts think with now, the computers the others work on, and org credentials
+  // when applying an API model (needed for cross-provider credential clearing and custom endpoint qualification).
   const ownIds = targets.map((t) => t.brainAccountId).filter((id): id is string => id !== null);
-  const [owns, computers] = await Promise.all([
+  const needsCreds = setup.brain === "model" && !input.preview;
+  const [pairedRows, owns, computers, credRows, setupModelInfo] = await Promise.all([
+    pairer
+      ? deps.db.select({ name: schema.users.name }).from(schema.users).where(eq(schema.users.id, pairer))
+      : Promise.resolve([]),
     ownIds.length
       ? deps.db
           .select({
@@ -242,46 +258,171 @@ export async function applyAgentSetup(
       .select({ id: schema.machines.id, name: schema.machines.name })
       .from(schema.machines)
       .where(and(eq(schema.machines.orgId, orgId), isNull(schema.machines.deletedAt))),
+    needsCreds
+      ? deps.db
+          .select({
+            id: schema.providerCredentials.id,
+            provider: schema.providerCredentials.provider,
+            options: schema.providerCredentials.options,
+          })
+          .from(schema.providerCredentials)
+          .where(and(eq(schema.providerCredentials.orgId, orgId), isNull(schema.providerCredentials.revokedAt)))
+      : Promise.resolve([]),
+    needsCreds && setup.model && !isAutoModel(setup.model)
+      ? modelInfoFor(deps.db, setup.model, orgId)
+      : Promise.resolve(undefined),
   ]);
+  const [paired] = pairedRows;
   const ownById = new Map(owns.map((o) => [o.id, o]));
   const computerName = new Map(computers.map((c) => [c.id, c.name]));
-  const plan = (t: Agent) =>
-    planFor(t, {
+  const credById = new Map(credRows.map((c) => [c.id, c]));
+
+  type PlannedTarget = {
+    t: Agent;
+    p: Plan;
+    ai: Omit<SetupResult, "agentId">;
+    from: CommandApproval;
+    autonomy: CommandApproval | null;
+    takesSingleAccount: boolean;
+  };
+
+  // Track single-agent (`shared = false`) account claims in requested order (used for both preview and apply).
+  let claimedSingle: { id: string; name: string } | null = null;
+  const planned: PlannedTarget[] = [];
+
+  for (const t of targets) {
+    const effectiveAccount =
+      account && !account.shared && claimedSingle && claimedSingle.id !== t.id
+        ? { ...account, usedByIds: [claimedSingle.id], usedBy: [claimedSingle.name] }
+        : account;
+    const p = planFor(t, {
       setup,
       admin: admin(t),
       userId,
       machine,
-      account,
+      account: effectiveAccount,
       ownById,
       computerName,
       sourcePlan: account?.provider ?? null,
       pairerName: paired?.name ?? null,
     });
+    const ai: Omit<SetupResult, "agentId"> =
+      p.status === "skipped"
+        ? p
+        : { status: p.status, ...(p.status === "applied" && p.keeps ? { keeps: p.keeps } : {}) };
+    const from = agentMissionApproval(t);
+    const mayManage = admin(t) || t.ownerUserId === userId;
+    const autonomy = mayManage && setup.autonomy && setup.autonomy !== from ? setup.autonomy : null;
+    const takesSingleAccount =
+      Boolean(account && !account.shared) &&
+      ((p.status === "applied" && !p.keeps) ||
+        (p.status === "same" && !p.ownAccount && t.brainAccountId === account?.id));
+    if (takesSingleAccount && !claimedSingle) {
+      claimedSingle = { id: t.id, name: t.name };
+    }
+    planned.push({ t, p, ai, from, autonomy, takesSingleAccount });
+  }
+
+  // Preview mode: purely in memory — zero writes, zero row locks, zero savepoints, zero rollbacks.
+  if (input.preview) {
+    const previewResults = new Map<string, SetupResult>();
+    for (const { t, ai, from, autonomy } of planned) {
+      previewResults.set(t.id, {
+        agentId: t.id,
+        ...ai,
+        ...(autonomy ? { autonomy: { from, to: autonomy } } : {}),
+      });
+    }
+    return ids.flatMap((id) => previewResults.get(id) ?? []);
+  }
+
+  // Nothing to write for any target: skip opening a transaction.
+  if (!planned.some((item) => item.p.status === "applied" || item.autonomy)) {
+    const noopResults = new Map<string, SetupResult>();
+    for (const { t, ai } of planned) noopResults.set(t.id, { agentId: t.id, ...ai });
+    return ids.flatMap((id) => noopResults.get(id) ?? []);
+  }
+
+  type BulkSetupRow = {
+    id: string;
+    model: string;
+    credential_id: string | null;
+    brain: string;
+    brain_model: string | null;
+    brain_account_id: string | null;
+    brain_account_lent_by: string | null;
+    brain_effort: string | null;
+    brain_speed: string;
+    context_tokens: number | null;
+    lab_from: schema.LabFrom | null;
+    lab_optout: boolean;
+    cli_session: boolean;
+    brain_extra_usage: boolean;
+    mission_command_approval: string | null;
+  };
 
   const results = new Map<string, SetupResult>();
   const applied: string[] = [];
-  try {
-    await deps.db.transaction(async (tx) => {
-      // A preview's changed rows stay locked until it rolls back: it gives up on a row someone else holds rather
-      // than keep the others locked while it waits.
-      if (input.preview) await tx.execute(sql`set local lock_timeout = '1s'`);
-      // What new agents start with: the first one that took the AI whole or already thought so, as saved.
-      let whole: string | undefined;
-      for (const t of targets) {
-        const p = plan(t);
-        // Its result says what it does with the AI, not how (the plan's brain, patch and own account).
-        const ai: Omit<SetupResult, "agentId"> =
-          p.status === "skipped"
-            ? p
-            : { status: p.status, ...(p.status === "applied" && p.keeps ? { keeps: p.keeps } : {}) };
-        const from = agentMissionApproval(t);
-        // Its Autonomia wherever the person may set it by hand, whatever its AI can take.
-        const mayManage = admin(t) || t.ownerUserId === userId;
-        const autonomy = mayManage && setup.autonomy && setup.autonomy !== from ? setup.autonomy : null;
-        if (p.status !== "applied" && !autonomy) {
-          results.set(t.id, { agentId: t.id, ...ai });
-          continue;
+  const droppedNotifyIds: string[] = [];
+  const wakeBrainIds: string[] = [];
+  const wakeParkedIds: string[] = [];
+  const pickedPlanModel = typeof setup.model === "string" ? planModelById(setup.model) : undefined;
+
+  await deps.db.transaction(async (tx) => {
+    // Under row lock on an unshared account, verify no concurrent writer claimed it before this transaction.
+    let singleAccountConflict: { agentId: string; agentName: string } | null = null;
+    let shouldClearRightHandSingleAccount = false;
+    if (claimedSingle && setup.account && account && !account.shared) {
+      const [locked] = await tx
+        .select({ shared: schema.machineAccounts.shared })
+        .from(schema.machineAccounts)
+        .where(and(eq(schema.machineAccounts.orgId, orgId), eq(schema.machineAccounts.id, setup.account)))
+        .for("update");
+      if (locked && !locked.shared) {
+        const [other] = await tx
+          .select({ id: schema.agents.id, name: schema.agents.name })
+          .from(schema.agents)
+          .where(
+            and(
+              eq(schema.agents.orgId, orgId),
+              eq(schema.agents.brainAccountId, setup.account),
+              ne(schema.agents.id, claimedSingle.id),
+              isNull(schema.agents.archivedAt),
+            ),
+          );
+        if (other) {
+          singleAccountConflict = { agentId: other.id, agentName: other.name };
+        } else {
+          shouldClearRightHandSingleAccount = true;
         }
+      }
+    }
+
+    const bulkRows: BulkSetupRow[] = [];
+    const auditEntries: Omit<AuditEntry, "orgId">[] = [];
+    const compactionResetIds: string[] = [];
+    let clearPickedAccount = false;
+    let wholeRow: Agent | undefined;
+
+    for (const item of planned) {
+      const { t, p, ai, from, autonomy } = item;
+      if (p.status !== "applied" && !autonomy) {
+        results.set(t.id, { agentId: t.id, ...ai });
+        continue;
+      }
+
+      if (singleAccountConflict && item.takesSingleAccount && p.status === "applied" && !p.keeps) {
+        results.set(t.id, {
+          agentId: t.id,
+          status: "skipped",
+          reason: "account_single",
+          params: { agent: singleAccountConflict.agentName },
+        });
+        continue;
+      }
+
+      // Rare right-hand agent (at most 1 per workspace): delegate to preserve `planOpened` and right-hand rules.
+      if (isRightHand(t)) {
         let opensPlan = false;
         try {
           await tx.transaction(async (sp) => {
@@ -295,7 +436,6 @@ export async function applyAgentSetup(
                   opened = true;
                 },
               });
-              // The email goes only where its owner's plan thinks (the job checks again): the question says so too.
               if (opened) {
                 const [after] = await sp
                   .select({ machineId: schema.agents.machineId, account: schema.agents.brainAccountId })
@@ -317,27 +457,374 @@ export async function applyAgentSetup(
             ...(autonomy ? { autonomy: { from, to: autonomy } } : {}),
             ...(opensPlan ? { opensPlan: true as const } : {}),
           });
-          // Not one that kept its own account (even one that already thought so), nor one that took only the Autonomia.
-          if (p.status === "applied" ? !p.keeps : p.status === "same" && !p.ownAccount) whole ??= t.id;
         } catch (error) {
           results.set(t.id, { agentId: t.id, status: "skipped", ...refusal(error) });
         }
+        continue;
       }
-      if (input.preview) throw new PreviewOnly();
-      const [saved] = whole
-        ? await tx
-            .select()
-            .from(schema.agents)
-            .where(and(eq(schema.agents.orgId, orgId), eq(schema.agents.id, whole)))
-        : [];
-      if (saved) await rememberAgentSetup(tx, membership, setupOfAgent(saved));
-    });
-  } catch (error) {
-    if (!(error instanceof PreviewOnly)) throw error;
-  }
+
+      // Normal agent: compute exact next row + audit rows in memory for single bulk UPDATE + recordAuditBatch.
+      let nextModel = t.model;
+      let nextCredId = t.credentialId;
+      let nextBrain = t.brain;
+      let nextBrainModel = t.brainModel;
+      let nextAccount = t.brainAccountId;
+      let nextLentBy = t.brainAccountLentBy ?? null;
+      let nextEffort = t.brainEffort;
+      let nextSpeed = t.brainSpeed;
+      let nextContextTokens = t.contextTokens;
+      let nextLabFrom = t.labFrom;
+      let nextLabOptout = t.labOptout;
+      let nextCliSession = t.cliSession;
+      let nextBrainExtraUsage = t.brainExtraUsage;
+      let nextAutonomy = t.missionCommandApproval;
+
+      if (p.status === "applied") {
+        if (setup.brain === "model") {
+          // Apply API patch (`updateAgent` parity: endpoint model qualification & cross-provider credential clear).
+          if (p.patch) {
+            let patchModel = p.patch.model;
+            let patchCredId = p.patch.credentialId;
+            if (patchCredId === undefined && patchModel && !isAutoModel(patchModel) && !parseCustomModel(patchModel)) {
+              if (t.credentialId) {
+                const key = credById.get(t.credentialId);
+                if (key && setupModelInfo && key.provider !== setupModelInfo.provider) {
+                  patchCredId = null;
+                }
+              }
+            }
+            if (patchCredId !== undefined || isAutoModel(patchModel)) {
+              const targetModel = patchModel ?? t.model;
+              const targetCred = patchCredId === undefined ? t.credentialId : patchCredId;
+              if (targetModel && targetCred && !parseCustomModel(targetModel)) {
+                const cred = credById.get(targetCred);
+                if (cred?.provider === "custom") {
+                  const models = cred.options?.endpoint?.models ?? [];
+                  if (isAutoModel(targetModel)) {
+                    const picked = endpointModelId(cred.id, models);
+                    if (picked) patchModel = picked;
+                  } else if (models.some((m) => m.id === targetModel)) {
+                    patchModel = customModelId(cred.id, targetModel);
+                  }
+                }
+              }
+            }
+            const resolvedModel = patchModel !== undefined ? patchModel : t.model;
+            const resolvedCred = patchCredId !== undefined ? patchCredId : t.credentialId;
+            if (!sameAgentValue(t.model, resolvedModel) || !sameAgentValue(t.credentialId, resolvedCred)) {
+              nextModel = resolvedModel;
+              nextCredId = resolvedCred;
+              const apiShown = {
+                ...(patchModel !== undefined ? { model: patchModel } : {}),
+                ...(patchCredId !== undefined ? { credentialId: patchCredId } : {}),
+              };
+              const changedKeys = Object.keys(apiShown);
+              if (changedKeys.length > 0) {
+                auditEntries.push({
+                  ...actingFor(userId),
+                  action: "agent.updated",
+                  target: { type: "agent", id: t.id },
+                  details: { name: t.name, changed: changedKeys, ...apiShown },
+                });
+              }
+              wakeParkedIds.push(t.id);
+            }
+          }
+          // Apply brain = "model" (`setAgentBrain` parity).
+          const fromBrain = brainOf(t.brain);
+          const brainChanged = fromBrain !== "model";
+          const carried = isAutoModel(t.brainModel) ? AUTO_MODEL : null;
+          const modelAfter = carried;
+          const accountAfter = null;
+          const accountChanged = accountAfter !== t.brainAccountId;
+          const lentByAfter = !accountChanged ? (t.brainAccountLentBy ?? null) : null;
+          const ownerSwitch = accountChanged && t.brainAccountLentBy != null;
+          const contextAfter = setup.contextTokens ?? null;
+          const thinks =
+            brainChanged ||
+            modelAfter !== t.brainModel ||
+            accountAfter !== t.brainAccountId ||
+            contextAfter !== t.contextTokens;
+          if (thinks) {
+            nextBrain = "model";
+            nextBrainModel = modelAfter;
+            nextAccount = accountAfter;
+            nextLentBy = lentByAfter;
+            nextContextTokens = contextAfter;
+            if (t.labFrom) {
+              nextLabFrom = null;
+              nextLabOptout = true;
+              nextCliSession = t.labFrom.cliSession;
+            }
+            if (ownerSwitch) nextBrainExtraUsage = false;
+            if (contextAfter !== t.contextTokens) compactionResetIds.push(t.id);
+            if (brainChanged || modelAfter !== t.brainModel || accountAfter !== t.brainAccountId) {
+              droppedNotifyIds.push(t.id);
+              wakeBrainIds.push(t.id);
+              wakeParkedIds.push(t.id);
+            }
+            auditEntries.push({
+              ...actingFor(userId),
+              action: "agent.brain",
+              target: { type: "agent", id: t.id },
+              details: {
+                from: {
+                  brain: fromBrain,
+                  model: t.brainModel,
+                  account: t.brainAccountId,
+                  effort: t.brainEffort,
+                  speed: t.brainSpeed,
+                  contextTokens: t.contextTokens,
+                  autoCompact: t.autoCompact !== false,
+                  accountPinned: t.brainAccountPinned,
+                },
+                to: {
+                  brain: "model",
+                  model: modelAfter,
+                  account: accountAfter,
+                  effort: t.brainEffort,
+                  speed: t.brainSpeed,
+                  contextTokens: contextAfter,
+                  autoCompact: t.autoCompact !== false,
+                  accountPinned: t.brainAccountPinned,
+                },
+                via: "setup",
+              },
+            });
+          }
+        } else {
+          // Computer brain (`setAgentBrain` parity).
+          const fromBrain = brainOf(t.brain);
+          const keeps = Boolean(p.keeps);
+          const targetBrain: BrainKind = keeps ? fromBrain : setup.brain;
+          const brainChanged = targetBrain !== fromBrain;
+          const modelAfter = (p.brain.model ?? null) as string | null;
+          const accountAfter = keeps ? t.brainAccountId : (setup.account ?? null);
+          const accountChanged = accountAfter !== t.brainAccountId;
+          const lent = Boolean(!keeps && account && account.ownerId !== t.ownerUserId);
+          const lentByAfter = !accountChanged ? (t.brainAccountLentBy ?? null) : lent ? userId : null;
+          const lentNow = accountChanged && lentByAfter !== null;
+          const ownerSwitch = accountChanged && (lentByAfter !== null || t.brainAccountLentBy != null);
+          const effortAfter = (p.brain.effort ?? null) as BrainEffortSetting | null;
+          const speedAfter = (p.brain.speed as BrainSpeed | undefined) ?? t.brainSpeed;
+          const contextAfter = (p.brain.contextTokens ?? null) as number | null;
+          if (accountAfter && pickedPlanModel && accountAfter === setup.account) clearPickedAccount = true;
+          const thinks =
+            brainChanged ||
+            modelAfter !== t.brainModel ||
+            accountAfter !== t.brainAccountId ||
+            effortAfter !== t.brainEffort ||
+            speedAfter !== t.brainSpeed ||
+            contextAfter !== t.contextTokens;
+          if (thinks) {
+            nextBrain = targetBrain;
+            nextBrainModel = modelAfter;
+            nextAccount = accountAfter;
+            nextLentBy = lentByAfter;
+            nextEffort = effortAfter;
+            nextSpeed = speedAfter;
+            nextContextTokens = contextAfter;
+            if (
+              t.labFrom &&
+              (targetBrain !== "opencode" || accountAfter !== t.brainAccountId || modelAfter !== t.brainModel)
+            ) {
+              nextLabFrom = null;
+              nextLabOptout = true;
+              nextCliSession = t.labFrom.cliSession;
+            }
+            if (ownerSwitch) nextBrainExtraUsage = false;
+            if (contextAfter !== t.contextTokens) compactionResetIds.push(t.id);
+            if (brainChanged || modelAfter !== t.brainModel || accountAfter !== t.brainAccountId) {
+              droppedNotifyIds.push(t.id);
+              wakeBrainIds.push(t.id);
+              wakeParkedIds.push(t.id);
+            }
+            auditEntries.push({
+              ...actingFor(userId),
+              action: "agent.brain",
+              target: { type: "agent", id: t.id },
+              details: {
+                from: {
+                  brain: fromBrain,
+                  model: t.brainModel,
+                  account: t.brainAccountId,
+                  effort: t.brainEffort,
+                  speed: t.brainSpeed,
+                  contextTokens: t.contextTokens,
+                  autoCompact: t.autoCompact !== false,
+                  accountPinned: t.brainAccountPinned,
+                },
+                to: {
+                  brain: targetBrain,
+                  model: modelAfter,
+                  account: accountAfter,
+                  effort: effortAfter,
+                  speed: speedAfter,
+                  contextTokens: contextAfter,
+                  autoCompact: t.autoCompact !== false,
+                  accountPinned: t.brainAccountPinned,
+                },
+                via: "setup",
+              },
+            });
+            if (lentNow && accountAfter) {
+              auditEntries.push({
+                ...actingFor(userId),
+                action: "account.lent",
+                target: { type: "machine_account", id: accountAfter },
+                details: { agentId: t.id, owner: account?.ownerId ?? null },
+              });
+            }
+          }
+        }
+      }
+
+      if (autonomy) {
+        nextAutonomy = autonomy;
+        auditEntries.push({
+          ...actingFor(userId),
+          action: "agent.mission_command_approval",
+          target: { type: "agent", id: t.id },
+          details: { from, to: autonomy, via: "setup" },
+        });
+      }
+
+      bulkRows.push({
+        id: t.id,
+        model: nextModel,
+        credential_id: nextCredId,
+        brain: nextBrain,
+        brain_model: nextBrainModel,
+        brain_account_id: nextAccount,
+        brain_account_lent_by: nextLentBy,
+        brain_effort: nextEffort,
+        brain_speed: nextSpeed,
+        context_tokens: nextContextTokens,
+        lab_from: nextLabFrom,
+        lab_optout: nextLabOptout,
+        cli_session: nextCliSession,
+        brain_extra_usage: nextBrainExtraUsage,
+        mission_command_approval: nextAutonomy,
+      });
+      applied.push(t.id);
+      results.set(t.id, {
+        agentId: t.id,
+        ...ai,
+        ...(autonomy ? { autonomy: { from, to: autonomy } } : {}),
+      });
+      // Not one that kept its own account (even one that already thought so), nor one that took only the Autonomia.
+      if (p.status === "applied" ? !p.keeps : p.status === "same" && !p.ownAccount) {
+        wholeRow ??= {
+          ...t,
+          model: nextModel,
+          credentialId: nextCredId,
+          brain: nextBrain,
+          brainModel: nextBrainModel,
+          brainAccountId: nextAccount,
+          brainAccountLentBy: nextLentBy,
+          brainEffort: nextEffort,
+          brainSpeed: nextSpeed,
+          contextTokens: nextContextTokens,
+          labFrom: nextLabFrom,
+          labOptout: nextLabOptout,
+          cliSession: nextCliSession,
+          brainExtraUsage: nextBrainExtraUsage,
+          missionCommandApproval: nextAutonomy,
+        };
+      }
+    }
+
+    const now = new Date();
+    if (shouldClearRightHandSingleAccount && setup.account) {
+      await tx
+        .delete(schema.rightHandBrains)
+        .where(and(eq(schema.rightHandBrains.orgId, orgId), eq(schema.rightHandBrains.brainAccountId, setup.account)));
+    }
+    if (clearPickedAccount && setup.account && pickedPlanModel) {
+      const { machineAccounts } = schema;
+      await tx
+        .update(machineAccounts)
+        .set({ usage: sql`${machineAccounts.usage} #- ${`{models,${pickedPlanModel.id}}`}::text[]` })
+        .where(
+          and(
+            eq(machineAccounts.orgId, orgId),
+            eq(machineAccounts.id, setup.account),
+            sql`${machineAccounts.usage}->'models' ? ${pickedPlanModel.id}`,
+          ),
+        );
+    }
+    if (bulkRows.length > 0) {
+      await tx.execute(sql`update ${schema.agents} as a
+        set model = v.model,
+          credential_id = v.credential_id,
+          brain = v.brain,
+          brain_model = v.brain_model,
+          brain_account_id = v.brain_account_id,
+          brain_account_lent_by = v.brain_account_lent_by,
+          brain_effort = v.brain_effort,
+          brain_speed = v.brain_speed,
+          context_tokens = v.context_tokens,
+          lab_from = v.lab_from,
+          lab_optout = v.lab_optout,
+          cli_session = v.cli_session,
+          brain_extra_usage = v.brain_extra_usage,
+          mission_command_approval = v.mission_command_approval,
+          updated_at = ${now}
+        from jsonb_to_recordset(${JSON.stringify(bulkRows)}::jsonb) as v(
+          id uuid,
+          model text,
+          credential_id uuid,
+          brain text,
+          brain_model text,
+          brain_account_id uuid,
+          brain_account_lent_by text,
+          brain_effort text,
+          brain_speed text,
+          context_tokens int,
+          lab_from jsonb,
+          lab_optout boolean,
+          cli_session boolean,
+          brain_extra_usage boolean,
+          mission_command_approval text
+        )
+        where a.id = v.id and a.org_id = ${orgId}::uuid`);
+    }
+    if (compactionResetIds.length > 0) {
+      await tx
+        .update(schema.brainSessions)
+        .set({
+          compactionStoppedReason: null,
+          ineffectiveCompactions: 0,
+          failedCompactions: 0,
+          updatedAt: now,
+        })
+        .where(
+          and(
+            eq(schema.brainSessions.orgId, orgId),
+            inArray(schema.brainSessions.agentId, compactionResetIds),
+            isNotNull(schema.brainSessions.compactionStoppedReason),
+          ),
+        );
+    }
+    if (auditEntries.length > 0) {
+      await recordAuditBatch(tx, orgId, auditEntries);
+    }
+    if (wholeRow) {
+      await rememberAgentSetup(tx, membership, setupOfAgent(wholeRow));
+    }
+  });
+
   // The rows changed in the transaction: what was read meanwhile goes too.
   for (const id of applied) caches.agents.delete(`${orgId}:${id}`);
   if (applied.length) caches.agents.delete(`${orgId}:team`);
+  if (droppedNotifyIds.length > 0) {
+    await resolveNotifications(deps, orgId, {
+      groupKeyPrefixes: droppedNotifyIds.map((id) => planModelDroppedGroup(id)),
+      kind: "plan_model_dropped",
+    });
+  }
+  if (wakeBrainIds.length > 0) await wakeAgentsBrainWaits(deps, orgId, wakeBrainIds);
+  if (wakeParkedIds.length > 0) await wakeParkedOnAiChange(deps.db, orgId, wakeParkedIds);
   return ids.flatMap((id) => results.get(id) ?? []);
 }
 

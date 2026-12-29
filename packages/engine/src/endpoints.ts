@@ -1,5 +1,5 @@
 import { OutboundAddressError } from "@dougbot/adapters";
-import { and, type Database, type Executor, eq, isNull, schema } from "@dougbot/db";
+import { and, type Database, type Executor, eq, inArray, isNull, schema } from "@dougbot/db";
 import {
   customModelId,
   ENDPOINT_STYLES,
@@ -12,7 +12,7 @@ import {
 } from "@dougbot/providers";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
-import { caches } from "./cache";
+import { caches, cachesEnabled } from "./cache";
 import { NotFoundError, ValidationError } from "./errors";
 import type { ModelGateway } from "./gateway";
 import { assertPublicHttpsUrl, publicHttpsFetch, type ResolveHost } from "./net-guard";
@@ -114,6 +114,19 @@ const infoOf = (endpointName: string, m: EndpointModel): ModelInfo => ({
   structuredOutput: false,
 });
 
+type EndpointCredRow = { id: string; label: string; options: { endpoint?: StoredEndpoint } };
+
+function applyEndpointRows(orgId: string, rows: EndpointCredRow[]) {
+  setCustomModels(
+    orgId,
+    Object.fromEntries(
+      rows.flatMap((r) =>
+        (r.options.endpoint?.models ?? []).map((m) => [customModelId(r.id, m.id), infoOf(r.label, m)] as const),
+      ),
+    ),
+  );
+}
+
 /**
  * Puts an organization's endpoint models in memory (`setCustomModels`) from its live `custom` credentials, read like
  * other credential rows (cached 30 s, dropped by `invalidateDefaults` on any key change).
@@ -134,15 +147,58 @@ export async function loadEndpointModels(db: Executor, orgId: string) {
           isNull(schema.providerCredentials.revokedAt),
         ),
       ),
-  )) as { id: string; label: string; options: { endpoint?: StoredEndpoint } }[];
-  setCustomModels(
-    orgId,
-    Object.fromEntries(
-      rows.flatMap((r) =>
-        (r.options.endpoint?.models ?? []).map((m) => [customModelId(r.id, m.id), infoOf(r.label, m)] as const),
+  )) as EndpointCredRow[];
+  applyEndpointRows(orgId, rows);
+}
+
+/**
+ * Loads endpoint models for multiple organizations in a single `inArray` query for any org not already cached,
+ * preserving exact per-org cache entries (`${orgId}:endpoints`) and `setCustomModels` state.
+ */
+export async function loadEndpointModelsBatch(db: Executor, orgIds: readonly string[]) {
+  const unique = [...new Set(orgIds)];
+  const [first] = unique;
+  if (!first) return;
+  if (unique.length === 1) {
+    await loadEndpointModels(db, first);
+    return;
+  }
+  const useCache = cachesEnabled();
+  const missing: string[] = [];
+  for (const orgId of unique) {
+    const cached = useCache
+      ? (caches.credentials.get(`${orgId}:endpoints`) as EndpointCredRow[] | undefined)
+      : undefined;
+    if (cached) applyEndpointRows(orgId, cached);
+    else missing.push(orgId);
+  }
+  if (missing.length === 0) return;
+  const rows = await db
+    .select({
+      orgId: schema.providerCredentials.orgId,
+      id: schema.providerCredentials.id,
+      label: schema.providerCredentials.label,
+      options: schema.providerCredentials.options,
+    })
+    .from(schema.providerCredentials)
+    .where(
+      and(
+        inArray(schema.providerCredentials.orgId, missing),
+        eq(schema.providerCredentials.provider, "custom"),
+        isNull(schema.providerCredentials.revokedAt),
       ),
-    ),
-  );
+    );
+  const byOrg = new Map<string, EndpointCredRow[]>();
+  for (const row of rows) {
+    const list = byOrg.get(row.orgId) ?? [];
+    list.push({ id: row.id, label: row.label, options: row.options });
+    byOrg.set(row.orgId, list);
+  }
+  for (const orgId of missing) {
+    const list = byOrg.get(orgId) ?? [];
+    if (useCache) caches.credentials.set(`${orgId}:endpoints`, list);
+    applyEndpointRows(orgId, list);
+  }
 }
 
 /**
