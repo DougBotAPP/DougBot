@@ -25,6 +25,25 @@ const STRINGS = ["targets/live-activity/DougTalk.xcstrings"];
 const PHRASES = "plugins/talk-shortcuts/phrases.json";
 const CATALOG = "text.json.xcstrings";
 const APP_GROUPS = "com.apple.security.application-groups";
+const QUOTES_RE = /"/g;
+const STRING_BASENAMES = new Set(STRINGS.map((file) => path.basename(file)));
+
+/** Copies `src` to `dst` only when missing or content differs, preserving mtime for incremental Xcode builds. */
+function copyIfChanged(src, dst) {
+  const srcStat = fs.statSync(src);
+  let dstStat = null;
+  try {
+    dstStat = fs.statSync(dst);
+  } catch {
+    // Destination does not exist yet.
+  }
+  if (dstStat && dstStat.size === srcStat.size) {
+    if (dstStat.mtimeMs > srcStat.mtimeMs + 1000) return false;
+    if (fs.readFileSync(src).equals(fs.readFileSync(dst))) return false;
+  }
+  fs.copyFileSync(src, dst);
+  return true;
+}
 
 /** The entitlements with the app's own group in them, once, beside any group already there. */
 function withAppGroup(entitlements, bundleId) {
@@ -43,8 +62,13 @@ function withTalkShortcuts(config) {
     "ios",
     async (c) => {
       const { projectRoot, platformProjectRoot, projectName } = c.modRequest;
-      for (const file of [...SOURCES, ...STRINGS])
-        fs.copyFileSync(path.join(projectRoot, file), path.join(platformProjectRoot, projectName, path.basename(file)));
+      const appDir = path.join(platformProjectRoot, projectName);
+      for (const file of SOURCES) {
+        copyIfChanged(path.join(projectRoot, file), path.join(appDir, path.basename(file)));
+      }
+      for (const file of STRINGS) {
+        copyIfChanged(path.join(projectRoot, file), path.join(appDir, path.basename(file)));
+      }
       return c;
     },
   ]);
@@ -64,10 +88,11 @@ function withTalkShortcuts(config) {
         verbose: false,
       });
     // The library doesn't know string catalogs: as "unknown" Xcode would copy them instead of compiling them.
-    const names = new Set(STRINGS.map((file) => path.basename(file)));
     const refs = project.pbxFileReferenceSection();
-    for (const ref of Object.values(refs)) {
-      if (typeof ref !== "object" || !names.has(path.basename(String(ref.path ?? "").replace(/"/g, "")))) continue;
+    for (const key in refs) {
+      const ref = refs[key];
+      if (!ref || typeof ref !== "object" || !ref.path) continue;
+      if (!STRING_BASENAMES.has(path.basename(String(ref.path).replace(QUOTES_RE, "")))) continue;
       ref.lastKnownFileType = CATALOG;
       delete ref.explicitFileType;
     }
@@ -86,8 +111,10 @@ function withTalkShortcuts(config) {
 /** The languages the strings are in. */
 function languagesOf(projectRoot) {
   const catalog = JSON.parse(fs.readFileSync(path.join(projectRoot, STRINGS[0]), "utf8"));
-  const [first] = Object.values(catalog.strings);
-  return Object.keys(first.localizations);
+  for (const key in catalog.strings) {
+    return Object.keys(catalog.strings[key].localizations);
+  }
+  return [];
 }
 
 module.exports = withTalkShortcuts;
@@ -95,3 +122,5 @@ module.exports.SOURCES = SOURCES;
 module.exports.STRINGS = STRINGS;
 module.exports.PHRASES = PHRASES;
 module.exports.withAppGroup = withAppGroup;
+module.exports.copyIfChanged = copyIfChanged;
+module.exports.languagesOf = languagesOf;

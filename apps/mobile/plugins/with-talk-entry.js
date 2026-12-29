@@ -17,19 +17,66 @@ const SHORTCUTS = [
   { id: "dictate", icon: "pen", action: "app.dougbot.talkentry.DICTATE" },
 ];
 
-const isLauncher = (a) =>
-  (a["intent-filter"] ?? []).some((f) => (f.category ?? []).some((c) => c.$?.["android:name"] === LAUNCHER));
+const RESOURCE = "@xml/doug_talk_shortcuts";
+
+function isLauncher(entry) {
+  const filters = entry["intent-filter"];
+  if (!filters) return false;
+  for (let i = 0; i < filters.length; i++) {
+    const categories = filters[i].category;
+    if (!categories) continue;
+    for (let j = 0; j < categories.length; j++) {
+      if (categories[j].$?.["android:name"] === LAUNCHER) return true;
+    }
+  }
+  return false;
+}
+
+function applyShortcutMeta(entry) {
+  const existing = entry["meta-data"];
+  if (!existing || existing.length === 0) {
+    entry["meta-data"] = [{ $: { "android:name": META, "android:resource": RESOURCE } }];
+    return;
+  }
+  if (
+    existing.length === 1 &&
+    existing[0].$?.["android:name"] === META &&
+    existing[0].$?.["android:resource"] === RESOURCE
+  ) {
+    return;
+  }
+  const next = [];
+  for (let i = 0; i < existing.length; i++) {
+    const m = existing[i];
+    if (m.$?.["android:name"] !== META) next.push(m);
+  }
+  next.push({ $: { "android:name": META, "android:resource": RESOURCE } });
+  entry["meta-data"] = next;
+}
 
 /** The manifest with every launcher entry pointing at the shortcuts file. Run again, it gives the same. */
 function launcherShortcuts(manifest) {
   const app = manifest.manifest.application?.[0];
-  const entries = [...(app?.activity ?? []), ...(app?.["activity-alias"] ?? [])].filter(isLauncher);
-  if (entries.length === 0) throw new Error("with-talk-entry: no launcher entry in AndroidManifest.xml");
-  for (const entry of entries)
-    entry["meta-data"] = [
-      ...(entry["meta-data"] ?? []).filter((m) => m.$?.["android:name"] !== META),
-      { $: { "android:name": META, "android:resource": "@xml/doug_talk_shortcuts" } },
-    ];
+  let matched = 0;
+  const activities = app?.activity;
+  if (activities) {
+    for (let i = 0; i < activities.length; i++) {
+      const entry = activities[i];
+      if (!isLauncher(entry)) continue;
+      matched++;
+      applyShortcutMeta(entry);
+    }
+  }
+  const aliases = app?.["activity-alias"];
+  if (aliases) {
+    for (let i = 0; i < aliases.length; i++) {
+      const entry = aliases[i];
+      if (!isLauncher(entry)) continue;
+      matched++;
+      applyShortcutMeta(entry);
+    }
+  }
+  if (matched === 0) throw new Error("with-talk-entry: no launcher entry in AndroidManifest.xml");
   return manifest;
 }
 
@@ -59,7 +106,15 @@ const withTalkEntry = (config) =>
       async (c) => {
         const dir = path.join(c.modRequest.platformProjectRoot, "app/src/main/res/xml");
         fs.mkdirSync(dir, { recursive: true });
-        fs.writeFileSync(path.join(dir, "doug_talk_shortcuts.xml"), shortcutsXml(c.android.package));
+        const file = path.join(dir, "doug_talk_shortcuts.xml");
+        const xml = shortcutsXml(c.android.package);
+        let existing = "";
+        try {
+          existing = fs.readFileSync(file, "utf8");
+        } catch {
+          // File does not exist yet.
+        }
+        if (existing !== xml) fs.writeFileSync(file, xml);
         return c;
       },
     ],

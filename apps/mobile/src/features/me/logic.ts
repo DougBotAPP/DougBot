@@ -9,8 +9,11 @@ import { startPlace } from "@dougbot/client/lib/home";
 /** A person's @ (the server's rule, `PERSON_HANDLE_PATTERN`): 2 to 32 lowercase letters, numbers, - or _. */
 export const HANDLE_PATTERN = /^[a-z0-9][a-z0-9_-]{1,31}$/;
 
+const LEADING_AT_RE = /^@/;
+const CHAT_CHANNEL_RE = /^\/chat\/([^/?#]+)/;
+
 /** "  @Ana " → "ana" (what the server stores). */
-export const normalizeHandle = (value: string) => value.trim().replace(/^@/, "").toLowerCase();
+export const normalizeHandle = (value: string) => value.trim().replace(LEADING_AT_RE, "").toLowerCase();
 
 export interface AccountDraft {
   name: string;
@@ -62,12 +65,22 @@ export function photoContentType(
   fileName?: string | null,
   base64?: string | null,
 ): "image/jpeg" | "image/png" | "image/webp" {
-  const head = (base64 ?? "").replace(/^data:[^;]+;base64,/, "").slice(0, 16);
+  // Inspect only the leading header/magic bytes instead of running a regex across a multi-megabyte base64 payload.
+  let head = "";
+  if (base64) {
+    if (base64.startsWith("data:")) {
+      const semi = base64.indexOf(";", 5);
+      head = semi > 5 && base64.startsWith(";base64,", semi) ? base64.slice(semi + 8, semi + 24) : base64.slice(0, 16);
+    } else {
+      head = base64.slice(0, 16);
+    }
+  }
   if (head.startsWith("/9j/")) return "image/jpeg";
   if (head.startsWith("iVBORw0KGgo")) return "image/png";
   if (head.startsWith("UklGR")) return "image/webp";
   const mime = mimeType?.toLowerCase() ?? "";
-  const ext = fileName?.toLowerCase().split(".").pop() ?? "";
+  const dot = fileName ? fileName.lastIndexOf(".") : -1;
+  const ext = dot >= 0 && fileName ? fileName.slice(dot + 1).toLowerCase() : "";
   if (mime === "image/png" || (!mime && ext === "png")) return "image/png";
   if (mime === "image/webp" || (!mime && ext === "webp")) return "image/webp";
   return "image/jpeg";
@@ -85,10 +98,17 @@ export function openIssuesWithMe(
   meId: string | null,
 ): number {
   if (!issues || !meId) return 0;
-  return issues.filter(
-    (i) =>
-      i.assignees.some((a) => a.type === "person" && a.id === meId) && i.status !== "done" && i.status !== "canceled",
-  ).length;
+  let count = 0;
+  for (const issue of issues) {
+    if (issue.status === "done" || issue.status === "canceled") continue;
+    for (const a of issue.assignees) {
+      if (a.type === "person" && a.id === meId) {
+        count++;
+        break;
+      }
+    }
+  }
+  return count;
 }
 
 /**
@@ -115,17 +135,23 @@ export const withPlace = (raw: string | null, orgId: string, href: string) =>
   JSON.stringify({ ...placesOf(raw), [orgId]: href });
 
 /** The conversation a link opens (`/chat/<channelId>?thread=…`), if it is one. */
-export const chatChannelOf = (href: string) => /^\/chat\/([^/?#]+)/.exec(href)?.[1] ?? null;
+export const chatChannelOf = (href: string) => CHAT_CHANNEL_RE.exec(href)?.[1] ?? null;
 
 /** Whether I'm in a conversation: one of my channels, or one of my DMs (`GET /channels` lists no DM). */
 export function inConversation(
   channels: readonly { id: string; isMember: boolean }[],
   dms: readonly { channelId: string; tabs?: readonly { channelId: string }[] }[],
 ): (channelId: string) => boolean {
-  const mine = new Set([
-    ...channels.filter((c) => c.isMember).map((c) => c.id),
-    ...dms.flatMap((d) => [d.channelId, ...(d.tabs ?? []).map((tab) => tab.channelId)]),
-  ]);
+  const mine = new Set<string>();
+  for (const c of channels) {
+    if (c.isMember) mine.add(c.id);
+  }
+  for (const d of dms) {
+    mine.add(d.channelId);
+    if (d.tabs) {
+      for (const tab of d.tabs) mine.add(tab.channelId);
+    }
+  }
   return (id) => mine.has(id);
 }
 
@@ -158,7 +184,12 @@ export function workspacesBeyond(
   let others = 0;
   let servers = 0;
   for (const g of groups) {
-    const here = g.orgs.filter((o) => !(g.current && o.id === openOrgId)).length;
+    let here = g.orgs.length;
+    if (g.current && openOrgId !== null) {
+      for (const org of g.orgs) {
+        if (org.id === openOrgId) here--;
+      }
+    }
     others += here;
     if (!g.current && (here > 0 || g.failed)) servers += 1;
   }

@@ -1,8 +1,9 @@
 import { type AppIconId, DEFAULT_APP_ICON } from "@dougbot/client/lib/app-icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { requireOptionalNativeModule } from "expo";
+import { useCallback, useMemo } from "react";
 import { Platform } from "react-native";
-import { iconOfNativeName, nativeIconName, type PhoneIcon, phoneIcons } from "./app-icon-names";
+import { iconOfNativeName, nativeIconName, type PhoneIcon, phoneIcons, samePhoneIcon } from "./app-icon-names";
 
 /**
  * The app icon a person picks on their phone (ADR 0179), through modules/app-icon: iOS's alternate icons, Android's
@@ -63,10 +64,17 @@ export function useAppIcon() {
       return { supported: true, icon: iconOfNativeName(name, Platform.OS) };
     },
   });
-  const set = async (icon: PhoneIcon) => {
-    if (!native) return;
-    await native.set(NAMES, nativeIconName(icon, Platform.OS));
-    qc.setQueryData(KEY, { supported: true, icon });
-  };
-  return { supported: query.data?.supported ?? false, icon: query.data?.icon ?? null, set };
+  const set = useCallback(
+    async (icon: PhoneIcon) => {
+      if (!native) return;
+      const current = qc.getQueryData<{ supported: boolean; icon: PhoneIcon }>(KEY);
+      if (current?.supported && samePhoneIcon(current.icon, icon)) return;
+      await native.set(NAMES, nativeIconName(icon, Platform.OS));
+      qc.setQueryData(KEY, { supported: true, icon });
+    },
+    [qc],
+  );
+  const supported = query.data?.supported ?? false;
+  const icon = query.data?.icon ?? null;
+  return useMemo(() => ({ supported, icon, set }), [supported, icon, set]);
 }

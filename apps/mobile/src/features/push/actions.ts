@@ -25,8 +25,53 @@ import {
 
 const PUSH_TASK = "doug.push.buttons";
 
+/** Upper bound for remembered lock-screen presses so long sessions never leak unboundedly. */
+export const MAX_PRESSED_CACHE = 256;
+
+/** Upper bound for in-memory notification category signatures so repeated pushes skip native IPC round-trips. */
+export const MAX_CATEGORY_CACHE = 128;
+
 /** Presses already sent, by notification and button: one handed over twice runs once. */
 const pressed = new Set<string>();
+
+/** Registered block notification category signatures, by category id. */
+const registeredCategories = new Map<string, string>();
+
+function rememberPressed(key: string) {
+  pressed.add(key);
+  while (pressed.size > MAX_PRESSED_CACHE) {
+    const oldest = pressed.values().next();
+    if (oldest.done) break;
+    pressed.delete(oldest.value);
+  }
+}
+
+function actionsSignature(actions: readonly PushAction[]): string {
+  let out = "";
+  let first = true;
+  for (const a of actions) {
+    if (!first) out += "\u0001";
+    first = false;
+    out += `${a.id}\u0000${a.title}\u0000${a.background === true ? "1" : "0"}`;
+  }
+  return out;
+}
+
+function rememberCategory(category: string, signature: string) {
+  if (registeredCategories.has(category)) registeredCategories.delete(category);
+  registeredCategories.set(category, signature);
+  while (registeredCategories.size > MAX_CATEGORY_CACHE) {
+    const oldest = registeredCategories.keys().next();
+    if (oldest.done) break;
+    registeredCategories.delete(oldest.value);
+  }
+}
+
+/** Clears in-memory press deduplication and category caches (for tests or sign-out resets). */
+export function clearPushActionCaches() {
+  pressed.clear();
+  registeredCategories.clear();
+}
 
 /** Whether this response is a press of a block's button (it never opens a screen). */
 export const isBlockPress = (actionId: string) => actionId.startsWith(BLOCK_ACTION_PREFIX);
@@ -40,7 +85,7 @@ export async function runBlockPress(response: Notifications.NotificationResponse
   const notificationId = data.notificationId ?? request.identifier;
   const once = `${notificationId}|${response.actionIdentifier}`;
   if (pressed.has(once)) return true;
-  pressed.add(once);
+  rememberPressed(once);
   const place = pushPlace(data.server, placeKey(), signedInServers(), { user: data.user, accounts: placeAccounts() });
   if (place.kind === "gone") return true;
   const api = createApi(place.kind === "here" ? placeKey() : place.server);
@@ -61,10 +106,20 @@ export async function runBlockPress(response: Notifications.NotificationResponse
 /** Registers a push's buttons as its category; true when they weren't there yet. */
 export async function ensureButtons(category: string, actions: readonly PushAction[]): Promise<boolean> {
   if (!isBlockCategory(category) || actions.length === 0) return false;
+  const signature = actionsSignature(actions);
+  if (registeredCategories.get(category) === signature) return false;
   const known = await Notifications.getNotificationCategoriesAsync().catch(() => []);
   const same = known.find((c) => c.identifier === category);
-  if (same && sameButtons(same.actions, actions)) return false;
-  await Notifications.setNotificationCategoryAsync(category, categoryActions(actions)).catch(() => null);
+  if (same && sameButtons(same.actions, actions)) {
+    rememberCategory(category, signature);
+    return false;
+  }
+  let registered = true;
+  await Notifications.setNotificationCategoryAsync(category, categoryActions(actions)).catch(() => {
+    registered = false;
+    return null;
+  });
+  if (registered) rememberCategory(category, signature);
   return true;
 }
 

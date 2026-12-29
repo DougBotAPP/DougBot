@@ -29,7 +29,12 @@ import {
 export type { DougBotEstado, DougBotOpcoes, EstadoDoKit };
 export { BOTS_DO_TIME, CORES_LIVRES, corDoBot, DougBot, OFICIOS };
 
-const FORMAS: readonly string[] = ["squircle", "quadrado", "petala", "monitor", "torre", "moeda", "hexagono"];
+const FORMAS = new Set<string>(["squircle", "quadrado", "petala", "monitor", "torre", "moeda", "hexagono"]);
+const FIGURE_SET = new Set<string>(AGENT_FIGURES);
+const MATERIAL_SET = new Set<string>(AGENT_MATERIALS);
+const HEX_RGB_RE = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i;
+const MAX_ICON_COLOR_CACHE = 128;
+const iconColorCache = new Map<string, IconColor>();
 
 /** What an agent's bot is drawn from on mobile (optional `name` and fallback `id` for preview/sample looks). */
 export interface AgenteParaBot {
@@ -51,27 +56,28 @@ export interface AgenteParaBot {
   } | null;
 }
 
-const oneOf = <T extends string>(list: readonly T[], v: string | undefined): T | undefined =>
-  v && (list as readonly string[]).includes(v) ? (v as T) : undefined;
+const oneOf = <T extends string>(set: ReadonlySet<string>, v: string | undefined): T | undefined =>
+  v && set.has(v) ? (v as T) : undefined;
 
 /** Resolves an agent to its shared DougBot options using `@dougbot/ui/brand/dougbot-time`. */
 export function botDoAgente(a: AgenteParaBot): DougBotOpcoes {
-  const figure = oneOf<AgentFigure>(AGENT_FIGURES, a.look?.figure);
-  const material = oneOf<AgentMaterial>(AGENT_MATERIALS, a.look?.material);
+  const rawLook = a.look;
+  const figure = oneOf<AgentFigure>(FIGURE_SET, rawLook?.figure);
+  const material = oneOf<AgentMaterial>(MATERIAL_SET, rawLook?.material);
+  const validShape = rawLook?.shape && FORMAS.has(rawLook.shape) ? (rawLook.shape as AgentShape) : undefined;
   // A form or a figure draws the bot as picked; a material alone keeps the bot the agent is, in that material.
-  const look: AgentAppearance | null =
-    (a.look?.shape && FORMAS.includes(a.look.shape)) || figure
-      ? {
-          shape: (a.look?.shape && FORMAS.includes(a.look.shape) ? a.look.shape : "squircle") as AgentShape,
-          ...(figure ? { figure } : {}),
-          ...(material ? { material } : {}),
-          ...(a.look?.color ? { color: a.look.color as AgentColor } : {}),
-          ...(a.look?.eyes ? { eyes: a.look.eyes as AgentEyes } : {}),
-          ...(a.look?.accessory ? { accessory: a.look.accessory as AgentAccessory } : {}),
-        }
-      : material
-        ? { material }
-        : null;
+  let look: AgentAppearance | null = null;
+  if (validShape || figure) {
+    const next: AgentAppearance = { shape: validShape ?? "squircle" };
+    if (figure) next.figure = figure;
+    if (material) next.material = material;
+    if (rawLook?.color) next.color = rawLook.color as AgentColor;
+    if (rawLook?.eyes) next.eyes = rawLook.eyes as AgentEyes;
+    if (rawLook?.accessory) next.accessory = rawLook.accessory as AgentAccessory;
+    look = next;
+  } else if (material) {
+    look = { material };
+  }
   return botDoAgenteUi({
     name: a.name || a.id || "bot",
     handle: a.handle,
@@ -103,20 +109,33 @@ export type IconColor = "green" | "yellow" | "orange" | "pink" | "violet" | "blu
  * none. Pure, so it is unit-tested.
  */
 export function iconColorOf(hex: string): IconColor {
-  const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i.exec(hex.trim());
-  if (!m) return "white";
-  const [r, g, b] = [m[1], m[2], m[3]].map((x) => Number.parseInt(x ?? "0", 16) / 255) as [number, number, number];
-  const max = Math.max(r, g, b);
-  const min = Math.min(r, g, b);
-  if (max - min < 0.12) return "white";
-  const d = max - min;
-  const h = max === r ? (((g - b) / d) % 6) * 60 : max === g ? ((b - r) / d + 2) * 60 : ((r - g) / d + 4) * 60;
-  const hue = (h + 360) % 360;
-  if (hue < 15 || hue >= 300) return "pink";
-  if (hue < 40) return "orange";
-  if (hue < 72) return "yellow";
-  if (hue < 155) return "green";
-  if (hue < 200) return "cyan";
-  if (hue < 250) return "blue";
-  return "violet";
+  const cached = iconColorCache.get(hex);
+  if (cached !== undefined) return cached;
+  const m = HEX_RGB_RE.exec(hex.trim());
+  let out: IconColor = "white";
+  if (m) {
+    const r = Number.parseInt(m[1] ?? "0", 16) / 255;
+    const g = Number.parseInt(m[2] ?? "0", 16) / 255;
+    const b = Number.parseInt(m[3] ?? "0", 16) / 255;
+    const max = r > g ? (r > b ? r : b) : g > b ? g : b;
+    const min = r < g ? (r < b ? r : b) : g < b ? g : b;
+    const d = max - min;
+    if (d >= 0.12) {
+      const h = max === r ? (((g - b) / d) % 6) * 60 : max === g ? ((b - r) / d + 2) * 60 : ((r - g) / d + 4) * 60;
+      const hue = (h + 360) % 360;
+      if (hue < 15 || hue >= 300) out = "pink";
+      else if (hue < 40) out = "orange";
+      else if (hue < 72) out = "yellow";
+      else if (hue < 155) out = "green";
+      else if (hue < 200) out = "cyan";
+      else if (hue < 250) out = "blue";
+      else out = "violet";
+    }
+  }
+  if (iconColorCache.size >= MAX_ICON_COLOR_CACHE) {
+    const oldest = iconColorCache.keys().next();
+    if (!oldest.done) iconColorCache.delete(oldest.value);
+  }
+  iconColorCache.set(hex, out);
+  return out;
 }

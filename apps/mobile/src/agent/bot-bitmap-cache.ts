@@ -15,6 +15,12 @@ export const MAX_AVATAR_BITMAP_CACHE = 128;
 /** The largest bitmap side drawn, in pixels: a hero avatar at 3x still fits. */
 export const MAX_AVATAR_BITMAP_PX = 512;
 
+/** At most this many SVG body paths have their hash memoized in memory. */
+const MAX_PATH_HASH_CACHE = 256;
+
+const SVG_OPEN_TAG_RE = /<svg\b([^>]*)>/;
+const SVG_DIM_ATTR_RE = /\s(?:width|height)=["'][^"']*["']/g;
+
 export interface LruCache<K, V> {
   get(key: K): V | undefined;
   set(key: K, value: V): void;
@@ -26,17 +32,29 @@ export interface LruCache<K, V> {
 export function createLruCache<K, V>(maxEntries: number): LruCache<K, V> {
   const limit = Number.isFinite(maxEntries) && maxEntries >= 1 ? Math.floor(maxEntries) : 1;
   const map = new Map<K, V>();
+  let newestKey: K | undefined;
+  let hasNewest = false;
   return {
     get(key) {
-      if (!map.has(key)) return undefined;
-      const value = map.get(key) as V;
-      map.delete(key);
-      map.set(key, value);
+      const value = map.get(key);
+      if (value === undefined) return undefined;
+      if (!hasNewest || key !== newestKey) {
+        map.delete(key);
+        map.set(key, value);
+        newestKey = key;
+        hasNewest = true;
+      }
       return value;
     },
     set(key, value) {
-      if (map.has(key)) map.delete(key);
+      if (hasNewest && key === newestKey) {
+        map.set(key, value);
+        return;
+      }
+      map.delete(key);
       map.set(key, value);
+      newestKey = key;
+      hasNewest = true;
       while (map.size > limit) {
         const oldest = map.keys().next();
         if (oldest.done) break;
@@ -45,6 +63,8 @@ export function createLruCache<K, V>(maxEntries: number): LruCache<K, V> {
     },
     clear() {
       map.clear();
+      newestKey = undefined;
+      hasNewest = false;
     },
     size() {
       return map.size;
@@ -71,6 +91,21 @@ function hashText(text: string): string {
   return (h >>> 0).toString(16).padStart(8, "0");
 }
 
+const pathHashCache = new Map<string, string>();
+
+/** Memoizes FNV-1a hashes of long SVG body path strings in a bounded cache. */
+function hashBodyPath(d: string): string {
+  const hit = pathHashCache.get(d);
+  if (hit !== undefined) return hit;
+  const hashed = hashText(d);
+  if (pathHashCache.size >= MAX_PATH_HASH_CACHE) {
+    const oldest = pathHashCache.keys().next();
+    if (!oldest.done) pathHashCache.delete(oldest.value);
+  }
+  pathHashCache.set(d, hashed);
+  return hashed;
+}
+
 /** What a still avatar's bitmap shows, as a key. Leaves out the per-instance id on purpose. */
 export function avatarBitmapKey(
   spec: KitFaceSpec,
@@ -79,18 +114,12 @@ export function avatarBitmapKey(
   claro: boolean,
   chapado?: boolean,
 ): string {
-  return [
-    spec.nome,
-    spec.cor,
-    spec.tipo,
-    spec.olho,
-    spec.acessorio ?? "",
-    hashText(spec.corpo.d),
-    estado,
-    px,
-    claro ? 1 : 0,
-    chapado ? 1 : 0,
-  ].join("|");
+  return `${spec.nome}|${spec.cor}|${spec.tipo}|${spec.olho}|${spec.acessorio ?? ""}|${hashBodyPath(spec.corpo.d)}|${estado}|${px}|${claro ? 1 : 0}|${chapado ? 1 : 0}`;
+}
+
+function isTagWordBoundary(code: number): boolean {
+  // Matches `\b` after `<svg`: anything outside `[A-Za-z0-9_]`.
+  return !((code >= 48 && code <= 57) || (code >= 65 && code <= 90) || (code >= 97 && code <= 122) || code === 95);
 }
 
 /**
@@ -99,8 +128,16 @@ export function avatarBitmapKey(
  */
 export function withSvgDimensions(xml: string, px: number): string {
   const side = avatarPixelSize(px, 1);
-  return xml.replace(/<svg\b([^>]*)>/, (_whole, attrs: string) => {
-    const rest = attrs.replace(/\s(?:width|height)=["'][^"']*["']/g, "");
+  if (xml.startsWith("<svg")) {
+    const closeIdx = xml.indexOf(">", 4);
+    if (closeIdx >= 4 && (closeIdx === 4 || isTagWordBoundary(xml.charCodeAt(4)))) {
+      const attrs = xml.slice(4, closeIdx);
+      const rest = attrs.includes("width=") || attrs.includes("height=") ? attrs.replace(SVG_DIM_ATTR_RE, "") : attrs;
+      return `<svg width="${side}" height="${side}"${rest}>${xml.slice(closeIdx + 1)}`;
+    }
+  }
+  return xml.replace(SVG_OPEN_TAG_RE, (_whole, attrs: string) => {
+    const rest = attrs.includes("width=") || attrs.includes("height=") ? attrs.replace(SVG_DIM_ATTR_RE, "") : attrs;
     return `<svg width="${side}" height="${side}"${rest}>`;
   });
 }
@@ -203,16 +240,30 @@ export function avatarBitmapCount(): number {
  * on every render.
  */
 export function rasterizeBotAvatarUri(cacheKey: string, xml: string, px: number): string | null {
-  const hit = peekOrDiskBotAvatarUri(cacheKey);
-  if (hit !== undefined) return hit;
+  const mem = bitmaps.get(cacheKey);
+  if (mem !== undefined) return mem;
+  const backend = fileBackend;
+  let fileName: string | null = null;
+  if (backend) {
+    fileName = avatarCacheFileName(cacheKey);
+    try {
+      const diskUri = backend.readUri(fileName);
+      if (diskUri) {
+        bitmaps.set(cacheKey, diskUri);
+        return diskUri;
+      }
+    } catch {
+      // Disk misses fall through cleanly to Skia rasterization.
+    }
+  }
   let uri: string | null = null;
   try {
     const side = avatarPixelSize(px, 1);
     const sizedXml = withSvgDimensions(xml, side);
-    if (fileBackend && byteRasterizer) {
+    if (backend && byteRasterizer) {
       const bytes = byteRasterizer(sizedXml, side);
       if (bytes && bytes.length > 0) {
-        const diskUri = fileBackend.writePng(avatarCacheFileName(cacheKey), bytes);
+        const diskUri = backend.writePng(fileName ?? avatarCacheFileName(cacheKey), bytes);
         if (diskUri) {
           bitmaps.set(cacheKey, diskUri);
           return diskUri;
