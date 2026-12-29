@@ -181,14 +181,19 @@ const NETWORK_AUTH_LOG = /token validation failed due to network error|token may
 const PROMPT_MARKER = "Sending user message to conversation ";
 const EXECUTOR_ERROR_IN_LOG = /\bagent executor error: [^\n]+|\bError \d{3}, Message: [^\n]+/gu;
 
-function readLogTail(file: string, maxBytes: number): string {
-  const st = lstatSync(file);
-  if (!st.isFile() || st.size === 0) return "";
-  const len = Math.min(st.size, maxBytes);
+function readLogTail(file: string, maxBytes: number, knownSize?: number): string {
+  let size = knownSize;
+  if (size === undefined) {
+    const st = lstatSync(file);
+    if (!st.isFile() || st.size === 0) return "";
+    size = st.size;
+  }
+  if (size <= 0) return "";
+  const len = Math.min(size, maxBytes);
   const buf = Buffer.allocUnsafe(len);
   const fd = openSync(file, "r");
   try {
-    const read = readSync(fd, buf, 0, len, st.size - len);
+    const read = readSync(fd, buf, 0, len, size - len);
     return buf.subarray(0, read).toString("utf8");
   } finally {
     closeSync(fd);
@@ -204,22 +209,24 @@ export function agyRecentLogs(home: string, sinceMs: number, maxBytes = RECENT_L
   } catch {
     return [];
   }
-  const files: { file: string; mtimeMs: number }[] = [];
+  const files: { file: string; mtimeMs: number; size: number }[] = [];
   for (const e of entries) {
     if (!e.isFile() || !e.name.endsWith(".log")) continue;
     const file = path.join(dir, e.name);
     try {
       const st = lstatSync(file);
-      if (st.isFile() && st.mtimeMs >= sinceMs) files.push({ file, mtimeMs: st.mtimeMs });
+      if (st.isFile() && st.size > 0 && st.mtimeMs >= sinceMs) {
+        files.push({ file, mtimeMs: st.mtimeMs, size: st.size });
+      }
     } catch {
       // gone meanwhile
     }
   }
   files.sort((a, b) => b.mtimeMs - a.mtimeMs);
   const tails: string[] = [];
-  for (const { file } of files) {
+  for (const { file, size } of files) {
     try {
-      const tail = readLogTail(file, maxBytes);
+      const tail = readLogTail(file, maxBytes, size);
       if (tail) tails.push(tail);
     } catch {
       // gone or unreadable meanwhile
@@ -241,10 +248,21 @@ export function agyTookFileToken(home: string): boolean {
   } catch {
     return false;
   }
+  const files: { file: string; mtimeMs: number; size: number }[] = [];
   for (const e of names) {
     if (!e.isFile() || !FILE_TOKEN_LOG_NAME.test(e.name)) continue;
+    const file = path.join(dir, e.name);
     try {
-      if (readLogTail(path.join(dir, e.name), LOG_TAIL).includes(AGY_FILE_TOKEN_LOG)) return true;
+      const st = lstatSync(file);
+      if (st.isFile() && st.size > 0) files.push({ file, mtimeMs: st.mtimeMs, size: st.size });
+    } catch {
+      // gone meanwhile
+    }
+  }
+  files.sort((a, b) => b.mtimeMs - a.mtimeMs);
+  for (const f of files) {
+    try {
+      if (readLogTail(f.file, LOG_TAIL, f.size).includes(AGY_FILE_TOKEN_LOG)) return true;
     } catch {
       // gone meanwhile
     }
@@ -272,11 +290,17 @@ function googleAccountContinueUrl(text: string): string | null {
  * Google's account verification or appeal URL from the turn's text, or (when the CLI omitted the link from its card)
  * from recent Antigravity logs under `home` (`VALIDATION_REQUIRED` / `Verify your account to continue`).
  */
-export function agyVerificationLink(text: string, home?: string, sinceMs?: number): string | null {
+export function agyVerificationLink(
+  text: string,
+  home?: string,
+  sinceMs?: number,
+  logs?: readonly string[],
+): string | null {
   const fromText = googleAccountContinueUrl(text);
   if (fromText) return fromText;
-  if (!home) return null;
-  for (const log of agyRecentLogs(home, sinceMs ?? Date.now() - AGY_RECENT_WINDOW_MS)) {
+  const recent = logs ?? (home ? agyRecentLogs(home, sinceMs ?? Date.now() - AGY_RECENT_WINDOW_MS) : null);
+  if (!recent) return null;
+  for (const log of recent) {
     if (!/VALIDATION_REQUIRED|Verify your account to continue/iu.test(log)) continue;
     const unescaped = log
       .replace(/\\+u0026/gu, "&")
@@ -290,16 +314,21 @@ export function agyVerificationLink(text: string, home?: string, sinceMs?: numbe
 }
 
 /** Whether recent Antigravity logs show auth/token checks failed only because Google was unreachable. */
-export function agyLogHasNetworkAuthError(home: string, sinceMs: number): boolean {
-  return agyRecentLogs(home, sinceMs).some((log) => NETWORK_AUTH_LOG.test(log));
+export function agyLogHasNetworkAuthError(home: string, sinceMs: number, logs?: readonly string[]): boolean {
+  return (logs ?? agyRecentLogs(home, sinceMs)).some((log) => NETWORK_AUTH_LOG.test(log));
 }
 
 /** Last underlying executor or API error recorded for `sessionId` (or the latest turn) in recent Antigravity logs. */
-export function agyLogExecutorError(home: string, sessionId: string | null, sinceMs: number): string | null {
-  const logs = agyRecentLogs(home, sinceMs);
+export function agyLogExecutorError(
+  home: string,
+  sessionId: string | null,
+  sinceMs: number,
+  logs?: readonly string[],
+): string | null {
+  const recent = logs ?? agyRecentLogs(home, sinceMs);
   if (sessionId) {
     const marker = `${PROMPT_MARKER}${sessionId}`;
-    for (const log of logs) {
+    for (const log of recent) {
       const at = log.lastIndexOf(marker);
       if (at < 0) continue;
       const next = log.indexOf(PROMPT_MARKER, at + marker.length);
@@ -308,7 +337,7 @@ export function agyLogExecutorError(home: string, sessionId: string | null, sinc
       return hit ? hit.slice(0, 500) : null;
     }
   }
-  for (const log of logs) {
+  for (const log of recent) {
     const lastPrompt = log.lastIndexOf(PROMPT_MARKER);
     const slice = lastPrompt >= 0 ? log.slice(lastPrompt) : log;
     const hit = slice.match(EXECUTOR_ERROR_IN_LOG)?.at(-1)?.trim();

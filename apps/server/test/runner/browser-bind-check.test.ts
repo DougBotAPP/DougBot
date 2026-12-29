@@ -86,7 +86,9 @@ test("on 127.0.0.1 and ::1: others' pairs at both ends of the band refused, its 
     `own ${host}`,
     `connect ${host}:${host === "::1" ? 41001 : 41000}`,
   ];
-  expect(k.calls).toEqual([...each("127.0.0.1"), ...each("::1")]);
+  // IPv4 and IPv6 run concurrently in Promise.all, preserving each host's own probe sequence.
+  expect(k.calls.filter((c) => c.includes("127.0.0.1"))).toEqual(each("127.0.0.1"));
+  expect(k.calls.filter((c) => c.includes("::1"))).toEqual(each("::1"));
 });
 
 test("a port its browser already holds is skipped", async () => {
@@ -154,15 +156,69 @@ test("root's listener refusing by reset, or never answering (drop), passes", asy
 });
 
 test("its own listener: tried again every 100 ms for 5 s (a new slice is mapped at the guard's next scan), then required", async () => {
-  let tries = 0;
-  const late = kernel({ ownConnect: () => (++tries < 4 ? "ECONNREFUSED" : "connected") });
+  const triesByHost = new Map<string, number>();
+  const late = kernel({
+    ownConnect: (host) => {
+      const n = (triesByHost.get(host) ?? 0) + 1;
+      triesByHost.set(host, n);
+      return n < 4 ? "ECONNREFUSED" : "connected";
+    },
+  });
   await verifyBrowserBindPolicy(CHECK, late.probes);
   expect(late.calls.filter((c) => c === "own 127.0.0.1")).toHaveLength(4);
+  expect(late.calls.filter((c) => c === "own ::1")).toHaveLength(4);
+
+  // Per-host virtual clock (as real wall time advances identically for concurrent IPv4 and IPv6 probes).
+  let now = 0;
+  let waiting = 0;
   const never = kernel({ ownConnect: () => "timeout" });
+  never.probes.now = () => now;
+  never.probes.sleep = async (ms) => {
+    waiting++;
+    await Promise.resolve();
+    if (waiting >= 2) {
+      now += ms;
+      waiting = 0;
+    } else {
+      await Promise.resolve();
+      if (waiting > 0) {
+        now += ms;
+        waiting = 0;
+      }
+    }
+  };
   await expect(verifyBrowserBindPolicy(CHECK, never.probes)).rejects.toThrow(
     "An agent can't reach its own listener on 127.0.0.1: timeout",
   );
   expect(never.calls.filter((c) => c === "own 127.0.0.1")).toHaveLength(51);
+});
+
+test("IPv4, IPv6, and decoy probes run concurrently with deterministic IPv4-first error precedence", async () => {
+  let activeConnects = 0;
+  let maxActiveConnects = 0;
+  const base = kernel();
+  base.probes.connect = async (_host, _port) => {
+    activeConnects++;
+    if (activeConnects > maxActiveConnects) maxActiveConnects = activeConnects;
+    await Bun.sleep(40);
+    activeConnects--;
+    return "timeout";
+  };
+  const t0 = performance.now();
+  expect(await verifyBrowserBindPolicy(CHECK, base.probes)).toBe("2049:131073");
+  const elapsed = performance.now() - t0;
+  expect(maxActiveConnects).toBe(2);
+  expect(elapsed).toBeLessThan(75);
+
+  // Deterministic error order: IPv4 error wins even when IPv6 rejects first.
+  const bothFail = kernel();
+  bothFail.probes.connect = async (host) => {
+    if (host === "127.0.0.1") await Bun.sleep(25);
+    return "connected";
+  };
+  await expect(verifyBrowserBindPolicy(CHECK, bothFail.probes)).rejects.toThrow(
+    "An agent reached root's listener on 127.0.0.1:41000: the loopback guard isn't holding",
+  );
 });
 
 test.if(process.platform !== "win32")(

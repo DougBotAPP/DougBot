@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { accountCodeAad } from "@dougbot/adapters/machine-protocol";
 import { cutAtWord } from "@dougbot/adapters/redact";
@@ -32,6 +32,7 @@ import {
   agyLogExecutorError,
   agyLogHasNetworkAuthError,
   agyMcpConfig,
+  agyRecentLogs,
   agyRuntimeDir,
   agySignInOf,
   agySignInPathIn,
@@ -1740,4 +1741,56 @@ test.skipIf(!posix)(
     expect(m.snapshot()?.[0]?.usage?.windows).toEqual([{ kind: "seven_day", usedPercent: 35 }]);
   },
   25_000,
+);
+
+test.skipIf(!posix)(
+  "agyTookFileToken scans newest mtime first, ignores symlinks, and log helpers accept pre-read logs",
+  () => {
+    const home = tempDir("agy-logs-");
+    dirs.push(home);
+    const logsDir = path.join(home, ".gemini", "antigravity-cli", "log");
+    mkdirSync(logsDir, { recursive: true });
+
+    // Symlink pointing to a file with the file-token marker must be ignored.
+    const outside = path.join(home, "outside.txt");
+    writeFileSync(outside, `${AGY_FILE_TOKEN_LOG}\n`);
+    symlinkSync(outside, path.join(logsDir, "cli-99.log"));
+    expect(agyTookFileToken(home)).toBe(false);
+
+    const f1 = path.join(logsDir, "cli-01.log");
+    const f2 = path.join(logsDir, "cli-02.log");
+    const f3 = path.join(logsDir, "acp-server-03.log");
+    writeFileSync(f1, "startup ok\n");
+    writeFileSync(f2, `${AGY_FILE_TOKEN_LOG}\n`);
+    writeFileSync(
+      f3,
+      [
+        "token validation failed due to network error",
+        'VALIDATION_REQUIRED: "https://accounts.google.com/signin/continue?sarp=1&scc=1"',
+        "Sending user message to conversation sess-123",
+        "agent executor error: upstream timeout",
+      ].join("\n"),
+    );
+    const nowSec = Math.floor(Date.now() / 1000);
+    // Make f1 newest (no marker), f3 second newest (auth/verify/executor lines), f2 oldest (marker).
+    utimesSync(f2, nowSec - 60, nowSec - 60);
+    utimesSync(f3, nowSec - 30, nowSec - 30);
+    utimesSync(f1, nowSec - 5, nowSec - 5);
+
+    // Fallback still finds marker in older log when newest doesn't have it.
+    expect(agyTookFileToken(home)).toBe(true);
+
+    // Pre-read logs produce the exact same diagnostics as re-reading from disk.
+    const sinceMs = (nowSec - 120) * 1000;
+    const preRead = agyRecentLogs(home, sinceMs);
+    expect(preRead.length).toBeGreaterThanOrEqual(2);
+    expect(agyVerificationLink("", home, sinceMs, preRead)).toBe(agyVerificationLink("", home, sinceMs));
+    expect(agyVerificationLink("", home, sinceMs, preRead)).toContain("accounts.google.com");
+    expect(agyLogHasNetworkAuthError(home, sinceMs, preRead)).toBe(agyLogHasNetworkAuthError(home, sinceMs));
+    expect(agyLogHasNetworkAuthError(home, sinceMs, preRead)).toBe(true);
+    expect(agyLogExecutorError(home, "sess-123", sinceMs, preRead)).toBe(
+      agyLogExecutorError(home, "sess-123", sinceMs),
+    );
+    expect(agyLogExecutorError(home, "sess-123", sinceMs, preRead)).toBe("agent executor error: upstream timeout");
+  },
 );

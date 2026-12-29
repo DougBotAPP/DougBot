@@ -436,3 +436,74 @@ test("network mark reconciliation remains atomic and restores the previous setti
   expect(g.reconcile()).toBe(true);
   expect(pc.loaded.at(-1)).toBe(applied);
 });
+
+test("reconcileAsync checks nft asynchronously with an in-flight guard and never clobbers a newer sync reconcile", async () => {
+  const home = tempDir("loopback-guard-async-");
+  dirs.push(home);
+  const slices = new Map<string, string>([
+    [AGENTS_CGROUP, "100"],
+    [agentCgroup(20001), "201"],
+  ]);
+  const asyncCalls: string[] = [];
+  const loaded: string[] = [];
+  let tablesPresent = true;
+  let releaseCheck: (() => void) | null = null;
+  let hostStateCalls = 0;
+
+  const g = new LoopbackGuard({
+    home,
+    agentUids: () => [20001],
+    hostState: () => {
+      hostStateCalls++;
+      return { uids: [20001], proxies: [{ uids: [20000, 20099], port: 41000 }] };
+    },
+    uidRange: RANGE,
+    log: () => {},
+    run: (file, args) => {
+      if (file === "nft" && args[0] === "-f") loaded.push(readFileSync(args.at(-1) ?? "", "utf8"));
+      if (file === "nft" && args[0] === "list") {
+        return { code: 0, output: tablesPresent ? `table inet ${RUNNER_NFT_TABLE}\n` : "" };
+      }
+      return { code: 0, output: "" };
+    },
+    runAsync: async (file, args) => {
+      asyncCalls.push([file, ...args].join(" "));
+      if (file === "nft" && args[0] === "list") {
+        if (releaseCheck === null) {
+          await new Promise<void>((resolve) => {
+            releaseCheck = resolve;
+          });
+        }
+        return { code: 0, output: tablesPresent ? `table inet ${RUNNER_NFT_TABLE}\n` : "" };
+      }
+      if (file === "nft" && args[0] === "-f") loaded.push(readFileSync(args.at(-1) ?? "", "utf8"));
+      return { code: 0, output: "" };
+    },
+    systemd: true,
+    ephemeralRange: "32768 60999",
+    cgroupId: (dir) => slices.get(dir) ?? null,
+    routes: () => ["", ""],
+    devices: () => "",
+  });
+
+  expect(g.reconcile()).toBe(true);
+  expect(hostStateCalls).toBe(1);
+  expect(loaded).toHaveLength(1);
+  expect(loaded[0]).toContain("tcp dport 41000 accept");
+
+  // Start async watchdog check; a second overlapping call is skipped by the in-flight guard.
+  const first = g.reconcileAsync();
+  const overlapped = await g.reconcileAsync();
+  expect(overlapped).toBe(true);
+  expect(asyncCalls).toEqual(["nft list tables"]);
+  (releaseCheck as (() => void) | null)?.();
+  expect(await first).toBe(true);
+  expect(loaded).toHaveLength(1);
+
+  // When the table disappears, reconcileAsync reloads it asynchronously.
+  tablesPresent = false;
+  expect(await g.reconcileAsync()).toBe(true);
+  expect(loaded).toHaveLength(2);
+  expect(asyncCalls.some((c) => c.startsWith("nft -f "))).toBe(true);
+  g.stop();
+});

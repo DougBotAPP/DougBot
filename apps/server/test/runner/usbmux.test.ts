@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import net from "node:net";
+import path from "node:path";
 import { parsePlist, plistXml, usbmuxDeviceId, usbmuxForward, usbmuxFrame } from "../../runner/usbmux";
 import { fakeUsbmuxd } from "./fake-usbmuxd";
 import { errorCode, removeDirs, tempDir } from "./helpers";
@@ -89,4 +90,37 @@ test("a port on the iPhone: found by its UDID over the cable only, reached throu
   expect(closed).toBe(true);
   // No phone by that UDID on the cable.
   expect(await errorCode(() => usbmuxForward("00008030-AAAA", 8100, mux.file))).toBe("phone_missing");
+});
+
+test("usbmuxd reader handles fragmented 1-byte header/body frames without quadratic copies", async () => {
+  const dir = tempDir("usbmux-frag-");
+  dirs.push(dir);
+  const sockFile = path.join(dir, "usbmuxd.sock");
+  const plistBody = Buffer.from(
+    `<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>DeviceList</key><array><dict><key>Properties</key><dict><key>ConnectionType</key><string>USB</string><key>DeviceID</key><integer>42</integer><key>SerialNumber</key><string>${UDID}</string></dict></dict></array></dict></plist>`,
+  );
+  const head = Buffer.alloc(16);
+  head.writeUInt32LE(16 + plistBody.length, 0);
+  head.writeUInt32LE(1, 4);
+  head.writeUInt32LE(8, 8);
+  head.writeUInt32LE(1, 12);
+  const frame = Buffer.concat([head, plistBody]);
+
+  const srv = net.createServer((s) => {
+    s.once("data", () => {
+      // Send 1-byte chunks for header + small chunks for body
+      let off = 0;
+      const sendNext = () => {
+        if (off >= frame.length) return;
+        const step = off < 16 ? 1 : 7;
+        s.write(frame.subarray(off, Math.min(off + step, frame.length)));
+        off += step;
+        setImmediate(sendNext);
+      };
+      sendNext();
+    });
+  });
+  await new Promise<void>((r) => srv.listen(sockFile, r));
+  closers.push(() => srv.close());
+  expect(await usbmuxDeviceId(UDID, sockFile)).toBe(42);
 });

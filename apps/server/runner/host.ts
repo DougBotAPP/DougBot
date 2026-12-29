@@ -1,11 +1,12 @@
 import type { EventEmitter } from "node:events";
-import { mkdirSync, readdirSync, readFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { deleteDougbotEnv } from "@dougbot/adapters/env-names";
-import { type AgentUser, readAgentUsers } from "./agent-users";
+import { AGENT_USERS_FILE, type AgentUser, readAgentUsers } from "./agent-users";
 import { BOX_ENV } from "./box-plan";
 import {
+  configPath,
   DEFAULT_AGENT_UID_RANGE,
   defaultWorkBase,
   readStoredConfig,
@@ -17,7 +18,7 @@ import {
 import { backoffDelay, TOKEN_REFUSED_EXIT } from "./connection";
 import { EXIT_LOCKED } from "./control";
 import { machineOs, RESTART_IDLE_MAX_MS } from "./daemon";
-import { storedEgressPort } from "./egress-relay";
+import { EGRESS_PROXY_FILE, storedEgressPort } from "./egress-relay";
 import { RUNNER_VERSION } from "./errors";
 import { readLines } from "./lines";
 import { LOCK_FILE } from "./lock";
@@ -150,10 +151,45 @@ const tag = (name: string, orgId: string) =>
     .trim()
     .slice(0, 60) || orgId;
 
+interface OrgCacheEntry {
+  dir: string;
+  cfgStamp: string;
+  config: StoredConfig | null;
+  agentsStamp: string;
+  agents: AgentUser[];
+  egressStamp: string;
+  egressPort: number | null;
+}
+
+interface ReconcileBatch {
+  takenBlocks?: [number, number][];
+  nextBlockStart?: number;
+  blockIdx?: number;
+  takenWorkspaces?: Set<string>;
+}
+
+const UNREAD_STAMP = "\0";
+const RACY_STAMP = "\x01";
+/** Coarse kernel filesystem timestamps (Linux ext4/tmpfs ~4ms jiffy) can match across back-to-back same-size writes. */
+const RACY_WINDOW_MS = 10;
+
+function fileStamp(file: string): string {
+  try {
+    const st = statSync(file);
+    if (Math.abs(Date.now() - st.mtimeMs) < RACY_WINDOW_MS) return RACY_STAMP;
+    return `${st.ino}:${st.mtimeMs}:${st.ctimeMs}:${st.size}`;
+  } catch {
+    return "";
+  }
+}
+
 export class HostComputer {
   private readonly children = new Map<string, Child>();
   /** Organizations whose token the server refused: the next sync asks for new ones. */
   private readonly rotate: Set<string>;
+  private orgsDirStamp = UNREAD_STAMP;
+  private orgIds: string[] = [];
+  private readonly orgCache = new Map<string, OrgCacheEntry>();
   private status: "starting" | HostStatus = "starting";
   private failures = 0;
   private stopped = false;
@@ -229,20 +265,54 @@ export class HostComputer {
 
   /** Every persisted agent, including those of organizations not currently running. */
   agentUsers(): AgentUser[] {
-    return this.homes().flatMap((h) => readAgentUsers(h.dir));
+    const out: AgentUser[] = [];
+    for (const orgId of this.refreshOrgIds()) {
+      const entry = this.entryFor(orgId);
+      if (!this.configFor(entry)) continue;
+      for (const u of this.agentsFor(entry)) out.push(u);
+    }
+    return out;
   }
 
   /** Each organization's agents reach only their own runner's web proxy (ADR 0237), by their block of uids. */
   egressProxies(): { uids: [number, number]; port: number }[] {
-    return this.homes().flatMap((h) => {
-      const port = h.config.agentUidRange ? storedEgressPort(h.dir) : null;
-      return h.config.agentUidRange && port ? [{ uids: h.config.agentUidRange, port }] : [];
-    });
+    const out: { uids: [number, number]; port: number }[] = [];
+    for (const orgId of this.refreshOrgIds()) {
+      const entry = this.entryFor(orgId);
+      const cfg = this.configFor(entry);
+      if (!cfg?.agentUidRange) continue;
+      const port = this.egressPortFor(entry);
+      if (port) out.push({ uids: cfg.agentUidRange, port });
+    }
+    return out;
   }
 
   /** The uids of every organization's agents here (the loopback guard's). */
   agentUids(): number[] {
-    return this.agentUsers().map((u) => u.uid);
+    const out: number[] = [];
+    for (const orgId of this.refreshOrgIds()) {
+      const entry = this.entryFor(orgId);
+      if (!this.configFor(entry)) continue;
+      for (const u of this.agentsFor(entry)) out.push(u.uid);
+    }
+    return out;
+  }
+
+  /** Agent uids and egress proxy rules from one shared cached snapshot (for the loopback guard's periodic scan). */
+  guardState(): { uids: number[]; proxies: { uids: [number, number]; port: number }[] } {
+    const uids: number[] = [];
+    const proxies: { uids: [number, number]; port: number }[] = [];
+    for (const orgId of this.refreshOrgIds()) {
+      const entry = this.entryFor(orgId);
+      const cfg = this.configFor(entry);
+      if (!cfg) continue;
+      for (const u of this.agentsFor(entry)) uids.push(u.uid);
+      if (cfg.agentUidRange) {
+        const port = this.egressPortFor(entry);
+        if (port) proxies.push({ uids: cfg.agentUidRange, port });
+      }
+    }
+    return { uids, proxies };
   }
 
   /** One round: what the server says, then the homes and children to match. */
@@ -260,16 +330,19 @@ export class HostComputer {
    */
   async once(): Promise<HostSyncResult> {
     const before = this.homes().filter((h) => h.config.managedBy === "host");
+    const beforeIds = new Set(before.map((h) => h.orgId));
     const orgs = await this.ask();
     if (!orgs) return { status: this.status === "starting" ? "unreachable" : this.status, homes: [], gone: [] };
+    const batch: ReconcileBatch = {};
+    const orgIdSet = new Set(orgs.map((o) => o.orgId));
     const homes = orgs.flatMap((org) => {
       const home = path.join(this.orgsDir, org.orgId);
-      if (!this.writeHome(home, org, false)) return [];
-      const fresh = !before.some((h) => h.orgId === org.orgId);
+      if (!this.writeHome(home, org, false, batch)) return [];
+      const fresh = !beforeIds.has(org.orgId);
       return [{ orgId: org.orgId, orgName: org.orgName, machineId: org.machineId, home, new: fresh }];
     });
     const gone = before
-      .filter((h) => h.config.server === this.opts.server && !orgs.some((o) => o.orgId === h.orgId))
+      .filter((h) => h.config.server === this.opts.server && !orgIdSet.has(h.orgId))
       .map((h) => h.orgId);
     return { status: "on", homes, gone };
   }
@@ -328,10 +401,11 @@ export class HostComputer {
       }
     }
     for (const id of [...this.rotate]) if (!wanted.has(id)) this.rotate.delete(id);
+    const batch: ReconcileBatch = {};
     for (const org of orgs) {
       if (org.token) this.rotate.delete(org.orgId);
       const home = path.join(this.orgsDir, org.orgId);
-      if (!this.writeHome(home, org)) continue;
+      if (!this.writeHome(home, org, true, batch)) continue;
       let c = this.children.get(org.orgId);
       if (!c) {
         c = {
@@ -357,7 +431,7 @@ export class HostComputer {
    * A new home gets Claude Code, Codex, the browser, the agents' screens and commands (`exec`), or with `tools` false
    * none of them: the setup that made this the server's computer offered each agent its own screen (ADR 0153 §6).
    */
-  private writeHome(home: string, org: SyncedOrg, tools = true): boolean {
+  private writeHome(home: string, org: SyncedOrg, tools = true, batch?: ReconcileBatch): boolean {
     let prev: StoredConfig = {};
     try {
       prev = readStoredConfig(home) ?? {};
@@ -366,7 +440,7 @@ export class HostComputer {
     }
     const token = org.token ?? prev.token;
     if (!token) return false;
-    const uids = this.opts.system ? (prev.agentUidRange ?? this.freeBlock()) : undefined;
+    const uids = this.opts.system ? (prev.agentUidRange ?? this.freeBlock(batch)) : undefined;
     if (this.opts.system && !uids) {
       this.opts.log(`[${tag(org.orgName, org.orgId)}] no agent uids left on this computer for another organization`);
       return false;
@@ -378,7 +452,7 @@ export class HostComputer {
       machineId: org.machineId,
       name: prev.name ?? this.opts.name,
       token,
-      workspace: prev.workspace ?? this.workspaceFor(home, org),
+      workspace: prev.workspace ?? this.workspaceFor(home, org, batch),
       orgId: org.orgId,
       orgName: org.orgName,
       managedBy: "host",
@@ -397,7 +471,15 @@ export class HostComputer {
     if (prev.server !== next.server || prev.machineId !== next.machineId || prev.orgId !== next.orgId || uids) {
       delete next.personalApps;
     }
-    if (serializeConfig(next) !== serializeConfig(prev)) writeConfig(next, home);
+    if (serializeConfig(next) !== serializeConfig(prev)) {
+      writeConfig(next, home);
+      this.orgsDirStamp = UNREAD_STAMP;
+      const cached = this.orgCache.get(org.orgId);
+      if (cached) {
+        cached.config = next;
+        cached.cfgStamp = fileStamp(configPath(home));
+      }
+    }
     return true;
   }
 
@@ -406,45 +488,144 @@ export class HostComputer {
    * works in its own user's home). Otherwise a folder per organization in
    * the base, made now so the next organization's can't take the same one.
    */
-  private workspaceFor(home: string, org: SyncedOrg): string {
+  private workspaceFor(home: string, org: SyncedOrg, batch?: ReconcileBatch): string {
     if (this.opts.system) return path.join(home, "work");
     const base = this.opts.workspaceBase ?? defaultWorkBase();
-    const taken = new Set(this.homes().map((h) => h.config.workspace));
+    let taken = batch?.takenWorkspaces;
+    if (!taken) {
+      taken = new Set<string>();
+      for (const h of this.homes()) {
+        if (h.config.workspace) taken.add(h.config.workspace);
+      }
+      if (batch) batch.takenWorkspaces = taken;
+    }
     let dir = uniqueWorkspace(base, org.orgName || org.orgId);
     if (taken.has(dir)) dir = uniqueWorkspace(base, `${org.orgName} ${org.orgId.slice(0, 8)}`);
+    taken.add(dir);
     mkdirSync(dir, { recursive: true });
     return dir;
   }
 
   /** The lowest block of uids no organization here has. */
-  private freeBlock(): [number, number] | null {
-    const taken = this.homes().flatMap((h) => (h.config.agentUidRange ? [h.config.agentUidRange] : []));
+  private freeBlock(batch?: ReconcileBatch): [number, number] | null {
     const [first, last] = this.opts.uidRange ?? DEFAULT_AGENT_UID_RANGE;
-    for (let a = first; a + HOST_UID_BLOCK - 1 <= last; a += HOST_UID_BLOCK) {
+    let taken = batch?.takenBlocks;
+    const start = batch?.nextBlockStart ?? first;
+    let idx = batch?.blockIdx ?? 0;
+    if (!taken) {
+      taken = [];
+      for (const h of this.homes()) {
+        if (h.config.agentUidRange) taken.push(h.config.agentUidRange);
+      }
+      taken.sort((a, b) => a[0] - b[0]);
+      if (batch) batch.takenBlocks = taken;
+    }
+    for (let a = start; a + HOST_UID_BLOCK - 1 <= last; a += HOST_UID_BLOCK) {
       const b = a + HOST_UID_BLOCK - 1;
-      if (!taken.some(([x, y]) => x <= b && y >= a)) return [a, b];
+      while (idx < taken.length && (taken[idx] as [number, number])[1] < a) idx++;
+      if (idx < taken.length && (taken[idx] as [number, number])[0] <= b) continue;
+      if (batch) {
+        batch.nextBlockStart = a + HOST_UID_BLOCK;
+        batch.blockIdx = idx;
+      }
+      return [a, b];
+    }
+    if (batch) {
+      batch.nextBlockStart = last + 1;
+      batch.blockIdx = idx;
     }
     return null;
   }
 
+  private refreshOrgIds(): string[] {
+    const dirStamp = fileStamp(this.orgsDir);
+    if (!dirStamp) {
+      this.orgsDirStamp = "";
+      this.orgIds = [];
+      this.orgCache.clear();
+      return this.orgIds;
+    }
+    if (dirStamp === RACY_STAMP || dirStamp !== this.orgsDirStamp) {
+      let names: string[];
+      try {
+        names = readdirSync(this.orgsDir);
+      } catch {
+        this.orgsDirStamp = "";
+        this.orgIds = [];
+        this.orgCache.clear();
+        return this.orgIds;
+      }
+      this.orgIds = names.filter((n) => UUID.test(n));
+      this.orgsDirStamp = dirStamp;
+      const live = new Set(this.orgIds);
+      for (const id of this.orgCache.keys()) {
+        if (!live.has(id)) this.orgCache.delete(id);
+      }
+    }
+    return this.orgIds;
+  }
+
+  private entryFor(orgId: string): OrgCacheEntry {
+    let entry = this.orgCache.get(orgId);
+    if (!entry) {
+      entry = {
+        dir: path.join(this.orgsDir, orgId),
+        cfgStamp: UNREAD_STAMP,
+        config: null,
+        agentsStamp: UNREAD_STAMP,
+        agents: [],
+        egressStamp: UNREAD_STAMP,
+        egressPort: null,
+      };
+      this.orgCache.set(orgId, entry);
+    }
+    return entry;
+  }
+
+  private configFor(entry: OrgCacheEntry): StoredConfig | null {
+    const stamp = fileStamp(configPath(entry.dir));
+    if (stamp === RACY_STAMP || stamp !== entry.cfgStamp) {
+      entry.cfgStamp = stamp;
+      if (!stamp) {
+        entry.config = null;
+      } else {
+        try {
+          entry.config = readStoredConfig(entry.dir);
+        } catch {
+          entry.config = null;
+        }
+      }
+    }
+    return entry.config;
+  }
+
+  private agentsFor(entry: OrgCacheEntry): AgentUser[] {
+    const stamp = fileStamp(path.join(entry.dir, AGENT_USERS_FILE));
+    if (stamp === RACY_STAMP || stamp !== entry.agentsStamp) {
+      entry.agentsStamp = stamp;
+      entry.agents = stamp ? readAgentUsers(entry.dir) : [];
+    }
+    return entry.agents;
+  }
+
+  private egressPortFor(entry: OrgCacheEntry): number | null {
+    const stamp = fileStamp(path.join(entry.dir, EGRESS_PROXY_FILE));
+    if (stamp === RACY_STAMP || stamp !== entry.egressStamp) {
+      entry.egressStamp = stamp;
+      entry.egressPort = stamp ? storedEgressPort(entry.dir) : null;
+    }
+    return entry.egressPort;
+  }
+
   /** The organizations' homes here and what each holds. */
   private homes(): { orgId: string; dir: string; config: StoredConfig }[] {
-    let names: string[];
-    try {
-      names = readdirSync(this.orgsDir);
-    } catch {
-      return [];
+    const out: { orgId: string; dir: string; config: StoredConfig }[] = [];
+    for (const orgId of this.refreshOrgIds()) {
+      const entry = this.entryFor(orgId);
+      const config = this.configFor(entry);
+      if (config) out.push({ orgId, dir: entry.dir, config });
     }
-    return names.flatMap((orgId) => {
-      if (!UUID.test(orgId)) return [];
-      const dir = path.join(this.orgsDir, orgId);
-      try {
-        const config = readStoredConfig(dir);
-        return config ? [{ orgId, dir, config }] : [];
-      } catch {
-        return [];
-      }
-    });
+    return out;
   }
 
   /** Starts the child now, or once its backoff ends; nothing when it runs or a start is set. */

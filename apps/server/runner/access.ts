@@ -298,13 +298,15 @@ export function foldersFor(access: RunnerAccess, agentId: string | undefined): s
 
 /** The same, as real paths that exist now (an allowed folder that vanished or moved is skipped). */
 export async function realFoldersFor(access: RunnerAccess, agentId: string | undefined): Promise<string[]> {
+  const folders = foldersFor(access, agentId);
+  if (folders.length === 0) return [];
+  const resolved = await Promise.all(folders.map((f) => realpath(f).catch(() => null)));
+  const seen = new Set<string>();
   const out: string[] = [];
-  for (const f of foldersFor(access, agentId)) {
-    try {
-      const real = await realpath(f);
-      if (!out.includes(real)) out.push(real);
-    } catch {
-      // gone
+  for (const real of resolved) {
+    if (real !== null && !seen.has(real)) {
+      seen.add(real);
+      out.push(real);
     }
   }
   return out;
@@ -435,8 +437,29 @@ export class AccessRequests {
   /** Requests past their 24 h, taken out (each with an `expired` decision). */
   expire(): StoredRequest[] {
     const now = this.now();
-    const gone = this.data.requests.filter((r) => Date.parse(r.expiresAt) <= now);
-    for (const r of gone) this.resolve(r.requestId, "expired");
+    const gone: StoredRequest[] = [];
+    const kept: StoredRequest[] = [];
+    let goneIds: Set<string> | null = null;
+    for (const r of this.data.requests) {
+      if (Date.parse(r.expiresAt) <= now) {
+        gone.push(r);
+        if (!goneIds) goneIds = new Set<string>();
+        goneIds.add(r.requestId);
+      } else {
+        kept.push(r);
+      }
+    }
+    if (gone.length === 0) return gone;
+    this.data.requests = kept;
+    const ids = goneIds as Set<string>;
+    this.data.decided = this.data.decided.filter((d) => !ids.has(d.requestId));
+    for (const requestId of ids) {
+      this.data.decided.push({ requestId, decision: "expired" });
+    }
+    if (this.data.decided.length > MAX_REQUESTS) {
+      this.data.decided.splice(0, this.data.decided.length - MAX_REQUESTS);
+    }
+    this.save();
     return gone;
   }
 
@@ -448,7 +471,8 @@ export class AccessRequests {
   /** Sent: forgotten. */
   delivered(requestIds: string[]) {
     if (requestIds.length === 0) return;
-    this.data.decided = this.data.decided.filter((d) => !requestIds.includes(d.requestId));
+    const ids = new Set(requestIds);
+    this.data.decided = this.data.decided.filter((d) => !ids.has(d.requestId));
     this.save();
   }
 }

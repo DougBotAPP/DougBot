@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import type { EventEmitter } from "node:events";
-import { chmodSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, lstatSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import os from "node:os";
 import path from "node:path";
@@ -18,7 +18,6 @@ import {
   type T3CodeToolName,
 } from "@dougbot/adapters/machine-protocol";
 import { redactCommon } from "@dougbot/adapters/redact";
-import { redactSecrets } from "@dougbot/adapters/secret-box";
 import { planOf } from "@dougbot/providers/plans";
 import {
   type AccountFolders,
@@ -31,6 +30,7 @@ import {
   opencodeKeyOf,
   withoutSignIns,
 } from "./accounts";
+import { AGY_SIGN_IN_FILE } from "./agy-home";
 import { RunnerError } from "./errors";
 import { killTree } from "./exec";
 import {
@@ -138,8 +138,10 @@ interface ManagedServer {
   exitError?: string;
   stderrTail: string[];
   fingerprint: string;
+  accountsStamp?: string;
   synced: T3CodeSyncedProvider[];
   secrets: string[];
+  redactorCache?: { count: number; compiled: CompiledRedactor };
   releases: Array<() => void>;
   accessToken?: string;
   accessTokenExpiresAt: number;
@@ -154,22 +156,123 @@ export function t3ProviderInstanceId(kind: AccountKind, accountId: string): stri
   return `${DOUGBOT_INSTANCE_PREFIX}${kind.replace(/_/g, "-")}-${accountId}`;
 }
 
-function redactAll(text: string, secrets: readonly string[]): string {
-  let out = redactCommon(text);
-  const items = secrets.filter((s) => s.length >= 4).map((value, i) => ({ name: `T3_SECRET_${i}`, value }));
-  if (items.length > 0) out = redactSecrets(out, items);
-  return out;
+/** Fast pre-filter covering every branch of `redactCommon` so ordinary strings skip 7 regex passes. */
+const REDACT_COMMON_QUICK =
+  /agm_|(?:bearer|basic)\s|sk-|gh[pousr]_|github_pat_|xox[abposr]-|AKIA|password|passwd|secret|token|api[_-]?key/i;
+
+const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+interface CompiledRedactor {
+  redact(text: string): string;
+  redactDeep(value: unknown): unknown;
 }
 
-function redactDeep(value: unknown, secrets: readonly string[]): unknown {
-  if (typeof value === "string") return redactAll(value, secrets);
-  if (Array.isArray(value)) return value.map((v) => redactDeep(v, secrets));
-  if (value && typeof value === "object") {
-    const out: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(value)) out[k] = redactDeep(v, secrets);
-    return out;
+function compileRedactor(secrets: readonly string[]): CompiledRedactor {
+  const items = secrets
+    .filter((s) => s.length >= 4)
+    .map((value, i) => ({ name: `T3_SECRET_${i}`, value }))
+    .sort((a, b) => b.value.length - a.value.length);
+  const byValue = new Map<string, string>();
+  const parts: string[] = [];
+  let minSecretLen = Number.POSITIVE_INFINITY;
+  for (const item of items) {
+    if (!byValue.has(item.value)) {
+      byValue.set(item.value, `[secret:${item.name}]`);
+      parts.push(escapeRegExp(item.value));
+      if (item.value.length < minSecretLen) minSecretLen = item.value.length;
+    }
   }
-  return value;
+  const secretRe = parts.length > 0 ? new RegExp(parts.join("|"), "g") : null;
+  const redact = (text: string): string => {
+    if (text.length < 4) return text;
+    let out = REDACT_COMMON_QUICK.test(text) ? redactCommon(text) : text;
+    if (secretRe && out.length >= minSecretLen) {
+      out = out.replace(secretRe, (m) => byValue.get(m) ?? m);
+    }
+    return out;
+  };
+  const redactDeepValue = (value: unknown): unknown => {
+    if (typeof value === "string") return redact(value);
+    if (Array.isArray(value)) {
+      const out = new Array<unknown>(value.length);
+      for (let i = 0; i < value.length; i++) out[i] = redactDeepValue(value[i]);
+      return out;
+    }
+    if (value && typeof value === "object") {
+      const out: Record<string, unknown> = {};
+      for (const [k, v] of Object.entries(value)) out[k] = redactDeepValue(v);
+      return out;
+    }
+    return value;
+  };
+  return { redact, redactDeep: redactDeepValue };
+}
+
+function redactorFor(server: ManagedServer): CompiledRedactor {
+  if (!server.redactorCache || server.redactorCache.count !== server.secrets.length) {
+    server.redactorCache = { count: server.secrets.length, compiled: compileRedactor(server.secrets) };
+  }
+  return server.redactorCache.compiled;
+}
+
+function redactAll(text: string, secrets: readonly string[]): string {
+  return compileRedactor(secrets).redact(text);
+}
+
+const AUTH_FILES_BY_KIND: Partial<Record<AccountKind, readonly string[]>> = {
+  claude_code: ["provider.json"],
+  codex: ["auth.json"],
+  antigravity: [AGY_SIGN_IN_FILE, ".gemini/antigravity-cli/settings.json"],
+  opencode: ["opencode-key.json"],
+  cursor: ["cursor-key.json"],
+};
+
+function authFileStamp(file: string): string {
+  try {
+    const st = lstatSync(file);
+    return `${st.ino}:${st.mtimeMs}:${st.size}`;
+  } catch {
+    return "";
+  }
+}
+
+/** Lightweight fingerprint of account refs, grants and auth-file stat stamps for warm server reuse. */
+function computeAccountsStamp(
+  accounts: readonly T3CodeAccountRef[],
+  folders: AccountFolders | undefined,
+  grants: ((kind: AccountKind, id: string) => AccountGrant | undefined) | undefined,
+): string {
+  const seen = new Set<string>();
+  let stamp = "";
+  for (const raw of accounts.slice(0, T3_CODE_LIMITS.accounts)) {
+    if (!isAccountKind(raw.kind) || !isAccountId(raw.id)) continue;
+    const dedupeKey = `${raw.kind}:${raw.id}`;
+    if (seen.has(dedupeKey)) continue;
+    seen.add(dedupeKey);
+    if (!DRIVER_BY_KIND[raw.kind]) continue;
+
+    const label = typeof raw.label === "string" ? raw.label.trim().slice(0, T3_CODE_LIMITS.label) : "";
+    if (raw.kind === "grok") {
+      stamp += `${dedupeKey}\x1f${label}\x1e`;
+      continue;
+    }
+    const grant = grants?.(raw.kind, raw.id);
+    const grantTag = grant ? JSON.stringify(grant) : "";
+    if (grant?.kind === "hosted" || grant?.kind === "none") {
+      stamp += `${dedupeKey}\x1f${label}\x1f${grantTag}\x1e`;
+      continue;
+    }
+    const home = (grant ? folders?.agentHome?.(raw.kind, raw.id) : folders?.accountDir(raw.kind, raw.id)) ?? "";
+    let files = "";
+    if (home) {
+      const authFiles = AUTH_FILES_BY_KIND[raw.kind];
+      if (authFiles) {
+        for (const rel of authFiles) files += `|${authFileStamp(path.join(home, rel))}`;
+      }
+    }
+    stamp += `${dedupeKey}\x1f${label}\x1f${grantTag}\x1f${home}${files}\x1e`;
+  }
+  return stamp;
 }
 
 function cutText(text: string, max: number): { text: string; truncated: boolean } {
@@ -237,84 +340,129 @@ export async function buildProviderInstances(
   const releases: Array<() => void> = [];
   const seen = new Set<string>();
   const cliLookup = deps.resolveCli ?? resolveCliBinary;
+  const cliCache = new Map<AccountKind, string | undefined>();
+  const getCliBinary = (kind: AccountKind): string | undefined => {
+    if (cliCache.has(kind)) return cliCache.get(kind);
+    const resolved = cliLookup(kind);
+    cliCache.set(kind, resolved);
+    return resolved;
+  };
 
+  const work: Array<{ raw: T3CodeAccountRef; instanceId: string; driver: string }> = [];
   for (const raw of accounts.slice(0, T3_CODE_LIMITS.accounts)) {
     if (!isAccountKind(raw.kind) || !isAccountId(raw.id)) continue;
     const dedupeKey = `${raw.kind}:${raw.id}`;
     if (seen.has(dedupeKey)) continue;
     seen.add(dedupeKey);
 
-    const instanceId = t3ProviderInstanceId(raw.kind, raw.id);
     const driver = DRIVER_BY_KIND[raw.kind];
     if (!driver) continue;
+    work.push({ raw, instanceId: t3ProviderInstanceId(raw.kind, raw.id), driver });
+  }
 
-    if (raw.kind === "grok") {
-      synced.push({
+  type ResolvedAccount =
+    | { synced: T3CodeSyncedProvider }
+    | {
+        instanceId: string;
+        entry: T3ProviderInstanceEntry;
+        synced: T3CodeSyncedProvider;
+        secrets: string[];
+        release?: () => void;
+      };
+
+  const resolved = await Promise.all(
+    work.map(async ({ raw, instanceId, driver }): Promise<ResolvedAccount> => {
+      if (raw.kind === "grok") {
+        return {
+          synced: {
+            instanceId,
+            accountId: raw.id,
+            kind: raw.kind,
+            driver,
+            displayName: sanitizeLabel(raw, `Grok (${raw.id})`),
+            mode: "skipped",
+            reason: "unsupported_in_t3_code",
+          },
+        };
+      }
+
+      const grant = deps.grants?.(raw.kind, raw.id);
+      if (grant?.kind === "hosted") {
+        return {
+          synced: {
+            instanceId,
+            accountId: raw.id,
+            kind: raw.kind,
+            driver,
+            displayName: sanitizeLabel(raw, `Claude Code (${raw.id})`),
+            mode: "skipped",
+            reason: "shared_host_only",
+          },
+        };
+      }
+
+      const signIn: AccountSignIn | "signed_out" | "missing" = await accountSignIn(
+        deps.folders,
+        raw.kind,
+        raw.id,
+        grant,
+      );
+      if (signIn === "signed_out" || signIn === "missing") {
+        return {
+          synced: {
+            instanceId,
+            accountId: raw.id,
+            kind: raw.kind,
+            driver,
+            displayName: sanitizeLabel(raw, `${driver} (${raw.id})`),
+            mode: "skipped",
+            reason: signIn,
+          },
+        };
+      }
+
+      const binaryPath = getCliBinary(raw.kind);
+      const itemSecrets: string[] = [];
+      const built = await buildProviderEntry(raw, signIn, binaryPath, itemSecrets);
+      if (!built.ok) {
+        signIn.release?.();
+        return {
+          synced: {
+            instanceId,
+            accountId: raw.id,
+            kind: raw.kind,
+            driver,
+            displayName: sanitizeLabel(raw, `${driver} (${raw.id})`),
+            mode: "skipped",
+            reason: built.reason,
+          },
+        };
+      }
+
+      return {
         instanceId,
-        accountId: raw.id,
-        kind: raw.kind,
-        driver,
-        displayName: sanitizeLabel(raw, `Grok (${raw.id})`),
-        mode: "skipped",
-        reason: "unsupported_in_t3_code",
-      });
-      continue;
-    }
+        entry: built.entry,
+        secrets: itemSecrets,
+        ...(signIn.release ? { release: signIn.release } : {}),
+        synced: {
+          instanceId,
+          accountId: raw.id,
+          kind: raw.kind,
+          driver,
+          displayName: built.entry.displayName,
+          mode: "synced",
+        },
+      };
+    }),
+  );
 
-    const grant = deps.grants?.(raw.kind, raw.id);
-    if (grant?.kind === "hosted") {
-      synced.push({
-        instanceId,
-        accountId: raw.id,
-        kind: raw.kind,
-        driver,
-        displayName: sanitizeLabel(raw, `Claude Code (${raw.id})`),
-        mode: "skipped",
-        reason: "shared_host_only",
-      });
-      continue;
+  for (const item of resolved) {
+    synced.push(item.synced);
+    if ("entry" in item) {
+      if (item.release) releases.push(item.release);
+      for (const s of item.secrets) secrets.push(s);
+      instances[item.instanceId] = item.entry;
     }
-
-    const signIn: AccountSignIn | "signed_out" | "missing" = await accountSignIn(deps.folders, raw.kind, raw.id, grant);
-    if (signIn === "signed_out" || signIn === "missing") {
-      synced.push({
-        instanceId,
-        accountId: raw.id,
-        kind: raw.kind,
-        driver,
-        displayName: sanitizeLabel(raw, `${driver} (${raw.id})`),
-        mode: "skipped",
-        reason: signIn,
-      });
-      continue;
-    }
-
-    const binaryPath = cliLookup(raw.kind);
-    const built = await buildProviderEntry(raw, signIn, binaryPath, secrets);
-    if (!built.ok) {
-      signIn.release?.();
-      synced.push({
-        instanceId,
-        accountId: raw.id,
-        kind: raw.kind,
-        driver,
-        displayName: sanitizeLabel(raw, `${driver} (${raw.id})`),
-        mode: "skipped",
-        reason: built.reason,
-      });
-      continue;
-    }
-
-    if (signIn.release) releases.push(signIn.release);
-    instances[instanceId] = built.entry;
-    synced.push({
-      instanceId,
-      accountId: raw.id,
-      kind: raw.kind,
-      driver,
-      displayName: built.entry.displayName,
-      mode: "synced",
-    });
   }
 
   const fingerprint = createHash("sha256").update(JSON.stringify({ instances, synced })).digest("hex");
@@ -969,10 +1117,12 @@ function extractMcpToolOutcome(
   result: unknown,
   secrets: readonly string[],
   syncedProviders: T3CodeSyncedProvider[],
+  compiled?: CompiledRedactor,
 ): T3CodeCallReply {
+  const redactor = compiled ?? compileRedactor(secrets);
   const rec = result && typeof result === "object" ? (result as Record<string, unknown>) : {};
   const isError = rec.isError === true;
-  let data = rec.structuredContent !== undefined ? redactDeep(rec.structuredContent, secrets) : undefined;
+  let data = rec.structuredContent !== undefined ? redactor.redactDeep(rec.structuredContent) : undefined;
   const rawParts: string[] = [];
   if (Array.isArray(rec.content)) {
     for (const item of rec.content) {
@@ -982,11 +1132,11 @@ function extractMcpToolOutcome(
       }
     }
   }
-  const combinedRaw = redactAll(rawParts.join("\n"), secrets);
+  const combinedRaw = redactor.redact(rawParts.join("\n"));
   if (data === undefined && combinedRaw.trim()) {
     try {
       const parsed = JSON.parse(combinedRaw);
-      if (parsed && typeof parsed === "object") data = redactDeep(parsed, secrets);
+      if (parsed && typeof parsed === "object") data = redactor.redactDeep(parsed);
     } catch {
       // Plain text tool output stays in `text`.
     }
@@ -1115,12 +1265,38 @@ export class T3CodeManager {
     }
   }
 
+  private binaryStillValid(binaryPath: string): boolean {
+    if (this.deps.findBinary) return this.deps.findBinary() === binaryPath;
+    const override = process.env.T3_CODE_BIN?.trim();
+    if (override && override !== binaryPath && isExecutable(override)) return false;
+    return isExecutable(binaryPath);
+  }
+
   private async ensureServer(
     ctx: T3RequestContext,
     accounts: readonly T3CodeAccountRef[] | undefined,
     allowInstall: boolean,
   ): Promise<ManagedServer> {
     const baseDir = path.join(ctx.workspaceReal, ".t3-code");
+    const existing = this.servers.get(ctx.agentId);
+    let warmStamp: string | undefined;
+    if (
+      existing &&
+      !existing.exited &&
+      existing.workspaceReal === ctx.workspaceReal &&
+      this.binaryStillValid(existing.binaryPath)
+    ) {
+      if (accounts === undefined) {
+        this.touchIdle(existing);
+        return existing;
+      }
+      warmStamp = computeAccountsStamp(accounts, this.deps.accounts, ctx.grants);
+      if (existing.accountsStamp !== undefined && existing.accountsStamp === warmStamp) {
+        this.touchIdle(existing);
+        return existing;
+      }
+    }
+
     const binaryPath = await this.ensureBinary(ctx.workspaceReal, allowInstall, ctx.signal);
     if (!binaryPath) {
       throw new RunnerError(
@@ -1145,7 +1321,11 @@ export class T3CodeManager {
       });
     }
 
-    const existing = this.servers.get(ctx.agentId);
+    const nextStamp =
+      accounts !== undefined
+        ? (warmStamp ?? computeAccountsStamp(accounts, this.deps.accounts, ctx.grants))
+        : undefined;
+
     const shouldReuse =
       existing &&
       !existing.exited &&
@@ -1154,6 +1334,7 @@ export class T3CodeManager {
       (!built || existing.fingerprint === built.fingerprint);
 
     if (shouldReuse) {
+      if (nextStamp !== undefined) existing.accountsStamp = nextStamp;
       if (built) {
         for (const release of built.releases) release();
       }
@@ -1191,6 +1372,7 @@ export class T3CodeManager {
       exited: false,
       stderrTail: [],
       fingerprint: built?.fingerprint ?? prior?.fingerprint ?? "",
+      ...(nextStamp !== undefined ? { accountsStamp: nextStamp } : {}),
       synced: built?.synced ?? prior?.synced ?? [],
       secrets: [...(built?.secrets ?? prior?.secrets ?? [])],
       releases: built?.releases ?? [],
@@ -1200,7 +1382,7 @@ export class T3CodeManager {
     };
 
     const appendTail = (chunk: Buffer) => {
-      const text = redactAll(chunk.toString("utf8"), server.secrets);
+      const text = redactorFor(server).redact(chunk.toString("utf8"));
       for (const line of text.split(/\r?\n/)) {
         const trimmed = line.trim();
         if (!trimmed) continue;
@@ -1341,11 +1523,11 @@ export class T3CodeManager {
       if (callRes.status >= 400) {
         throw new RunnerError(
           "internal",
-          redactAll(callRes.errorBody || `T3 Code MCP HTTP ${callRes.status} on ${tool}`, server.secrets),
+          redactorFor(server).redact(callRes.errorBody || `T3 Code MCP HTTP ${callRes.status} on ${tool}`),
         );
       }
       if (callRes.message?.error) {
-        const msg = redactAll(callRes.message.error.message ?? `MCP error calling ${tool}`, server.secrets);
+        const msg = redactorFor(server).redact(callRes.message.error.message ?? `MCP error calling ${tool}`);
         return {
           ok: false,
           tool,
@@ -1354,7 +1536,7 @@ export class T3CodeManager {
           syncedProviders: server.synced,
         };
       }
-      return extractMcpToolOutcome(tool, callRes.message?.result, server.secrets, server.synced);
+      return extractMcpToolOutcome(tool, callRes.message?.result, server.secrets, server.synced, redactorFor(server));
     }
 
     throw new RunnerError("internal", `T3 Code MCP authorization failed repeatedly on ${tool}`);

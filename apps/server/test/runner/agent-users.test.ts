@@ -265,6 +265,45 @@ test("with a shared folder, each agent's user joins its group and gets ~/shared,
   expect(lines).toEqual([expect.stringContaining("ag-a1b2c3d4 can't use the shared folder: usermod failed (6)")]);
 });
 
+test("AgentUsers caches getent passwd across a startup burst of existing agents and invalidates on useradd/usermod", () => {
+  const home = tempDir("agent-users-burst-");
+  dirs.push(home);
+  const existing = [
+    { name: "root", uid: 0, comment: "root" },
+    { name: "ag-a1b2c3d4", uid: 21000, comment: "Ana Ção" },
+    { name: "ag-b2c3d4e5", uid: 21001, comment: "Bia" },
+  ];
+  const os = fakeOs(existing, home);
+  writeFileSync(
+    path.join(home, AGENT_USERS_FILE),
+    JSON.stringify([
+      { id: ANA.id, user: "ag-a1b2c3d4", uid: 21000 },
+      { id: BIA.id, user: "ag-b2c3d4e5", uid: 21001 },
+    ]),
+  );
+  // Pre-seed subuid/subgid + /etc/group so neither usermod nor subid update runs on warm start.
+  writeFileSync(
+    path.join(home, "subuid"),
+    `ag-a1b2c3d4:${21000 * SUBIDS}:${SUBIDS}\nag-b2c3d4e5:${21001 * SUBIDS}:${SUBIDS}\n`,
+  );
+  writeFileSync(
+    path.join(home, "subgid"),
+    `ag-a1b2c3d4:${21000 * SUBIDS}:${SUBIDS}\nag-b2c3d4e5:${21001 * SUBIDS}:${SUBIDS}\n`,
+  );
+  const users = new AgentUsers({ home, range: RANGE, run: os.run, etc: home });
+  expect(users.ensure(ANA).uid).toBe(21000);
+  expect(users.ensure(BIA).uid).toBe(21001);
+  // Only ONE `getent passwd` call across both existing agents!
+  expect(os.calls).toEqual(["getent passwd"]);
+
+  // Renaming invalidates the cache so the next lookup refreshes.
+  users.ensure({ ...ANA, name: "Ana Renomeada" });
+  expect(os.calls).toEqual(["getent passwd", "usermod --comment Ana Renomeada ag-a1b2c3d4"]);
+  os.calls.length = 0;
+  users.ensure({ ...ANA, name: "Ana Outra" });
+  expect(os.calls).toEqual(["getent passwd", "usermod --comment Ana Outra ag-a1b2c3d4"]);
+});
+
 test("no uid left in the range: refused", async () => {
   const home = tempDir("agent-users-");
   dirs.push(home);

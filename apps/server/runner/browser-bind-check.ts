@@ -143,8 +143,10 @@ const DECOY_MS = 2000;
 const refused = (result: string) => result === "EPERM" || result === "EACCES";
 
 /**
- * The checks, on 127.0.0.1 and ::1; throws on the first that fails, `PolicyNotInForce` when a bind came out other
- * than the policy says (a refusal for a taken port is no proof either way). Returns this process's /tmp.
+ * The checks, on 127.0.0.1 and ::1 in parallel (deterministic IPv4-first error precedence, with each host's own
+ * listener check and decoy refusal running concurrently); throws on the first that fails, `PolicyNotInForce` when
+ * a bind came out other than the policy says (a refusal for a taken port is no proof either way). Returns this
+ * process's /tmp.
  */
 export async function verifyBrowserBindPolicy(c: BindCheck, probes: BindProbes = kernelProbes): Promise<string> {
   // A PAM session (pam_systemd) moved it into someone's sessions: no slice policy holds there, and no re-execution
@@ -155,7 +157,7 @@ export async function verifyBrowserBindPolicy(c: BindCheck, probes: BindProbes =
       `The agent runs in ${cgroup}, outside its slice: a PAM session (pam_systemd) moved it there. Update the runner.`,
     );
   }
-  for (const host of ["127.0.0.1", "::1"]) {
+  const verifyHost = async (host: "127.0.0.1" | "::1"): Promise<void> => {
     for (const port of c.forbidden) {
       const { result } = await probes.bind(host, port);
       if (refused(result)) continue;
@@ -177,17 +179,27 @@ export async function verifyBrowserBindPolicy(c: BindCheck, probes: BindProbes =
     if (any.port >= c.band[0] && any.port <= c.band[1]) {
       throw new Error(`bind(0) gave ${host}:${any.port}, a reserved browser port`);
     }
-    const deadline = probes.now() + OWN_MS;
-    let own = await probes.ownConnect(host, 1000);
-    while (own !== "connected" && probes.now() < deadline) {
-      await probes.sleep(100);
-      own = await probes.ownConnect(host, 1000);
-    }
-    if (own !== "connected") throw new Error(`An agent can't reach its own listener on ${host}: ${own}`);
     const decoy = c.decoys[host === "::1" ? 1 : 0];
-    if ((await probes.connect(host, decoy, DECOY_MS)) === "connected") {
-      throw new Error(`An agent reached root's listener on ${host}:${decoy}: the loopback guard isn't holding`);
-    }
-  }
+    const checkOwn = async () => {
+      const deadline = probes.now() + OWN_MS;
+      let own = await probes.ownConnect(host, 1000);
+      while (own !== "connected" && probes.now() < deadline) {
+        await probes.sleep(100);
+        own = await probes.ownConnect(host, 1000);
+      }
+      if (own !== "connected") throw new Error(`An agent can't reach its own listener on ${host}: ${own}`);
+    };
+    const checkDecoy = async () => {
+      if ((await probes.connect(host, decoy, DECOY_MS)) === "connected") {
+        throw new Error(`An agent reached root's listener on ${host}:${decoy}: the loopback guard isn't holding`);
+      }
+    };
+    const [ownRes, decoyRes] = await Promise.allSettled([checkOwn(), checkDecoy()]);
+    if (ownRes.status === "rejected") throw ownRes.reason;
+    if (decoyRes.status === "rejected") throw decoyRes.reason;
+  };
+  const [v4, v6] = await Promise.allSettled([verifyHost("127.0.0.1"), verifyHost("::1")]);
+  if (v4.status === "rejected") throw v4.reason;
+  if (v6.status === "rejected") throw v6.reason;
   return probes.tmp();
 }

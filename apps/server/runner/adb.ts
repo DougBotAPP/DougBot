@@ -42,8 +42,13 @@ export function findAdb(env: NodeJS.ProcessEnv, platform: NodeJS.Platform, home:
 export function runningAdbServer(port = 5037, timeoutMs = 1500): Promise<string | null> {
   return new Promise((resolve) => {
     const socket = net.connect(port, "127.0.0.1");
-    let data = Buffer.alloc(0);
+    const chunks: Buffer[] = [];
+    let totalLen = 0;
+    let expectedSize: number | null = null;
+    let settled = false;
     const done = (value: string | null) => {
+      if (settled) return;
+      settled = true;
       socket.destroy();
       resolve(value);
     };
@@ -54,11 +59,25 @@ export function runningAdbServer(port = 5037, timeoutMs = 1500): Promise<string 
       socket.write(req.length.toString(16).padStart(4, "0") + req);
     });
     socket.on("data", (chunk: Buffer) => {
-      data = Buffer.concat([data, chunk]);
-      if (data.length < 8) return;
-      if (data.subarray(0, 4).toString("latin1") !== "OKAY") return done(null);
-      const size = Number.parseInt(data.subarray(4, 8).toString("latin1"), 16);
-      if (data.length >= 8 + size) done(serverStatusPath(data.subarray(8, 8 + size)));
+      if (chunk.length === 0) return;
+      chunks.push(chunk);
+      totalLen += chunk.length;
+      if (expectedSize === null) {
+        if (totalLen < 8) return;
+        const head = chunks.length === 1 ? (chunks[0] as Buffer) : Buffer.concat(chunks, totalLen);
+        if (chunks.length > 1) {
+          chunks.length = 0;
+          chunks.push(head);
+        }
+        if (head.subarray(0, 4).toString("latin1") !== "OKAY") return done(null);
+        const parsed = Number.parseInt(head.subarray(4, 8).toString("latin1"), 16);
+        if (!Number.isFinite(parsed) || parsed < 0) return done(null);
+        expectedSize = parsed;
+      }
+      if (totalLen >= 8 + expectedSize) {
+        const data = chunks.length === 1 ? (chunks[0] as Buffer) : Buffer.concat(chunks, totalLen);
+        done(serverStatusPath(data.subarray(8, 8 + expectedSize)));
+      }
     });
     socket.on("end", () => done(null));
   });

@@ -104,7 +104,9 @@ export function usbmuxFrame(message: Record<string, string | number>, tag: numbe
 function ask(socketPath: string, message: Record<string, string | number>, timeoutMs = 5000) {
   return new Promise<{ reply: Record<string, Plist>; socket: net.Socket }>((resolve, reject) => {
     const socket = net.connect(socketPath);
-    let got = Buffer.alloc(0);
+    const chunks: Buffer[] = [];
+    let totalLen = 0;
+    let expectedLen: number | null = null;
     const timer = setTimeout(() => done(new Error("usbmuxd didn't answer")), timeoutMs);
     const done = (err: Error | null, reply?: Record<string, Plist>) => {
       clearTimeout(timer);
@@ -118,13 +120,23 @@ function ask(socketPath: string, message: Record<string, string | number>, timeo
     socket.on("error", (err) => done(err));
     socket.on("connect", () => socket.write(usbmuxFrame(message, 1)));
     socket.on("data", (chunk: Buffer) => {
-      got = Buffer.concat([got, chunk]);
-      if (got.length < 16) return;
-      const length = got.readUInt32LE(0);
-      if (got.length < length) return;
-      const rest = got.subarray(length);
+      if (chunk.length === 0) return;
+      chunks.push(chunk);
+      totalLen += chunk.length;
+      if (expectedLen === null) {
+        if (totalLen < 16) return;
+        const head = chunks.length === 1 ? (chunks[0] as Buffer) : Buffer.concat(chunks, totalLen);
+        if (chunks.length > 1) {
+          chunks.length = 0;
+          chunks.push(head);
+        }
+        expectedLen = head.readUInt32LE(0);
+      }
+      if (totalLen < expectedLen) return;
+      const got = chunks.length === 1 ? (chunks[0] as Buffer) : Buffer.concat(chunks, totalLen);
+      const rest = got.subarray(expectedLen);
       try {
-        const reply = parsePlist(got.subarray(16, length).toString("utf8"));
+        const reply = parsePlist(got.subarray(16, expectedLen).toString("utf8"));
         if (rest.length > 0) socket.unshift(rest);
         done(null, typeof reply === "object" && !Array.isArray(reply) ? (reply as Record<string, Plist>) : {});
       } catch (err) {

@@ -18,6 +18,7 @@ import {
   AGY_NETWORK_COMMANDS,
   agyLogExecutorError,
   agyLogHasNetworkAuthError,
+  agyRecentLogs,
   agySignInPathIn,
   agyVerificationLink,
   prepareAgyHome,
@@ -599,15 +600,17 @@ export async function runAntigravityTurn(input: AntigravityTurnInput, opts: Anti
           opts.emit({ type: "error", code: "not_logged_in", message: agyVerifyMessage(link), retryable: true });
           return;
         }
+        const recentLogs = agyRecentLogs(input.account.home, turnStartedAt);
         const reason = ansErr.generic
-          ? (agyLogExecutorError(input.account.home, opts.chats.get(chatKey) ?? null, turnStartedAt) ?? ansErr.message)
+          ? (agyLogExecutorError(input.account.home, opts.chats.get(chatKey) ?? null, turnStartedAt, recentLogs) ??
+            ansErr.message)
           : ansErr.message;
         for (const event of antigravityProblem(clean(reason), {
           worked,
           limit: ansErr.kind === "limit",
           auth: ansErr.kind === "auth",
-          network: agyLogHasNetworkAuthError(input.account.home, turnStartedAt),
-          verifyLink: agyVerificationLink(reason, input.account.home, turnStartedAt),
+          network: agyLogHasNetworkAuthError(input.account.home, turnStartedAt, recentLogs),
+          verifyLink: agyVerificationLink(reason, input.account.home, turnStartedAt, recentLogs),
           ...(opts.now ? { now: opts.now() } : {}),
         }))
           opts.emit(event);
@@ -637,12 +640,13 @@ export async function runAntigravityTurn(input: AntigravityTurnInput, opts: Anti
           : exit.code === 0
             ? "The Antigravity CLI ended without finishing the turn"
             : `The Antigravity CLI exited with code ${exit.code ?? "?"}${stderr.trim() ? `: ${stderr.trim().slice(-500)}` : ""}`);
+    const recentLogs = agyRecentLogs(input.account.home, turnStartedAt);
     for (const event of antigravityProblem(clean(why), {
       worked: worked || textStream.streamed,
       limit: agyError?.limit ?? false,
       auth: agyError?.auth ?? false,
-      network: agyLogHasNetworkAuthError(input.account.home, turnStartedAt),
-      verifyLink: agyVerificationLink(`${why}\n${stderr}`, input.account.home, turnStartedAt),
+      network: agyLogHasNetworkAuthError(input.account.home, turnStartedAt, recentLogs),
+      verifyLink: agyVerificationLink(`${why}\n${stderr}`, input.account.home, turnStartedAt, recentLogs),
       ...(opts.now ? { now: opts.now() } : {}),
     }))
       opts.emit(event);

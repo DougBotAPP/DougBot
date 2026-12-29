@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { type CommandProfile, shellWords } from "@dougbot/adapters/command-policy";
@@ -429,15 +429,45 @@ const fastMayHaveFailed = (error: Extract<CodexBrainEvent, { type: "error" }>) =
   error.code === "codex_failed" &&
   (!error.retryable || error.cause === "provider_transient" || CODEX_FAST_REFUSED.test(error.message));
 
+/** Fallback TTL when `auth.json` is absent (e.g. macOS Keychain sign-in). */
+const OWN_CHATGPT_SIGN_IN_TTL_MS = 30_000;
+const OWN_CHATGPT_SIGN_IN_CACHE_MAX = 64;
+const ownChatGptSignInCache = new Map<string, { stamp: string; ok: boolean; at: number }>();
+
+/** Clears the cached `codex login status` probe results (tests). */
+export function clearOwnChatGptSignInCache() {
+  ownChatGptSignInCache.clear();
+}
+
 /** The computer's own Codex is on a ChatGPT sign-in, not an API key, where Fast bills the key at a higher rate. */
-const ownChatGptSignIn = (opts: Pick<CodexTurnOptions, "bin" | "env" | "platform">) =>
-  new Promise<boolean>((resolve) => {
-    const env = { ...process.env, ...opts.env };
-    const platform = opts.platform ?? process.platform;
+const ownChatGptSignIn = (opts: Pick<CodexTurnOptions, "bin" | "env" | "platform">): Promise<boolean> => {
+  const env = { ...process.env, ...opts.env };
+  const platform = opts.platform ?? process.platform;
+  const pathList = envValue(env, "PATH", platform) ?? "";
+  const home =
+    envValue(env, "CODEX_HOME", platform) ||
+    path.join(
+      (platform === "win32" ? envValue(env, "USERPROFILE", platform) : envValue(env, "HOME", platform)) || homedir(),
+      ".codex",
+    );
+  const apiKey = envValue(env, "OPENAI_API_KEY", platform) || envValue(env, "CODEX_API_KEY", platform) ? "1" : "0";
+  const key = `${platform}\0${opts.bin ?? `path:${pathList}`}\0${home}\0${apiKey}`;
+  let stamp = "none";
+  try {
+    const st = statSync(path.join(home, "auth.json"));
+    stamp = `${st.mtimeMs}:${st.size}`;
+  } catch {
+    // Keychain or no auth.json: fall back to short TTL below.
+  }
+  const cached = ownChatGptSignInCache.get(key);
+  if (cached && cached.stamp === stamp && (stamp !== "none" || Date.now() - cached.at < OWN_CHATGPT_SIGN_IN_TTL_MS)) {
+    return Promise.resolve(cached.ok);
+  }
+  return new Promise<boolean>((resolve) => {
     const launch = codexLaunch(["login", "status"], {
       ...(opts.bin ? { bin: opts.bin } : {}),
       platform,
-      pathList: envValue(env, "PATH", platform) ?? "",
+      pathList,
     });
     if ("error" in launch) return resolve(false);
     execFile(
@@ -449,9 +479,15 @@ const ownChatGptSignIn = (opts: Pick<CodexTurnOptions, "bin" | "env" | "platform
         windowsHide: true,
         ...(launch.windowsVerbatimArguments ? { windowsVerbatimArguments: true } : {}),
       },
-      (err, stdout, stderr) => resolve(!err && /logged in using chatgpt/i.test(`${stdout}${stderr}`)),
+      (err, stdout, stderr) => {
+        const ok = !err && /logged in using chatgpt/i.test(`${stdout}${stderr}`);
+        if (ownChatGptSignInCache.size >= OWN_CHATGPT_SIGN_IN_CACHE_MAX) ownChatGptSignInCache.clear();
+        ownChatGptSignInCache.set(key, { stamp, ok, at: Date.now() });
+        resolve(ok);
+      },
     );
   });
+};
 
 /** The agent's context limit as Codex's own: it compacts the conversation there instead of at its window. */
 export const codexContextOverride = (tokens: unknown): string[] =>

@@ -7,7 +7,9 @@ import {
   type BindPolicyOptions,
   conflictingBrowserPorts,
   ensureBrowserBindPolicy,
+  ensureBrowserBindPolicyAsync,
   prepareAgents,
+  prepareAgentsAsync,
   rootDecoys,
 } from "../../runner/browser-bind-policy";
 import type { RunCommand } from "../../runner/service";
@@ -333,4 +335,119 @@ test("root's decoys: bound before Bun.listen returns, and a handshake completes 
     decoys.close();
   }
   expect(connect("127.0.0.1", decoys.ports[0])).toBe("refused");
+});
+
+test("prepareAgents batches systemctl start, hoists host checks, refreshes once, and skips re-applying policy in Loop 2", () => {
+  const users = [20001, 20002, 20003, 20004].map((uid) => ({ id: `agent-${uid}`, user: `ag-0000${uid}`, uid }));
+  let ephemeralReads = 0;
+  const pc = computer();
+  const opts: BindPolicyOptions = {
+    ...pc.opts,
+    ephemeralRange: () => {
+      ephemeralReads++;
+      return "32768 60999";
+    },
+  };
+  const logs: string[] = [];
+  prepareAgents(
+    users,
+    (u) => ensureBrowserBindPolicy(u, runner, opts),
+    opts,
+    (l) => logs.push(l),
+  );
+  expect(logs).toEqual([]);
+  expect(ephemeralReads).toBe(1);
+  expect(pc.order.filter((s) => s === "systemctl --version")).toHaveLength(1);
+  expect(pc.order.filter((s) => s === "systemctl start")).toHaveLength(1);
+  expect(pc.calls.find((c) => c.args[0] === "start")?.args).toEqual([
+    "start",
+    "agents-20001.slice",
+    "agents-20002.slice",
+    "agents-20003.slice",
+    "agents-20004.slice",
+  ]);
+  expect(pc.order.filter((s) => s === "refresh")).toHaveLength(1);
+  // One set-property per agent (not duplicated during Loop 2!).
+  expect(pc.order.filter((s) => s === "systemctl set-property")).toHaveLength(4);
+});
+
+test("prepareAgentsAsync bounds concurrency, avoids port collisions across concurrent probes, and handles daemon-reexec once", async () => {
+  const users = Array.from({ length: 12 }, (_, i) => ({
+    id: `agent-${i}`,
+    user: `ag-000${String(i).padStart(5, "0")}`,
+    uid: 20001 + i,
+  }));
+  const stale = new Set([20002, 20005]);
+  let inFlight = 0;
+  let maxInFlight = 0;
+  const concurrentProbePorts = new Set<string>();
+  let portCollision = false;
+  const calls: { file: string; args: string[] }[] = [];
+  let refreshes = 0;
+
+  const opts: BindPolicyOptions = {
+    uidRange: [20000, 20999],
+    systemd: true,
+    refresh: () => {
+      refreshes++;
+    },
+    ephemeralRange: () => "32768 60999",
+    decoys: () => ({ ports: [41000, 41001], close: () => {} }),
+    folderId: () => TMP,
+    runAsync: async (file, args) => {
+      calls.push({ file, args });
+      if (file === "systemctl" && args[0] === "--version") return { code: 0, output: SYSTEMD };
+      if (file === "systemctl" && args[0] === "daemon-reexec") {
+        stale.clear();
+        return { code: 0, output: "" };
+      }
+      if (file === "ss") return { code: 0, output: "" };
+      if (file === "/usr/bin/systemd-run") {
+        inFlight++;
+        if (inFlight > maxInFlight) maxInFlight = inFlight;
+        const bindIdx = args.indexOf("bind-check");
+        const below = args[bindIdx + 5] ?? "";
+        const above = args[bindIdx + 6] ?? "";
+        const keyB = `b:${below}`;
+        const keyA = `a:${above}`;
+        if (concurrentProbePorts.has(keyB) || concurrentProbePorts.has(keyA)) portCollision = true;
+        concurrentProbePorts.add(keyB);
+        concurrentProbePorts.add(keyA);
+        await Bun.sleep(15);
+        concurrentProbePorts.delete(keyB);
+        concurrentProbePorts.delete(keyA);
+        inFlight--;
+        const uid = Number(/--slice=agents-(\d+)\.slice/.exec(args.join(" "))?.[1]);
+        if (uid === 20009) return { code: 1, output: "failed" };
+        if (stale.has(uid)) return { code: 3, output: "stale policy" };
+        return { code: 0, output: `tmp ${TMP}` };
+      }
+      return { code: 0, output: "" };
+    },
+  };
+
+  const logs: string[] = [];
+  const okUids: number[] = [];
+  await prepareAgentsAsync(
+    users,
+    async (u, batchOpts) => {
+      await ensureBrowserBindPolicyAsync(u, runner, batchOpts ?? opts);
+      okUids.push(u.uid);
+    },
+    opts,
+    (l) => logs.push(l),
+    4,
+  );
+  expect(portCollision).toBe(false);
+  expect(maxInFlight).toBeGreaterThan(1);
+  expect(maxInFlight).toBeLessThanOrEqual(4);
+  expect(refreshes).toBe(1);
+  expect(calls.filter((c) => c.file === "systemctl" && c.args[0] === "start")).toHaveLength(1);
+  expect(calls.filter((c) => c.file === "systemctl" && c.args[0] === "set-property")).toHaveLength(12);
+  expect(calls.filter((c) => c.file === "systemctl" && c.args[0] === "daemon-reexec")).toHaveLength(1);
+  expect(okUids.sort((a, b) => a - b)).toEqual(users.map((u) => u.uid).filter((u) => u !== 20009));
+  expect(logs).toEqual([
+    "couldn't prepare ag-00000008: Agent 20009's isolation doesn't hold in agents-20009.slice: failed",
+    "systemd still enforces an earlier bind policy for ag-00000001, ag-00000004: re-executing it",
+  ]);
 });

@@ -2,7 +2,13 @@ import type { EventEmitter } from "node:events";
 import type { CommandProfile } from "@dougbot/adapters/command-policy";
 import type { BrainSteerReply } from "@dougbot/adapters/machine-protocol";
 import { ACP_METHOD_NOT_FOUND, ACP_PROTOCOL_VERSION, AcpConnection, AcpError } from "./acp";
-import { AGY_NETWORK_COMMANDS, agyLogExecutorError, agyLogHasNetworkAuthError, agyVerificationLink } from "./agy-home";
+import {
+  AGY_NETWORK_COMMANDS,
+  agyLogExecutorError,
+  agyLogHasNetworkAuthError,
+  agyRecentLogs,
+  agyVerificationLink,
+} from "./agy-home";
 import {
   AGY_NETWORK,
   AGY_RETRY_NOTICE,
@@ -642,8 +648,10 @@ export async function runAntigravityAcpTurn(t: AgyAcpSetup): Promise<"fallback" 
       const agyError = parseAgyError(stderr);
       const rawMsg = err instanceof AcpError ? err.message : err instanceof Error ? err.message : String(err);
       const combined = `${rawMsg}\n${stderr}`;
-      const network = agyLogHasNetworkAuthError(input.account.home, turnStartedAt) || AGY_NETWORK.test(combined);
-      const verifyLink = agyVerificationLink(combined, input.account.home, turnStartedAt);
+      const recentLogs = agyRecentLogs(input.account.home, turnStartedAt);
+      const network =
+        agyLogHasNetworkAuthError(input.account.home, turnStartedAt, recentLogs) || AGY_NETWORK.test(combined);
+      const verifyLink = agyVerificationLink(combined, input.account.home, turnStartedAt, recentLogs);
       const authErr = err instanceof AcpError && err.code === -32000;
       for (const event of antigravityProblem(clean(agyError?.message ?? rawMsg), {
         worked: false,
@@ -747,15 +755,16 @@ export async function runAntigravityAcpTurn(t: AgyAcpSetup): Promise<"fallback" 
         fail("not_logged_in", agyVerifyMessage(link), true);
         return "ended";
       }
+      const recentLogs = agyRecentLogs(input.account.home, turnStartedAt);
       const reason = ansErr.generic
-        ? (agyLogExecutorError(input.account.home, s.sessionId, turnStartedAt) ?? ansErr.message)
+        ? (agyLogExecutorError(input.account.home, s.sessionId, turnStartedAt, recentLogs) ?? ansErr.message)
         : ansErr.message;
       for (const event of antigravityProblem(clean(reason), {
         worked,
         limit: ansErr.kind === "limit",
         auth: ansErr.kind === "auth",
-        network: agyLogHasNetworkAuthError(input.account.home, turnStartedAt),
-        verifyLink: agyVerificationLink(reason, input.account.home, turnStartedAt),
+        network: agyLogHasNetworkAuthError(input.account.home, turnStartedAt, recentLogs),
+        verifyLink: agyVerificationLink(reason, input.account.home, turnStartedAt, recentLogs),
         ...(opts.now ? { now: opts.now() } : {}),
       }))
         emit(event);
@@ -769,24 +778,26 @@ export async function runAntigravityAcpTurn(t: AgyAcpSetup): Promise<"fallback" 
         agyError?.message ??
         (e ||
           `The Antigravity CLI exited with code ${(exit as { code: number | null } | null)?.code ?? "?"}${stderr.trim() ? `: ${stderr.trim().slice(-500)}` : ""}`);
+      const recentLogs = agyRecentLogs(input.account.home, turnStartedAt);
       for (const event of antigravityProblem(clean(why), {
         worked,
         limit: agyError?.limit ?? false,
         auth: agyError?.auth ?? false,
-        network: agyLogHasNetworkAuthError(input.account.home, turnStartedAt),
-        verifyLink: agyVerificationLink(`${why}\n${stderr}`, input.account.home, turnStartedAt),
+        network: agyLogHasNetworkAuthError(input.account.home, turnStartedAt, recentLogs),
+        verifyLink: agyVerificationLink(`${why}\n${stderr}`, input.account.home, turnStartedAt, recentLogs),
         ...(opts.now ? { now: opts.now() } : {}),
       }))
         emit(event);
       return "ended";
     }
     if (!combinedAnswer && !refused.length && !worked) {
-      const silent = agyLogExecutorError(input.account.home, s.sessionId, turnStartedAt);
+      const recentLogs = agyRecentLogs(input.account.home, turnStartedAt);
+      const silent = agyLogExecutorError(input.account.home, s.sessionId, turnStartedAt, recentLogs);
       if (silent) {
         for (const event of antigravityProblem(clean(silent), {
           worked: false,
-          network: agyLogHasNetworkAuthError(input.account.home, turnStartedAt),
-          verifyLink: agyVerificationLink(silent, input.account.home, turnStartedAt),
+          network: agyLogHasNetworkAuthError(input.account.home, turnStartedAt, recentLogs),
+          verifyLink: agyVerificationLink(silent, input.account.home, turnStartedAt, recentLogs),
           ...(opts.now ? { now: opts.now() } : {}),
         }))
           emit(event);

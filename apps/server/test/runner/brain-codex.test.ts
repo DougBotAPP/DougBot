@@ -10,6 +10,7 @@ import {
   CodexEventMapper,
   CodexThreads,
   chatFolder,
+  clearOwnChatGptSignInCache,
   codexAppPlan,
   codexBridgeOverrides,
   codexChatBreach,
@@ -1239,3 +1240,82 @@ test("docs/adr/doug-0152-cli-mcps.md: a work turn turns the computer's own serve
   ).toEqual({ mcpDisabled: ["web"] });
   expect(codexMcpDisabledOf({ cliMcp: { enabled: true, disabled: ["gone"] } }, false, () => new Set())).toEqual({});
 });
+
+test.skipIf(!posix)(
+  "ownChatGptSignIn caches codex login status per (bin, CODEX_HOME) and invalidates when auth.json changes",
+  async () => {
+    clearOwnChatGptSignInCache();
+    const root = tempDir("brain-codex-cache-");
+    dirs.push(root);
+    const fake = path.join(root, "fake");
+    const codexHome = path.join(root, "codex-home");
+    mkdirSync(fake, { recursive: true });
+    mkdirSync(codexHome, { recursive: true });
+    const authFile = path.join(codexHome, "auth.json");
+    writeFileSync(authFile, JSON.stringify({ tokens: { access_token: "tok1" } }));
+
+    const loginLog = path.join(fake, "login-calls");
+    const bin = path.join(fake, "codex");
+    writeFileSync(
+      bin,
+      [
+        "#!/bin/sh",
+        'if [ "$1" = login ]; then',
+        `  echo 1 >> "${loginLog}"`,
+        '  echo "$FAKE_LOGIN"',
+        "  exit 0",
+        "fi",
+        `n=$(ls "${fake}" | grep -c "^args-")`,
+        `for a in "$@"; do printf "%s\\n" "$a"; done > "${fake}/args-$n"`,
+        "cat > /dev/null",
+        `cat <<'EOF'\n${JSON.stringify({ type: "thread.started", thread_id: THREAD })}\n${JSON.stringify({ type: "item.completed", item: { id: "m", type: "agent_message", text: "pong" } })}\n${JSON.stringify({ type: "turn.completed", usage: { input_tokens: 1, cached_input_tokens: 0, output_tokens: 1 } })}\nEOF`,
+      ].join("\n"),
+    );
+    chmodSync(bin, 0o755);
+
+    const runFast = async (runSuffix: string, loginText: string) => {
+      const events: CodexBrainEvent[] = [];
+      await runCodexTurn(
+        {
+          runId: RUN.replace(/1$/, runSuffix),
+          sessionId: SESSION,
+          cwd: root,
+          system: "",
+          prompt: "hi",
+          mcp: { token: "t" },
+          speed: "fast",
+        },
+        {
+          threads: new CodexThreads(path.join(root, "threads.json")),
+          workDir: path.join(root, `turn-${runSuffix}`),
+          emit: (e) => events.push(e),
+          signal: new AbortController().signal,
+          bin,
+          env: { CODEX_HOME: codexHome, FAKE_LOGIN: loginText },
+          codexVersion: () => "codex-cli 0.166.0",
+        },
+      );
+      return events;
+    };
+
+    try {
+      await runFast("1", "Logged in using ChatGPT");
+      await runFast("2", "Logged in using ChatGPT");
+      const loginCallsAfterTwo = readFileSync(loginLog, "utf8").trim().split("\n").filter(Boolean);
+      expect(loginCallsAfterTwo).toHaveLength(1);
+      expect(readFileSync(path.join(fake, "args-0"), "utf8")).toContain('service_tier="fast"');
+      expect(readFileSync(path.join(fake, "args-1"), "utf8")).toContain('service_tier="fast"');
+
+      // Mutate auth.json (different size) and switch login response to API key -> cache invalidates and re-probes.
+      writeFileSync(authFile, JSON.stringify({ OPENAI_API_KEY: "sk-changed-longer-payload-value" }));
+      await runFast("3", "API key configured - sk-***");
+      const loginCallsAfterThree = readFileSync(loginLog, "utf8").trim().split("\n").filter(Boolean);
+      expect(loginCallsAfterThree).toHaveLength(2);
+      const args2 = readFileSync(path.join(fake, "args-2"), "utf8");
+      expect(args2).not.toContain('service_tier="fast"');
+      expect(args2).toContain("features.fast_mode=false");
+    } finally {
+      clearOwnChatGptSignInCache();
+    }
+  },
+);

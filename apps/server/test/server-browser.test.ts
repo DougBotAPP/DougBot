@@ -14,7 +14,13 @@ import {
   webAddress,
   withoutNetwork,
 } from "../src/server-browser/driver";
-import { type BrowserProxy, forwardedHead, startBrowserProxy, targetOf } from "../src/server-browser/proxy";
+import {
+  type BrowserProxy,
+  forwardedHead,
+  HttpHeadReader,
+  startBrowserProxy,
+  targetOf,
+} from "../src/server-browser/proxy";
 
 /** The Doug's browser on the server (docs/adr/doug-0062-doug-server-browser.md): its proxy and its driver. */
 
@@ -472,4 +478,29 @@ test("the Chrome found at boot is the one agent-browser starts", async () => {
   await browser.link("person").act({ command: "snapshot", args: [], timeoutSeconds: 5 });
   expect(envs[0]?.AGENT_BROWSER_EXECUTABLE_PATH).toBe("/opt/chrome/chrome");
   expect(envs[0]?.HOME).toBe(path.join(dir, "home"));
+});
+
+test("HttpHeadReader handles \\r\\n\\r\\n split across chunk boundaries, trailing body bytes, and HEAD_MAX limit", () => {
+  // Split right inside \r\n\r\n across every possible 1-byte boundary
+  const raw = Buffer.from("CONNECT example.com:443 HTTP/1.1\r\nHost: example.com:443\r\n\r\nBODY-BYTES");
+  for (const chunkSize of [1, 2, 3, 5, 17, raw.length]) {
+    const reader = new HttpHeadReader(1024);
+    let result: ReturnType<HttpHeadReader["push"]> = { status: "more" };
+    for (let i = 0; i < raw.length; i += chunkSize) {
+      result = reader.push(raw.subarray(i, Math.min(i + chunkSize, raw.length)));
+      if (result.status !== "more") {
+        const remaining = raw.subarray(Math.min(i + chunkSize, raw.length));
+        expect(result.status).toBe("done");
+        if (result.status === "done") {
+          expect(result.lines).toEqual(["CONNECT example.com:443 HTTP/1.1", "Host: example.com:443"]);
+          expect(Buffer.concat([result.rest, remaining]).toString()).toBe("BODY-BYTES");
+        }
+        break;
+      }
+    }
+    expect(result.status).toBe("done");
+  }
+  const small = new HttpHeadReader(16);
+  expect(small.push(Buffer.from("GET / HTTP/1.1\r\n"))).toEqual({ status: "more" });
+  expect(small.push(Buffer.from("X: 1\r\n\r\n"))).toEqual({ status: "too_large" });
 });

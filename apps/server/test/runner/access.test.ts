@@ -9,6 +9,7 @@ import {
   allowedFor,
   checkFolder,
   parseAgents,
+  realFoldersFor,
   reduceAccess,
   refusedFolder,
   removeFolder,
@@ -458,3 +459,60 @@ test("the agents' list keeps what draws each bot on its desktop's wallpaper, che
   });
   expect(bad).toEqual({ id: "b", handle: "bo", name: "Bo" });
 });
+
+test("AccessRequests.expire batch-partitions and saves once while keeping unexpired entries and MAX_REQUESTS cap", () => {
+  const home = tempDir("access-expire-");
+  dirs.push(home);
+  let now = Date.parse("2026-10-17T10:00:00Z");
+  const store = new AccessRequests(home, () => now);
+  for (let i = 0; i < 30; i++) {
+    store.add({
+      requestId: `req-exp-${String(i).padStart(4, "0")}`,
+      agent: { id: "a1", name: "Dev", handle: "dev" },
+      path: `/data/p${i}`,
+      reason: "test",
+    });
+  }
+  now += 20 * 3600_000;
+  store.add({
+    requestId: "req-keep-0001",
+    agent: { id: "a1", name: "Dev", handle: "dev" },
+    path: "/data/keep",
+    reason: "fresh",
+  });
+  now += 5 * 3600_000;
+  const expired = store.expire();
+  expect(expired).toHaveLength(30);
+  expect(store.list().map((r) => r.requestId)).toEqual(["req-keep-0001"]);
+  expect(store.undelivered()).toHaveLength(30);
+  expect(store.undelivered().every((d) => d.decision === "expired")).toBe(true);
+  // Persisted to disk cleanly in a fresh reader.
+  const reloaded = new AccessRequests(home, () => now);
+  expect(reloaded.list().map((r) => r.requestId)).toEqual(["req-keep-0001"]);
+  expect(reloaded.undelivered()).toHaveLength(30);
+});
+
+test.skipIf(!posix)(
+  "realFoldersFor resolves grants concurrently, preserves order, deduplicates symlinks, and skips vanished paths",
+  async () => {
+    const base = tempDir("realfolders-");
+    dirs.push(base);
+    const d1 = path.join(base, "one");
+    const d2 = path.join(base, "two");
+    const alias1 = path.join(base, "alias-one");
+    mkdirSync(d1);
+    mkdirSync(d2);
+    symlinkSync(d1, alias1);
+    const access: RunnerAccess = {
+      folders: [
+        { path: d1, agents: [AGENT.id] },
+        { path: path.join(base, "missing"), agents: [AGENT.id] },
+        { path: alias1, agents: [AGENT.id] },
+        { path: d2, agents: [AGENT.id] },
+        { path: d2, agents: [OTHER.id] },
+      ],
+      tools: { claude: false, codex: false, commands: true },
+    };
+    expect(await realFoldersFor(access, AGENT.id)).toEqual([d1, d2]);
+  },
+);
