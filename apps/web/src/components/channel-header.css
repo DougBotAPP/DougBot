@@ -139,12 +139,6 @@ html:not([data-pointer]) .channel__icon.ac-btn:focus-visible {
 .channel__search.search-box {
   margin-left: 8px;
   width: 220px;
-  transition: width 0.2s var(--out);
-}
-@starting-style {
-  .channel__search.search-box {
-    width: var(--control-h-sm);
-  }
 }
 .channel__search.search-box:focus-within {
   width: 300px;
@@ -154,7 +148,7 @@ html:not([data-pointer]) .channel__icon.ac-btn:focus-visible {
 .channel__acts > .channel__search.search-box {
   min-width: 120px;
 }
-.channel__acts > :not(.channel__search):is(.channel__search ~ *, :has(~ .channel__search)) {
+.channel__acts > :not(.channel__search) {
   flex-shrink: 0;
 }
 .channel__search .search-box__field {
@@ -192,11 +186,6 @@ html:not([data-pointer]) .channel__icon.ac-btn:focus-visible {
   background: var(--raised);
   box-shadow: 0 0 0 1px var(--line);
   font-weight: 550;
-}
-@media (prefers-reduced-motion: reduce) {
-  .channel__search.search-box {
-    transition: none;
-  }
 }
 
 @media (max-width: 760px) {

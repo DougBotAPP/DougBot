@@ -182,14 +182,14 @@
   align-items: start;
   gap: var(--space-1) var(--space-3);
 }
-.vr-note.dr-note:has(> .dr-pin--row) > .dr-pin--row {
+.vr-note.dr-note > .dr-pin--row {
   grid-column: 1;
   grid-row: 1;
 }
-.vr-note.dr-note:has(> .dr-pin--row) > .vr-note__words {
+.vr-note.dr-note > .dr-pin--row ~ .vr-note__words {
   display: contents;
 }
-.vr-note.dr-note:has(> .dr-pin--row) .vr-note__body {
+.vr-note.dr-note > .dr-pin--row ~ .vr-note__words .vr-note__body {
   grid-column: 2;
   grid-row: 1;
   align-self: center;

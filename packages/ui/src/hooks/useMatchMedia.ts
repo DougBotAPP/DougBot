@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { useCallback, useSyncExternalStore } from "react";
 
 /** A touch screen: the main pointer is a finger. */
 export const TOUCH = "(pointer: coarse)";
@@ -6,9 +6,17 @@ export const TOUCH = "(pointer: coarse)";
 /** A screen whose main pointer can't rest over anything (a phone, a tablet): no hover, so no tooltip shows. */
 export const HOVERLESS = "(hover: none)";
 
+/** Whether the person asked for reduced motion. */
+export const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
+
+function queryMediaList(query: string): MediaQueryList | null {
+  if (typeof window !== "undefined" && typeof window.matchMedia === "function") return window.matchMedia(query);
+  if (typeof globalThis.matchMedia === "function") return globalThis.matchMedia(query);
+  return null;
+}
+
 /** Whether `query` (a CSS media query) matches at this moment. */
-export const matchesNow = (query: string) =>
-  typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia(query).matches;
+export const matchesNow = (query: string) => queryMediaList(query)?.matches ?? false;
 
 interface MediaStore {
   list: MediaQueryList;
@@ -18,11 +26,13 @@ interface MediaStore {
 
 const stores = new Map<string, MediaStore>();
 
+const getServerSnapshot = () => false;
+
 function subscribeMedia(query: string, listener: () => void): () => void {
-  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return () => {};
   let store = stores.get(query);
   if (!store) {
-    const list = window.matchMedia(query);
+    const list = queryMediaList(query);
+    if (!list) return () => {};
     const listeners = new Set<() => void>();
     const onChange = () => {
       for (const fn of listeners) fn();
@@ -45,9 +55,7 @@ function subscribeMedia(query: string, listener: () => void): () => void {
 
 /** Whether `query` (a CSS media query) matches now, sharing one `MediaQueryList` listener per query string. */
 export function useMatchMedia(query: string) {
-  return useSyncExternalStore(
-    (onStoreChange) => subscribeMedia(query, onStoreChange),
-    () => stores.get(query)?.list.matches ?? matchesNow(query),
-    () => false,
-  );
+  const subscribe = useCallback((onStoreChange: () => void) => subscribeMedia(query, onStoreChange), [query]);
+  const getSnapshot = useCallback(() => stores.get(query)?.list.matches ?? matchesNow(query), [query]);
+  return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
 }

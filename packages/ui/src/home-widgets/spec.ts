@@ -40,8 +40,9 @@ export type HomeWidgetPlatform = (typeof HOME_WIDGET_PLATFORMS)[number];
 
 export const HOME_WIDGET_SCHEDULES = ["quarter", "half", "hour", "day", "week", "manual"] as const;
 export type HomeWidgetSchedule = (typeof HOME_WIDGET_SCHEDULES)[number];
+const SCHEDULE_SET: ReadonlySet<string> = new Set(HOME_WIDGET_SCHEDULES);
 export const isHomeWidgetSchedule = (v: unknown): v is HomeWidgetSchedule =>
-  typeof v === "string" && (HOME_WIDGET_SCHEDULES as readonly string[]).includes(v);
+  typeof v === "string" && SCHEDULE_SET.has(v);
 
 export const HOME_WIDGET_ACCENTS = [
   "lime",
@@ -178,6 +179,24 @@ const SAFE_ACTION_KEY = /^[A-Za-z][A-Za-z0-9_-]{0,39}$/;
 const SAFE_CONNECTOR_ID = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,79}$/;
 const SAFE_HOST = /^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i;
 const SAFE_URL = /^https:\/\/[^\s"'<>]+$/i;
+const BINDING_EXPR = /^\{\{[A-Za-z0-9_.]+\}\}$/;
+
+const SIZE_SET: ReadonlySet<string> = new Set(HOME_WIDGET_SIZES);
+const PLATFORM_SET: ReadonlySet<string> = new Set(HOME_WIDGET_PLATFORMS);
+const ACCENT_SET: ReadonlySet<string> = new Set(HOME_WIDGET_ACCENTS);
+const STATE_TYPE_SET: ReadonlySet<string> = new Set(HOME_WIDGET_STATE_TYPES);
+const ACTION_KIND_SET: ReadonlySet<string> = new Set(HOME_WIDGET_ACTION_KINDS);
+const STATE_OP_KINDS: ReadonlySet<string> = new Set(["inc", "dec", "set", "toggle", "reset"]);
+const BUTTON_ACTION_KINDS: ReadonlySet<string> = new Set([
+  "state",
+  "reset",
+  "ask",
+  "write",
+  "server",
+  "open_url",
+  "permit",
+]);
+const STATE_KEY_BLOCK_TYPES: ReadonlySet<string> = new Set(["counter", "check", "toggle", "input", "progress"]);
 
 export const LAYOUT_TYPES: ReadonlySet<string> = new Set([
   "vstack",
@@ -204,12 +223,42 @@ export const LAYOUT_TYPES: ReadonlySet<string> = new Set([
 
 export const isSafeKey = (v: unknown): v is string => typeof v === "string" && SAFE_KEY.test(v);
 export const isHomeWidgetStateType = (v: unknown): v is HomeWidgetStateType =>
-  typeof v === "string" && (HOME_WIDGET_STATE_TYPES as readonly string[]).includes(v);
+  typeof v === "string" && STATE_TYPE_SET.has(v);
 
 const issue = (path: string, code: string, message: string): SpecIssue => ({ path, code, message });
 const isPlainObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
-const byteLength = (v: unknown) => new TextEncoder().encode(JSON.stringify(v)).length;
+
+const hasBuffer = typeof Buffer !== "undefined" && typeof Buffer.byteLength === "function";
+
+function utf8StringByteLength(str: string): number {
+  if (hasBuffer) return Buffer.byteLength(str, "utf8");
+  let bytes = 0;
+  for (let i = 0; i < str.length; i++) {
+    const code = str.charCodeAt(i);
+    if (code < 0x80) {
+      bytes += 1;
+    } else if (code < 0x800) {
+      bytes += 2;
+    } else if (code >= 0xd800 && code <= 0xdbff) {
+      const next = i + 1 < str.length ? str.charCodeAt(i + 1) : 0;
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        bytes += 4;
+        i += 1;
+      } else {
+        bytes += 3;
+      }
+    } else {
+      bytes += 3;
+    }
+  }
+  return bytes;
+}
+
+const byteLength = (v: unknown) => {
+  const json = JSON.stringify(v);
+  return json === undefined ? 0 : utf8StringByteLength(json);
+};
 
 function checkStateSchema(raw: unknown, errors: SpecIssue[]): Record<string, StateFieldDef> {
   const out: Record<string, StateFieldDef> = {};
@@ -294,11 +343,7 @@ function checkActions(
       errors.push(issue(path, "invalid_key", "Action key must start with a letter"));
       continue;
     }
-    if (
-      !isPlainObject(value) ||
-      typeof value.kind !== "string" ||
-      !(HOME_WIDGET_ACTION_KINDS as readonly string[]).includes(value.kind)
-    ) {
+    if (!isPlainObject(value) || typeof value.kind !== "string" || !ACTION_KIND_SET.has(value.kind)) {
       errors.push(issue(`${path}.kind`, "invalid", "Unknown action kind"));
       continue;
     }
@@ -308,7 +353,7 @@ function checkActions(
     if (typeof value.tool === "string") action.tool = value.tool.slice(0, 120);
     if (value.requiresConfirm === true) action.requiresConfirm = true;
     if (action.kind === "open_url") {
-      if (typeof value.url !== "string" || !(SAFE_URL.test(value.url) || /^\{\{[A-Za-z0-9_.]+\}\}$/.test(value.url))) {
+      if (typeof value.url !== "string" || !(SAFE_URL.test(value.url) || BINDING_EXPR.test(value.url))) {
         errors.push(issue(`${path}.url`, "invalid", "open_url needs an https URL or a {{binding}}"));
       } else action.url = value.url;
     }
@@ -325,7 +370,7 @@ function checkActions(
             return;
           }
           const kind = op.op;
-          if (!["inc", "dec", "set", "toggle", "reset"].includes(String(kind))) {
+          if (typeof kind !== "string" || !STATE_OP_KINDS.has(kind)) {
             errors.push(issue(`${path}.ops.${i}.op`, "invalid", "Unknown state op"));
             return;
           }
@@ -411,18 +456,22 @@ export function manifestOfSpec(
     if (!exists) uses.push({ ...use });
   }
   const actions = new Set<string>();
-  for (const [key, action] of Object.entries(spec.actions ?? {})) {
-    if (action.kind === "write" || action.kind === "server") actions.add(key);
+  let hasAsk = false;
+  if (spec.actions) {
+    for (const [key, action] of Object.entries(spec.actions)) {
+      if (action.kind === "write" || action.kind === "server") actions.add(key);
+      else if (action.kind === "ask") hasAsk = true;
+    }
   }
-  for (const block of spec.blocks ?? []) {
-    if (block.type === "button" && (block.action === "write" || block.action === "server")) {
-      actions.add(String(block.id ?? block.label ?? "write"));
+  if (spec.blocks) {
+    for (const block of spec.blocks) {
+      if (block.type === "button" && (block.action === "write" || block.action === "server")) {
+        actions.add(String(block.id ?? block.label ?? "write"));
+      }
+      if (block.action === "ask") hasAsk = true;
     }
   }
   for (const key of spec.manifest?.actions ?? []) actions.add(key);
-  const hasAsk =
-    Object.values(spec.actions ?? {}).some((a) => a.kind === "ask") ||
-    (spec.blocks ?? []).some((b) => b.action === "ask");
   const ai = Boolean(spec.manifest?.ai) || hasAsk;
   return { uses, ai, actions: [...actions].sort() };
 }
@@ -440,7 +489,14 @@ export function manifestWidens(prev: HomeWidgetManifest, next: HomeWidgetManifes
     if (!p) return true;
     if (n.scope === "read_write" && p.scope !== "read_write") return true;
   }
-  for (const action of next.actions) if (!prev.actions.includes(action)) return true;
+  if (next.actions.length > 0) {
+    if (prev.actions.length > 4) {
+      const prevActions = new Set(prev.actions);
+      for (const action of next.actions) if (!prevActions.has(action)) return true;
+    } else {
+      for (const action of next.actions) if (!prev.actions.includes(action)) return true;
+    }
+  }
   return false;
 }
 
@@ -485,22 +541,13 @@ function walkNodes(
     if (raw.type === "list" && Array.isArray(raw.items) && raw.items.length > HOME_WIDGET_LIMITS.listItems) {
       ctx.errors.push(issue(`${at}.items`, "too_many", `A list holds at most ${HOME_WIDGET_LIMITS.listItems} rows`));
     }
-    if (
-      (raw.type === "counter" ||
-        raw.type === "check" ||
-        raw.type === "toggle" ||
-        raw.type === "input" ||
-        raw.type === "progress") &&
-      typeof raw.key === "string"
-    ) {
+    if (STATE_KEY_BLOCK_TYPES.has(raw.type) && typeof raw.key === "string") {
       if (!(raw.key in state)) {
         ctx.errors.push(issue(`${at}.key`, "unknown_state", "Block references an undeclared state field"));
       }
     }
     if (raw.type === "button" && typeof raw.action === "string") {
-      const ok =
-        ["state", "reset", "ask", "write", "server", "open_url", "permit"].includes(raw.action) ||
-        SAFE_ACTION_KEY.test(raw.action);
+      const ok = BUTTON_ACTION_KINDS.has(raw.action) || SAFE_ACTION_KEY.test(raw.action);
       if (!ok) ctx.errors.push(issue(`${at}.action`, "invalid", "Button action is invalid"));
       if (raw.action === "open_url" && typeof raw.url === "string" && !SAFE_URL.test(raw.url)) {
         ctx.errors.push(issue(`${at}.url`, "invalid_url", "open_url needs an https URL"));
@@ -535,7 +582,7 @@ export function validateHomeWidgetSpec(raw: unknown): SpecValidation {
     if (
       !Array.isArray(raw.platforms) ||
       raw.platforms.length === 0 ||
-      raw.platforms.some((p) => !(HOME_WIDGET_PLATFORMS as readonly string[]).includes(String(p)))
+      raw.platforms.some((p) => typeof p !== "string" || !PLATFORM_SET.has(p))
     ) {
       errors.push(issue("platforms", "invalid", "platforms must list ios, android, web or desktop"));
     } else {
@@ -544,7 +591,7 @@ export function validateHomeWidgetSpec(raw: unknown): SpecValidation {
   }
   let accent: HomeWidgetAccent = "lime";
   if (raw.accent !== undefined) {
-    if (typeof raw.accent !== "string" || !(HOME_WIDGET_ACCENTS as readonly string[]).includes(raw.accent)) {
+    if (typeof raw.accent !== "string" || !ACCENT_SET.has(raw.accent)) {
       errors.push(issue("accent", "invalid", "Accent must be a design-system token"));
     } else accent = raw.accent as HomeWidgetAccent;
   }
@@ -559,7 +606,7 @@ export function validateHomeWidgetSpec(raw: unknown): SpecValidation {
       errors.push(issue("layout", "invalid", "layout.sizes must be an object"));
     } else {
       const sizes = layout.sizes as Record<string, unknown>;
-      const known = Object.keys(sizes).filter((k) => (HOME_WIDGET_SIZES as readonly string[]).includes(k));
+      const known = Object.keys(sizes).filter((k) => SIZE_SET.has(k));
       if (known.length === 0) errors.push(issue("layout.sizes", "missing", "layout.sizes needs s, m or l"));
       for (const key of known) {
         walkNodes([sizes[key]], `layout.sizes.${key}`, 1, state, { count: 0, errors });
@@ -616,22 +663,24 @@ export function validateHomeWidgetSpec(raw: unknown): SpecValidation {
     ...(raw.layout !== undefined ? { layout: raw.layout as HomeWidgetSpec["layout"] } : {}),
     manifest: manifest ?? manifestOfSpec({ connector, actions, blocks: blocks as HomeWidgetLayoutNode[] | undefined }),
   };
-  // The effective manifest also includes what connector/actions/blocks ask for.
-  value.manifest = manifest ?? manifestOfSpec(value);
   if (byteLength(value) > HOME_WIDGET_LIMITS.specBytes) {
     return { ok: false, errors: [issue("", "too_large", `Spec exceeds ${HOME_WIDGET_LIMITS.specBytes} bytes`)] };
   }
   return { ok: true, value };
 }
 
+function initialFieldValue(def: StateFieldDef): unknown {
+  if (def.type === "counter") return def.initial ?? def.min ?? 0;
+  if (def.type === "bool") return def.initial === true;
+  if (def.type === "text") return typeof def.initial === "string" ? def.initial : "";
+  return Array.isArray(def.initial) ? structuredClone(def.initial) : [];
+}
+
 /** Initial state values for a new widget from its stateSchema. */
 export function initialStateOf(schema: Record<string, StateFieldDef>): Record<string, unknown> {
   const state: Record<string, unknown> = {};
   for (const [key, def] of Object.entries(schema)) {
-    if (def.type === "counter") state[key] = def.initial ?? def.min ?? 0;
-    else if (def.type === "bool") state[key] = def.initial === true;
-    else if (def.type === "text") state[key] = typeof def.initial === "string" ? def.initial : "";
-    else state[key] = Array.isArray(def.initial) ? structuredClone(def.initial) : [];
+    state[key] = initialFieldValue(def);
   }
   return state;
 }
@@ -672,7 +721,7 @@ export function applyHomeWidgetStateOps(
 ): StateApplyResult {
   const next: Record<string, unknown> = { ...current };
   for (const [key, def] of Object.entries(schema)) {
-    if (!(key in next)) next[key] = initialStateOf({ [key]: def })[key];
+    if (!(key in next)) next[key] = initialFieldValue(def);
   }
   for (const [i, op] of ops.entries()) {
     const at = `ops.${i}`;

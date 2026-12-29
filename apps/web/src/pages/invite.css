@@ -43,14 +43,14 @@
 .invite__org.ac-faceline:has(.invite__org-text > :nth-child(2)) > .invite__org-text {
   display: contents;
 }
-.invite__org.ac-faceline:has(.invite__org-text > :nth-child(2)) .invite__org-name {
+.invite__org.ac-faceline > .invite__org-text > .invite__org-name:not(:only-child) {
   grid-column: 2;
   align-self: start;
 }
 .invite__org.ac-faceline.ac-faceline .invite__org-text.invite__org-text > .invite__org-name ~ * {
   grid-column: 1 / -1;
 }
-.invite__org.ac-faceline:has(.invite__org-text > :nth-child(2)) .invite__crew {
+.invite__org.ac-faceline > .invite__org-text > .invite__crew {
   margin-top: 6px;
 }
 .invite__org-text {
