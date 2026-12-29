@@ -1,3 +1,4 @@
+import ImageIO
 import SwiftUI
 import UIKit
 import WidgetKit
@@ -81,6 +82,13 @@ enum FaceLook {
 }
 
 enum FaceStore {
+  private static let cache: NSCache<NSString, UIImage> = {
+    let cache = NSCache<NSString, UIImage>()
+    cache.countLimit = 24
+    cache.totalCostLimit = 2 * 1024 * 1024
+    return cache
+  }()
+
   /// The app group the app shares with its extensions: `group.<the app's bundle id>`.
   static var group: String? {
     guard let id = Bundle.main.bundleIdentifier else { return nil }
@@ -94,16 +102,44 @@ enum FaceStore {
     "\(agentId.lowercased())-\(look)-\(dark ? "dark" : "light").png"
   }
 
-  static func image(agentId: String, look: String, dark: Bool) -> UIImage? {
+  static func image(agentId: String, look: String, dark: Bool, maxPixelSize: Int = 120) -> UIImage? {
     guard !agentId.isEmpty, !agentId.contains("/"), let group,
       let folder = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)?
         .appendingPathComponent("live")
     else { return nil }
+    let pixels = max(32, maxPixelSize)
     // The look asked for, else the same agent's still face: never another agent's.
     for name in [file(agentId, look: look, dark: dark), file(agentId, look: "ok", dark: dark)] {
-      if let image = UIImage(contentsOfFile: folder.appendingPathComponent(name).path) { return image }
+      let url = folder.appendingPathComponent(name)
+      guard FileManager.default.fileExists(atPath: url.path) else { continue }
+      let mtime = Int((try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate?.timeIntervalSince1970 ?? 0)
+      let key = "\(url.path)#\(mtime)#\(pixels)" as NSString
+      if let cached = cache.object(forKey: key) { return cached }
+      guard let image = downsample(url: url, maxPixelSize: pixels) ?? UIImage(contentsOfFile: url.path) else {
+        continue
+      }
+      let cost = image.cgImage.map { $0.bytesPerRow * $0.height } ?? (pixels * pixels * 4)
+      cache.setObject(image, forKey: key, cost: cost)
+      return image
     }
     return nil
+  }
+
+  private static func downsample(url: URL, maxPixelSize: Int) -> UIImage? {
+    let sourceOptions: [CFString: Any] = [kCGImageSourceShouldCache: false]
+    guard let source = CGImageSourceCreateWithURL(url as CFURL, sourceOptions as CFDictionary) else {
+      return nil
+    }
+    let options: [CFString: Any] = [
+      kCGImageSourceCreateThumbnailFromImageAlways: true,
+      kCGImageSourceShouldCacheImmediately: true,
+      kCGImageSourceCreateThumbnailWithTransform: true,
+      kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
+    ]
+    guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
+      return nil
+    }
+    return UIImage(cgImage: cgImage)
   }
 }
 
@@ -117,7 +153,7 @@ struct AgentFace: View {
   let size: CGFloat
 
   var body: some View {
-    if let image = FaceStore.image(agentId: agentId, look: look, dark: dark) {
+    if let image = FaceStore.image(agentId: agentId, look: look, dark: dark, maxPixelSize: Int(ceil(size * 3))) {
       Image(uiImage: image)
         .resizable()
         .interpolation(.high)
@@ -180,17 +216,24 @@ struct StepSegments: View {
   var body: some View {
     HStack(spacing: 4) {
       ForEach(0..<max(1, min(total, 12)), id: \.self) { i in
-        GeometryReader { geo in
-          ZStack(alignment: .leading) {
-            Capsule().fill(ink.track)
-            if i < done {
-              Capsule().fill(ink.green).shadow(color: Palette.green.opacity(ink.dark ? 0.5 : 0), radius: 4)
-            } else if i == done && now {
+        if i < done {
+          Capsule()
+            .fill(ink.green)
+            .shadow(color: Palette.green.opacity(ink.dark ? 0.5 : 0), radius: 4)
+            .frame(height: 4)
+        } else if i == done && now {
+          GeometryReader { geo in
+            ZStack(alignment: .leading) {
+              Capsule().fill(ink.track)
               Capsule().fill(ink.green).frame(width: geo.size.width * 0.5)
             }
           }
+          .frame(height: 4)
+        } else {
+          Capsule()
+            .fill(ink.track)
+            .frame(height: 4)
         }
-        .frame(height: 4)
       }
     }
   }

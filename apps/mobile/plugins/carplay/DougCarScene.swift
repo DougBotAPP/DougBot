@@ -68,8 +68,14 @@ class DougCarKeychain: NSObject {
     }
   }
 
-  static func open() {
+  /// Clears the migrated flag when credentials change so the next unlocked lifecycle event migrates new items.
+  @objc static func reset() {
+    UserDefaults.standard.removeObject(forKey: flag)
+  }
+
+  static func open(force: Bool = false) {
     guard UIApplication.shared.isProtectedDataAvailable else { return }
+    if !force && UserDefaults.standard.bool(forKey: flag) { return }
     var done = true
     for service in services {
       let status = SecItemUpdate(
@@ -77,7 +83,11 @@ class DougCarKeychain: NSObject {
         [kSecAttrAccessible: kSecAttrAccessibleAfterFirstUnlock] as CFDictionary)
       if status != errSecSuccess && status != errSecItemNotFound { done = false }
     }
-    if done { UserDefaults.standard.set(true, forKey: flag) }
+    if done {
+      UserDefaults.standard.set(true, forKey: flag)
+    } else {
+      UserDefaults.standard.removeObject(forKey: flag)
+    }
   }
 
   /// Readable now: the phone is open, or everything was opened before and it was unlocked since it restarted (the

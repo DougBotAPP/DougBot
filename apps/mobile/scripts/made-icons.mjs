@@ -3,7 +3,8 @@
 // this when the app is built and keeps the result while the drawing stays the same. Drawn from the identity's code
 // (src/brand/doug-icons.js) with resvg, in a few threads.
 //
-// - <id>/ios.png: the 1024 icon (one look; a made icon has no dark or tinted version).
+// - <id>/ios-120.png, ios-180.png, ios-152.png, ios-167.png: flattened opaque RGB PNGs at exact UI display sizes for
+//   iPhone (@2x/@3x) and iPad (76pt/83.5pt @2x); single-look made icons stay out of Assets.car to save ~40+ MB.
 // - <id>/android-foreground.png (432) and <id>/android-legacy.png (192, Android before 8).
 // - back-<ground>-<color>/android-background.png and mono-<face>/android-monochrome.png (432): shared by every icon of
 //   that ground and color, and of that face. The leaning Doug's are apart: …-peek.
@@ -23,12 +24,17 @@ import {
 } from "../src/brand/doug-icons.js";
 import { opaquePng, png, rounded } from "./icon-png.mjs";
 
+/** Exact iOS display sizes (px) for single-look made alternate icons: iPhone 60pt @2x/@3x, iPad 76/83.5pt @2x. */
+export const IOS_MADE_SIZES = [120, 180, 152, 167];
+
 /** Every file to write: its path and how to draw it. */
-function jobs() {
+export function jobs() {
   const list = [];
   for (const icon of madeIcons()) {
     const id = madeIconId(icon);
-    list.push({ path: `${id}/ios.png`, icon, layer: "whole", width: 1024, opaque: true });
+    for (const width of IOS_MADE_SIZES) {
+      list.push({ path: `${id}/ios-${width}.png`, icon, layer: "whole", width, opaque: true });
+    }
     list.push({ path: `${id}/android-foreground.png`, icon, layer: "front", width: 432 });
     list.push({ path: `${id}/android-legacy.png`, icon, layer: "legacy", width: 192 });
   }

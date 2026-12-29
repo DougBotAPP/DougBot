@@ -67,9 +67,45 @@ enum WatchLiveSessionStart: Sendable, Equatable {
   case offer
 }
 
+/// Lock-protected ETag cache for `…/boot` responses so unchanged polls return `304 Not Modified` without re-parsing JSON.
+private final class WatchBootETagCache: @unchecked Sendable {
+  private let lock = NSLock()
+  private var entries: [String: (etag: String, result: WatchBootResult)] = [:]
+
+  func entry(for key: String) -> (etag: String, result: WatchBootResult)? {
+    lock.lock()
+    defer { lock.unlock() }
+    return entries[key]
+  }
+
+  func store(_ etag: String, result: WatchBootResult, for key: String) {
+    lock.lock()
+    defer { lock.unlock() }
+    if entries.count >= 8, entries[key] == nil { entries.removeAll() }
+    entries[key] = (etag, result)
+  }
+
+  func remove(for key: String) {
+    lock.lock()
+    defer { lock.unlock() }
+    entries.removeValue(forKey: key)
+  }
+}
+
 /// The app API as the phone calls it (`X-DougBot-Client: mobile`, the session cookie, no `Origin`): the server's
 /// origin check lets an app session through on exactly that (`requestOriginAllowed`).
 struct WatchAPIClient: Sendable {
+  /// Dedicated URLSession with no disk/memory URLCache so authenticated responses stay out of CFURLCache on disk.
+  static let session: URLSession = {
+    let config = URLSessionConfiguration.default
+    config.urlCache = nil
+    config.requestCachePolicy = .reloadIgnoringLocalCacheData
+    config.httpShouldSetCookies = false
+    return URLSession(configuration: config)
+  }()
+
+  private static let bootCache = WatchBootETagCache()
+
   let serverUrl: String
   let cookie: String
   let locale: String
@@ -87,8 +123,28 @@ struct WatchAPIClient: Sendable {
   // MARK: - Reads
 
   func fetchBoot(orgId: String) async throws -> WatchBootResult {
-    let json = try await object(
+    let cacheKey = "\(serverUrl)|\(orgId)|\(locale)|\(cookie)"
+    let cached = Self.bootCache.entry(for: cacheKey)
+    var req = try self.request(
       "GET", "/organizations/\(seg(orgId))/boot", query: [("parts", "agents,dms,agentStatus,working,approvals")])
+    if let cached { req.setValue(cached.etag, forHTTPHeaderField: "If-None-Match") }
+    let data: Data
+    let response: URLResponse
+    do {
+      (data, response) = try await Self.session.data(for: req)
+    } catch {
+      throw WatchAPIError.transport(error.localizedDescription)
+    }
+    guard let http = response as? HTTPURLResponse else { throw WatchAPIError.transport("no response") }
+    if http.statusCode == 304, let cached { return cached.result }
+    if http.statusCode == 401 {
+      Self.bootCache.remove(for: cacheKey)
+      throw WatchAPIError.unauthorized
+    }
+    let bodyData = try validateResponse(data: data, http: http)
+    guard !bodyData.isEmpty,
+      let json = try? JSONSerialization.jsonObject(with: bodyData) as? [String: Any]
+    else { throw WatchAPIError.decoding }
     let parts = json["parts"] as? [String: Any] ?? [:]
     var failed: [String] = []
     func body(_ name: String) -> [String: Any]? {
@@ -193,7 +249,11 @@ struct WatchAPIClient: Sendable {
     }
     approvals.sort { $0.createdAt > $1.createdAt }
 
-    return WatchBootResult(agents: agents, approvals: approvals, activeRuns: runs, failedParts: failed)
+    let result = WatchBootResult(agents: agents, approvals: approvals, activeRuns: runs, failedParts: failed)
+    if let etag = http.value(forHTTPHeaderField: "ETag"), !etag.isEmpty {
+      Self.bootCache.store(etag, result: result, for: cacheKey)
+    }
+    return result
   }
 
   /// `since`: seconds since 1970, where the activity starts following the person's work.
@@ -288,33 +348,55 @@ struct WatchAPIClient: Sendable {
     return text
   }
 
-  /// A recording as `multipart/form-data`: the fields, the language when known, then `file` (`voice.m4a`).
+  /// A recording as `multipart/form-data`: streams the fields and `file` (`voice.m4a`) into a temporary file so the
+  /// watch never holds two full copies of the recording in memory, then uploads via `URLSession.upload(for:fromFile:)`.
   private func sendRecording(_ path: String, fileUrl: URL, fields: [(String, String)], language: String?)
     async throws -> Data
   {
-    let audio: Data
+    let boundary = "dougbot-watch-\(UUID().uuidString)"
+    let tempUrl = FileManager.default.temporaryDirectory
+      .appendingPathComponent("watch-upload-\(UUID().uuidString).multipart")
+    defer { try? FileManager.default.removeItem(at: tempUrl) }
+
     do {
-      audio = try Data(contentsOf: fileUrl)
+      guard FileManager.default.createFile(atPath: tempUrl.path, contents: nil) else {
+        throw WatchAPIError.transport("upload buffer unavailable")
+      }
+      let writer = try FileHandle(forWritingTo: tempUrl)
+      defer { try? writer.close() }
+      let reader: FileHandle
+      do {
+        reader = try FileHandle(forReadingFrom: fileUrl)
+      } catch {
+        throw WatchAPIError.transport("recording unreadable")
+      }
+      defer { try? reader.close() }
+
+      func writeField(_ name: String, _ value: String) throws {
+        try writer.write(
+          contentsOf: Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"\(name)\"\r\n\r\n\(value)\r\n".utf8)
+        )
+      }
+      for (name, value) in fields { try writeField(name, value) }
+      if let language, !language.isEmpty { try writeField("language", language) }
+      try writer.write(
+        contentsOf: Data(
+          "--\(boundary)\r\nContent-Disposition: form-data; name=\"file\"; filename=\"voice.m4a\"\r\nContent-Type: audio/mp4\r\n\r\n"
+            .utf8))
+      while let chunk = try reader.read(upToCount: 65_536), !chunk.isEmpty {
+        try writer.write(contentsOf: chunk)
+      }
+      try writer.write(contentsOf: Data("\r\n--\(boundary)--\r\n".utf8))
+    } catch let error as WatchAPIError {
+      throw error
     } catch {
       throw WatchAPIError.transport("recording unreadable")
     }
-    let boundary = "dougbot-watch-\(UUID().uuidString)"
-    var form = Data()
-    func field(_ name: String, _ value: String) {
-      form.append(Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"\(name)\"\r\n\r\n\(value)\r\n".utf8))
-    }
-    for (name, value) in fields { field(name, value) }
-    if let language, !language.isEmpty { field("language", language) }
-    form.append(
-      Data(
-        "--\(boundary)\r\nContent-Disposition: form-data; name=\"file\"; filename=\"voice.m4a\"\r\nContent-Type: audio/mp4\r\n\r\n"
-          .utf8))
-    form.append(audio)
-    form.append(Data("\r\n--\(boundary)--\r\n".utf8))
+
     var request = try self.request("POST", path)
     request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
     request.timeoutInterval = 60
-    return try await perform(request, body: form)
+    return try await performUpload(request, fromFile: tempUrl)
   }
 
   /// Stops an agent's run (the person who asked, its owner or an admin); `reason` is told to the agent.
@@ -425,7 +507,7 @@ struct WatchAPIClient: Sendable {
     guard var components = URLComponents(string: "\(serverUrl)/api/app\(path)") else { throw WatchAPIError.badURL }
     if !query.isEmpty { components.queryItems = query.map { URLQueryItem(name: $0.0, value: $0.1) } }
     guard let url = components.url, url.scheme == "https" || url.scheme == "http" else { throw WatchAPIError.badURL }
-    var request = URLRequest(url: url)
+    var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
     request.httpMethod = method
     request.timeoutInterval = 20
     request.httpShouldHandleCookies = false
@@ -468,11 +550,27 @@ struct WatchAPIClient: Sendable {
     let data: Data
     let response: URLResponse
     do {
-      (data, response) = try await URLSession.shared.data(for: request)
+      (data, response) = try await Self.session.data(for: request)
     } catch {
       throw WatchAPIError.transport(error.localizedDescription)
     }
     guard let http = response as? HTTPURLResponse else { throw WatchAPIError.transport("no response") }
+    return try validateResponse(data: data, http: http)
+  }
+
+  private func performUpload(_ request: URLRequest, fromFile fileUrl: URL) async throws -> Data {
+    let data: Data
+    let response: URLResponse
+    do {
+      (data, response) = try await Self.session.upload(for: request, fromFile: fileUrl)
+    } catch {
+      throw WatchAPIError.transport(error.localizedDescription)
+    }
+    guard let http = response as? HTTPURLResponse else { throw WatchAPIError.transport("no response") }
+    return try validateResponse(data: data, http: http)
+  }
+
+  private func validateResponse(data: Data, http: HTTPURLResponse) throws -> Data {
     if (200..<300).contains(http.statusCode) { return data }
     if http.statusCode == 401 { throw WatchAPIError.unauthorized }
     // `{ error: { code, message } }`, or the same at the top.
@@ -565,11 +663,9 @@ final class WatchRealtimeSocket {
     // Both names (docs/adr/doug-0209-dougbot-wire-names.md): a server not yet updated reads only the second.
     request.setValue("mobile", forHTTPHeaderField: "X-DougBot-Client")
     request.setValue("mobile", forHTTPHeaderField: "X-Agentes-Client")
-    let task = URLSession.shared.webSocketTask(with: request)
+    let task = WatchAPIClient.session.webSocketTask(with: request)
     self.task = task
     task.resume()
-    // The server reads frames once the socket is up; what was subscribed before goes again.
-    for channelId in channels { sendJSON(["type": "subscribe", "channelId": channelId]) }
     receiving = Task { [weak self] in
       while !Task.isCancelled {
         let message: URLSessionWebSocketTask.Message
