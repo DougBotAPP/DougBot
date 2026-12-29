@@ -99,15 +99,15 @@ export class StatementCachePGlite extends PGlite {
     options: QueryOptions | undefined,
     inTransaction: boolean,
   ): Promise<Results<T>> {
-    let replies: Reply[];
+    let executed: { replies: Reply[]; shape?: ResultShape };
     try {
-      replies = await this.#execute(query, params, options, inTransaction);
+      executed = await this.#execute(query, params, options, inTransaction);
     } catch (error) {
       // As PGlite's `query` throws it (`makePGliteError`).
       if (error instanceof messages.DatabaseError) Object.assign(error, { query, params, queryOptions: options });
       throw error;
     }
-    const result = resultOf<T>(replies, this.parsers, options);
+    const result = resultOf<T>(executed.replies, this.parsers, options, executed.shape);
     if (!inTransaction && !(result.command === "SELECT" && !WRITE_HINT.test(query))) await this.syncToFs();
     return result;
   }
@@ -117,7 +117,7 @@ export class StatementCachePGlite extends PGlite {
     params: unknown[],
     options: QueryOptions | undefined,
     inTransaction: boolean,
-  ): Promise<Reply[]> {
+  ): Promise<{ replies: Reply[]; shape?: ResultShape }> {
     const notices = { syncToFs: false, onNotice: options?.onNotice };
     const kept = this.#stale ? undefined : this.#kept.get(query);
     if (kept) {
@@ -125,9 +125,12 @@ export class StatementCachePGlite extends PGlite {
         this.#kept.delete(query);
         this.#kept.set(query, kept);
       }
-      if (params.length !== kept.types.length) return this.#unnamed(query, params, options);
+      if (params.length !== kept.types.length) return { replies: await this.#unnamed(query, params, options) };
       try {
-        return await this.execProtocolStream(this.#bindAndRun(kept, params, options), notices);
+        return {
+          replies: await this.execProtocolStream(this.#bindAndRun(kept, params, options), notices),
+          shape: kept.shape,
+        };
       } catch (error) {
         if (!lost(error)) throw error;
         // It went away or its columns changed under it, which nothing here did: it is prepared again, as PGlite would
@@ -166,10 +169,17 @@ export class StatementCachePGlite extends PGlite {
       });
       throw error;
     }
-    const statement: Kept = { name, types: parse.parseDescribeStatementResults(described) };
+    const statement: Kept = {
+      name,
+      types: parse.parseDescribeStatementResults(described),
+      shape: shapeOf(described),
+    };
     this.#kept.set(query, statement);
-    if (params.length !== statement.types.length) return this.#unnamed(query, params, options);
-    return this.execProtocolStream(this.#bindAndRun(statement, params, options), notices);
+    if (params.length !== statement.types.length) return { replies: await this.#unnamed(query, params, options) };
+    return {
+      replies: await this.execProtocolStream(this.#bindAndRun(statement, params, options), notices),
+      shape: statement.shape,
+    };
   }
 
   /**
@@ -194,10 +204,14 @@ export class StatementCachePGlite extends PGlite {
     return replies;
   }
 
-  /** Bind, describe the portal, execute and sync, in one message: PGlite's last steps of `query`. */
+  /**
+   * Bind, execute and sync in one message; skips `DESCRIBE_PORTAL` when `Describe('S')` already returned the result's
+   * `RowDescription` (or `NoData`), avoiding a redundant WASM/JS metadata round-trip on every cached execution.
+   */
   #bindAndRun(statement: Kept, params: unknown[], options: QueryOptions | undefined): Uint8Array {
     const values = this.#values(statement.types, params, options);
-    return joined([protocol.serialize.bind({ statement: statement.name, values }), DESCRIBE_PORTAL, EXECUTE, SYNC]);
+    const bind = protocol.serialize.bind({ statement: statement.name, values });
+    return joined(statement.shape ? [bind, EXECUTE, SYNC] : [bind, DESCRIBE_PORTAL, EXECUTE, SYNC]);
   }
 
   /** Each value as PGlite's `query` sends it: by its parameter's type, the query's serializer before the database's. */
@@ -214,10 +228,20 @@ export class StatementCachePGlite extends PGlite {
 /** Statements kept at most; past it, the least recently used is closed for the next one. */
 export const KEPT_STATEMENTS = 800;
 
+interface ResultShape {
+  fields: { name: string; dataTypeID: number }[];
+  fieldNames: string[];
+  fieldTypes: number[];
+}
+
+const NO_DATA: ResultShape = { fields: [], fieldNames: [], fieldTypes: [] };
+
 interface Kept {
   name: string;
   /** Its parameters' types, as Postgres described them when it was prepared. */
   types: number[];
+  /** Result columns from `Describe('S')`, or `undefined` to fall back to `Describe('P')` per execution. */
+  shape: ResultShape | undefined;
 }
 
 type Reply = Awaited<ReturnType<PGlite["execProtocolStream"]>>[number];
@@ -262,34 +286,56 @@ function joined(parts: Uint8Array[]): Uint8Array {
   return message;
 }
 
+function extractShape(desc: messages.RowDescriptionMessage["fields"]): ResultShape {
+  const len = desc.length;
+  const fields = new Array<{ name: string; dataTypeID: number }>(len);
+  const fieldNames = new Array<string>(len);
+  const fieldTypes = new Array<number>(len);
+  for (let i = 0; i < len; i++) {
+    const f = desc[i];
+    if (!f) continue;
+    fields[i] = { name: f.name, dataTypeID: f.dataTypeID };
+    fieldNames[i] = f.name;
+    fieldTypes[i] = f.dataTypeID;
+  }
+  return { fields, fieldNames, fieldTypes };
+}
+
+function shapeOf(described: Reply[]): ResultShape | undefined {
+  for (let r = 0; r < described.length; r++) {
+    const reply = described[r];
+    if (!reply) continue;
+    if (reply.name === "rowDescription") return extractShape((reply as messages.RowDescriptionMessage).fields);
+    if (reply.name === "noData") return NO_DATA;
+  }
+  return undefined;
+}
+
 /**
  * The first result of `replies`, as PGlite's `parseResults` reads it. The query's own parsers come before the
  * database's, looked up through a prototype instead of a copy of every type's parser on each call.
  */
-function resultOf<T>(replies: Reply[], defaults: Parsers, options: QueryOptions | undefined): Results<T> {
+function resultOf<T>(
+  replies: Reply[],
+  defaults: Parsers,
+  options: QueryOptions | undefined,
+  cachedShape?: ResultShape,
+): Results<T> {
   const parsers: Parsers = options?.parsers ? Object.assign(Object.create(defaults), options.parsers) : defaults;
   const rows: unknown[] = [];
-  let fields: { name: string; dataTypeID: number }[] = [];
-  let fieldNames: string[] = [];
-  let fieldTypes: number[] = [];
+  let fields: { name: string; dataTypeID: number }[] = cachedShape ? cachedShape.fields.slice() : [];
+  let fieldNames: string[] = cachedShape ? cachedShape.fieldNames : [];
+  let fieldTypes: number[] = cachedShape ? cachedShape.fieldTypes : [];
   const arrayMode = options?.rowMode === "array";
   let affectedRows = 0;
   for (let r = 0; r < replies.length; r++) {
     const reply = replies[r];
     if (!reply) continue;
     if (reply.name === "rowDescription") {
-      const desc = (reply as messages.RowDescriptionMessage).fields;
-      const len = desc.length;
-      fields = new Array(len);
-      fieldNames = new Array(len);
-      fieldTypes = new Array(len);
-      for (let i = 0; i < len; i++) {
-        const f = desc[i];
-        if (!f) continue;
-        fields[i] = { name: f.name, dataTypeID: f.dataTypeID };
-        fieldNames[i] = f.name;
-        fieldTypes[i] = f.dataTypeID;
-      }
+      const shape = extractShape((reply as messages.RowDescriptionMessage).fields);
+      fields = shape.fields;
+      fieldNames = shape.fieldNames;
+      fieldTypes = shape.fieldTypes;
     } else if (reply.name === "dataRow") {
       const values = (reply as messages.DataRowMessage).fields;
       const len = values.length;

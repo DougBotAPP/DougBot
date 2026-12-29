@@ -8,7 +8,6 @@ import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { assertMigrationsMatch } from "./migration-guard";
 import { openPglite, pgliteFolder } from "./pglite";
-import * as schema from "./schema";
 import { tracingLogger } from "./trace";
 
 /**
@@ -16,7 +15,7 @@ import { tracingLogger } from "./trace";
  * (`pglite:///folder`) and the tests (`test/pglite.ts`) through PGlite. Code outside this package
  * should depend on this type, never on a specific driver.
  */
-export type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
+export type Database = PgDatabase<PgQueryResultHKT, Record<string, never>>;
 
 /** A transaction handle, accepted wherever a `Database` is, for writes that must commit together. */
 export type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
@@ -410,7 +409,6 @@ export const EXTRA_COLUMNS = [
     "created_at" timestamp with time zone NOT NULL DEFAULT now()
   )`,
   `CREATE UNIQUE INDEX IF NOT EXISTS "whatsapp_messages_wa" ON "whatsapp_messages" ("account_id", "wa_id")`,
-  `CREATE INDEX IF NOT EXISTS "whatsapp_messages_chat" ON "whatsapp_messages" ("chat_id", "at")`,
   // Connections brought from one workspace to another (ADR 9002).
   `CREATE TABLE IF NOT EXISTS "connector_sign_ins" (
     "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
@@ -1624,7 +1622,6 @@ export const EXTRA_COLUMNS = [
     "updated_at" timestamp with time zone NOT NULL DEFAULT now()
   )`,
   `CREATE INDEX IF NOT EXISTS "kanban_cards_list" ON "kanban_cards" ("list_id", "position")`,
-  `CREATE INDEX IF NOT EXISTS "kanban_cards_board" ON "kanban_cards" ("board_id")`,
   // A computer's last runner sockets that closed, why it went offline (the original project's migration 0308).
   `ALTER TABLE "machines" ADD COLUMN IF NOT EXISTS "disconnects" jsonb DEFAULT '[]'::jsonb NOT NULL`,
   // Live files (ADR 0196, 0199, 0200; the original project's migration 0300_live_files, without its image requests,
@@ -2365,7 +2362,6 @@ export const EXTRA_COLUMNS = [
     "updated_at" timestamp with time zone NOT NULL DEFAULT now()
   )`,
   `CREATE UNIQUE INDEX IF NOT EXISTS "marketplace_listings_org_kind_slug" ON "marketplace_listings" ("org_id", "kind", "slug")`,
-  `CREATE INDEX IF NOT EXISTS "marketplace_listings_org_idx" ON "marketplace_listings" ("org_id")`,
   `CREATE INDEX IF NOT EXISTS "marketplace_listings_public_idx" ON "marketplace_listings" ("visibility", "kind")`,
   `CREATE TABLE IF NOT EXISTS "marketplace_installs" (
     "id" uuid PRIMARY KEY NOT NULL,
@@ -2379,7 +2375,6 @@ export const EXTRA_COLUMNS = [
     "installed_by_user_id" text REFERENCES "users"("id") ON DELETE SET NULL,
     "created_at" timestamp with time zone NOT NULL DEFAULT now()
   )`,
-  `CREATE INDEX IF NOT EXISTS "marketplace_installs_org_idx" ON "marketplace_installs" ("org_id")`,
   `CREATE INDEX IF NOT EXISTS "marketplace_installs_item_idx" ON "marketplace_installs" ("org_id", "item_key")`,
   // Calmer defaults (ADR 0261 / PR #1841): channels reply inline by default; a run's turn thread tracks reply_in_thread.
   `ALTER TABLE "channels" ADD COLUMN IF NOT EXISTS "reply_in_threads" boolean NOT NULL DEFAULT false`,
@@ -3341,8 +3336,6 @@ export const EXTRA_COLUMNS = [
     CONSTRAINT "approval_grants_agent_fk" FOREIGN KEY ("org_id", "agent_id") REFERENCES "agents"("org_id", "id") ON DELETE CASCADE
   )`,
   `CREATE INDEX IF NOT EXISTS "approval_grants_lookup" ON "approval_grants" ("org_id", "agent_id", "channel_id", "expires_at")`,
-  // Per-conversation and per-section usage lookups (ADR 0063 addendum): `usage_records_run_id_index` is already above.
-  `CREATE INDEX IF NOT EXISTS "agent_runs_org_channel_idx" ON "agent_runs" ("org_id", "channel_id")`,
   // The house line through DougBot's wallet relay (docs/adr/doug-0135-doug-wallet.md, addendum 2026-12-11): the relay's
   // calls, what the calling service reported on them and its number checks, read by the installation that asked; and,
   // on the installation, the last relayed event applied to a call and the relay's id of a number check.
@@ -3679,6 +3672,19 @@ export const EXTRA_COLUMNS = [
     "created_at" timestamp with time zone DEFAULT now() NOT NULL
   )`,
   `CREATE INDEX IF NOT EXISTS "google_slide_edits_org_id_presentation_id_created_at_index" ON "google_slide_edits" ("org_id", "presentation_id", "created_at")`,
+  // Inbox ordering (waiting DESC, updated_at DESC, id DESC) without sorting all open rows, plus a sparse partial thread index.
+  `CREATE INDEX IF NOT EXISTS "notifications_inbox_waiting_idx" ON "notifications" ("org_id", "user_id", "waiting" DESC, "updated_at" DESC, "id" DESC) WHERE "done_at" IS NULL`,
+  `CREATE INDEX IF NOT EXISTS "messages_thread_id_partial_idx" ON "messages" ("thread_id", "created_at") WHERE "thread_id" IS NOT NULL`,
+  // Drop B-tree indexes strictly prefix-covered by wider indexes on the same table and partial predicate.
+  `DROP INDEX IF EXISTS "agent_runs_org_channel_idx"`,
+  `DROP INDEX IF EXISTS "outbox_due_idx"`,
+  `DROP INDEX IF EXISTS "outbox_leased_idx"`,
+  `DROP INDEX IF EXISTS "whatsapp_messages_chat"`,
+  `DROP INDEX IF EXISTS "search_documents_org_id_kind_index"`,
+  `DROP INDEX IF EXISTS "machines_org_id_index"`,
+  `DROP INDEX IF EXISTS "kanban_cards_board"`,
+  `DROP INDEX IF EXISTS "marketplace_installs_org_idx"`,
+  `DROP INDEX IF EXISTS "marketplace_listings_org_idx"`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */
@@ -3697,7 +3703,7 @@ export function createDatabase(options: DatabaseOptions): DatabaseHandle {
     // call, CPU spent before an indexed read even starts. `?jit=on` in the URL still overrides it.
     connection: { jit: "off" },
   });
-  const db = drizzle(client, { schema, casing: "snake_case", logger: tracingLogger });
+  const db = drizzle(client, { casing: "snake_case", logger: tracingLogger });
   serializeDates(client);
   return {
     db: db as unknown as Database,
@@ -3747,7 +3753,7 @@ export function serializeDates(client: postgres.Sql) {
 
 function createPgliteDatabase(folder: string): DatabaseHandle {
   const { pg, ready } = openPglite(folder);
-  const db = drizzlePglite(pg, { schema, casing: "snake_case", logger: tracingLogger });
+  const db = drizzlePglite(pg, { casing: "snake_case", logger: tracingLogger });
   return {
     db: db as unknown as Database,
     client: null,

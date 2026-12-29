@@ -142,6 +142,8 @@ const CARD_META_KEYS = [
 ];
 
 const uuids = (ids: string[]) => sql`${`{${ids.join(",")}}`}::uuid[]`;
+const UUID_PATTERN_SQL = sql.raw("'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'");
+const jsonbArtifactUuid = sql`(case when (f.id #>> '{}') ~ ${UUID_PATTERN_SQL} then (f.id #>> '{}')::uuid end)`;
 
 /** The SQL condition on `messages m` for a filter, or null when it filters nothing. */
 function messageConditions(f: MessageFilter) {
@@ -167,22 +169,24 @@ function messageConditions(f: MessageFilter) {
     if (has === "file") {
       const a = schema.artifacts;
       parts.push(sql`exists (select 1 from jsonb_path_query(${m.meta}, '$.artifacts[*].id') as f(id)
-        where not exists (select 1 from ${a} where ${a.orgId} = ${m.orgId} and ${a.id}::text = f.id #>> '{}'
+        where not exists (select 1 from ${a} where ${a.orgId} = ${m.orgId} and ${a.id} = ${jsonbArtifactUuid}
           and (${a.deletedAt} is not null or ${a.kind} in ('block', 'poll', 'choices'))))`);
     }
     if (has === "card") {
       const a = schema.artifacts;
       parts.push(sql`(jsonb_exists_any(${m.meta}, ${sql`${`{${CARD_META_KEYS.join(",")}}`}::text[]`}) or exists (
-        select 1 from ${a} where ${a.orgId} = ${m.orgId} and ${a.deletedAt} is null and ${a.kind} in ('poll', 'choices')
-          and ${a.id}::text in (select jsonb_path_query(${m.meta}, '$.artifacts[*].id') #>> '{}')))`);
+        select 1 from jsonb_path_query(${m.meta}, '$.artifacts[*].id') as f(id)
+        join ${a} on ${a.orgId} = ${m.orgId} and ${a.id} = ${jsonbArtifactUuid}
+        where ${a.deletedAt} is null and ${a.kind} in ('poll', 'choices')))`);
     }
     if (has === "image") {
       const a = schema.artifacts;
       const v = schema.artifactVersions;
       parts.push(sql`(jsonb_path_exists(${m.meta}, '$.media.kind') or exists (
-        select 1 from ${a} join ${v} on ${v.artifactId} = ${a.id} and ${v.version} = ${a.currentVersion}
-        where ${a.orgId} = ${m.orgId} and ${a.deletedAt} is null and ${v.contentType} like 'image/%'
-          and ${a.id}::text in (select jsonb_path_query(${m.meta}, '$.artifacts[*].id') #>> '{}')))`);
+        select 1 from jsonb_path_query(${m.meta}, '$.artifacts[*].id') as f(id)
+        join ${a} on ${a.orgId} = ${m.orgId} and ${a.id} = ${jsonbArtifactUuid}
+        join ${v} on ${v.artifactId} = ${a.id} and ${v.version} = ${a.currentVersion}
+        where ${a.deletedAt} is null and ${v.contentType} like 'image/%'))`);
     }
   }
   if (f.pinned) {
@@ -232,9 +236,6 @@ export function createPostgresSearchResolver(db: Database): SearchIndexResolver 
     body: t.body,
     sourceCreatedAt: t.sourceCreatedAt,
   };
-  // By id nothing is sorted, so the body is cut there. 300 characters hold at least the
-  // snippet's 300 UTF-16 units, so `toHit` still cuts the same text.
-  const shownById = { ...shown, body: sql<string>`left(${t.body}, ${sql.raw(String(SNIPPET_LENGTH))})` };
   type ShownRow = Pick<typeof t.$inferSelect, keyof typeof shown>;
   // Older pgvector (0.7 and before) has no iterative scans: its vector queries run without them.
   let iterative: Promise<boolean> | undefined;
@@ -319,9 +320,9 @@ export function createPostgresSearchResolver(db: Database): SearchIndexResolver 
         },
         async delete(refs) {
           if (refs.length === 0) return;
-          if (refs.length === 1) {
-            const r = refs[0]!;
-            await db.delete(t).where(and(eq(t.orgId, orgId), eq(t.kind, r.kind), eq(t.sourceId, r.sourceId)));
+          const [first] = refs;
+          if (refs.length === 1 && first) {
+            await db.delete(t).where(and(eq(t.orgId, orgId), eq(t.kind, first.kind), eq(t.sourceId, first.sourceId)));
             return;
           }
           const byKind = new Map<string, string[]>();

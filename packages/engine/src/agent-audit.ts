@@ -548,6 +548,8 @@ const othersOwn = (details: Record<string, unknown>, actorId: string) =>
     ? Object.fromEntries(Object.entries(details).filter(([k]) => OTHERS_KEEP.includes(k)))
     : details;
 
+const UUID_PATTERN_SQL = sql.raw("'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'");
+
 /**
  * The org's audit log, newest first, for admins (`configure`): what people
  * changed and what agents did, with names (an agent or person since removed
@@ -584,9 +586,12 @@ export async function listAudit(
           ? and(
               eq(auditLog.outcome, "pending"),
               sql`(exists (select 1 from ${approvals} where ${approvals.orgId} = ${auditLog.orgId}
-                and ${approvals.id}::text = ${auditLog.details}->>'approvalId' and ${approvals.status} = 'pending')
+                and ${approvals.id} = (case when (${auditLog.details}->>'approvalId') ~ ${UUID_PATTERN_SQL}
+                  then (${auditLog.details}->>'approvalId')::uuid end)
+                and ${approvals.status} = 'pending')
               or exists (select 1 from ${secretRequests} where ${secretRequests.orgId} = ${auditLog.orgId}
-                and ${secretRequests.id}::text = ${auditLog.details}->>'secretRequestId'
+                and ${secretRequests.id} = (case when (${auditLog.details}->>'secretRequestId') ~ ${UUID_PATTERN_SQL}
+                  then (${auditLog.details}->>'secretRequestId')::uuid end)
                 and ${secretRequests.status} = 'pending'))`,
             )
           : undefined,
