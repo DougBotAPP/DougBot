@@ -73,6 +73,7 @@
   width: 100%;
   padding: var(--row-py) 16px;
   cursor: pointer;
+  contain: layout style;
   transition: background-color 0.15s;
 }
 .vlt-list .vlt-row + .vlt-row {

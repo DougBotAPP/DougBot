@@ -4,6 +4,7 @@
  */
 
 import { bodySvg, bodyTones, ditherCells } from "../agent/engine.js";
+import { BoundedMap } from "../bounded-map";
 import type { AgentColor } from "../components/AgentLook";
 
 export { ditherCells };
@@ -14,7 +15,7 @@ export const ditherTones = (color: AgentColor = "sky"): string[] => bodyTones(co
 /** The body as an SVG string (`cells` × `cells`). */
 export const ditherSvg = (color: AgentColor = "sky", cells = 14): string => bodySvg(color, cells);
 
-const cache = new Map<string, string>();
+const cache = new BoundedMap<string, string>(64);
 
 /** The body as a data URL, cached per color and grid. */
 export function ditherUrl(color: AgentColor = "sky", cells = 14): string {

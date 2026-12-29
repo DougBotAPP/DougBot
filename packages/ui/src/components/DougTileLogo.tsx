@@ -1,4 +1,4 @@
-import type { CSSProperties } from "react";
+import { type CSSProperties, memo } from "react";
 import { DOUG_COLOR_HEX, type DougColor, dougLogoUrl, isDougColor } from "../brand/doug-colors";
 import { cx } from "../cx";
 
@@ -18,7 +18,13 @@ export interface DougTileLogoProps {
  * One workspace's Doug in Doug Central (docs/adr/doug-0212-doug-central.md): the official logo in that workspace's
  * color, so the person tells each workspace's Doug apart at a glance. A picture, decoded once per color.
  */
-export function DougTileLogo({ color, size = 40, live = false, label, className }: DougTileLogoProps) {
+export const DougTileLogo = memo(function DougTileLogo({
+  color,
+  size = 40,
+  live = false,
+  label,
+  className,
+}: DougTileLogoProps) {
   const shown: DougColor = isDougColor(color) ? color : "green";
   const style = { "--doug-tile-size": `${size}px`, "--doug-tile-color": DOUG_COLOR_HEX[shown] } as CSSProperties;
   return (
@@ -42,4 +48,4 @@ export function DougTileLogo({ color, size = 40, live = false, label, className 
       {live ? <span className="db-doug-tile__live" /> : null}
     </span>
   );
-}
+});

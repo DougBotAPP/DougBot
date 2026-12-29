@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useMemo } from "react";
 import { type DiffLine, diffBlocks } from "../diff";
 
 export { type DiffBlock, type DiffKind, type DiffLine, diffBlocks, diffLines } from "../diff";
@@ -25,13 +25,15 @@ export function Diff({
   prose?: { render: (text: string) => ReactNode; folded: (count: number) => string };
   "aria-label"?: string;
 }) {
+  const isProse = Boolean(prose);
+  const blocks = useMemo(() => (isProse ? diffBlocks(lines) : null), [isProse, lines]);
   const said = (kind: DiffLine["kind"]) =>
     kind !== "same" && <span className="ac-visually-hidden">{kind === "add" ? addedLabel : removedLabel}</span>;
-  if (prose) {
+  if (prose && blocks) {
     return (
       // biome-ignore lint/a11y/useSemanticElements: a figure-like group of blocks
       <div className="ac-diff ac-diff--prose" role="group" aria-label={ariaLabel}>
-        {diffBlocks(lines).map((b, i) =>
+        {blocks.map((b, i) =>
           b.kind === "fold" ? (
             // biome-ignore lint/suspicious/noArrayIndexKey: blocks can repeat; order is the identity
             <div key={i} className="ac-diff__fold">

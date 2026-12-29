@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { cx } from "../cx";
 import type { PlanLevel } from "../plan-state";
 
@@ -10,7 +11,15 @@ const EDGE = "M20 5H25A10 10 0 0 1 35 15V25A10 10 0 0 1 25 35H9A4 4 0 0 1 5 31V1
  * from 80%, red from 90% and at the limit (`planLevel`). For the eye only: the tile says the numbers in its name and
  * its tip. Its parent is positioned and 40px square.
  */
-export function UsageRing({ used, level, className }: { used: number; level: PlanLevel; className?: string }) {
+export const UsageRing = memo(function UsageRing({
+  used,
+  level,
+  className,
+}: {
+  used: number;
+  level: PlanLevel;
+  className?: string;
+}) {
   const value = Math.min(100, Math.max(0, used));
   return (
     <svg className={cx("ac-usagering", className)} data-level={level} viewBox="0 0 40 40" aria-hidden="true">
@@ -26,4 +35,4 @@ export function UsageRing({ used, level, className }: { used: number; level: Pla
       )}
     </svg>
   );
-}
+});
