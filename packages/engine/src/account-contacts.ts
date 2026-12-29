@@ -1,7 +1,7 @@
 import type { EmailSender } from "@dougbot/adapters";
 import { type Database, type Executor, eq, schema } from "@dougbot/db";
 import { rethrowEmailError } from "./email";
-import { enqueue } from "./outbox";
+import { enqueue, enqueueBatch } from "./outbox";
 import { isAgentesCloud } from "./telemetry";
 
 const { users } = schema;
@@ -36,16 +36,28 @@ export async function enqueueAccountContact(db: Executor, userId: string) {
  */
 export async function enqueueAccountContacts(db: Database): Promise<number> {
   if (!enabled) return 0;
-  const rows = await db.select().from(users);
-  for (const row of rows) {
-    const state = row.blockedAt || row.deletionDueAt ? "off" : `on:${row.locale ?? ""}`;
-    await enqueue(db, {
-      orgId: null,
-      kind: ACCOUNT_CONTACT_JOB,
-      payload: { userId: row.id, email: row.email },
-      dedupeKey: `${ACCOUNT_CONTACT_JOB}:${row.id}:${state}`,
-    });
-  }
+  const rows = await db
+    .select({
+      id: users.id,
+      email: users.email,
+      blockedAt: users.blockedAt,
+      deletionDueAt: users.deletionDueAt,
+      locale: users.locale,
+    })
+    .from(users);
+  if (rows.length === 0) return 0;
+  await enqueueBatch(
+    db,
+    rows.map((row) => {
+      const state = row.blockedAt || row.deletionDueAt ? "off" : `on:${row.locale ?? ""}`;
+      return {
+        orgId: null,
+        kind: ACCOUNT_CONTACT_JOB,
+        payload: { userId: row.id, email: row.email },
+        dedupeKey: `${ACCOUNT_CONTACT_JOB}:${row.id}:${state}`,
+      };
+    }),
+  );
   return rows.length;
 }
 

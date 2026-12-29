@@ -252,36 +252,60 @@ function installViewOf(i: typeof homeWidgetInstalls.$inferSelect): HomeWidgetIns
 async function viewsOf(deps: HomeWidgetDeps, rows: (typeof homeWidgets.$inferSelect)[]): Promise<HomeWidgetView[]> {
   if (rows.length === 0) return [];
   const ids = rows.map((r) => r.id);
+  const singleOrg = rows.every((r) => r.orgId === rows[0]?.orgId) ? rows[0]?.orgId : undefined;
+  const orgIds = singleOrg ? [] : [...new Set(rows.map((r) => r.orgId))];
   const now = nowOf(deps);
   const dayStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
   const [states, routines, versions, installs, asks, answers] = await Promise.all([
     deps.db.select().from(homeWidgetState).where(inArray(homeWidgetState.widgetId, ids)),
     deps.db.select().from(homeWidgetRoutines).where(inArray(homeWidgetRoutines.widgetId, ids)),
     deps.db
-      .select()
+      .select({
+        widgetId: homeWidgetVersions.widgetId,
+        rev: homeWidgetVersions.rev,
+        createdAt: homeWidgetVersions.createdAt,
+        note: homeWidgetVersions.note,
+      })
       .from(homeWidgetVersions)
-      .where(inArray(homeWidgetVersions.widgetId, ids))
+      .where(
+        and(
+          singleOrg ? eq(homeWidgetVersions.orgId, singleOrg) : inArray(homeWidgetVersions.orgId, orgIds),
+          inArray(homeWidgetVersions.widgetId, ids),
+        ),
+      )
       .orderBy(desc(homeWidgetVersions.rev)),
     deps.db
       .select()
       .from(homeWidgetInstalls)
-      .where(inArray(homeWidgetInstalls.widgetId, ids))
+      .where(
+        and(
+          singleOrg ? eq(homeWidgetInstalls.orgId, singleOrg) : inArray(homeWidgetInstalls.orgId, orgIds),
+          inArray(homeWidgetInstalls.widgetId, ids),
+        ),
+      )
       .orderBy(desc(homeWidgetInstalls.createdAt)),
     deps.db
       .select({ widgetId: homeWidgetRequests.widgetId, id: homeWidgetRequests.id })
       .from(homeWidgetRequests)
       .where(
         and(
+          singleOrg ? eq(homeWidgetRequests.orgId, singleOrg) : inArray(homeWidgetRequests.orgId, orgIds),
           inArray(homeWidgetRequests.widgetId, ids),
           eq(homeWidgetRequests.kind, "ask"),
           sql`${homeWidgetRequests.createdAt} >= ${dayStart}`,
         ),
       ),
     deps.db
-      .select()
+      .select({
+        widgetId: homeWidgetRequests.widgetId,
+        answer: homeWidgetRequests.answer,
+        answerExpiresAt: homeWidgetRequests.answerExpiresAt,
+        createdAt: homeWidgetRequests.createdAt,
+      })
       .from(homeWidgetRequests)
       .where(
         and(
+          singleOrg ? eq(homeWidgetRequests.orgId, singleOrg) : inArray(homeWidgetRequests.orgId, orgIds),
           inArray(homeWidgetRequests.widgetId, ids),
           eq(homeWidgetRequests.kind, "ask"),
           sql`${homeWidgetRequests.answerExpiresAt} > ${now}`,
@@ -1896,22 +1920,59 @@ export async function runHomeWidgetActionForToken(
   return runHomeWidgetAction(deps, { orgId: "", widgetId: "", token }, actionKey, input);
 }
 
+function computeWidgetRefresh(
+  spec: HomeWidgetSpec,
+  currentData: Record<string, unknown>,
+  currentSummary: string,
+  now: Date,
+): { data: Record<string, unknown>; summary: string } {
+  const data = structuredClone(currentData);
+  let summary = currentSummary;
+  if (spec.template === "reuniao") {
+    data.updatedAt = now.toISOString().slice(11, 16);
+    summary = "Próxima reunião atualizada";
+  } else if (spec.template === "pedidos") {
+    data.updatedAt = now.toISOString().slice(11, 16);
+    summary = "Pedidos atualizados";
+  } else {
+    summary = "Dados atualizados";
+  }
+  return { data, summary };
+}
+
 /** Refreshes live widget data through the routine: deterministic example data in this delivery, no model call. */
 export async function refreshHomeWidgetData(
   deps: HomeWidgetDeps,
   orgId: string,
   widgetId: string,
-  options: { manual?: boolean; failure?: string } = {},
+  options: {
+    manual?: boolean;
+    failure?: string;
+    preloaded?: {
+      widget: Pick<
+        typeof homeWidgets.$inferSelect,
+        "id" | "orgId" | "ownerUserId" | "spec" | "manifest" | "data" | "summary" | "schedule" | "permission"
+      >;
+      routine: typeof homeWidgetRoutines.$inferSelect | null;
+    };
+  } = {},
 ): Promise<{ status: string; summary: string }> {
   const now = nowOf(deps);
-  const [row] = await deps.db
-    .select()
-    .from(homeWidgets)
-    .where(and(eq(homeWidgets.orgId, orgId), eq(homeWidgets.id, widgetId)));
+  const row =
+    options.preloaded?.widget ??
+    (
+      await deps.db
+        .select()
+        .from(homeWidgets)
+        .where(and(eq(homeWidgets.orgId, orgId), eq(homeWidgets.id, widgetId)))
+    )[0];
   if (!row) throw new NotFoundError("Widget not found", HOME_WIDGET_ERRORS.notFound);
   const spec = row.spec as unknown as HomeWidgetSpec;
   const manifest = row.manifest as HomeWidgetManifest;
-  const [routine] = await deps.db.select().from(homeWidgetRoutines).where(eq(homeWidgetRoutines.widgetId, widgetId));
+  const routine =
+    options.preloaded !== undefined
+      ? options.preloaded.routine
+      : ((await deps.db.select().from(homeWidgetRoutines).where(eq(homeWidgetRoutines.widgetId, widgetId)))[0] ?? null);
   const schedule = isHomeWidgetSchedule(row.schedule) ? row.schedule : "manual";
   if (!options.manual && routine?.pausedReason) return { status: "paused", summary: routine.pausedReason };
   if (needsPermission(manifest) && row.permission !== "granted") {
@@ -1964,17 +2025,7 @@ export async function refreshHomeWidgetData(
     }
     return { status: "failed", summary: options.failure };
   }
-  const data = structuredClone(row.data);
-  let summary = row.summary;
-  if (spec.template === "reuniao") {
-    data.updatedAt = now.toISOString().slice(11, 16);
-    summary = "Próxima reunião atualizada";
-  } else if (spec.template === "pedidos") {
-    data.updatedAt = now.toISOString().slice(11, 16);
-    summary = "Pedidos atualizados";
-  } else {
-    summary = "Dados atualizados";
-  }
+  const { data, summary } = computeWidgetRefresh(spec, row.data, row.summary, now);
   await deps.db.transaction(async (tx) => {
     await tx
       .update(homeWidgets)
@@ -2056,7 +2107,20 @@ export async function runHomeWidgetRoutines(
 ): Promise<{ ran: number; failed: number; paused: number }> {
   const now = nowOf(deps);
   const due = await deps.db
-    .select({ routine: homeWidgetRoutines, widget: homeWidgets })
+    .select({
+      routine: homeWidgetRoutines,
+      widget: {
+        id: homeWidgets.id,
+        orgId: homeWidgets.orgId,
+        ownerUserId: homeWidgets.ownerUserId,
+        spec: homeWidgets.spec,
+        manifest: homeWidgets.manifest,
+        data: homeWidgets.data,
+        summary: homeWidgets.summary,
+        schedule: homeWidgets.schedule,
+        permission: homeWidgets.permission,
+      },
+    })
     .from(homeWidgetRoutines)
     .innerJoin(homeWidgets, eq(homeWidgets.id, homeWidgetRoutines.widgetId))
     .where(
@@ -2067,19 +2131,135 @@ export async function runHomeWidgetRoutines(
       ),
     )
     .limit(Math.min(options.limit ?? 25, 100));
-  let ran = 0;
-  let failed = 0;
+  if (due.length === 0) return { ran: 0, failed: 0, paused: 0 };
+
   let paused = 0;
-  for (const { widget } of due) {
-    const result = await refreshHomeWidgetData(deps, widget.orgId, widget.id).catch(() => ({
-      status: "failed",
-      summary: "error",
-    }));
-    if (result.status === "ok") ran += 1;
-    else if (result.status === "paused") paused += 1;
-    else failed += 1;
+  const needsPermIds: string[] = [];
+  const okRows: {
+    widgetId: string;
+    orgId: string;
+    ownerUserId: string;
+    data: Record<string, unknown>;
+    summary: string;
+    nextRunAt: Date | null;
+  }[] = [];
+
+  for (const { widget, routine } of due) {
+    if (routine.pausedReason) {
+      paused += 1;
+      continue;
+    }
+    const manifest = widget.manifest as HomeWidgetManifest;
+    if (needsPermission(manifest) && widget.permission !== "granted") {
+      needsPermIds.push(widget.id);
+      continue;
+    }
+    const spec = widget.spec as unknown as HomeWidgetSpec;
+    const schedule = isHomeWidgetSchedule(widget.schedule) ? widget.schedule : "manual";
+    const { data, summary } = computeWidgetRefresh(spec, widget.data, widget.summary, now);
+    okRows.push({
+      widgetId: widget.id,
+      orgId: widget.orgId,
+      ownerUserId: widget.ownerUserId,
+      data,
+      summary,
+      nextRunAt: homeWidgetScheduleMs(schedule, now),
+    });
   }
-  return { ran, failed, paused };
+
+  const nowIso = now.toISOString();
+  await deps.db.transaction(async (tx) => {
+    if (needsPermIds.length > 0) {
+      await tx
+        .update(homeWidgets)
+        .set({
+          status: "needs_ai",
+          failureCode: "permission",
+          failureDetail: "Permissão necessária",
+          summary: "Permissão necessária",
+          updatedAt: now,
+        })
+        .where(inArray(homeWidgets.id, needsPermIds));
+      await tx
+        .update(homeWidgetRoutines)
+        .set({ pausedReason: "needs_permission", updatedAt: now })
+        .where(inArray(homeWidgetRoutines.widgetId, needsPermIds));
+    }
+
+    if (okRows.length > 0) {
+      const widgetUpdates = okRows.map((r) => ({ id: r.widgetId, data: r.data, summary: r.summary }));
+      await tx.execute(sql`
+        update ${homeWidgets} as w
+        set
+          data = v.data,
+          summary = v.summary,
+          status = 'ok',
+          failure_code = null,
+          failure_detail = null,
+          updated_at = ${nowIso}::timestamptz
+        from jsonb_to_recordset(${JSON.stringify(widgetUpdates)}::jsonb) as v(
+          id uuid,
+          data jsonb,
+          summary text
+        )
+        where w.id = v.id
+      `);
+      await tx.insert(homeWidgetUpdates).values(
+        okRows.map((r) => ({
+          id: Bun.randomUUIDv7(),
+          orgId: r.orgId,
+          widgetId: r.widgetId,
+          status: "ok",
+          summary: r.summary,
+          data: r.data,
+          costNanoUsd: 0,
+          tokens: 0,
+          createdAt: now,
+        })),
+      );
+      const okWidgetIds = okRows.map((r) => r.widgetId);
+      await tx.execute(sql`
+        delete from ${homeWidgetUpdates}
+        where ${homeWidgetUpdates.id} in (
+          select id from (
+            select
+              id,
+              row_number() over (partition by widget_id order by created_at desc, id desc) as rn
+            from ${homeWidgetUpdates}
+            where ${inArray(homeWidgetUpdates.widgetId, okWidgetIds)}
+          ) ranked
+          where rn > ${HOME_WIDGET_LIMITS.updates}
+        )
+      `);
+      const routineUpdates = okRows.map((r) => ({
+        widget_id: r.widgetId,
+        next_run_at: r.nextRunAt ? r.nextRunAt.toISOString() : null,
+      }));
+      await tx.execute(sql`
+        update ${homeWidgetRoutines} as r
+        set
+          last_run_at = ${nowIso}::timestamptz,
+          last_status = 'ok',
+          last_failure_code = null,
+          next_run_at = v.next_run_at,
+          updated_at = ${nowIso}::timestamptz
+        from jsonb_to_recordset(${JSON.stringify(routineUpdates)}::jsonb) as v(
+          widget_id uuid,
+          next_run_at timestamptz
+        )
+        where r.widget_id = v.widget_id
+      `);
+    }
+  });
+
+  for (const r of okRows) {
+    await publishUserEvent(deps.pubsub, r.orgId, r.ownerUserId, {
+      type: "home_widget.changed",
+      widgetId: r.widgetId,
+      status: "ok",
+    });
+  }
+  return { ran: okRows.length, failed: needsPermIds.length, paused };
 }
 
 /** Snapshot content for the authenticated web surface (same shape as the runtime token snapshot). */
