@@ -44,7 +44,32 @@ function withCarScene(plist) {
   };
 }
 
+/** Copies `src` to `dst` only when missing or content differs, preserving mtime for incremental Xcode builds. */
+function copyIfChanged(src, dst) {
+  const srcStat = fs.statSync(src);
+  let dstStat = null;
+  try {
+    dstStat = fs.statSync(dst);
+  } catch {
+    // Destination does not exist yet.
+  }
+  if (dstStat && dstStat.size === srcStat.size) {
+    if (dstStat.mtimeMs > srcStat.mtimeMs + 1000) return false;
+    if (fs.readFileSync(src).equals(fs.readFileSync(dst))) return false;
+  }
+  fs.copyFileSync(src, dst);
+  return true;
+}
+
 function withCarPlay(config) {
+  let cachedFaces = null;
+  let cachedFacesRoot = null;
+  const getFaces = (projectRoot) => {
+    if (cachedFaces && cachedFacesRoot === projectRoot) return cachedFaces;
+    cachedFacesRoot = projectRoot;
+    cachedFaces = faces(projectRoot);
+    return cachedFaces;
+  };
   config = withEntitlementsPlist(config, (c) => {
     c.modResults[ENTITLEMENT] = true;
     return c;
@@ -57,8 +82,13 @@ function withCarPlay(config) {
     "ios",
     async (c) => {
       const { projectRoot, platformProjectRoot, projectName } = c.modRequest;
-      for (const file of [...SOURCES, ...faces(projectRoot)])
-        fs.copyFileSync(path.join(projectRoot, file), path.join(platformProjectRoot, projectName, path.basename(file)));
+      const appDir = path.join(platformProjectRoot, projectName);
+      for (const file of SOURCES) {
+        copyIfChanged(path.join(projectRoot, file), path.join(appDir, path.basename(file)));
+      }
+      for (const file of getFaces(projectRoot)) {
+        copyIfChanged(path.join(projectRoot, file), path.join(appDir, path.basename(file)));
+      }
       return c;
     },
   ]);
@@ -72,7 +102,7 @@ function withCarPlay(config) {
         project,
         verbose: false,
       });
-    for (const file of faces(projectRoot))
+    for (const file of getFaces(projectRoot))
       IOSConfig.XcodeUtils.addResourceFileToGroup({
         filepath: `${projectName}/${path.basename(file)}`,
         groupName: projectName,
@@ -103,4 +133,4 @@ function faces(projectRoot) {
 }
 
 module.exports = withCarPlay;
-Object.assign(module.exports, { withCarScene, faces, ENTITLEMENT, ROLE, SOURCES, WORDS, FACES });
+Object.assign(module.exports, { withCarScene, faces, copyIfChanged, ENTITLEMENT, ROLE, SOURCES, WORDS, FACES });

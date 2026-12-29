@@ -6,35 +6,55 @@
  */
 const fs = require("node:fs");
 const path = require("node:path");
-const { withXcodeProjectBetaBaseMod } = require("@bacons/apple-targets/build/with-bacons-xcode");
-const { withPodTargetExtension } = require("@bacons/apple-targets/build/with-pod-target-extension");
-const withWidgetModule = require("@bacons/apple-targets/build/with-widget");
 
-const withWidget = withWidgetModule.default || withWidgetModule;
+const TARGET_CONFIG_FILES = ["expo-target.config.js", "expo-target.config.json"];
+
+let appleTargetsModules = null;
+
+function loadAppleTargetsModules() {
+  if (appleTargetsModules) return appleTargetsModules;
+  const { withXcodeProjectBetaBaseMod } = require("@bacons/apple-targets/build/with-bacons-xcode");
+  const { withPodTargetExtension } = require("@bacons/apple-targets/build/with-pod-target-extension");
+  const withWidgetModule = require("@bacons/apple-targets/build/with-widget");
+  appleTargetsModules = {
+    withXcodeProjectBetaBaseMod,
+    withPodTargetExtension,
+    withWidget: withWidgetModule.default || withWidgetModule,
+  };
+  return appleTargetsModules;
+}
 
 function resolveTargetConfig(targetDir) {
-  for (const file of ["expo-target.config.js", "expo-target.config.json"]) {
-    const full = path.join(targetDir, file);
+  for (let i = 0; i < TARGET_CONFIG_FILES.length; i++) {
+    const full = path.join(targetDir, TARGET_CONFIG_FILES[i]);
     if (fs.existsSync(full)) return full;
   }
   throw new Error(`[with-apple-targets] Missing expo-target.config.{js,json} in ${targetDir}`);
 }
 
-module.exports = function withAppleTargets(config, props = {}) {
+function withAppleTargets(config, props = {}) {
   const targets = Array.isArray(props.targets) ? props.targets : [];
   if (targets.length === 0) return config;
 
+  const { withWidget, withPodTargetExtension, withXcodeProjectBetaBaseMod } = loadAppleTargetsModules();
   const root = props.root ?? "./targets";
   const projectRoot = config._internal?.projectRoot ?? process.cwd();
+  const targetsRoot = path.join(projectRoot, root);
   if (!config.ios?.bundleIdentifier) {
     config.ios = { ...config.ios, bundleIdentifier: `com.example.${config.slug}` };
   }
   const appleTeamId = props.appleTeamId ?? config.ios?.appleTeamId;
+  const resolvedConfigs = new Map();
 
   // `@expo/config-plugins` runs chained `withMod` actions LIFO, so reverse registration executes `targets` in order.
-  for (const name of [...targets].reverse()) {
-    const targetDir = path.join(projectRoot, root, name);
-    const configPath = resolveTargetConfig(targetDir);
+  for (let i = targets.length - 1; i >= 0; i--) {
+    const name = targets[i];
+    const targetDir = path.join(targetsRoot, name);
+    let configPath = resolvedConfigs.get(targetDir);
+    if (!configPath) {
+      configPath = resolveTargetConfig(targetDir);
+      resolvedConfigs.set(targetDir, configPath);
+    }
     const loaded = require(configPath);
     const evaluated = typeof loaded === "function" ? loaded(config) : loaded;
     if (!evaluated || typeof evaluated !== "object" || !evaluated.type) {
@@ -51,4 +71,7 @@ module.exports = function withAppleTargets(config, props = {}) {
   config = withPodTargetExtension(config);
   config = withXcodeProjectBetaBaseMod(config);
   return config;
-};
+}
+
+module.exports = withAppleTargets;
+module.exports.resolveTargetConfig = resolveTargetConfig;

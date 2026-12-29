@@ -6,6 +6,7 @@ import { normalizeServer, originOf } from "@dougbot/client/lib/server";
  * it; it is never an address to fetch (`serverOf` is).
  */
 const PLACE_ID = /^[A-Za-z0-9-]{1,64}$/;
+const PREFIX_RE = /^[A-Za-z0-9._-]+$/;
 
 /** The server a place is on (pure). */
 export const serverOf = (place: string): string => {
@@ -58,7 +59,7 @@ export function prefixesFrom(raw: string | null, current: string, base: string):
       const owned = new Set<string>();
       const out: Record<string, string> = {};
       for (const [server, prefix] of Object.entries(parsed as Record<string, unknown>)) {
-        if (typeof prefix !== "string" || !/^[A-Za-z0-9._-]+$/.test(prefix) || owned.has(prefix)) continue;
+        if (typeof prefix !== "string" || !PREFIX_RE.test(prefix) || owned.has(prefix)) continue;
         owned.add(prefix);
         out[server] = prefix;
       }
@@ -126,9 +127,14 @@ export function serverListFrom(raw: string | null): string[] {
     const parsed = JSON.parse(raw ?? "[]") as unknown;
     if (!Array.isArray(parsed)) return [];
     const out: string[] = [];
-    for (const v of parsed) {
+    const seen = new Set<string>();
+    for (let i = 0; i < parsed.length; i++) {
+      const v = parsed[i];
       const server = typeof v === "string" ? placeFrom(v) : null;
-      if (server && !out.includes(server)) out.push(server);
+      if (server && !seen.has(server)) {
+        seen.add(server);
+        out.push(server);
+      }
     }
     return out;
   } catch {
@@ -246,8 +252,25 @@ export function sharedAccounts(
   accounts: Readonly<Record<string, PlaceAccount>>,
 ): string[] {
   const server = serverOf(place);
-  const ids = signedIn.filter((p) => p !== place && serverOf(p) === server).map((p) => accounts[p]?.id);
-  return [...new Set(ids.filter((id): id is string => Boolean(id)))];
+  const out: string[] = [];
+  let seen: Set<string> | null = null;
+  for (const p of signedIn) {
+    if (p === place || serverOf(p) !== server) continue;
+    const id = accounts[p]?.id;
+    if (!id) continue;
+    if (out.length === 0) {
+      out.push(id);
+    } else if (out.length === 1) {
+      if (out[0] !== id) out.push(id);
+    } else {
+      if (!seen) seen = new Set(out);
+      if (!seen.has(id)) {
+        seen.add(id);
+        out.push(id);
+      }
+    }
+  }
+  return out;
 }
 
 /**
@@ -263,17 +286,39 @@ export function pushPlace(
   who: { user?: string | undefined; accounts: Readonly<Record<string, PlaceAccount>> } = { accounts: {} },
 ): { kind: "here" } | { kind: "switch"; server: string } | { kind: "gone" } {
   const here = serverOf(current);
-  const server = (pushServer ? normalizeServer(pushServer, { allowHttp: true }) : null) ?? here;
-  const there = signedIn.filter((p) => serverOf(p) === server);
-  const places = server === here && !there.includes(current) ? [current, ...there] : there;
-  if (who.user && places.length > 0 && places.every((p) => who.accounts[p])) {
-    const theirs = places.find((p) => who.accounts[p]?.id === who.user);
-    if (!theirs) return { kind: "gone" };
-    return theirs === current ? { kind: "here" } : { kind: "switch", server: theirs };
+  const server = !pushServer || pushServer === here ? here : (normalizeServer(pushServer, { allowHttp: true }) ?? here);
+  const user = who.user;
+  let firstThere: string | undefined;
+  let hasCurrent = false;
+  let allKnown = true;
+  let theirs: string | undefined;
+  let count = 0;
+  for (const p of signedIn) {
+    if (serverOf(p) !== server) continue;
+    if (firstThere === undefined) firstThere = p;
+    if (p === current) hasCurrent = true;
+    count++;
+    if (user) {
+      const acct = who.accounts[p];
+      if (!acct) allKnown = false;
+      else if (theirs === undefined && acct.id === user) theirs = p;
+    }
+  }
+  if (user) {
+    const includesExtraCurrent = server === here && !hasCurrent;
+    if (includesExtraCurrent) {
+      count++;
+      const acct = who.accounts[current];
+      if (!acct) allKnown = false;
+      else if (acct.id === user) theirs = current;
+    }
+    if (count > 0 && allKnown) {
+      if (theirs === undefined) return { kind: "gone" };
+      return theirs === current ? { kind: "here" } : { kind: "switch", server: theirs };
+    }
   }
   if (server === here) return { kind: "here" };
-  const [first] = there;
-  return first ? { kind: "switch", server: first } : { kind: "gone" };
+  return firstThere ? { kind: "switch", server: firstThere } : { kind: "gone" };
 }
 
 /** The server to open after leaving one (pure): the next one still signed in, or none. */

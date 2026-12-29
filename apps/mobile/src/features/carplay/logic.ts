@@ -95,9 +95,25 @@ export const carRetries = (notice: CarNotice) =>
 
 /** The agents to choose from in the car: who is talked to first, then who answers by default, then the rest. */
 export function carAgents<A extends { id: string }>(agents: readonly A[], currentId: string | null, max: number): A[] {
-  const current = agents.find((a) => a.id === currentId);
-  const list = current ? [current, ...agents.filter((a) => a.id !== currentId)] : [...agents];
-  return list.slice(0, Math.max(1, Math.min(CAR_AGENTS_MAX, max)));
+  const limit = Math.max(1, Math.min(CAR_AGENTS_MAX, max));
+  if (agents.length === 0) return [];
+  let current: A | undefined;
+  if (currentId !== null) {
+    for (const a of agents) {
+      if (a.id === currentId) {
+        current = a;
+        break;
+      }
+    }
+  }
+  const out: A[] = [];
+  if (current) out.push(current);
+  for (const a of agents) {
+    if (out.length >= limit) break;
+    if (current && a.id === currentId) continue;
+    out.push(a);
+  }
+  return out;
 }
 
 /** Whether nobody has said anything for too long. */

@@ -379,14 +379,23 @@ export class CarController {
   /** Given on the phone while the car waits: the voice opens as if "Falar" was pressed. */
   private waitForMic(mine: () => boolean) {
     if (this.micWait) clearInterval(this.micWait);
+    let checking = false;
     const wait = setInterval(() => {
       if (!mine() || this.micWait !== wait) return void clearInterval(wait);
-      void this.o.native.status().then((status) => {
-        if (this.micWait !== wait || !mine() || status.mic !== "granted") return;
-        clearInterval(wait);
-        this.micWait = null;
-        void this.begin();
-      });
+      if (checking) return;
+      checking = true;
+      void this.o.native
+        .status()
+        .then((status) => {
+          if (this.micWait !== wait || !mine() || status.mic !== "granted") return;
+          clearInterval(wait);
+          this.micWait = null;
+          void this.begin();
+        })
+        .catch(() => {})
+        .finally(() => {
+          checking = false;
+        });
     }, CAR_MIC_EVERY_MS);
     this.micWait = wait;
   }

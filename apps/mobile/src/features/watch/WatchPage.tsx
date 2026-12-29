@@ -1,5 +1,5 @@
 import { mayAsk } from "@dougbot/client/lib/audience";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
@@ -18,6 +18,8 @@ const NOBODY = "default";
 /** The setup tips, in the order the watch shows each place. */
 const TIPS = ["complication", "smartStack", "actionButton", "standalone"] as const;
 
+const WATCH_VARS = { watch: WATCH_NAME } as const;
+
 /** How the watch stands, read again when it comes or goes. */
 function useWatchStatus() {
   const [status, setStatus] = useState(watchBridge.status);
@@ -25,7 +27,12 @@ function useWatchStatus() {
     const sub = watchBridge.onReachability(() => setStatus(watchBridge.status()));
     return () => sub?.remove();
   }, []);
-  return [status, () => setStatus(watchBridge.status())] as const;
+  const refresh = useCallback(() => {
+    const next = watchBridge.status();
+    setStatus(next);
+    return next;
+  }, []);
+  return [status, refresh] as const;
 }
 
 /**
@@ -41,15 +48,17 @@ export function WatchPage() {
   const [status, refresh] = useWatchStatus();
   const state = watchStateOf(status);
   const ready = state === "connected" || state === "away";
-  const agents = dir.agents.filter((a) => mayAsk(org, a));
-  const chosen = agents.find((a) => a.id === settings.defaultAgentId) ?? null;
-  const watch = { watch: WATCH_NAME };
+  const agents = useMemo(() => dir.agents.filter((a) => mayAsk(org, a)), [dir.agents, org]);
+  const chosen = useMemo(
+    () => agents.find((a) => a.id === settings.defaultAgentId) ?? null,
+    [agents, settings.defaultAgentId],
+  );
 
   const sync = () => {
-    refresh();
+    const latest = refresh();
     syncWatchNow();
     toast(
-      watchBridge.status().watchAppInstalled
+      latest.watchAppInstalled
         ? { title: t("mobile.watch.synced"), icon: "check" }
         : { title: t("mobile.watch.notSynced"), icon: "x" },
     );
@@ -73,7 +82,7 @@ export function WatchPage() {
     });
 
   return (
-    <Page title={t("mobile.watch.title", watch)}>
+    <Page title={t("mobile.watch.title", WATCH_VARS)}>
       <View style={styles.gap} />
       <GroupedList>
         <GroupedRow
@@ -101,7 +110,7 @@ export function WatchPage() {
         <GroupedRow
           key="approvals"
           icon="shield"
-          label={t("mobile.watch.approvals", watch)}
+          label={t("mobile.watch.approvals", WATCH_VARS)}
           labelLines={2}
           sub={t("mobile.watch.approvalsSub")}
           subLines={0}

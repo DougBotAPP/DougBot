@@ -54,22 +54,34 @@ export function arcSweep(start: number, end: number, anticlockwise = false): { s
 
 /** Canvas `roundRect` radii (a number or a list of 1–4 numbers) → [tl, tr, br, bl], clamped to the box. */
 export function cornerRadii(radii: unknown, w: number, h: number): [number, number, number, number] {
-  const list = Array.isArray(radii) ? radii : [radii ?? 0];
-  const n = list.map((r) => (typeof r === "number" ? r : 0));
-  const [a = 0, b = a, c = a, d = b] = n;
+  const aw = w < 0 ? -w : w;
+  const ah = h < 0 ? -h : h;
+  const limit = (aw < ah ? aw : ah) / 2;
+  if (typeof radii === "number") {
+    const r = radii <= 0 ? 0 : radii >= limit ? limit : radii;
+    return [r, r, r, r];
+  }
+  if (!Array.isArray(radii)) return [0, 0, 0, 0];
+  const len = radii.length;
+  const a = len > 0 && typeof radii[0] === "number" ? radii[0] : 0;
+  const b = len > 1 && typeof radii[1] === "number" ? radii[1] : len > 1 ? 0 : a;
+  const c = len > 2 && typeof radii[2] === "number" ? radii[2] : len > 2 ? 0 : a;
   let tl = a;
   let tr = b;
   let br = c;
-  let bl = d;
-  if (n.length === 3) {
+  let bl = len > 3 ? (typeof radii[3] === "number" ? radii[3] : 0) : b;
+  if (len === 3) {
     tl = a;
     tr = b;
     bl = b;
     br = c;
   }
-  const limit = Math.min(Math.abs(w), Math.abs(h)) / 2;
-  const clamp = (r: number) => Math.max(0, Math.min(r, limit));
-  return [clamp(tl), clamp(tr), clamp(br), clamp(bl)];
+  return [
+    tl <= 0 ? 0 : tl >= limit ? limit : tl,
+    tr <= 0 ? 0 : tr >= limit ? limit : tr,
+    br <= 0 ? 0 : br >= limit ? limit : br,
+    bl <= 0 ? 0 : bl >= limit ? limit : bl,
+  ];
 }
 
 const colorOf = (style: unknown) => (typeof style === "string" ? style : "#000000");
@@ -83,6 +95,8 @@ export class RecordingContext {
   lineCap: CanvasLineCap = "butt";
   lineJoin: CanvasLineJoin = "miter";
   private path: PathCmd[] = [];
+  /** Copy-on-write flag: avoids cloning `path` on `fill`/`stroke`/`clip` when followed by `beginPath()`. */
+  private pathShared = false;
   private readonly stack: {
     fillStyle: RecordingContext["fillStyle"];
     strokeStyle: RecordingContext["strokeStyle"];
@@ -127,32 +141,41 @@ export class RecordingContext {
     this.commands.push({ op: "rotate", degrees: angle * DEG });
   }
 
+  private pushPath(cmd: PathCmd): void {
+    if (this.pathShared) {
+      this.path = this.path.slice();
+      this.pathShared = false;
+    }
+    this.path.push(cmd);
+  }
+
   beginPath(): void {
     this.path = [];
+    this.pathShared = false;
   }
 
   closePath(): void {
-    this.path.push({ k: "Z" });
+    this.pushPath({ k: "Z" });
   }
 
   moveTo(x: number, y: number): void {
-    this.path.push({ k: "M", x, y });
+    this.pushPath({ k: "M", x, y });
   }
 
   lineTo(x: number, y: number): void {
-    this.path.push({ k: "L", x, y });
+    this.pushPath({ k: "L", x, y });
   }
 
   bezierCurveTo(x1: number, y1: number, x2: number, y2: number, x: number, y: number): void {
-    this.path.push({ k: "C", x1, y1, x2, y2, x, y });
+    this.pushPath({ k: "C", x1, y1, x2, y2, x, y });
   }
 
   quadraticCurveTo(x1: number, y1: number, x: number, y: number): void {
-    this.path.push({ k: "Q", x1, y1, x, y });
+    this.pushPath({ k: "Q", x1, y1, x, y });
   }
 
   roundRect(x: number, y: number, w: number, h: number, radii?: unknown): void {
-    this.path.push({ k: "RR", x, y, w, h, r: cornerRadii(radii, w, h) });
+    this.pushPath({ k: "RR", x, y, w, h, r: cornerRadii(radii, w, h) });
   }
 
   ellipse(
@@ -166,7 +189,7 @@ export class RecordingContext {
     anticlockwise?: boolean,
   ): void {
     const arc = arcSweep(start, end, anticlockwise);
-    this.path.push({ k: "A", x: cx - rx, y: cy - ry, w: rx * 2, h: ry * 2, start: arc.start, sweep: arc.sweep });
+    this.pushPath({ k: "A", x: cx - rx, y: cy - ry, w: rx * 2, h: ry * 2, start: arc.start, sweep: arc.sweep });
   }
 
   fillRect(x: number, y: number, w: number, h: number): void {
@@ -174,13 +197,15 @@ export class RecordingContext {
   }
 
   fill(..._args: unknown[]): void {
-    this.commands.push({ op: "fill", path: [...this.path], color: colorOf(this.fillStyle) });
+    this.pathShared = true;
+    this.commands.push({ op: "fill", path: this.path, color: colorOf(this.fillStyle) });
   }
 
   stroke(..._args: unknown[]): void {
+    this.pathShared = true;
     this.commands.push({
       op: "stroke",
-      path: [...this.path],
+      path: this.path,
       color: colorOf(this.strokeStyle),
       width: this.lineWidth,
       cap: this.lineCap,
@@ -189,7 +214,8 @@ export class RecordingContext {
   }
 
   clip(..._args: unknown[]): void {
-    this.commands.push({ op: "clip", path: [...this.path] });
+    this.pathShared = true;
+    this.commands.push({ op: "clip", path: this.path });
   }
 }
 
@@ -226,7 +252,17 @@ export function compile(commands: readonly DrawCmd[]): CompiledOp[] {
   return out;
 }
 
-const num = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(3).replace(/\.?0+$/, ""));
+const TRAILING_ZERO_RE = /\.?0+$/;
+
+function num(n: number): string {
+  if ((n | 0) === n) return String(n);
+  if (Number.isInteger(n)) return String(n);
+  if (n > -1e9 && n < 1e9) {
+    const rounded = Math.round(n * 1000);
+    return rounded === 0 ? "0" : String(rounded / 1000);
+  }
+  return n.toFixed(3).replace(TRAILING_ZERO_RE, "");
+}
 
 /** Flat [x, y, w, h, …] → one SVG path string of closed rectangles. */
 export function rectsToSvg(rects: readonly number[]): string {
@@ -236,7 +272,9 @@ export function rectsToSvg(rects: readonly number[]): string {
     const y = rects[i + 1] as number;
     const w = rects[i + 2] as number;
     const h = rects[i + 3] as number;
-    d += `M${num(x)} ${num(y)}h${num(w)}v${num(h)}h${num(-w)}Z`;
+    const sw = num(w);
+    const negW = sw === "0" ? "0" : sw.charCodeAt(0) === 45 ? sw.slice(1) : `-${sw}`;
+    d += `M${num(x)} ${num(y)}h${sw}v${num(h)}h${negW}Z`;
   }
   return d;
 }

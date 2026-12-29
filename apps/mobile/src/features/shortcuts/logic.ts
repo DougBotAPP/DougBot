@@ -40,10 +40,14 @@ export const TALK_WAIT_MS = 10 * 60_000;
 /** Agents kept for the system's pickers, newest workspaces first. */
 export const TALK_AGENTS_MAX = 60;
 
+const PLUS_RE = /\+/g;
+const TALK_URL_RE = /^(?:(?:dougbot|agenteschat):\/\/\/?|\/)talk\/?(?:\?([^#]*))?(?:#.*)?$/i;
+const PROOF_RE = /^[A-Za-z0-9_-]{16,128}$/;
+
 const isMode = (v: unknown): v is TalkMode => v === "voice" || v === "dictate";
 const decode = (s: string) => {
   try {
-    return decodeURIComponent(s.replace(/\+/g, " "));
+    return decodeURIComponent(s.includes("+") ? s.replace(PLUS_RE, " ") : s);
   } catch {
     return "";
   }
@@ -55,18 +59,28 @@ const decode = (s: string) => {
  * out, never guessed.
  */
 export function talkFromUrl(url: string): { ask: TalkAsk; proof: string | null } | null {
-  const match = /^(?:(?:dougbot|agenteschat):\/\/\/?|\/)talk\/?(?:\?([^#]*))?(?:#.*)?$/i.exec(url.trim());
+  const match = TALK_URL_RE.exec(url.trim());
   if (!match) return null;
   const q: Record<string, string> = {};
-  for (const pair of (match[1] ?? "").split("&")) {
-    const at = pair.indexOf("=");
-    if (at > 0) q[decode(pair.slice(0, at))] = decode(pair.slice(at + 1));
+  const query = match[1];
+  if (query) {
+    let start = 0;
+    while (start <= query.length) {
+      const amp = query.indexOf("&", start);
+      const end = amp < 0 ? query.length : amp;
+      const eq = query.indexOf("=", start);
+      if (eq > start && eq < end) {
+        q[decode(query.slice(start, eq))] = decode(query.slice(eq + 1, end));
+      }
+      if (amp < 0) break;
+      start = amp + 1;
+    }
   }
   const ask: TalkAsk = {};
   if (isSafeId(q.org)) ask.org = q.org;
   if (isSafeId(q.agent)) ask.agent = q.agent;
   if (isMode(q.mode)) ask.mode = q.mode;
-  return { ask, proof: q.k && /^[A-Za-z0-9_-]{16,128}$/.test(q.k) ? q.k : null };
+  return { ask, proof: q.k && PROOF_RE.test(q.k) ? q.k : null };
 }
 
 /** The link a button opens. */
@@ -111,7 +125,15 @@ export function talkSettingsFrom(raw: string | null): TalkSettings {
 export function talkAgentsFrom(raw: string | null, places: readonly string[]): TalkAgent[] {
   try {
     const v = JSON.parse(raw ?? "[]") as unknown;
-    return Array.isArray(v) ? v.filter(isAgent).filter((a) => places.includes(a.place)) : [];
+    if (!Array.isArray(v) || places.length === 0) return [];
+    const allowed = places.length > 3 ? new Set(places) : null;
+    const out: TalkAgent[] = [];
+    for (let i = 0; i < v.length; i++) {
+      const item = v[i];
+      if (!isAgent(item)) continue;
+      if (allowed ? allowed.has(item.place) : places.includes(item.place)) out.push(item);
+    }
+    return out;
   } catch {
     return [];
   }
@@ -123,8 +145,16 @@ export function withWorkspaceAgents(
   here: { place: string; orgId: string },
   agents: readonly TalkAgent[],
 ): TalkAgent[] {
-  const others = known.filter((a) => a.place !== here.place || a.orgId !== here.orgId);
-  return [...agents, ...others].slice(0, TALK_AGENTS_MAX);
+  const out: TalkAgent[] = [];
+  for (const a of agents) {
+    if (out.length >= TALK_AGENTS_MAX) break;
+    out.push(a);
+  }
+  for (const a of known) {
+    if (out.length >= TALK_AGENTS_MAX) break;
+    if (a.place !== here.place || a.orgId !== here.orgId) out.push(a);
+  }
+  return out;
 }
 
 /**
