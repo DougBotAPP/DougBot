@@ -1,3 +1,35 @@
-export * from "./api";
-export * from "./queries";
-export * from "./types";
+export type { CrmApi } from "./api";
+export { createCrmApi } from "./api";
+export {
+  applyCrmEvent,
+  crmKeys,
+  useCreateCrmCompany,
+  useCreateCrmContact,
+  useCrmCompanies,
+  useCrmCompany,
+  useCrmContact,
+  useCrmContacts,
+  useDeleteCrmCompany,
+  useDeleteCrmContact,
+  useImportCrmContactsCsv,
+  useLinkWhatsAppContact,
+  useMergeCrmContacts,
+  useUpdateCrmCompany,
+  useUpdateCrmContact,
+  useWhatsAppCrm,
+} from "./queries";
+export type {
+  CreateCrmCompanyInput,
+  CreateCrmContactInput,
+  CrmCompany,
+  CrmCompanyDetail,
+  CrmContact,
+  CrmContactDetail,
+  CrmDedupeMode,
+  CrmLinkedCard,
+  CrmLinkedWhatsAppChat,
+  CrmTimelineItem,
+  CrmWhatsAppContext,
+  UpdateCrmCompanyInput,
+  UpdateCrmContactInput,
+} from "./types";
