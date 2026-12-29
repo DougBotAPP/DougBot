@@ -14,7 +14,9 @@ import {
   SYSTEM_STOP_REASONS,
 } from "@dougbot/engine";
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
+import { compressJson } from "../http/compress";
 import { apiError, errorResponse } from "../http/errors";
+import { respondWithWeakEtag } from "../http/w19-route-cache";
 import { iso, json, OrgParams } from "../routes/app/context";
 import type { OperatorDeps } from "./app";
 import { dated } from "./jobs";
@@ -301,6 +303,7 @@ export function registerOperatorWorkspace(api: OpenAPIHono, { db }: OperatorDeps
       method: "get",
       path: "/orgs/{orgId}/connections",
       tags,
+      middleware: [compressJson] as const,
       summary: "What a workspace connected for its agents: apps and servers, mailboxes and databases, newest first",
       description:
         "Removed ones too. Never a credential. No field says where one is, past the hostname of a server connected by address (`connector`): not a server's path, a mailbox's address or a database's host. Only `label` may, for a connection nobody named.",
@@ -315,7 +318,7 @@ export function registerOperatorWorkspace(api: OpenAPIHono, { db }: OperatorDeps
         createdAt: k.createdAt.toISOString(),
         revokedAt: iso(k.revokedAt),
       }));
-      return c.json({ connections: listed, next: page.next }, 200);
+      return respondWithWeakEtag(c, { connections: listed, next: page.next });
     },
   );
 
@@ -324,6 +327,7 @@ export function registerOperatorWorkspace(api: OpenAPIHono, { db }: OperatorDeps
       method: "get",
       path: "/orgs/{orgId}/audit",
       tags,
+      middleware: [compressJson] as const,
       summary: "A workspace's audit log, newest first: who did what to what, never an entry's details",
       description:
         "What people changed and what agents did, every entry as stored and without its details, which hold a tool's input and what a change was made of: never an entry's details, but the facts named here (`facts`). A tool that writes an entry of its own beside its `tool.call` shows as two.",
@@ -333,15 +337,12 @@ export function registerOperatorWorkspace(api: OpenAPIHono, { db }: OperatorDeps
     async (c) => {
       const found = await operatorAudit(db, c.req.valid("param").orgId, dated(c.req.valid("query")));
       if (!found) return apiError(c, 404, "not_found", "No workspace with this id");
-      return c.json(
-        {
-          from: found.from.toISOString(),
-          to: found.to.toISOString(),
-          events: found.events.map((e) => ({ ...e, at: e.at.toISOString() })),
-          next: found.next,
-        },
-        200,
-      );
+      return respondWithWeakEtag(c, {
+        from: found.from.toISOString(),
+        to: found.to.toISOString(),
+        events: found.events.map((e) => ({ ...e, at: e.at.toISOString() })),
+        next: found.next,
+      });
     },
   );
 
@@ -350,6 +351,7 @@ export function registerOperatorWorkspace(api: OpenAPIHono, { db }: OperatorDeps
       method: "get",
       path: "/orgs/{orgId}/asks",
       tags,
+      middleware: [compressJson] as const,
       summary:
         "What a workspace's agents asked, newest first: approvals, questions, secrets, screens and consultations",
       description:
@@ -366,7 +368,7 @@ export function registerOperatorWorkspace(api: OpenAPIHono, { db }: OperatorDeps
         expiresAt: a.expiresAt.toISOString(),
         resolvedAt: iso(a.resolvedAt),
       }));
-      return c.json({ asks: listed, next: page.next }, 200);
+      return respondWithWeakEtag(c, { asks: listed, next: page.next });
     },
   );
 
@@ -375,6 +377,7 @@ export function registerOperatorWorkspace(api: OpenAPIHono, { db }: OperatorDeps
       method: "get",
       path: "/orgs/{orgId}/routines",
       tags,
+      middleware: [compressJson] as const,
       summary: "A workspace's routines, deleted ones too, newest first, each with its latest firings",
       description:
         "When each runs, whether it is on, where it delivers and how its latest firings ended. Never its instructions, nor what a firing reported. Never its name either: one nobody named is called by its instructions' first line.",
@@ -392,7 +395,7 @@ export function registerOperatorWorkspace(api: OpenAPIHono, { db }: OperatorDeps
         deletedAt: iso(r.deletedAt),
         runs: r.runs.map((run) => ({ ...run, at: run.at.toISOString(), finishedAt: iso(run.finishedAt) })),
       }));
-      return c.json({ routines: listed, next: page.next }, 200);
+      return respondWithWeakEtag(c, { routines: listed, next: page.next });
     },
   );
 }

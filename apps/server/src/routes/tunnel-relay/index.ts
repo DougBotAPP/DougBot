@@ -46,7 +46,17 @@ export function tunnelRelayRoutes(deps: {
   app.use("/tunnel", async (context, next) => {
     const match = /^Bearer ([0-9a-f-]{36})\.([a-zA-Z0-9_-]{43})$/.exec(context.req.header("authorization") ?? "");
     const id = match?.[1];
-    const [row] = id && isUuid(id) ? await db.select().from(installations).where(eq(installations.id, id)) : [];
+    const [row] =
+      id && isUuid(id)
+        ? await db
+            .select({
+              id: installations.id,
+              secretHash: installations.secretHash,
+              suspendedAt: installations.suspendedAt,
+            })
+            .from(installations)
+            .where(eq(installations.id, id))
+        : [];
     if (!row || !safeEqual(row.secretHash, sha256(match?.[2] ?? "")))
       return apiError(context, 401, "unauthorized", "Unknown installation or wrong secret");
     if (row.suspendedAt && context.req.method !== "DELETE")

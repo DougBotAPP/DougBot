@@ -10,6 +10,7 @@ import {
   updateDatabaseConnection,
 } from "@dougbot/engine";
 import { z } from "@hono/zod-openapi";
+import { createJsonRouteCache, invalidateAfter } from "../../http/w19-route-cache";
 import {
   type AppDeps,
   body,
@@ -113,6 +114,14 @@ export function databaseRoutes(deps: AppDeps) {
     databases: adapters.databases,
     resolveHost: deps.extras?.resolveHost,
   };
+  const cache = createJsonRouteCache({
+    ttlMs: 15_000,
+    maxEntries: 512,
+    etag: false,
+    pubsub: adapters.pubsub,
+    invalidatedBy: { org: true },
+  });
+  const mutate = <T>(orgId: string, run: () => Promise<T>) => invalidateAfter(run, () => cache.invalidateOrg(orgId));
 
   endpoints.get(
     "/organizations/{orgId}/databases",
@@ -122,8 +131,14 @@ export function databaseRoutes(deps: AppDeps) {
       responses: { 200: json(z.object({ connections: z.array(DatabaseConnection) })), ...errors },
     },
     async (c) => {
-      const connections = await listDatabaseConnections(db, c.get("user").id, c.req.valid("param").orgId);
-      return c.json({ connections }, 200);
+      const { orgId } = c.req.valid("param");
+      const userId = c.get("user").id;
+      return cache.respond(
+        c,
+        `${orgId}:${userId}:databases`,
+        async () => ({ connections: await listDatabaseConnections(db, userId, orgId) }),
+        { ttlMs: 15_000 },
+      );
     },
   );
 
@@ -137,11 +152,9 @@ export function databaseRoutes(deps: AppDeps) {
       responses: { 201: json(z.object({ connection: DatabaseConnection }), "Connected"), ...testFailed, ...errors },
     },
     async (c) => {
-      const r = await createDatabaseConnection(
-        dbDeps,
-        c.get("user").id,
-        c.req.valid("param").orgId,
-        c.req.valid("json"),
+      const { orgId } = c.req.valid("param");
+      const r = await mutate(orgId, () =>
+        createDatabaseConnection(dbDeps, c.get("user").id, orgId, c.req.valid("json")),
       );
       if (!r.ok) return c.json({ error: r.error }, 422);
       return c.json({ connection: r.connection }, 201);
@@ -161,7 +174,9 @@ export function databaseRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, connectionId } = c.req.valid("param");
-      const r = await updateDatabaseConnection(dbDeps, c.get("user").id, orgId, connectionId, c.req.valid("json"));
+      const r = await mutate(orgId, () =>
+        updateDatabaseConnection(dbDeps, c.get("user").id, orgId, connectionId, c.req.valid("json")),
+      );
       if (!r.ok) return c.json({ error: r.error }, 422);
       return c.json({ connection: r.connection }, 200);
     },
@@ -176,7 +191,7 @@ export function databaseRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, connectionId } = c.req.valid("param");
-      await revokeDatabaseConnection(dbDeps, c.get("user").id, orgId, connectionId);
+      await mutate(orgId, () => revokeDatabaseConnection(dbDeps, c.get("user").id, orgId, connectionId));
       return c.body(null, 204);
     },
   );
@@ -192,8 +207,13 @@ export function databaseRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId, connectionId } = c.req.valid("param");
       const { database } = c.req.valid("query");
-      const tables = await listDatabaseTables(dbDeps, c.get("user").id, orgId, connectionId, database);
-      return c.json({ tables }, 200);
+      const userId = c.get("user").id;
+      return cache.respond(
+        c,
+        `${orgId}:${userId}:tables:${connectionId}:${database ?? ""}`,
+        async () => ({ tables: await listDatabaseTables(dbDeps, userId, orgId, connectionId, database) }),
+        { ttlMs: 60_000 },
+      );
     },
   );
 
@@ -241,7 +261,9 @@ export function databaseRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, agentId, connectionId } = c.req.valid("param");
-      const r = await setAgentDatabase(db, c.get("user").id, orgId, agentId, connectionId, c.req.valid("json"));
+      const r = await mutate(orgId, () =>
+        setAgentDatabase(db, c.get("user").id, orgId, agentId, connectionId, c.req.valid("json")),
+      );
       return c.json(r, 200);
     },
   );

@@ -57,6 +57,7 @@ import {
   transferMission,
 } from "@dougbot/engine";
 import { createRoute, z } from "@hono/zod-openapi";
+import { createJsonRouteCache, invalidateAfter } from "../../http/w19-route-cache";
 import {
   type AppDeps,
   aiCheckOf,
@@ -390,7 +391,7 @@ export function missionRoutes(deps: AppDeps) {
   const app = createAppRouter(deps);
   const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
-  const missions = (): MissionDeps => ({
+  const missionDeps: MissionDeps = {
     db,
     pubsub: adapters.pubsub,
     hub: deps.extras?.sandbox?.machines?.hub ?? null,
@@ -399,7 +400,15 @@ export function missionRoutes(deps: AppDeps) {
     publicUrl: config.PUBLIC_URL,
     judge: deps.extras?.context?.judge,
     gateway: aiCheckOf(deps)?.gateway,
+  };
+  const dev = devDeps(deps);
+  const cache = createJsonRouteCache({
+    ttlMs: 8_000,
+    maxEntries: 1024,
+    pubsub: adapters.pubsub,
+    invalidatedBy: { org: true, channel: true },
   });
+  const mutate = <T>(orgId: string, run: () => Promise<T>) => invalidateAfter(run, () => cache.invalidateOrg(orgId));
   const after = <T>(value: T) => {
     deps.wakeWorkers?.();
     return value;
@@ -436,7 +445,10 @@ export function missionRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId } = c.req.valid("param");
-      return c.json(await listMissions(missions(), c.get("user").id, orgId, c.req.valid("query")), 200);
+      const query = c.req.valid("query");
+      const userId = c.get("user").id;
+      const key = `${orgId}:${userId}:list:${query.status ?? ""}:${query.channelId ?? ""}:${query.agentId ?? ""}:${query.q ?? ""}:${query.limit ?? ""}`;
+      return cache.respond(c, key, () => listMissions(missionDeps, userId, orgId, query), { ttlMs: 5_000 });
     },
   );
 
@@ -450,7 +462,13 @@ export function missionRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId } = c.req.valid("param");
-      return c.json({ agents: await eligibleMissionAgents(missions(), c.get("user").id, orgId) }, 200);
+      const userId = c.get("user").id;
+      return cache.respond(
+        c,
+        `${orgId}:${userId}:eligible`,
+        async () => ({ agents: await eligibleMissionAgents(missionDeps, userId, orgId) }),
+        { ttlMs: 10_000 },
+      );
     },
   );
 
@@ -468,7 +486,13 @@ export function missionRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId } = c.req.valid("param");
       const { agentId, missionId } = c.req.valid("query");
-      return c.json(await getMissionAi(missions(), c.get("user").id, orgId, agentId, missionId), 200);
+      const userId = c.get("user").id;
+      return cache.respond(
+        c,
+        `${orgId}:${userId}:ai:${agentId}:${missionId ?? ""}`,
+        () => getMissionAi(missionDeps, userId, orgId, agentId, missionId),
+        { ttlMs: 10_000 },
+      );
     },
   );
 
@@ -518,15 +542,17 @@ export function missionRoutes(deps: AppDeps) {
       const { orgId } = c.req.valid("param");
       const { folder, repo, giveAccess, ...input } = c.req.valid("json");
       const userId = c.get("user").id;
-      const mission = await createMission(missions(), userId, orgId, {
-        ...input,
-        repoDir: folder,
-        ...(repo
-          ? { project: () => devProject(devDeps(deps), userId, orgId, { agentId: input.agentId, repo, giveAccess }) }
-          : folder && outsideOwnFolder(folder, input.agentId)
-            ? { project: () => devLocalProject(devDeps(deps), userId, orgId, { agentId: input.agentId, folder }) }
-            : {}),
-      });
+      const mission = await mutate(orgId, () =>
+        createMission(missionDeps, userId, orgId, {
+          ...input,
+          repoDir: folder,
+          ...(repo
+            ? { project: () => devProject(dev, userId, orgId, { agentId: input.agentId, repo, giveAccess }) }
+            : folder && outsideOwnFolder(folder, input.agentId)
+              ? { project: () => devLocalProject(dev, userId, orgId, { agentId: input.agentId, folder }) }
+              : {}),
+        }),
+      );
       return c.json(after(mission), 201);
     },
   );
@@ -540,7 +566,13 @@ export function missionRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, missionId } = c.req.valid("param");
-      return c.json(await getMission(missions(), c.get("user").id, orgId, missionId), 200);
+      const userId = c.get("user").id;
+      return cache.respond(
+        c,
+        `${orgId}:${userId}:mission:${missionId}`,
+        () => getMission(missionDeps, userId, orgId, missionId),
+        { ttlMs: 5_000 },
+      );
     },
   );
 
@@ -553,7 +585,13 @@ export function missionRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, threadId } = c.req.valid("param");
-      return c.json(await getMissionByThread(missions(), c.get("user").id, orgId, threadId), 200);
+      const userId = c.get("user").id;
+      return cache.respond(
+        c,
+        `${orgId}:${userId}:thread-mission:${threadId}`,
+        () => getMissionByThread(missionDeps, userId, orgId, threadId),
+        { ttlMs: 5_000 },
+      );
     },
   );
 
@@ -566,8 +604,16 @@ export function missionRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, threadId } = c.req.valid("param");
-      const rows = await listThreadMachineTasks(missions(), c.get("user").id, orgId, threadId);
-      return c.json({ tasks: rows.map(machineTaskView) }, 200);
+      const userId = c.get("user").id;
+      return cache.respond(
+        c,
+        `${orgId}:${userId}:thread-tasks:${threadId}`,
+        async () => {
+          const rows = await listThreadMachineTasks(missionDeps, userId, orgId, threadId);
+          return { tasks: rows.map(machineTaskView) };
+        },
+        { ttlMs: 5_000 },
+      );
     },
   );
 
@@ -595,7 +641,7 @@ export function missionRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, taskId } = c.req.valid("param");
-      return c.json(await getTaskOutput(missions(), c.get("user").id, orgId, taskId, c.req.valid("query")), 200);
+      return c.json(await getTaskOutput(missionDeps, c.get("user").id, orgId, taskId, c.req.valid("query")), 200);
     },
   );
 
@@ -617,7 +663,7 @@ export function missionRoutes(deps: AppDeps) {
       }),
       async (c) => {
         const { orgId, missionId } = c.req.valid("param");
-        return c.json(after(await run(missions(), c.get("user").id, orgId, missionId)), 200);
+        return c.json(after(await mutate(orgId, () => run(missionDeps, c.get("user").id, orgId, missionId))), 200);
       },
     );
   }
@@ -631,7 +677,10 @@ export function missionRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, missionId } = c.req.valid("param");
-      return c.json(after(await stopMission(missions(), c.get("user").id, orgId, missionId)), 200);
+      return c.json(
+        after(await mutate(orgId, () => stopMission(missionDeps, c.get("user").id, orgId, missionId))),
+        200,
+      );
     },
   );
 
@@ -658,7 +707,9 @@ export function missionRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId, missionId } = c.req.valid("param");
       return c.json(
-        after(await closeMission(missions(), c.get("user").id, orgId, missionId, c.req.valid("json"))),
+        after(
+          await mutate(orgId, () => closeMission(missionDeps, c.get("user").id, orgId, missionId, c.req.valid("json"))),
+        ),
         200,
       );
     },
@@ -674,7 +725,10 @@ export function missionRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, missionId } = c.req.valid("param");
-      return c.json(after(await retryMissionWorktree(missions(), c.get("user").id, orgId, missionId)), 200);
+      return c.json(
+        after(await mutate(orgId, () => retryMissionWorktree(missionDeps, c.get("user").id, orgId, missionId))),
+        200,
+      );
     },
   );
 
@@ -687,7 +741,9 @@ export function missionRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, missionId } = c.req.valid("param");
-      const out = await sendMissionMessage(missions(), c.get("user").id, orgId, missionId, c.req.valid("json").text);
+      const out = await mutate(orgId, () =>
+        sendMissionMessage(missionDeps, c.get("user").id, orgId, missionId, c.req.valid("json").text),
+      );
       return c.json(after(out), 200);
     },
   );
@@ -703,7 +759,7 @@ export function missionRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, missionId } = c.req.valid("param");
-      return c.json(await listParticipants(missions(), c.get("user").id, orgId, missionId), 200);
+      return c.json(await listParticipants(missionDeps, c.get("user").id, orgId, missionId), 200);
     },
   );
 
@@ -719,7 +775,10 @@ export function missionRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, missionId } = c.req.valid("param");
-      return c.json(await setParticipant(missions(), c.get("user").id, orgId, missionId, c.req.valid("json")), 200);
+      return c.json(
+        await mutate(orgId, () => setParticipant(missionDeps, c.get("user").id, orgId, missionId, c.req.valid("json"))),
+        200,
+      );
     },
   );
 
@@ -733,10 +792,12 @@ export function missionRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, missionId, userId } = c.req.valid("param");
-      const out = await setParticipant(missions(), c.get("user").id, orgId, missionId, {
-        userId,
-        role: c.req.valid("json").role,
-      });
+      const out = await mutate(orgId, () =>
+        setParticipant(missionDeps, c.get("user").id, orgId, missionId, {
+          userId,
+          role: c.req.valid("json").role,
+        }),
+      );
       return c.json(out, 200);
     },
   );
@@ -750,7 +811,7 @@ export function missionRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, missionId, userId } = c.req.valid("param");
-      await removeParticipant(missions(), c.get("user").id, orgId, missionId, userId);
+      await mutate(orgId, () => removeParticipant(missionDeps, c.get("user").id, orgId, missionId, userId));
       return c.body(null, 204);
     },
   );
@@ -764,7 +825,7 @@ export function missionRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, missionId } = c.req.valid("param");
-      return c.json({ requests: await listJoinRequests(missions(), c.get("user").id, orgId, missionId) }, 200);
+      return c.json({ requests: await listJoinRequests(missionDeps, c.get("user").id, orgId, missionId) }, 200);
     },
   );
 
@@ -778,7 +839,7 @@ export function missionRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, missionId } = c.req.valid("param");
-      return c.json(await requestToJoin(missions(), c.get("user").id, orgId, missionId), 200);
+      return c.json(await mutate(orgId, () => requestToJoin(missionDeps, c.get("user").id, orgId, missionId)), 200);
     },
   );
 
@@ -792,10 +853,12 @@ export function missionRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, missionId, userId } = c.req.valid("param");
-      const out = await decideJoinRequest(missions(), c.get("user").id, orgId, missionId, userId, {
-        outcome: "accepted",
-        role: c.req.valid("json").role,
-      });
+      const out = await mutate(orgId, () =>
+        decideJoinRequest(missionDeps, c.get("user").id, orgId, missionId, userId, {
+          outcome: "accepted",
+          role: c.req.valid("json").role,
+        }),
+      );
       return c.json(out, 200);
     },
   );
@@ -809,9 +872,11 @@ export function missionRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, missionId, userId } = c.req.valid("param");
-      const out = await decideJoinRequest(missions(), c.get("user").id, orgId, missionId, userId, {
-        outcome: "declined",
-      });
+      const out = await mutate(orgId, () =>
+        decideJoinRequest(missionDeps, c.get("user").id, orgId, missionId, userId, {
+          outcome: "declined",
+        }),
+      );
       return c.json(out, 200);
     },
   );
@@ -829,7 +894,12 @@ export function missionRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, missionId } = c.req.valid("param");
-      return c.json(await transferMission(missions(), c.get("user").id, orgId, missionId, c.req.valid("json")), 200);
+      return c.json(
+        await mutate(orgId, () =>
+          transferMission(missionDeps, c.get("user").id, orgId, missionId, c.req.valid("json")),
+        ),
+        200,
+      );
     },
   );
 
@@ -849,7 +919,12 @@ export function missionRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, missionId } = c.req.valid("param");
-      return c.json(await setMissionMachine(missions(), c.get("user").id, orgId, missionId, c.req.valid("json")), 200);
+      return c.json(
+        await mutate(orgId, () =>
+          setMissionMachine(missionDeps, c.get("user").id, orgId, missionId, c.req.valid("json")),
+        ),
+        200,
+      );
     },
   );
 
@@ -871,7 +946,9 @@ export function missionRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId, missionId } = c.req.valid("param");
       const { executor, ai } = c.req.valid("json");
-      const view = await setMissionExecutor(missions(), c.get("user").id, orgId, missionId, executor, ai as never);
+      const view = await mutate(orgId, () =>
+        setMissionExecutor(missionDeps, c.get("user").id, orgId, missionId, executor, ai as never),
+      );
       return c.json(after(view), 200);
     },
   );
@@ -887,7 +964,7 @@ export function missionRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, missionId } = c.req.valid("param");
-      return c.json({ decisions: await listDecisions(missions(), c.get("user").id, orgId, missionId) }, 200);
+      return c.json({ decisions: await listDecisions(missionDeps, c.get("user").id, orgId, missionId) }, 200);
     },
   );
 
@@ -900,7 +977,9 @@ export function missionRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, missionId } = c.req.valid("param");
-      const decisions = await approveProvisionalDecisions(missions(), c.get("user").id, orgId, missionId);
+      const decisions = await mutate(orgId, () =>
+        approveProvisionalDecisions(missionDeps, c.get("user").id, orgId, missionId),
+      );
       return c.json({ decisions }, 200);
     },
   );
@@ -939,7 +1018,7 @@ export function missionRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, missionId } = c.req.valid("param");
-      return c.json(await listMissionCommands(missions(), c.get("user").id, orgId, missionId), 200);
+      return c.json(await listMissionCommands(missionDeps, c.get("user").id, orgId, missionId), 200);
     },
   );
 
@@ -957,13 +1036,8 @@ export function missionRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, missionId, commandId } = c.req.valid("param");
-      const out = await decideCommand(
-        missions(),
-        c.get("user").id,
-        orgId,
-        missionId,
-        commandId,
-        c.req.valid("json").decision,
+      const out = await mutate(orgId, () =>
+        decideCommand(missionDeps, c.get("user").id, orgId, missionId, commandId, c.req.valid("json").decision),
       );
       return c.json(out, 200);
     },
@@ -998,7 +1072,9 @@ export function missionRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, missionId } = c.req.valid("param");
-      const out = await retryBlockedCommand(missions(), c.get("user").id, orgId, missionId, c.req.valid("json"));
+      const out = await mutate(orgId, () =>
+        retryBlockedCommand(missionDeps, c.get("user").id, orgId, missionId, c.req.valid("json")),
+      );
       return c.json(after(out), 200);
     },
   );
@@ -1013,12 +1089,8 @@ export function missionRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, missionId } = c.req.valid("param");
-      const out = await setCommandApproval(
-        missions(),
-        c.get("user").id,
-        orgId,
-        missionId,
-        c.req.valid("json").commandApproval,
+      const out = await mutate(orgId, () =>
+        setCommandApproval(missionDeps, c.get("user").id, orgId, missionId, c.req.valid("json").commandApproval),
       );
       return c.json(after(out), 200);
     },
@@ -1061,7 +1133,13 @@ export function missionRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, missionId } = c.req.valid("param");
-      return c.json(await getMissionSettings(missions(), c.get("user").id, orgId, missionId), 200);
+      const userId = c.get("user").id;
+      return cache.respond(
+        c,
+        `${orgId}:${userId}:settings:${missionId}`,
+        () => getMissionSettings(missionDeps, userId, orgId, missionId),
+        { ttlMs: 10_000 },
+      );
     },
   );
 
@@ -1075,7 +1153,7 @@ export function missionRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, missionId } = c.req.valid("param");
-      return c.json(await getMissionBrain(missions(), c.get("user").id, orgId, missionId), 200);
+      return c.json(await getMissionBrain(missionDeps, c.get("user").id, orgId, missionId), 200);
     },
   );
 
@@ -1097,7 +1175,12 @@ export function missionRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, missionId } = c.req.valid("param");
-      return c.json(await setMissionBrain(missions(), c.get("user").id, orgId, missionId, c.req.valid("json")), 200);
+      return c.json(
+        await mutate(orgId, () =>
+          setMissionBrain(missionDeps, c.get("user").id, orgId, missionId, c.req.valid("json")),
+        ),
+        200,
+      );
     },
   );
 
@@ -1111,7 +1194,10 @@ export function missionRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, missionId, ruleId } = c.req.valid("param");
-      return c.json(await removeCommandRule(missions(), c.get("user").id, orgId, missionId, ruleId), 200);
+      return c.json(
+        await mutate(orgId, () => removeCommandRule(missionDeps, c.get("user").id, orgId, missionId, ruleId)),
+        200,
+      );
     },
   );
 
@@ -1125,12 +1211,8 @@ export function missionRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, missionId } = c.req.valid("param");
-      const view = await setMissionResumeTasks(
-        missions(),
-        c.get("user").id,
-        orgId,
-        missionId,
-        c.req.valid("json").resumeTasks,
+      const view = await mutate(orgId, () =>
+        setMissionResumeTasks(missionDeps, c.get("user").id, orgId, missionId, c.req.valid("json").resumeTasks),
       );
       return c.json(view, 200);
     },
@@ -1149,12 +1231,8 @@ export function missionRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
-      const out = await setAgentMissionApproval(
-        missions(),
-        c.get("user").id,
-        orgId,
-        agentId,
-        c.req.valid("json").commandApproval,
+      const out = await mutate(orgId, () =>
+        setAgentMissionApproval(missionDeps, c.get("user").id, orgId, agentId, c.req.valid("json").commandApproval),
       );
       return c.json(out, 200);
     },
@@ -1170,13 +1248,8 @@ export function missionRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, missionId, decisionId } = c.req.valid("param");
-      const out = await chooseDecision(
-        missions(),
-        c.get("user").id,
-        orgId,
-        missionId,
-        decisionId,
-        c.req.valid("json").option,
+      const out = await mutate(orgId, () =>
+        chooseDecision(missionDeps, c.get("user").id, orgId, missionId, decisionId, c.req.valid("json").option),
       );
       return c.json(after(out), 200);
     },
@@ -1191,13 +1264,8 @@ export function missionRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, missionId, decisionId } = c.req.valid("param");
-      const out = await opineDecision(
-        missions(),
-        c.get("user").id,
-        orgId,
-        missionId,
-        decisionId,
-        c.req.valid("json").option,
+      const out = await mutate(orgId, () =>
+        opineDecision(missionDeps, c.get("user").id, orgId, missionId, decisionId, c.req.valid("json").option),
       );
       return c.json(out, 200);
     },
@@ -1212,7 +1280,7 @@ export function missionRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, missionId } = c.req.valid("param");
-      return c.json({ reviews: await listReviews(missions(), c.get("user").id, orgId, missionId) }, 200);
+      return c.json({ reviews: await listReviews(missionDeps, c.get("user").id, orgId, missionId) }, 200);
     },
   );
 
@@ -1240,7 +1308,9 @@ export function missionRoutes(deps: AppDeps) {
       async (c) => {
         const { orgId, missionId, reviewId } = c.req.valid("param");
         const { note } = c.req.valid("json") as { note?: string };
-        const out = await decideReview(missions(), c.get("user").id, orgId, missionId, reviewId, { outcome, note });
+        const out = await mutate(orgId, () =>
+          decideReview(missionDeps, c.get("user").id, orgId, missionId, reviewId, { outcome, note }),
+        );
         return c.json(after(out), 200);
       },
     );
@@ -1255,7 +1325,7 @@ export function missionRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, missionId } = c.req.valid("param");
-      return c.json(await listDeliveries(missions(), c.get("user").id, orgId, missionId), 200);
+      return c.json(await listDeliveries(missionDeps, c.get("user").id, orgId, missionId), 200);
     },
   );
 
@@ -1272,14 +1342,16 @@ export function missionRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, missionId, deliveryId, itemId } = c.req.valid("param");
-      const out = await checkDeliveryItem(
-        missions(),
-        c.get("user").id,
-        orgId,
-        missionId,
-        deliveryId,
-        itemId,
-        c.req.valid("json").checked,
+      const out = await mutate(orgId, () =>
+        checkDeliveryItem(
+          missionDeps,
+          c.get("user").id,
+          orgId,
+          missionId,
+          deliveryId,
+          itemId,
+          c.req.valid("json").checked,
+        ),
       );
       return c.json(out, 200);
     },
@@ -1294,7 +1366,9 @@ export function missionRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, missionId, deliveryId } = c.req.valid("param");
-      const out = await acceptDelivery(missions(), c.get("user").id, orgId, missionId, deliveryId, c.req.valid("json"));
+      const out = await mutate(orgId, () =>
+        acceptDelivery(missionDeps, c.get("user").id, orgId, missionId, deliveryId, c.req.valid("json")),
+      );
       return c.json(after(out), 200);
     },
   );
@@ -1308,13 +1382,8 @@ export function missionRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, missionId, deliveryId } = c.req.valid("param");
-      const out = await requestDeliveryChanges(
-        missions(),
-        c.get("user").id,
-        orgId,
-        missionId,
-        deliveryId,
-        c.req.valid("json"),
+      const out = await mutate(orgId, () =>
+        requestDeliveryChanges(missionDeps, c.get("user").id, orgId, missionId, deliveryId, c.req.valid("json")),
       );
       return c.json(after(out), 200);
     },
@@ -1343,7 +1412,9 @@ export function missionRoutes(deps: AppDeps) {
       }),
       async (c) => {
         const { orgId, missionId, messageId } = c.req.valid("param");
-        const out = await decideSuggestion(missions(), c.get("user").id, orgId, missionId, messageId, outcome);
+        const out = await mutate(orgId, () =>
+          decideSuggestion(missionDeps, c.get("user").id, orgId, missionId, messageId, outcome),
+        );
         return c.json(after(out), 200);
       },
     );
@@ -1376,7 +1447,13 @@ export function missionRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, missionId } = c.req.valid("param");
-      return c.json(await getMissionFiles(missions(), c.get("user").id, orgId, missionId), 200);
+      const userId = c.get("user").id;
+      return cache.respond(
+        c,
+        `${orgId}:${userId}:files:${missionId}`,
+        () => getMissionFiles(missionDeps, userId, orgId, missionId),
+        { ttlMs: 10_000 },
+      );
     },
   );
 
@@ -1402,7 +1479,7 @@ export function missionRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, missionId } = c.req.valid("param");
-      return c.json(await missionSummary(missions(), c.get("user").id, orgId, missionId), 200);
+      return c.json(await missionSummary(missionDeps, c.get("user").id, orgId, missionId), 200);
     },
   );
 
@@ -1425,7 +1502,13 @@ export function missionRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, missionId } = c.req.valid("param");
-      return c.json(await getMissionPlan(missions(), c.get("user").id, orgId, missionId), 200);
+      const userId = c.get("user").id;
+      return cache.respond(
+        c,
+        `${orgId}:${userId}:plan:${missionId}`,
+        () => getMissionPlan(missionDeps, userId, orgId, missionId),
+        { ttlMs: 8_000 },
+      );
     },
   );
 

@@ -11,7 +11,9 @@ import {
   operatorUsage,
 } from "@dougbot/engine";
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
+import { compressJson } from "../http/compress";
 import { apiError, errorResponse } from "../http/errors";
+import { respondWithWeakEtag } from "../http/w19-route-cache";
 import { iso, json } from "../routes/app/context";
 import type { OperatorDeps } from "./app";
 import { Next, paging, word } from "./lookups";
@@ -147,6 +149,7 @@ export function registerOperatorJobs(api: OpenAPIHono, { db }: OperatorDeps) {
       method: "get",
       path: "/jobs",
       tags,
+      middleware: [compressJson] as const,
       summary: "The job queue, newest first; or how many jobs of each kind are in each state",
       description:
         "Every workspace's jobs and the ones of none. A job is its kind, its state, its attempts and its last error, never its payload.",
@@ -168,7 +171,7 @@ export function registerOperatorJobs(api: OpenAPIHono, { db }: OperatorDeps) {
         );
       }
       const page = await operatorJobs(db, { ...filters, limit, cursor });
-      return c.json({ jobs: page.jobs.map(jobJson), next: page.next }, 200);
+      return respondWithWeakEtag(c, { jobs: page.jobs.map(jobJson), next: page.next });
     },
   );
 
@@ -177,6 +180,7 @@ export function registerOperatorJobs(api: OpenAPIHono, { db }: OperatorDeps) {
       method: "get",
       path: "/email-jobs",
       tags,
+      middleware: [compressJson] as const,
       summary: "The emails queued to one address, newest first: which template, its state and its attempts",
       description:
         "The address is compared inside the server with the ones each `email.send` job is to, and never returned; nor is a subject, a body, a link or a code. An email is sent once its job is `done` (`completedAt`). A finished job keeps its addresses for 30 days and is not found after that; the job of a code to type in is deleted once it is sent or given up.",
@@ -186,7 +190,7 @@ export function registerOperatorJobs(api: OpenAPIHono, { db }: OperatorDeps) {
     async (c) => {
       const page = await operatorEmailJobs(db, c.req.valid("query"));
       const jobs = page.jobs.map(({ template, errorCode, ...job }) => ({ ...jobJson(job), template, errorCode }));
-      return c.json({ jobs, next: page.next }, 200);
+      return respondWithWeakEtag(c, { jobs, next: page.next });
     },
   );
 
@@ -195,6 +199,7 @@ export function registerOperatorJobs(api: OpenAPIHono, { db }: OperatorDeps) {
       method: "get",
       path: "/usage",
       tags,
+      middleware: [compressJson] as const,
       summary: "What model calls spent: tokens, cache and cost, in all and by group",
       description:
         "Of the whole instance, a workspace, an agent or one run. 404 when the workspace, agent or run doesn't exist, or isn't in the workspace or of the agent given with it.",

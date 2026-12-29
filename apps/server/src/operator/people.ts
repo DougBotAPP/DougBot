@@ -6,7 +6,9 @@ import {
   operatorNotifications,
 } from "@dougbot/engine";
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
+import { compressJson } from "../http/compress";
 import { apiError, errorResponse } from "../http/errors";
+import { respondWithWeakEtag } from "../http/w19-route-cache";
 import { iso, json, OrgParams } from "../routes/app/context";
 import type { OperatorDeps } from "./app";
 import { dated } from "./jobs";
@@ -111,6 +113,7 @@ export function registerOperatorPeople(api: OpenAPIHono, { db }: OperatorDeps) {
       method: "get",
       path: "/orgs/{orgId}/notifications",
       tags,
+      middleware: [compressJson] as const,
       summary: "One person's notifications in a workspace, newest first, and the pushes that carried them",
       description:
         "What kind each is, whether it was read, done or snoozed, who caused it and the ids it points at. Never its words, nor a title. 404 when the workspace or the account doesn't exist.",
@@ -120,26 +123,23 @@ export function registerOperatorPeople(api: OpenAPIHono, { db }: OperatorDeps) {
     async (c) => {
       const page = await operatorNotifications(db, c.req.valid("param").orgId, dated(c.req.valid("query")));
       if (!page) return apiError(c, 404, "not_found", "No such workspace or account");
-      return c.json(
-        {
-          notifications: page.notifications.map((n) => ({
-            ...n,
-            readAt: iso(n.readAt),
-            doneAt: iso(n.doneAt),
-            snoozedUntil: iso(n.snoozedUntil),
-            createdAt: n.createdAt.toISOString(),
-            updatedAt: n.updatedAt.toISOString(),
-            push: n.push.map(jobJson),
-          })),
-          devices: page.devices.map((d) => ({
-            ...d,
-            createdAt: d.createdAt.toISOString(),
-            lastSeenAt: d.lastSeenAt.toISOString(),
-          })),
-          next: page.next,
-        },
-        200,
-      );
+      return respondWithWeakEtag(c, {
+        notifications: page.notifications.map((n) => ({
+          ...n,
+          readAt: iso(n.readAt),
+          doneAt: iso(n.doneAt),
+          snoozedUntil: iso(n.snoozedUntil),
+          createdAt: n.createdAt.toISOString(),
+          updatedAt: n.updatedAt.toISOString(),
+          push: n.push.map(jobJson),
+        })),
+        devices: page.devices.map((d) => ({
+          ...d,
+          createdAt: d.createdAt.toISOString(),
+          lastSeenAt: d.lastSeenAt.toISOString(),
+        })),
+        next: page.next,
+      });
     },
   );
 
@@ -148,6 +148,7 @@ export function registerOperatorPeople(api: OpenAPIHono, { db }: OperatorDeps) {
       method: "get",
       path: "/orgs/{orgId}/access",
       tags,
+      middleware: [compressJson] as const,
       summary: "Whether a person reaches an agent, a channel, a task, a file or a computer, and the rule that decides",
       description:
         "As things are now, by the checks the apps themselves go through. 404 when the account doesn't exist, or the workspace has nothing of that kind by that id.",

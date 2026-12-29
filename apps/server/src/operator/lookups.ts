@@ -14,7 +14,9 @@ import {
   operatorResolve,
 } from "@dougbot/engine";
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
+import { compressJson } from "../http/compress";
 import { apiError, errorResponse } from "../http/errors";
+import { respondWithWeakEtag } from "../http/w19-route-cache";
 import { iso, json, OrgParams } from "../routes/app/context";
 import type { OperatorDeps } from "./app";
 import { Role } from "./orgs";
@@ -339,6 +341,7 @@ export function registerOperatorLookups(api: OpenAPIHono, { db }: OperatorDeps) 
       method: "get",
       path: "/users",
       tags,
+      middleware: [compressJson] as const,
       summary: "Find accounts by their address, or by part of an address or of a name, newest first",
       description: "`email` or `q` is required; with both, an account matches both.",
       request: { query: UserQuery },
@@ -355,7 +358,7 @@ export function registerOperatorLookups(api: OpenAPIHono, { db }: OperatorDeps) 
         deletionDueAt: iso(u.deletionDueAt),
         lastSignInAt: iso(u.lastSignInAt),
       }));
-      return c.json({ users: found, next: page.next }, 200);
+      return respondWithWeakEtag(c, { users: found, next: page.next });
     },
   );
 
@@ -364,6 +367,7 @@ export function registerOperatorLookups(api: OpenAPIHono, { db }: OperatorDeps) 
       method: "get",
       path: "/resolve",
       tags,
+      middleware: [compressJson] as const,
       summary: "What a link, a handle, a channel, a task's number or an id names, and its ids",
       description:
         "For what a report quotes: answers what each thing is and where it lives, so the other reads can be called with ids. A reference that reads as none of the forms is a 400.",
@@ -381,6 +385,7 @@ export function registerOperatorLookups(api: OpenAPIHono, { db }: OperatorDeps) 
       method: "get",
       path: "/orgs/{orgId}/members",
       tags,
+      middleware: [compressJson] as const,
       summary: "A workspace's people: its members, its invitations not accepted and its join requests",
       request: { params: OrgParams, query: z.object(paging) },
       responses: { 200: json(Members), ...errors },
@@ -388,31 +393,28 @@ export function registerOperatorLookups(api: OpenAPIHono, { db }: OperatorDeps) 
     async (c) => {
       const found = await operatorMembers(db, c.req.valid("param").orgId, c.req.valid("query"));
       if (!found) return apiError(c, 404, "not_found", "No workspace with this id");
-      return c.json(
-        {
-          members: found.members.map((m) => ({
-            ...m,
-            joinedAt: m.joinedAt.toISOString(),
-            lastSeenAt: iso(m.lastSeenAt),
-            blockedAt: iso(m.blockedAt),
-            deletionDueAt: iso(m.deletionDueAt),
-          })),
-          next: found.next,
-          invitations: found.invitations.map((i) => ({
-            ...i,
-            createdAt: i.createdAt.toISOString(),
-            expiresAt: i.expiresAt.toISOString(),
-          })),
-          joinRequests: found.joinRequests.map((r) => ({
-            ...r,
-            verifiedAt: iso(r.verifiedAt),
-            createdAt: r.createdAt.toISOString(),
-            expiresAt: r.expiresAt.toISOString(),
-            decidedAt: iso(r.decidedAt),
-          })),
-        },
-        200,
-      );
+      return respondWithWeakEtag(c, {
+        members: found.members.map((m) => ({
+          ...m,
+          joinedAt: m.joinedAt.toISOString(),
+          lastSeenAt: iso(m.lastSeenAt),
+          blockedAt: iso(m.blockedAt),
+          deletionDueAt: iso(m.deletionDueAt),
+        })),
+        next: found.next,
+        invitations: found.invitations.map((i) => ({
+          ...i,
+          createdAt: i.createdAt.toISOString(),
+          expiresAt: i.expiresAt.toISOString(),
+        })),
+        joinRequests: found.joinRequests.map((r) => ({
+          ...r,
+          verifiedAt: iso(r.verifiedAt),
+          createdAt: r.createdAt.toISOString(),
+          expiresAt: r.expiresAt.toISOString(),
+          decidedAt: iso(r.decidedAt),
+        })),
+      });
     },
   );
 
@@ -421,6 +423,7 @@ export function registerOperatorLookups(api: OpenAPIHono, { db }: OperatorDeps) 
       method: "get",
       path: "/orgs/{orgId}/channels",
       tags,
+      middleware: [compressJson] as const,
       summary: "A workspace's channels and conversations with how many are in each, newest first",
       request: { params: OrgParams, query: ChannelQuery },
       responses: { 200: json(ChannelPage), ...errors },
@@ -434,7 +437,7 @@ export function registerOperatorLookups(api: OpenAPIHono, { db }: OperatorDeps) 
         archivedAt: iso(ch.archivedAt),
         deletedAt: iso(ch.deletedAt),
       }));
-      return c.json({ channels: listed, next: page.next }, 200);
+      return respondWithWeakEtag(c, { channels: listed, next: page.next });
     },
   );
 
@@ -443,6 +446,7 @@ export function registerOperatorLookups(api: OpenAPIHono, { db }: OperatorDeps) 
       method: "get",
       path: "/orgs/{orgId}/agents",
       tags,
+      middleware: [compressJson] as const,
       summary: "A workspace's agents, archived and deleted ones too, newest first",
       request: { params: OrgParams, query: z.object(paging) },
       responses: { 200: json(AgentPage), ...errors },
@@ -450,7 +454,7 @@ export function registerOperatorLookups(api: OpenAPIHono, { db }: OperatorDeps) 
     async (c) => {
       const page = await operatorAgents(db, c.req.valid("param").orgId, c.req.valid("query"));
       if (!page) return apiError(c, 404, "not_found", "No workspace with this id");
-      return c.json({ agents: page.agents.map(agentJson), next: page.next }, 200);
+      return respondWithWeakEtag(c, { agents: page.agents.map(agentJson), next: page.next });
     },
   );
 
@@ -459,6 +463,7 @@ export function registerOperatorLookups(api: OpenAPIHono, { db }: OperatorDeps) 
       method: "get",
       path: "/agents/{agentId}",
       tags,
+      middleware: [compressJson] as const,
       summary: "One agent: who thinks for it, its computer, its channels, and how much it has",
       description: "Never its instructions, nor the text of a skill, a routine or a memory.",
       request: { params: AgentParams },

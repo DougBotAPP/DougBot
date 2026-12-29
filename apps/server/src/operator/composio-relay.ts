@@ -5,7 +5,9 @@ import {
   setRelayInstallationBlocked,
 } from "@dougbot/engine";
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
+import { compressJson } from "../http/compress";
 import { errorResponse } from "../http/errors";
+import { respondWithWeakEtag } from "../http/w19-route-cache";
 import { body, json } from "../routes/app/context";
 import type { OperatorDeps } from "./app";
 
@@ -53,6 +55,7 @@ export function registerOperatorComposioRelay(api: OpenAPIHono, deps: OperatorDe
       method: "get",
       path: "/composio-relay/installations",
       tags,
+      middleware: [compressJson] as const,
       summary: "Installations using DougBot's connector relay, with their Composio use",
       description:
         "Most recently seen first. Their use per toolkit over `[from, to]` (UTC days): tool runs, failed ones, accounts made and events forwarded, which DougBot's Composio project pays. Empty on a server that doesn't run the relay.",
@@ -75,7 +78,7 @@ export function registerOperatorComposioRelay(api: OpenAPIHono, deps: OperatorDe
     async (c) => {
       const query = c.req.valid("query");
       analyticsRange(query.from, query.to);
-      return c.json({ installations: await listRelayInstallations(db, query) }, 200);
+      return respondWithWeakEtag(c, { installations: await listRelayInstallations(db, query) });
     },
   );
 

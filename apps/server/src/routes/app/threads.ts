@@ -20,6 +20,7 @@ import {
   updateThread,
 } from "@dougbot/engine";
 import { createRoute, z } from "@hono/zod-openapi";
+import { createJsonRouteCache, invalidateAfter } from "../../http/w19-route-cache";
 import {
   type AppDeps,
   body,
@@ -165,7 +166,15 @@ export function threadRoutes(deps: AppDeps) {
   const app = createAppRouter(deps);
   const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
-  const threads = (): ThreadDeps => ({ db, pubsub: adapters.pubsub });
+  const threadDeps: ThreadDeps = { db, pubsub: adapters.pubsub };
+  const cache = createJsonRouteCache({
+    ttlMs: 10_000,
+    maxEntries: 1024,
+    etag: false,
+    pubsub: adapters.pubsub,
+    invalidatedBy: { org: true, channel: true, user: true },
+  });
+  const mutate = <T>(orgId: string, run: () => Promise<T>) => invalidateAfter(run, () => cache.invalidateOrg(orgId));
 
   endpoints.get(
     "/organizations/{orgId}/threads",
@@ -176,8 +185,10 @@ export function threadRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId } = c.req.valid("param");
-      const list = await listThreads(db, c.get("user").id, { orgId, ...c.req.valid("query") });
-      return c.json(list, 200);
+      const query = c.req.valid("query");
+      const userId = c.get("user").id;
+      const key = `${orgId}:${userId}:threads:${query.tab ?? ""}:${query.channelId ?? ""}:${query.agentId ?? ""}:${query.needsYou ?? ""}:${query.mine ?? ""}:${query.q ?? ""}:${query.cursor ?? ""}:${query.limit ?? ""}`;
+      return cache.respond(c, key, () => listThreads(db, userId, { orgId, ...query }));
     },
   );
 
@@ -190,9 +201,15 @@ export function threadRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, channelId } = c.req.valid("param");
-      const readThrough = new Date().toISOString();
-      const list = await listThreads(db, c.get("user").id, { orgId, channelId, ...c.req.valid("query") });
-      return c.json({ ...list, readThrough }, 200);
+      const query = c.req.valid("query");
+      const userId = c.get("user").id;
+      const key = `${orgId}:${userId}:ch-threads:${channelId}:${query.tab ?? ""}:${query.agentId ?? ""}:${query.needsYou ?? ""}:${query.mine ?? ""}:${query.unreadOnly ?? ""}:${query.q ?? ""}:${query.cursor ?? ""}:${query.limit ?? ""}`;
+      return cache.respond(c, key, async () => {
+        // Capture readThrough before the DB read so it never advances past the returned snapshot.
+        const readThrough = new Date().toISOString();
+        const list = await listThreads(db, userId, { orgId, channelId, ...query });
+        return { ...list, readThrough };
+      });
     },
   );
 
@@ -208,7 +225,9 @@ export function threadRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, channelId } = c.req.valid("param");
-      await markChannelThreadsRead(threads(), c.get("user").id, orgId, channelId, c.req.valid("json"));
+      await mutate(orgId, () =>
+        markChannelThreadsRead(threadDeps, c.get("user").id, orgId, channelId, c.req.valid("json")),
+      );
       return c.body(null, 204);
     },
   );
@@ -239,7 +258,9 @@ export function threadRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId } = c.req.valid("param");
-      const thread = await createThreadFromRange(threads(), c.get("user").id, { orgId, ...c.req.valid("json") });
+      const thread = await mutate(orgId, () =>
+        createThreadFromRange(threadDeps, c.get("user").id, { orgId, ...c.req.valid("json") }),
+      );
       return c.json(thread, 201);
     },
   );
@@ -276,7 +297,10 @@ export function threadRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, threadId } = c.req.valid("param");
-      return c.json(await updateThread(threads(), c.get("user").id, orgId, threadId, c.req.valid("json")), 200);
+      return c.json(
+        await mutate(orgId, () => updateThread(threadDeps, c.get("user").id, orgId, threadId, c.req.valid("json"))),
+        200,
+      );
     },
   );
 
@@ -289,7 +313,7 @@ export function threadRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, threadId } = c.req.valid("param");
-      await deleteThread(threads(), c.get("user").id, orgId, threadId);
+      await mutate(orgId, () => deleteThread(threadDeps, c.get("user").id, orgId, threadId));
       return c.body(null, 204);
     },
   );
@@ -315,7 +339,7 @@ export function threadRoutes(deps: AppDeps) {
       }),
       async (c) => {
         const { orgId, threadId } = c.req.valid("param");
-        return c.json(await run(threads(), c.get("user").id, orgId, threadId), 200);
+        return c.json(await mutate(orgId, () => run(threadDeps, c.get("user").id, orgId, threadId)), 200);
       },
     );
   }
@@ -330,7 +354,7 @@ export function threadRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, threadId } = c.req.valid("param");
-      await markThreadRead(threads(), c.get("user").id, orgId, threadId);
+      await mutate(orgId, () => markThreadRead(threadDeps, c.get("user").id, orgId, threadId));
       return c.body(null, 204);
     },
   );
@@ -369,7 +393,10 @@ export function threadRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId } = c.req.valid("param");
-      return c.json({ tasks: await unreadTaskConversations(db, c.get("user").id, orgId) }, 200);
+      const userId = c.get("user").id;
+      return cache.respond(c, `${orgId}:${userId}:unread-tasks`, async () => ({
+        tasks: await unreadTaskConversations(db, userId, orgId),
+      }));
     },
   );
 
@@ -387,7 +414,10 @@ export function threadRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId } = c.req.valid("param");
-      return c.json({ files: await unreadFileConversations(db, c.get("user").id, orgId) }, 200);
+      const userId = c.get("user").id;
+      return cache.respond(c, `${orgId}:${userId}:unread-files`, async () => ({
+        files: await unreadFileConversations(db, userId, orgId),
+      }));
     },
   );
 
@@ -411,7 +441,10 @@ export function threadRoutes(deps: AppDeps) {
       }),
       async (c) => {
         const { orgId, threadId } = c.req.valid("param");
-        return c.json(await setThreadFollow(threads(), c.get("user").id, orgId, threadId, following), 200);
+        return c.json(
+          await mutate(orgId, () => setThreadFollow(threadDeps, c.get("user").id, orgId, threadId, following)),
+          200,
+        );
       },
     );
   }

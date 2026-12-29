@@ -7,7 +7,9 @@ import {
   revokeBugInvite,
 } from "@dougbot/engine";
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
+import { compressJson } from "../http/compress";
 import { apiError, errorResponse } from "../http/errors";
+import { createJsonRouteCache, invalidateAfter } from "../http/w19-route-cache";
 import { body, json } from "../routes/app/context";
 import type { OperatorDeps } from "./app";
 
@@ -49,12 +51,19 @@ export function registerOperatorBugInvites(api: OpenAPIHono, deps: OperatorDeps)
   const desk = () => bugReportDesk(config);
   const noDesk = (c: Parameters<typeof apiError>[0]) =>
     apiError(c, 404, "bug_report.no_desk", "This server takes no bug reports");
+  const cache = createJsonRouteCache({
+    ttlMs: 30_000,
+    maxEntries: 32,
+    pubsub: deps.pubsub,
+    invalidatedBy: { org: true },
+  });
 
   api.openapi(
     createRoute({
       method: "get",
       path: "/bug-invites",
       tags,
+      middleware: [compressJson] as const,
       summary: "Partner developers' invitations to report bugs, newest first",
       description:
         "Each with its state, who came in through it, when they last opened the page and their pull requests (opened, merged, in production), read from GitHub.",
@@ -63,7 +72,10 @@ export function registerOperatorBugInvites(api: OpenAPIHono, deps: OperatorDeps)
     async (c) => {
       const found = desk();
       if (!found) return noDesk(c);
-      return c.json({ invites: await listBugInvites({ db }, found, config.DOUG_COMMIT || null) }, 200);
+      const commit = config.DOUG_COMMIT || null;
+      return cache.respond(c, `${found.orgId}:bug-invites:${commit ?? ""}`, async () => ({
+        invites: await listBugInvites({ db }, found, commit),
+      }));
     },
   );
 
@@ -72,6 +84,7 @@ export function registerOperatorBugInvites(api: OpenAPIHono, deps: OperatorDeps)
       method: "get",
       path: "/bug-pulls",
       tags,
+      middleware: [compressJson] as const,
       summary: "Every pull request the bug reports' agent opened, newest first",
       description:
         "Read from each person's conversation with the agent (docs/adr/doug-0064-report-a-bug.md, addendum \"the owner's pull requests\"): the number, its state on GitHub, whether this server runs its merge, and whom it was for. No title: read it from GitHub.",
@@ -101,7 +114,10 @@ export function registerOperatorBugInvites(api: OpenAPIHono, deps: OperatorDeps)
       const found = desk();
       if (!found) return noDesk(c);
       const commit = config.DOUG_COMMIT || null;
-      return c.json({ commit, pulls: await listDeskPulls({ db }, found, commit) }, 200);
+      return cache.respond(c, `${found.orgId}:bug-pulls:${commit ?? ""}`, async () => ({
+        commit,
+        pulls: await listDeskPulls({ db }, found, commit),
+      }));
     },
   );
 
@@ -129,7 +145,10 @@ export function registerOperatorBugInvites(api: OpenAPIHono, deps: OperatorDeps)
       const found = desk();
       if (!found) return noDesk(c);
       const labels = c.req.valid("json").labels.map((l) => l?.trim() || null);
-      const made = await createBugInvites(db, found, labels);
+      const made = await invalidateAfter(
+        () => createBugInvites(db, found, labels),
+        () => cache.invalidateAll(),
+      );
       return c.json(
         { invites: made.map((m) => ({ id: m.id, label: m.label, url: bugInviteUrl(config.PUBLIC_URL, m.token) })) },
         200,
@@ -154,7 +173,10 @@ export function registerOperatorBugInvites(api: OpenAPIHono, deps: OperatorDeps)
     async (c) => {
       const found = desk();
       if (!found) return noDesk(c);
-      const result = await revokeBugInvite({ db, pubsub: deps.pubsub }, found, c.req.valid("param").inviteId);
+      const result = await invalidateAfter(
+        () => revokeBugInvite({ db, pubsub: deps.pubsub }, found, c.req.valid("param").inviteId),
+        () => cache.invalidateAll(),
+      );
       if (!result) return apiError(c, 404, "not_found", "No invitation with this id");
       return c.json(result, 200);
     },

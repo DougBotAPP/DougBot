@@ -1,5 +1,6 @@
 import { desc, eq, schema } from "@dougbot/db";
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
+import { compressJson } from "../http/compress";
 import { apiError, errorResponse } from "../http/errors";
 import { body, json } from "../routes/app/context";
 import { tunnelService } from "../routes/tunnel-relay/service";
@@ -23,12 +24,19 @@ export function registerOperatorTunnels(api: OpenAPIHono, { db, config }: Operat
       path: "/tunnel-relay/installations",
       tags: ["Operator"],
       summary: "Managed HTTPS addresses, newest registrations first",
+      middleware: [compressJson] as const,
       request: { query: z.object({ offset: z.coerce.number().int().min(0).default(0) }) },
       responses: { 200: json(z.object({ installations: z.array(view) })) },
     }),
     async (context) => {
       const rows = await db
-        .select()
+        .select({
+          id: installations.id,
+          tunnelId: installations.tunnelId,
+          suspendedAt: installations.suspendedAt,
+          deleting: installations.deleting,
+          lastConnectedAt: installations.lastConnectedAt,
+        })
         .from(installations)
         .orderBy(desc(installations.createdAt))
         .limit(100)
@@ -67,7 +75,7 @@ export function registerOperatorTunnels(api: OpenAPIHono, { db, config }: Operat
         .update(installations)
         .set({ suspendedAt: suspended ? new Date() : null, ...(suspended ? { deleting: true } : {}) })
         .where(eq(installations.id, id))
-        .returning();
+        .returning({ deleting: installations.deleting });
       if (!row) return apiError(context, 404, "not_found", "No such installation");
       const cleanupPending =
         row.deleting &&

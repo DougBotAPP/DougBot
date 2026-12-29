@@ -9,6 +9,7 @@ import { CONTENT_KINDS, PIPELINE_ACTIONS, PIPELINE_STAGES } from "@dougbot/ui/bl
 import { z } from "@hono/zod-openapi";
 import type { Context } from "hono";
 import { apiError, errorResponse } from "../../http/errors";
+import { createSingleflight } from "../../http/w19-route-cache";
 import { BlockState } from "./artifacts";
 import { type AppDeps, body, createAppRouter, errors, json, requireSession, sessionRoutes } from "./context";
 import { PORTAL_SENDS_PER_PERSON } from "./portal";
@@ -221,8 +222,12 @@ const busy = errorResponse(
   "Another step of this block is running (`pipeline.busy`), the request was used for another step (`pipeline.conflict`), or the step was done but the block could not record it (`pipeline.state_save_failed`)",
 );
 
-/** Smaller copies of long videos sent to the client, made the way the portal's own send makes them. */
-const pipelineVideoCopies = createFfmpegVideoCopies();
+/** Smaller copies of long videos sent to the client, initialized lazily on first execution to avoid sync `findFfmpeg()` at cold import. */
+let pipelineVideoCopies: ReturnType<typeof createFfmpegVideoCopies> | undefined;
+function getPipelineVideoCopies() {
+  if (pipelineVideoCopies === undefined) pipelineVideoCopies = createFfmpegVideoCopies();
+  return pipelineVideoCopies;
+}
 const limited = errorResponse("Too many at once (`rate_limited`)");
 const unavailable = errorResponse("The approval portal isn't available right now (`portal.unavailable`)");
 
@@ -234,7 +239,7 @@ export function blockPipelineRoutes(deps: AppDeps) {
   const app = createAppRouter(deps);
   const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
-  const pipeline = (): ContentPipelineDeps => {
+  const pipeline = (withVideoCopies = false): ContentPipelineDeps => {
     const a = deps.extras?.artifacts;
     if (!a) throw new Error("artifacts are not configured on this server");
     return {
@@ -244,9 +249,10 @@ export function blockPipelineRoutes(deps: AppDeps) {
       portal: deps.adapters.approvalPortal ?? null,
       judge: deps.extras?.context?.judge,
       log: deps.log,
-      videoCopies: pipelineVideoCopies,
+      ...(withVideoCopies ? { videoCopies: getPipelineVideoCopies() } : {}),
     };
   };
+  const planFlight = createSingleflight<Awaited<ReturnType<typeof orchestrateBlockNextStep>>>();
   const tooFast = async (key: string, limit: number) =>
     !(await deps.adapters.rateLimiter.consume(key, { limit, windowMs: 10_000 })).allowed;
   /** The portal's own refusal as an answer, instead of a 500: its words when it said no, 502 when it didn't answer. */
@@ -280,8 +286,15 @@ export function blockPipelineRoutes(deps: AppDeps) {
       const { orgId, artifactId } = c.req.valid("param");
       const user = c.get("user");
       if (await tooFast(`block-pipeline-plan:${user.id}`, 60)) return apiError(c, 429, "rate_limited", "Slow down");
+      const input = c.req.valid("json");
       try {
-        return c.json(await orchestrateBlockNextStep(pipeline(), user.id, orgId, artifactId, c.req.valid("json")), 200);
+        const plan =
+          input.refresh === true
+            ? await orchestrateBlockNextStep(pipeline(), user.id, orgId, artifactId, input)
+            : await planFlight.run(`${orgId}:${user.id}:${artifactId}:${input.version ?? ""}`, () =>
+                orchestrateBlockNextStep(pipeline(), user.id, orgId, artifactId, input),
+              );
+        return c.json(plan, 200);
       } catch (error) {
         return refused(c, error);
       }
@@ -383,7 +396,7 @@ export function blockPipelineRoutes(deps: AppDeps) {
         return apiError(c, 429, "rate_limited", "Too many sends for approval, wait a minute");
       }
       try {
-        const done = await executeBlockPipeline(pipeline(), user.id, orgId, artifactId, input);
+        const done = await executeBlockPipeline(pipeline(true), user.id, orgId, artifactId, input);
         deps.wakeWorkers?.();
         return c.json(done, 200);
       } catch (error) {
