@@ -1,5 +1,6 @@
 import { and, desc, eq, inArray, ne, schema, sql } from "@dougbot/db";
 import { sha256 } from "./crypto";
+import { cachedDateTimeFormat } from "./intl-cache";
 import type { RoutineBrief } from "./routine-brief";
 import { redactCredentials } from "./tool-detail";
 import { canonicalJson } from "./tools/json-schema";
@@ -252,9 +253,12 @@ export function datesMove(at: Date, last: Date, prior: Date, timezone: string | 
   const gap = dayOf(at) - dayOf(last);
   if (gap <= 0 || dayOf(last) - dayOf(prior) !== gap) return false;
   const slots = [at, last, prior];
+  const timeZone = timezone ?? "UTC";
   try {
-    const part = (options: Intl.DateTimeFormatOptions) =>
-      slots.map((d) => new Intl.DateTimeFormat("en", { timeZone: timezone ?? "UTC", ...options }).format(d));
+    const part = (options: Intl.DateTimeFormatOptions) => {
+      const fmt = cachedDateTimeFormat("en", { timeZone, ...options });
+      return slots.map((d) => fmt.format(d));
+    };
     const weekend = part({ weekday: "short" }).map((d) => /Sat|Sun/.test(d));
     const clock = part({ timeZoneName: "longOffset" }).map((d) => d.split(", ").at(-1));
     return new Set(weekend).size === 1 && new Set(clock).size === 1;

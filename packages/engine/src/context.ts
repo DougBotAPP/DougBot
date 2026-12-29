@@ -70,6 +70,7 @@ import { reportView } from "./history/reports";
 import { tableLookup } from "./history/table-lookup";
 import { instinctBlock, instinctModeOf } from "./instinct";
 import { type AppAuthor, appAuthorOf } from "./integrations/author";
+import { cachedDateTimeFormat, isValidTimeZone } from "./intl-cache";
 import { issueWorkBrief, issueWorkOf } from "./issue-work";
 import { openTasksBrief } from "./issues";
 import { fileCommentLine } from "./live/comments";
@@ -2490,8 +2491,8 @@ function duration(minutes: number) {
 
 /** A time in a zone: "09:00" on the same local day as `now`, else "Tue, Oct 20, 09:00". */
 function clockTime(d: Date, zone: string, now: Date) {
-  const day = new Intl.DateTimeFormat("en-US", { timeZone: zone, weekday: "short", month: "short", day: "numeric" });
-  const time = new Intl.DateTimeFormat("en-US", {
+  const day = cachedDateTimeFormat("en-US", { timeZone: zone, weekday: "short", month: "short", day: "numeric" });
+  const time = cachedDateTimeFormat("en-US", {
     timeZone: zone,
     hour: "2-digit",
     minute: "2-digit",
@@ -2622,42 +2623,22 @@ async function loadZone(db: Database, orgId: string, userId: string | null) {
   return row?.mine ?? row?.org ?? "UTC";
 }
 
-const zoneFormatCache = new Map<string, { timeZone: string; day: Intl.DateTimeFormat; time: Intl.DateTimeFormat }>();
-const MAX_ZONE_FORMATS = 128;
-
 /** Cached `Intl.DateTimeFormat` pair for `zone`, falling back to UTC if invalid. */
 function zoneFormatters(zone: string) {
-  const hit = zoneFormatCache.get(zone);
-  if (hit) return hit;
-  let timeZone = zone;
-  let day: Intl.DateTimeFormat;
-  try {
-    day = new Intl.DateTimeFormat("en-US", {
-      timeZone,
-      weekday: "short",
-      year: "numeric",
-      month: "short",
-      day: "numeric",
-    });
-  } catch {
-    timeZone = "UTC";
-    day = new Intl.DateTimeFormat("en-US", {
-      timeZone,
-      weekday: "short",
-      year: "numeric",
-      month: "short",
-      day: "numeric",
-    });
-  }
-  const time = new Intl.DateTimeFormat("en-US", { timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
-  const entry = { timeZone, day, time };
-  if (zoneFormatCache.size >= MAX_ZONE_FORMATS) zoneFormatCache.clear();
-  zoneFormatCache.set(zone, entry);
-  return entry;
+  const timeZone = isValidTimeZone(zone) ? zone : "UTC";
+  const day = cachedDateTimeFormat("en-US", {
+    timeZone,
+    weekday: "short",
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+  });
+  const time = cachedDateTimeFormat("en-US", { timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  return { timeZone, day, time };
 }
 
 /** A zone the formatter knows, else "UTC". */
-const safeZone = (zone: string) => zoneFormatters(zone).timeZone;
+const safeZone = (zone: string) => (isValidTimeZone(zone) ? zone : "UTC");
 
 /** "# Now\nTue, Oct 21, 2026, 07:40 for Ana (America/Sao_Paulo); the previous message here was 14 h ago." */
 export function nowLine(zone: string, who: string | null, previousAt: Date | null, now = new Date()) {

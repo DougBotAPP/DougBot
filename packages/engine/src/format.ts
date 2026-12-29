@@ -1,5 +1,6 @@
 import { type AppLocale, localeInfo } from "@dougbot/i18n/locale";
 import { cutText, pgSafeText } from "@dougbot/tokens/text";
+import { cachedDateTimeFormat } from "./intl-cache";
 
 export { cutText, pgSafeText };
 
@@ -138,10 +139,8 @@ export function formatBytes(n: number) {
 export function dayAndTime(at: Date, timeZone: string, locale: AppLocale) {
   const tag = localeInfo(locale).intl;
   return {
-    day: new Intl.DateTimeFormat(tag, { timeZone, dateStyle: "long" }).format(at),
-    time: new Intl.DateTimeFormat(tag, { timeZone, hour: "numeric", minute: "2-digit", timeZoneName: "short" }).format(
-      at,
-    ),
+    day: cachedDateTimeFormat(tag, { timeZone, dateStyle: "long" }).format(at),
+    time: cachedDateTimeFormat(tag, { timeZone, hour: "numeric", minute: "2-digit", timeZoneName: "short" }).format(at),
   };
 }
 
