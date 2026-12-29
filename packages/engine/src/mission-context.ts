@@ -89,11 +89,17 @@ export const NOT_FOR_MISSION =
  * mission itself woke it (its inbox or one of its tasks ending, agent mode).
  */
 export async function runActsForMission(ctx: ToolContext, mission: RunMission): Promise<boolean> {
-  const trigger = await getMessage(ctx.db, ctx.orgId, ctx.triggerMessageId);
+  const [triggerRes, requesterRes] = await Promise.allSettled([
+    getMessage(ctx.db, ctx.orgId, ctx.triggerMessageId),
+    taskRequester(ctx),
+  ]);
+  if (triggerRes.status === "rejected") throw triggerRes.reason;
+  const trigger = triggerRes.value;
   if (trigger && trigger.authorAgentId === ctx.agentId && trigger.authorUserId === null) {
     const inbox = trigger.meta?.missionInbox as { missionId?: unknown } | undefined;
     const task = trigger.meta?.machineTask as { missionId?: unknown } | undefined;
     if (inbox?.missionId === mission.id || task?.missionId === mission.id) return true;
   }
-  return actsInMission(ctx.db, mission, await taskRequester(ctx));
+  if (requesterRes.status === "rejected") throw requesterRes.reason;
+  return actsInMission(ctx.db, mission, requesterRes.value);
 }

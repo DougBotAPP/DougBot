@@ -1700,29 +1700,39 @@ export async function recordLiveVoiceUsage(
   },
   at = new Date(),
 ) {
-  await db.insert(usageRecords).values({
-    orgId: input.orgId,
-    agentId: input.agentId,
-    kind: "agent",
-    credentialId: null,
-    provider: input.provider ?? "openai",
-    model: input.model,
-    requestedModel: input.model,
-    inputTokens: 0,
-    outputTokens: 0,
-    costNanoUsd: input.costNanoUsd,
-    personId: input.personId,
-    ...(input.billedTo ? { billedTo: input.billedTo } : {}),
-    createdAt: at,
-  });
+  const writes: Promise<unknown>[] = [
+    db
+      .insert(usageRecords)
+      .values({
+        orgId: input.orgId,
+        agentId: input.agentId,
+        kind: "agent",
+        credentialId: null,
+        provider: input.provider ?? "openai",
+        model: input.model,
+        requestedModel: input.model,
+        inputTokens: 0,
+        outputTokens: 0,
+        costNanoUsd: input.costNanoUsd,
+        personId: input.personId,
+        ...(input.billedTo ? { billedTo: input.billedTo } : {}),
+        createdAt: at,
+      })
+      // Cap totals aggregate `usage_records`, so evaluate caps only after this row is committed.
+      .then(() => recordUsageCapActivity(db, input.orgId, input.agentId, { now: at })),
+  ];
   if (input.agentId && input.costNanoUsd > 0) {
-    await db.execute(sql`insert into ${agentBudgetPeriods} (org_id, agent_id, period_start, spent_nano_usd, reserved_nano_usd, updated_at)
-      values (${input.orgId}::uuid, ${input.agentId}::uuid, ${periodOf(at)}::date, ${input.costNanoUsd}, 0, now())
-      on conflict (agent_id, period_start) do update set
-        spent_nano_usd = ${agentBudgetPeriods}.spent_nano_usd + excluded.spent_nano_usd, updated_at = now()`);
+    writes.push(
+      db.execute(sql`insert into ${agentBudgetPeriods} (org_id, agent_id, period_start, spent_nano_usd, reserved_nano_usd, updated_at)
+        values (${input.orgId}::uuid, ${input.agentId}::uuid, ${periodOf(at)}::date, ${input.costNanoUsd}, 0, now())
+        on conflict (agent_id, period_start) do update set
+          spent_nano_usd = ${agentBudgetPeriods}.spent_nano_usd + excluded.spent_nano_usd, updated_at = now()`),
+    );
   }
   if (input.personId) {
-    await addPersonSpend(db, { orgId: input.orgId, personId: input.personId, amountNanoUsd: input.costNanoUsd, at });
+    writes.push(
+      addPersonSpend(db, { orgId: input.orgId, personId: input.personId, amountNanoUsd: input.costNanoUsd, at }),
+    );
   }
-  await recordUsageCapActivity(db, input.orgId, input.agentId, { now: at });
+  await Promise.all(writes);
 }

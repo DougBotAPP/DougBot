@@ -505,7 +505,7 @@ export const MAILBOX_NOT_GIVEN_TEXT = `You can't read any of this workspace's ma
  * it may read. A named one that isn't connected is told where a
  * person connects it, one that is but isn't this agent's where a person lets it read it.
  */
-async function mailboxOf(ctx: ToolContext, raw: string) {
+async function mailboxOf(ctx: ToolContext, raw: string, requester?: string | null) {
   const { mailAccounts } = schema;
   const accounts = await ctx.db
     .select({
@@ -520,7 +520,7 @@ async function mailboxOf(ctx: ToolContext, raw: string) {
     );
   const readable: typeof accounts = [];
   // The right hand watches a mailbox only for who connected it (`watchesFor`), and names no one else's to who asks.
-  const creator = await requesterOf(ctx);
+  const creator = requester !== undefined ? requester : await requesterOf(ctx);
   for (const a of accounts) {
     if (
       (await hasScope(ctx.db, ctx.orgId, ctx.agentId, a.id, "mail:read")) &&
@@ -542,7 +542,11 @@ async function mailboxOf(ctx: ToolContext, raw: string) {
 }
 
 /** A tool's `trigger` (an email filter, a webhook or an event) as the routine's trigger. */
-async function triggerOf(ctx: ToolContext, raw: Record<string, unknown>): Promise<RoutineTriggerInput> {
+async function triggerOf(
+  ctx: ToolContext,
+  raw: Record<string, unknown>,
+  requester?: string | null,
+): Promise<RoutineTriggerInput> {
   if (raw.type === "webhook") {
     const methods = Array.isArray(raw.methods) ? raw.methods.filter((m): m is string => typeof m === "string") : [];
     return { type: "webhook", ...(methods.length > 0 ? { methods } : {}) };
@@ -551,7 +555,7 @@ async function triggerOf(ctx: ToolContext, raw: Record<string, unknown>): Promis
     const from = Array.isArray(raw.from) ? raw.from.filter((v): v is string => typeof v === "string") : [];
     return {
       type: "email",
-      accountId: await mailboxOf(ctx, str(raw.mailbox)),
+      accountId: await mailboxOf(ctx, str(raw.mailbox), requester),
       ...(str(raw.folder).trim() ? { folder: str(raw.folder).trim() } : {}),
       filter: {
         ...(from.length > 0 ? { from } : {}),
@@ -911,15 +915,36 @@ export function createScheduleToolSource(deps: Omit<RoutineDeps, "db">): ToolSou
       },
       async execute(input, ctx) {
         try {
-          const requester = await requesterOf(ctx);
-          if (!requester) return noRequester;
           const replaces = str(input.replaces);
-          if (!str(input.when).trim() && !replaces) return UNSAID_TIME;
-          const unsaid = str(input.when).trim() ? await unsaidTime(ctx, requester, input) : null;
-          if (unsaid) return unsaid;
-          const timezone = await routineTimezone(ctx.db, requester, ctx.orgId);
+          const whenInput = str(input.when).trim();
+          const handle = str(input.for).replace(/^@/, "").trim().toLowerCase();
+          const needCreateReads = !replaces && Boolean(whenInput);
+          const [requesterRes, convRes, memberRes] = await Promise.allSettled([
+            requesterOf(ctx),
+            needCreateReads ? conversationOf(ctx) : Promise.resolve(null),
+            needCreateReads && handle
+              ? ctx.db
+                  .select({ userId: schema.organizationMembers.userId })
+                  .from(schema.organizationMembers)
+                  .where(
+                    and(eq(schema.organizationMembers.orgId, ctx.orgId), eq(schema.organizationMembers.handle, handle)),
+                  )
+              : Promise.resolve(null),
+          ]);
+          if (requesterRes.status === "rejected") throw requesterRes.reason;
+          const requester = requesterRes.value;
+          if (!requester) return noRequester;
+          if (!whenInput && !replaces) return UNSAID_TIME;
+          const [unsaidRes, timezoneRes] = await Promise.allSettled([
+            whenInput ? unsaidTime(ctx, requester, input) : Promise.resolve(null),
+            routineTimezone(ctx.db, requester, ctx.orgId),
+          ]);
+          if (unsaidRes.status === "rejected") throw unsaidRes.reason;
+          if (unsaidRes.value) return unsaidRes.value;
+          if (timezoneRes.status === "rejected") throw timezoneRes.reason;
+          const timezone = timezoneRes.value;
           const reader = deps.context ? schedulesOf(deps.context) : null;
-          const when = str(input.when).trim()
+          const when = whenInput
             ? await parseWhen(reader, { orgId: ctx.orgId, text: str(input.when), timezone })
             : null;
           if (when && !when.ok) {
@@ -945,18 +970,14 @@ export function createScheduleToolSource(deps: Omit<RoutineDeps, "db">): ToolSou
           }
           if (!when?.ok) return UNSAID_TIME;
           let forUserId: string | undefined;
-          const handle = str(input.for).replace(/^@/, "").trim().toLowerCase();
           if (handle) {
-            const [member] = await ctx.db
-              .select({ userId: schema.organizationMembers.userId })
-              .from(schema.organizationMembers)
-              .where(
-                and(eq(schema.organizationMembers.orgId, ctx.orgId), eq(schema.organizationMembers.handle, handle)),
-              );
+            if (memberRes.status === "rejected") throw memberRes.reason;
+            const [member] = memberRes.value ?? [];
             if (!member) return { content: `No one is @${handle} here.`, isError: true };
             forUserId = member.userId;
           }
-          const conv = await conversationOf(ctx);
+          if (convRes.status === "rejected") throw convRes.reason;
+          const conv = convRes.value ?? (await conversationOf(ctx));
           const r = await createReminder(routineDeps(ctx), requester, ctx.orgId, {
             agentId: ctx.agentId,
             ...conv,
@@ -1187,10 +1208,13 @@ export function createScheduleToolSource(deps: Omit<RoutineDeps, "db">): ToolSou
       },
       async execute(input, ctx) {
         try {
-          const requester = await requesterOf(ctx);
+          const [requesterRes, relayedRes] = await Promise.allSettled([requesterOf(ctx), relayedRequest(ctx)]);
+          if (requesterRes.status === "rejected") throw requesterRes.reason;
+          const requester = requesterRes.value;
           if (!requester) return noRequester;
+          if (relayedRes.status === "rejected") throw relayedRes.reason;
           // A routine is standing work, run again and again (ADR 0250): never set up from words relayed in.
-          if (await relayedRequest(ctx)) return relayedRefusal();
+          if (relayedRes.value) return relayedRefusal();
           const hasSchedule = Boolean(str(input.schedule).trim());
           const rawTrigger = input.trigger as Record<string, unknown> | undefined;
           if ([hasSchedule, Boolean(rawTrigger), Boolean(input.goal)].filter(Boolean).length !== 1) {
@@ -1200,26 +1224,44 @@ export function createScheduleToolSource(deps: Omit<RoutineDeps, "db">): ToolSou
               isError: true,
             };
           }
-          const zone = input.goal ? await routineTimezone(ctx.db, requester, ctx.orgId) : null;
-          const lasting = zone
-            ? lastingGoalOf(input.goal, str(input.prompt), localDateTimeOf(new Date(), zone).slice(0, 10))
-            : null;
-          if (lasting && "error" in lasting) return { content: lasting.error, isError: true };
-          const prompt = lasting?.prompt ?? str(input.prompt);
-          const trigger: RoutineTriggerInput = lasting
-            ? lasting.trigger
-            : rawTrigger
-              ? await triggerOf(ctx, rawTrigger)
-              : { type: "schedule", phrase: str(input.schedule) };
-          const never = await neverFires(ctx, trigger, "Not created");
-          if (never) return never;
-          const performer = await performerOf(ctx, input.agent);
+          const channelName = str(input.channel).trim();
+          const resolveTrigger = async (): Promise<
+            { ok: true; prompt: string; trigger: RoutineTriggerInput } | { ok: false; out: ToolOutput }
+          > => {
+            const zone = input.goal ? await routineTimezone(ctx.db, requester, ctx.orgId) : null;
+            const lasting = zone
+              ? lastingGoalOf(input.goal, str(input.prompt), localDateTimeOf(new Date(), zone).slice(0, 10))
+              : null;
+            if (lasting && "error" in lasting) return { ok: false, out: { content: lasting.error, isError: true } };
+            const prompt = lasting?.prompt ?? str(input.prompt);
+            const trigger: RoutineTriggerInput = lasting
+              ? lasting.trigger
+              : rawTrigger
+                ? await triggerOf(ctx, rawTrigger, requester)
+                : { type: "schedule", phrase: str(input.schedule) };
+            const never = await neverFires(ctx, trigger, "Not created");
+            if (never) return { ok: false, out: never };
+            return { ok: true, prompt, trigger };
+          };
+          const [triggerRes, performerRes, channelRes, convRes] = await Promise.allSettled([
+            resolveTrigger(),
+            performerOf(ctx, input.agent),
+            channelName ? channelTarget(ctx, requester, channelName) : Promise.resolve(null),
+            !channelName ? conversationOf(ctx) : Promise.resolve(null),
+          ]);
+          if (triggerRes.status === "rejected") throw triggerRes.reason;
+          if (!triggerRes.value.ok) return triggerRes.value.out;
+          const { prompt, trigger } = triggerRes.value;
+          if (performerRes.status === "rejected") throw performerRes.reason;
+          const performer = performerRes.value;
           if ("content" in performer) return performer;
-          const channel = str(input.channel).trim() ? await channelTarget(ctx, requester, str(input.channel)) : null;
+          if (channelRes.status === "rejected") throw channelRes.reason;
+          const channel = channelRes.value;
+          if (convRes.status === "rejected") throw convRes.reason;
           const conv =
             channel && channel.target.channelId !== ctx.channelId
               ? { channelId: channel.target.channelId, threadId: null }
-              : await conversationOf(ctx);
+              : (convRes.value ?? (await conversationOf(ctx)));
           // Another agent that isn't in this conversation reports to the person directly.
           const direct = !channel && performer.handle && !(await inConversation(ctx, performer.id, conv.channelId));
           const existing = await sameRoutine(ctx, performer.id, conv, prompt, direct ? requester : null);
@@ -1250,27 +1292,36 @@ export function createScheduleToolSource(deps: Omit<RoutineDeps, "db">): ToolSou
           });
           if ("content" in routine) return routine;
           // Recorded right after (reading the schedule may call a model: no transaction held around it).
-          const row = await routineRow(ctx.db, ctx.orgId, routine.id);
-          if (row) {
-            await recordAgentActions(ctx.db, ctx, [
-              {
-                kind: "routine.created",
-                target: { type: "routine", id: routine.id, title: routine.name },
-                params: {
-                  name: routine.name,
-                  active: routine.active,
-                  access: routine.access,
-                  report: routine.report,
-                  ownActions: routine.ownActions,
-                  ...whenParams(routine.trigger),
-                },
-                after: routineSnapshot(row),
-              },
-            ]);
-          }
+          const [recordRes, summaryRes, ownActionsRes] = await Promise.allSettled([
+            (async () => {
+              const row = await routineRow(ctx.db, ctx.orgId, routine.id);
+              if (row) {
+                await recordAgentActions(ctx.db, ctx, [
+                  {
+                    kind: "routine.created",
+                    target: { type: "routine", id: routine.id, title: routine.name },
+                    params: {
+                      name: routine.name,
+                      active: routine.active,
+                      access: routine.access,
+                      report: routine.report,
+                      ownActions: routine.ownActions,
+                      ...whenParams(routine.trigger),
+                    },
+                    after: routineSnapshot(row),
+                  },
+                ]);
+              }
+            })(),
+            summaryOf(ctx, routine),
+            ownActionsText(ctx, routine),
+          ]);
+          if (recordRes.status === "rejected") throw recordRes.reason;
+          if (summaryRes.status === "rejected") throw summaryRes.reason;
+          if (ownActionsRes.status === "rejected") throw ownActionsRes.reason;
           const by = performer.handle ? ` on @${performer.handle} (it does the work itself, each run)` : "";
           return {
-            content: `Created routine ${routine.id}${by} ${await summaryOf(ctx, routine)}. Confirm it to the person.${await ownActionsText(ctx, routine)}${needsText(routine)}${
+            content: `Created routine ${routine.id}${by} ${summaryRes.value}. Confirm it to the person.${ownActionsRes.value}${needsText(routine)}${
               routine.trigger.type === "webhook" ? WEBHOOK_HINT : ""
             }`,
             data: { routine: { id: routine.id } },

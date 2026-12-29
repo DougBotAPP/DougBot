@@ -375,8 +375,6 @@ async function answeringRuns(db: Database, message: Message, card: NoAiCard | nu
   return card.reason === "plan_hold" && newest[0] ? started(newest[0].run.triggerMessageId) : newest;
 }
 
-type AnsweringRun = Awaited<ReturnType<typeof answeringRuns>>[number];
-
 const forbidden = () =>
   new ForbiddenError("Only who asked, the agent's owner or an admin can do this", "run.answer_forbidden");
 const stillMissing = () => new ConflictError("There is still no AI connected", "ai.still_missing");
@@ -405,11 +403,19 @@ async function didWork(db: Executor, runId: string) {
  * unique and the requester, authority, hop and budget checks are the normal ones. When another call got
  * there first, the run it started (null if none); `worked` when the run had done something, and stays.
  */
-async function restartFailedRun(deps: AnswerNowDeps, userId: string, failed: AgentRun) {
-  const trigger = await getMessage(deps.db, failed.orgId, failed.triggerMessageId);
+async function restartFailedRun(
+  deps: AnswerNowDeps,
+  userId: string,
+  failed: AgentRun,
+  prefetched?: { trigger?: Message | null; worked?: boolean },
+) {
+  const trigger =
+    prefetched?.trigger !== undefined
+      ? prefetched.trigger
+      : await getMessage(deps.db, failed.orgId, failed.triggerMessageId);
   if (!trigger || trigger.deletedAt) return null;
   // A failed run gets no more steps, so this still holds in the transaction below.
-  if (await didWork(deps.db, failed.id)) return "worked" as const;
+  if (prefetched?.worked ?? (await didWork(deps.db, failed.id))) return "worked" as const;
   const started = await deps.db.transaction(async (tx) => {
     const [gone] = await tx
       .delete(agentRuns)
@@ -554,27 +560,64 @@ export async function answerNow(
     (r) => r.run.status === "failed" && !r.run.background && (r.run.error === NO_AI || (retried && !r.run.workId)),
   );
   if (failed.length > 0) {
-    const allowed: AnsweringRun[] = [];
     // Each with its agent's row (`r.agent`): who manages it is read from there, not once more a run.
-    for (const r of failed)
-      if (await mayStopRun(deps.db, userId, membership, { ...r, ownerUserId: r.agent.ownerUserId })) allowed.push(r);
+    const stopChecks = await Promise.all(
+      failed.map((r) => mayStopRun(deps.db, userId, membership, { ...r, ownerUserId: r.agent.ownerUserId })),
+    );
+    const allowed = failed.filter((_, i) => stopChecks[i]);
     if (allowed.length === 0) throw forbidden();
-    const ready: AnsweringRun[] = [];
-    for (const r of allowed) if ((await agentAiState(deps, r.agent, r.run)).state !== "no_ai") ready.push(r);
+    // Deduplicate unique requesters and overlap their `speakerFor` lookups with `agentAiState` checks.
+    const allowedRequesters = [...new Set(allowed.map((r) => r.requester))];
+    const [aiRes, speakerRes] = await Promise.allSettled([
+      Promise.all(allowed.map((r) => agentAiState(deps, r.agent, r.run))),
+      Promise.all(allowedRequesters.map((req) => speakerFor(deps.db, orgId, req))),
+    ]);
+    if (aiRes.status === "rejected") throw aiRes.reason;
+    const ready = allowed.filter((_, i) => aiRes.value[i]?.state !== "no_ai");
     if (ready.length === 0) throw stillMissing();
+    if (speakerRes.status === "rejected") throw speakerRes.reason;
     // A run starts again only for someone whose roles still let them talk to agents (`talk_to_agents`, ADR 0085).
-    const talks = new Map<string | null, Speaker>();
-    for (const r of ready)
-      if (!talks.has(r.requester)) talks.set(r.requester, await speakerFor(deps.db, orgId, r.requester));
+    const talks = new Map<string | null, Speaker>(
+      allowedRequesters.map((req, i) => [req, speakerRes.value[i] as Speaker]),
+    );
     const heard = ready.filter((r) =>
       canTalkTo(r.agent, r.requester, talks.get(r.requester) ?? { talks: false, roleIds: [] }),
     );
     const [first] = ready;
     if (heard.length === 0 && first) throw talkError(first.agent);
+    const triggerIds = [...new Set(heard.map((r) => r.run.triggerMessageId))];
+    const missingTriggerIds = triggerIds.filter((id) => id !== message.id);
+    const [fetchedTriggers, workedRows] = await Promise.all([
+      Promise.all(missingTriggerIds.map((id) => getMessage(deps.db, orgId, id))),
+      deps.db
+        .selectDistinct({ runId: agentRunSteps.runId })
+        .from(agentRunSteps)
+        .where(
+          and(
+            inArray(
+              agentRunSteps.runId,
+              heard.map((r) => r.run.id),
+            ),
+            inArray(agentRunSteps.kind, [...WORK_STEPS]),
+          ),
+        ),
+    ]);
+    const triggersById = new Map<string, Message | null>([[message.id, message]]);
+    for (let i = 0; i < missingTriggerIds.length; i++) {
+      triggersById.set(missingTriggerIds[i] as string, fetchedTriggers[i] ?? null);
+    }
+    const workedIds = new Set(workedRows.map((s) => s.runId));
+    const startedList = await Promise.all(
+      heard.map((r) =>
+        restartFailedRun(deps, userId, r.run, {
+          trigger: triggersById.get(r.run.triggerMessageId) ?? null,
+          worked: workedIds.has(r.run.id),
+        }),
+      ),
+    );
     const runs: Answering = [];
     let worked = false;
-    for (const r of heard) {
-      const started = await restartFailedRun(deps, userId, r.run);
+    for (const started of startedList) {
       if (started === "worked") worked = true;
       else if (started) runs.push(started);
     }

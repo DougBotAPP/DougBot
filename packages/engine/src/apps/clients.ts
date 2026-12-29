@@ -1,5 +1,6 @@
 import { isIP } from "node:net";
 import { and, type Database, eq, schema, sql } from "@dougbot/db";
+import { TtlCache } from "../cache";
 import { fetchPublicDocument, type PublicDocument } from "../net-guard";
 import { APP_LIMITS, DCR_CLIENT_PREFIX, randomBase62 } from "./urls";
 
@@ -135,6 +136,7 @@ const CIMD = {
   timeoutMs: 3_000,
   inFlight: 3,
   queue: 6,
+  maxCached: 1024,
 };
 
 /** Fetches an app's metadata document. Swapped in tests (no network). */
@@ -154,8 +156,32 @@ export function cimdClientIdUrl(raw: string): URL | null {
   return url;
 }
 
-/** Failures stay briefly, in this process only: a blip must not lock a real app out for long. */
-const failures = new Map<string, number>();
+type DbAppCache = {
+  epoch: number;
+  clients: TtlCache<ResolvedApp>;
+  /** Failures stay briefly, in this process only: a blip must not lock a real app out for long. */
+  failures: Map<string, number>;
+  /** Single-flight coalescing per `(db, clientId)` so concurrent bursts never exhaust `slot` for one URL. */
+  inFlight: Map<string, Promise<ResolvedApp | "busy" | null>>;
+};
+
+const dbCaches = new WeakMap<Database, DbAppCache>();
+const fallbackFailures = new Map<string, number>();
+let cacheEpoch = 0;
+
+function cacheFor(db: Database): DbAppCache {
+  const existing = dbCaches.get(db);
+  if (existing && existing.epoch === cacheEpoch) return existing;
+  const created: DbAppCache = {
+    epoch: cacheEpoch,
+    clients: new TtlCache<ResolvedApp>(CIMD.cacheMs, CIMD.maxCached),
+    failures: new Map(),
+    inFlight: new Map(),
+  };
+  dbCaches.set(db, created);
+  return created;
+}
+
 let running = 0;
 const waiting: (() => void)[] = [];
 
@@ -209,43 +235,75 @@ export async function resolveApp(
   now = new Date(),
 ): Promise<ResolvedApp | "busy" | null> {
   if (!clientId || clientId.length > 2048) return null;
-  const [row] = await db.select().from(oauthAppClients).where(eq(oauthAppClients.id, clientId));
-  if (row?.kind === "dcr") return row;
-  const url = cimdClientIdUrl(clientId);
-  if (!url) return null;
-  const fresh = row?.fetchedAt && now.getTime() - row.fetchedAt.getTime() < CIMD.cacheMs;
-  if (row && fresh) return row;
-  const stale = row?.fetchedAt && now.getTime() - row.fetchedAt.getTime() < CIMD.staleMs ? row : null;
-  const failedAt = failures.get(clientId);
-  if (failedAt && now.getTime() - failedAt < CIMD.failureMs) return stale;
-  const doc = await slot(async () => {
-    try {
-      return parseCimd(clientId, await fetchDoc(url));
-    } catch {
-      return null;
-    }
-  });
-  if (doc === "busy") return stale ?? "busy";
-  if (!doc) {
-    failures.set(clientId, now.getTime());
-    if (failures.size > 10_000) failures.clear();
-    return stale;
+  const state = "rollback" in db ? null : cacheFor(db);
+  const cached = state?.clients.get(clientId);
+  if (cached) {
+    if (cached.kind === "dcr") return cached;
+    if (cached.fetchedAt && now.getTime() - cached.fetchedAt.getTime() < CIMD.cacheMs) return cached;
   }
-  failures.delete(clientId);
-  const [saved] = await db
-    .insert(oauthAppClients)
-    .values({ id: clientId, kind: "cimd", name: doc.name, redirectUris: doc.redirectUris, fetchedAt: now })
-    .onConflictDoUpdate({
-      target: oauthAppClients.id,
-      set: { name: doc.name, redirectUris: doc.redirectUris, fetchedAt: now },
-      setWhere: eq(oauthAppClients.kind, "cimd"),
-    })
-    .returning();
-  return saved ?? null;
+  const existing = state?.inFlight.get(clientId);
+  if (existing) return existing;
+
+  const failures = state?.failures ?? fallbackFailures;
+  const run = (async (): Promise<ResolvedApp | "busy" | null> => {
+    const [row] = await db.select().from(oauthAppClients).where(eq(oauthAppClients.id, clientId));
+    if (row?.kind === "dcr") {
+      if (state && state.epoch === cacheEpoch) state.clients.set(clientId, row);
+      return row;
+    }
+    const url = cimdClientIdUrl(clientId);
+    if (!url) return null;
+    const fresh = row?.fetchedAt && now.getTime() - row.fetchedAt.getTime() < CIMD.cacheMs;
+    if (row && fresh) {
+      if (state && state.epoch === cacheEpoch) state.clients.set(clientId, row);
+      return row;
+    }
+    const stale = row?.fetchedAt && now.getTime() - row.fetchedAt.getTime() < CIMD.staleMs ? row : null;
+    const failedAt = failures.get(clientId);
+    if (failedAt && now.getTime() - failedAt < CIMD.failureMs) return stale;
+    const doc = await slot(async () => {
+      try {
+        return parseCimd(clientId, await fetchDoc(url));
+      } catch {
+        return null;
+      }
+    });
+    if (doc === "busy") return stale ?? "busy";
+    if (!doc) {
+      if (!state || state.epoch === cacheEpoch) {
+        failures.set(clientId, now.getTime());
+        if (failures.size > 10_000) failures.clear();
+      }
+      return stale;
+    }
+    failures.delete(clientId);
+    const [saved] = await db
+      .insert(oauthAppClients)
+      .values({ id: clientId, kind: "cimd", name: doc.name, redirectUris: doc.redirectUris, fetchedAt: now })
+      .onConflictDoUpdate({
+        target: oauthAppClients.id,
+        set: { name: doc.name, redirectUris: doc.redirectUris, fetchedAt: now },
+        setWhere: eq(oauthAppClients.kind, "cimd"),
+      })
+      .returning();
+    if (saved && state && state.epoch === cacheEpoch) state.clients.set(clientId, saved);
+    return saved ?? null;
+  })();
+
+  if (!state) return run;
+  state.inFlight.set(clientId, run);
+  try {
+    return await run;
+  } finally {
+    if (state.inFlight.get(clientId) === run) state.inFlight.delete(clientId);
+  }
 }
 
-/** Test hook: forget fetch failures between tests. */
-export const resetAppDocumentFailures = () => failures.clear();
+/** Test hook: forget fetch failures and cached clients between tests. */
+export const resetAppDocumentFailures = () => {
+  cacheEpoch++;
+  fallbackFailures.clear();
+};
 
 // ── How an app is shown ──────────────────────────────────────────────────────
 
@@ -342,7 +400,7 @@ export function appIdentity(
 
 /** Marks an app as used (a token was issued to it): a registration with no connection goes 90 days after its last use. */
 export async function touchApp(db: Database, clientId: string) {
-  await db
+  const [updated] = await db
     .update(oauthAppClients)
     .set({ lastUsedAt: new Date() })
     .where(
@@ -350,5 +408,7 @@ export async function touchApp(db: Database, clientId: string) {
         eq(oauthAppClients.id, clientId),
         sql`coalesce(${oauthAppClients.lastUsedAt}, 'epoch') < now() - interval '1 minute'`,
       ),
-    );
+    )
+    .returning({ id: oauthAppClients.id });
+  if (updated) dbCaches.get(db)?.clients.delete(clientId);
 }
