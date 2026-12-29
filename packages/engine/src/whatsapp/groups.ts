@@ -8,6 +8,7 @@ import { publishChannelsChanged } from "../events";
 import { getGuardrailsConfig, type WorkspaceGuardrailsConfig } from "../guardrails";
 import { type DlpConfig, type DlpFinding, scanDlpText } from "../guardrails-dlp";
 import { can, getMembership, requireActiveMembership } from "../organizations";
+import { accountInUse } from "../standing";
 import {
   accountToken,
   gatewayOrNull,
@@ -127,6 +128,87 @@ export function normalizeGroupSenderJid(raw: string): string | null {
   const digits = trimmed.replace(/\D/g, "");
   if (/^[+\d\s().-]+$/.test(trimmed) && digits.length >= 8 && digits.length <= 15) return `${digits}@s.whatsapp.net`;
   return null;
+}
+
+const pgTextArray = (values: readonly string[]) =>
+  `{${values.map((v) => `"${v.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`).join(",")}}`;
+
+/**
+ * Batched equivalent of `resolveGroupSenderMember` for many senders at once (e.g. `readGroupInfo` with up to 1,024
+ * participants, or group autopilot transcript/file filters): 1 query on `whatsapp_chats` + 1 query on
+ * `organization_members` joined with `users` (`accountInUse`), preserving the exact ambiguity rule (`hits.size === 1`)
+ * and active-membership check per sender.
+ */
+export async function resolveGroupSenderMembers(
+  db: Database,
+  orgId: string,
+  senders: readonly { jid: string; lid?: string | null }[],
+  accountId?: string,
+): Promise<(string | null)[]> {
+  if (senders.length === 0) return [];
+  const perSender = senders.map((sender) =>
+    [...new Set([sender.jid, sender.lid].filter((a): a is string => !!a).map(bareJid))].filter((a) => !isGroupJid(a)),
+  );
+  const allAddresses = [...new Set(perSender.flat())];
+  if (allAddresses.length === 0) return senders.map(() => null);
+
+  const chats = schema.whatsappChats;
+  const scope = accountId ? or(eq(chats.orgId, orgId), eq(chats.accountId, accountId)) : eq(chats.orgId, orgId);
+  const addrArray = pgTextArray(allAddresses);
+  const chatRows = await db
+    .select({ jid: chats.jid, lid: chats.lid, userId: chats.memberUserId })
+    .from(chats)
+    .where(
+      and(
+        scope,
+        eq(chats.group, false),
+        isNotNull(chats.memberUserId),
+        or(sql`${chats.jid} = any(${addrArray}::text[])`, sql`${chats.lid} = any(${addrArray}::text[])`),
+      ),
+    );
+
+  const usersByAddress = new Map<string, Set<string>>();
+  const addAddressUser = (addr: string | null, userId: string) => {
+    if (!addr) return;
+    let set = usersByAddress.get(addr);
+    if (!set) {
+      set = new Set<string>();
+      usersByAddress.set(addr, set);
+    }
+    set.add(userId);
+  };
+  for (const row of chatRows) {
+    if (!row.userId) continue;
+    addAddressUser(row.jid, row.userId);
+    addAddressUser(row.lid, row.userId);
+  }
+
+  const candidates: (string | null)[] = perSender.map((addresses) => {
+    if (addresses.length === 0) return null;
+    const hits = new Set<string>();
+    for (const addr of addresses) {
+      const matched = usersByAddress.get(addr);
+      if (matched) for (const uid of matched) hits.add(uid);
+    }
+    return hits.size === 1 ? ([...hits][0] as string) : null;
+  });
+
+  const uniqueCandidateIds = [...new Set(candidates.filter((u): u is string => !!u))];
+  if (uniqueCandidateIds.length === 0) return candidates;
+
+  const activeRows = await db
+    .select({ userId: schema.organizationMembers.userId })
+    .from(schema.organizationMembers)
+    .innerJoin(schema.users, eq(schema.users.id, schema.organizationMembers.userId))
+    .where(
+      and(
+        eq(schema.organizationMembers.orgId, orgId),
+        sql`${schema.organizationMembers.userId} = any(${pgTextArray(uniqueCandidateIds)}::text[])`,
+        accountInUse,
+      ),
+    );
+  const active = new Set(activeRows.map((r) => r.userId));
+  return candidates.map((uid) => (uid && active.has(uid) ? uid : null));
 }
 
 /**
@@ -543,12 +625,13 @@ export async function readGroupInfo(
   const info: WhatsAppGroupInfo | null = await gateway.groupInfo(await accountToken(deps, account), chat.jid);
   if (!info) return { supported: true, subject: chat.name, description: "", participants: [] };
   const participants: WhatsAppGroupParticipantView[] = [];
-  const memberIds = new Map<string, string | null>();
-  for (const p of info.participants.slice(0, 1024)) {
-    const member = await resolveGroupSenderMember(deps.db, account.orgId, { jid: p.jid, lid: p.lid });
-    memberIds.set(p.jid, member);
-  }
-  const ids = [...new Set([...memberIds.values()].filter((u): u is string => !!u))];
+  const slice = info.participants.slice(0, 1024);
+  const resolvedMembers = await resolveGroupSenderMembers(
+    deps.db,
+    account.orgId,
+    slice.map((p) => ({ jid: p.jid, lid: p.lid })),
+  );
+  const ids = [...new Set(resolvedMembers.filter((u): u is string => !!u))];
   const names = ids.length
     ? new Map(
         (
@@ -559,13 +642,13 @@ export async function readGroupInfo(
         ).map((u) => [u.id, u.name]),
       )
     : new Map<string, string>();
-  const slice = info.participants.slice(0, 1024);
   const addresses = [
     ...new Set(slice.flatMap((p) => [bareJid(p.jid), ...(p.lid ? [bareJid(p.lid)] : [])]).filter(Boolean)),
   ];
   const contactNameByJid = new Map<string, string>();
   if (addresses.length > 0) {
     // Prefer 1:1 contact names on this number, then latest non-empty pushName seen in messages.
+    const addrArray = pgTextArray(addresses);
     const [chatNames, senderNames] = await Promise.all([
       deps.db
         .select({ jid: schema.whatsappChats.jid, lid: schema.whatsappChats.lid, name: schema.whatsappChats.name })
@@ -575,7 +658,10 @@ export async function readGroupInfo(
             eq(schema.whatsappChats.accountId, account.id),
             eq(schema.whatsappChats.group, false),
             ne(schema.whatsappChats.name, ""),
-            or(inArray(schema.whatsappChats.jid, addresses), inArray(schema.whatsappChats.lid, addresses)),
+            or(
+              sql`${schema.whatsappChats.jid} = any(${addrArray}::text[])`,
+              sql`${schema.whatsappChats.lid} = any(${addrArray}::text[])`,
+            ),
           ),
         ),
       deps.db
@@ -585,7 +671,7 @@ export async function readGroupInfo(
           and(
             eq(schema.whatsappMessages.accountId, account.id),
             ne(schema.whatsappMessages.senderName, ""),
-            inArray(schema.whatsappMessages.senderJid, addresses),
+            sql`${schema.whatsappMessages.senderJid} = any(${addrArray}::text[])`,
           ),
         )
         .orderBy(desc(schema.whatsappMessages.at))
@@ -601,8 +687,8 @@ export async function readGroupInfo(
     }
   }
   const ownAddresses = new Set([account.jid, account.lid].filter((j): j is string => !!j).map(bareJid));
-  for (const p of slice) {
-    const member = memberIds.get(p.jid) ?? null;
+  for (const [i, p] of slice.entries()) {
+    const member = resolvedMembers[i] ?? null;
     const memberName = member ? (names.get(member) ?? "") : "";
     const jidKey = bareJid(p.jid);
     const lidKey = p.lid ? bareJid(p.lid) : "";

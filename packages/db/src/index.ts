@@ -50,6 +50,7 @@ export {
   type PortalPolicy,
   type StoredContextBrain,
 } from "./schema";
+export * from "./search-normalization";
 export * from "./trace";
 
 /** Escapes `%`, `_`, and `\` for SQL `LIKE` / `ILIKE` patterns. */

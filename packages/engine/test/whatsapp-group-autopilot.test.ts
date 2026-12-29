@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { createFakeWhatsAppGateway } from "@dougbot/adapters";
-import { and, eq, schema } from "@dougbot/db";
+import { and, countQueries, eq, schema } from "@dougbot/db";
 import type { ModelRequest } from "@dougbot/providers";
 import {
   answerWhatsAppChat,
@@ -16,8 +16,10 @@ import {
   mirrorGroupAgentReply,
   normalizeGroupSenderJid,
   postPersonMessage,
+  readGroupInfo,
   replyPolicyFor,
   resolveGroupSenderMember,
+  resolveGroupSenderMembers,
   runGroupAutopilot,
   setWhatsAppContact,
   setWhatsAppGroupConfig,
@@ -535,5 +537,126 @@ describe("in a configured group", () => {
     );
     expect(asked?.meta.artifacts).toBeUndefined();
     expect(await f.db.select().from(schema.artifacts)).toHaveLength(0);
+  });
+
+  test("resolveGroupSenderMembers matches resolveGroupSenderMember across linked, ambiguous, blocked, deleting and removed senders in 2 SQL", async () => {
+    f = await setup();
+    const { account, deps, gateway } = await number();
+    const active = await addMember(f.db, f.org.id, "member", "Carla");
+    const blocked = await addMember(f.db, f.org.id, "member", "Diego");
+    const deleting = await addMember(f.db, f.org.id, "member", "Eva");
+    const removed = await addMember(f.db, f.org.id, "member", "Fabio");
+    const other = await addMember(f.db, f.org.id, "member", "Gabi");
+
+    await f.db.update(schema.users).set({ blockedAt: new Date() }).where(eq(schema.users.id, blocked.id));
+    await f.db
+      .update(schema.users)
+      .set({ deletionDueAt: new Date(Date.now() + 86_400_000) })
+      .where(eq(schema.users.id, deleting.id));
+    await f.db.delete(schema.organizationMembers).where(eq(schema.organizationMembers.userId, removed.id));
+
+    await f.db.insert(schema.whatsappChats).values([
+      // Active member linked by jid + lid
+      {
+        orgId: f.org.id,
+        accountId: account.id,
+        jid: "5511900010001@s.whatsapp.net",
+        lid: "2000001@lid",
+        name: "Carla",
+        group: false,
+        memberUserId: active.id,
+      },
+      // Ambiguous split across jid (active) and lid (other)
+      {
+        orgId: f.org.id,
+        accountId: account.id,
+        jid: "5511900010002@s.whatsapp.net",
+        lid: null,
+        name: "AmbA",
+        group: false,
+        memberUserId: active.id,
+      },
+      {
+        orgId: f.org.id,
+        accountId: account.id,
+        jid: "5511900019999@s.whatsapp.net",
+        lid: "2000002@lid",
+        name: "AmbB",
+        group: false,
+        memberUserId: other.id,
+      },
+      // Blocked account
+      {
+        orgId: f.org.id,
+        accountId: account.id,
+        jid: "5511900010003@s.whatsapp.net",
+        lid: null,
+        name: "Diego",
+        group: false,
+        memberUserId: blocked.id,
+      },
+      // Deleting account
+      {
+        orgId: f.org.id,
+        accountId: account.id,
+        jid: "5511900010004@s.whatsapp.net",
+        lid: null,
+        name: "Eva",
+        group: false,
+        memberUserId: deleting.id,
+      },
+      // Removed org member
+      {
+        orgId: f.org.id,
+        accountId: account.id,
+        jid: "5511900010005@s.whatsapp.net",
+        lid: null,
+        name: "Fabio",
+        group: false,
+        memberUserId: removed.id,
+      },
+    ]);
+
+    const probes = [
+      { jid: ANA, lid: null }, // linked active owner
+      { jid: "5511900010001@s.whatsapp.net", lid: "2000001@lid" }, // linked active via jid+lid (same member)
+      { jid: "5511900010002@s.whatsapp.net", lid: "2000002@lid" }, // ambiguous across jid/lid -> null
+      { jid: "5511900010003@s.whatsapp.net", lid: null }, // blocked -> null
+      { jid: "5511900010004@s.whatsapp.net", lid: null }, // deleting -> null
+      { jid: "5511900010005@s.whatsapp.net", lid: null }, // removed -> null
+      { jid: BRUNO, lid: null }, // unlinked -> null
+      { jid: GROUP, lid: null }, // group jid -> null
+      { jid: "5511900010001:4@s.whatsapp.net", lid: null }, // device-suffixed jid -> bareJid matches Carla
+    ];
+    const expected = await Promise.all(probes.map((s) => resolveGroupSenderMember(f.db, f.org.id, s)));
+    const batched = await countQueries(() => resolveGroupSenderMembers(f.db, f.org.id, probes));
+    expect(batched.result).toEqual(expected);
+    expect(batched.result).toEqual([f.owner.id, active.id, null, null, null, null, null, null, active.id]);
+    expect(batched.queries).toBe(2);
+
+    // readGroupInfo with 1,024 participants resolves in constant O(1) SQL queries instead of >1,000.
+    const participants = Array.from({ length: 1024 }, (_, i) => ({
+      jid:
+        i === 0
+          ? ANA
+          : i === 1
+            ? "5511900010001@s.whatsapp.net"
+            : `551180000${String(i).padStart(4, "0")}@s.whatsapp.net`,
+      lid: i === 1 ? "2000001@lid" : `9000000${String(i).padStart(4, "0")}@lid`,
+      isAdmin: i === 0,
+      isSuperAdmin: i === 0,
+    }));
+    gateway.groupInfo = async () => ({ jid: GROUP, subject: "Grande", description: "", participants });
+    const [accRow] = await f.db
+      .select()
+      .from(schema.whatsappAccounts)
+      .where(eq(schema.whatsappAccounts.id, account.id));
+    if (!accRow) throw new Error("missing whatsapp account");
+    const info = await countQueries(() => readGroupInfo(deps, accRow, { jid: GROUP, name: "Grande" }));
+    expect(info.queries).toBeLessThanOrEqual(6);
+    expect(info.result.participants).toHaveLength(1024);
+    expect(info.result.participants[0]?.member?.userId).toBe(f.owner.id);
+    expect(info.result.participants[1]?.member?.userId).toBe(active.id);
+    expect(info.result.participants.filter((p) => p.member !== null)).toHaveLength(2);
   });
 });

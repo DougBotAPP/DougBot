@@ -40,6 +40,7 @@ import {
   groupSenderAllowed,
   placeInGroupChannel,
   resolveGroupSenderMember,
+  resolveGroupSenderMembers,
   screenGroupOutbound,
   type WhatsAppGroupConfigRow,
 } from "./groups";
@@ -211,17 +212,18 @@ export async function runGroupAutopilot(
     .where(and(automaticChatMessages(chat.id), lte(messages.at, upTo), ne(messages.status, "failed")))
     .orderBy(desc(messages.at), desc(messages.createdAt))
     .limit(GROUP_TRANSCRIPT_LINES * 2);
-  const members = new Map<string, string | null>();
+  const orderedRows = rows.reverse().filter((row) => row.kind !== "reaction" && row.kind !== "poll_vote");
+  const senderJids = [...new Set(orderedRows.filter((r) => !r.fromMe).map((r) => r.senderJid))];
+  const resolvedList = await resolveGroupSenderMembers(
+    deps.db,
+    targetOrgId,
+    senderJids.map((jid) => ({ jid })),
+    account.id,
+  );
+  const members = new Map<string, string | null>(senderJids.map((jid, i) => [jid, resolvedList[i] ?? null]));
   const allowedRows: typeof rows = [];
-  for (const row of rows.reverse()) {
-    if (row.kind === "reaction" || row.kind === "poll_vote") continue;
+  for (const row of orderedRows) {
     if (!row.fromMe) {
-      if (!members.has(row.senderJid)) {
-        members.set(
-          row.senderJid,
-          await resolveGroupSenderMember(deps.db, targetOrgId, { jid: row.senderJid }, account.id),
-        );
-      }
       const member = members.get(row.senderJid) ?? null;
       if (!groupSenderAllowed(config, { member, jid: row.senderJid })) continue;
     }
@@ -386,9 +388,15 @@ async function fileSendersLetIn(
       ),
     )
     .limit(50);
+  const resolved = await resolveGroupSenderMembers(
+    deps.db,
+    orgId,
+    rows.map(({ jid }) => ({ jid })),
+  );
   const out: string[] = [];
-  for (const { jid } of rows) {
-    const member = await resolveGroupSenderMember(deps.db, orgId, { jid });
+  for (const [i, row] of rows.entries()) {
+    const { jid } = row;
+    const member = resolved[i] ?? null;
     if (groupSenderAllowed(config, { member, jid })) out.push(jid);
   }
   return out;
