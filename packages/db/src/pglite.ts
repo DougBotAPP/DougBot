@@ -335,7 +335,16 @@ export async function restorePglite(folder: string, dump: string): Promise<void>
   try {
     await ready;
     // The \restrict and \unrestrict lines a Postgres server's pg_dump writes are psql's, not SQL.
-    await pg.exec(dump.replace(/^\\(?:un)?restrict [A-Za-z0-9]+$/gm, ""));
+    // Skip scanning and cloning multi-MB dumps when neither directive is present.
+    const sql =
+      dump.includes("\\restrict") || dump.includes("\\unrestrict")
+        ? dump.replace(/^\\(?:un)?restrict [A-Za-z0-9]+$/gm, "")
+        : dump;
+    // Restoring into an empty folder has no prior state worth fsyncing per transaction: defer WAL flushes
+    // until the trailing CHECKPOINT so bulk dumps avoid redundant fsync() calls while landing durably on disk.
+    await pg.exec("SET synchronous_commit = off;");
+    await pg.exec(sql);
+    await pg.exec("SET synchronous_commit = on; CHECKPOINT;");
   } finally {
     await pg.close();
   }

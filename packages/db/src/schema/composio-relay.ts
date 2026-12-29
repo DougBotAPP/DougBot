@@ -80,7 +80,10 @@ export const composioRelayUsageDays = pgTable(
     /** Composio events forwarded to it (trigger deliveries are billed). */
     events: integer().notNull().default(0),
   },
-  (t) => [primaryKey({ columns: [t.day, t.installationId, t.toolkit] })],
+  (t) => [
+    primaryKey({ columns: [t.day, t.installationId, t.toolkit] }),
+    index("composio_relay_usage_days_installation_id_idx").on(t.installationId),
+  ],
 );
 
 /** This installation's identity at the connector relay it uses (`COMPOSIO_RELAY_URL`): one row, made on first use. */

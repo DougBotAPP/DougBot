@@ -3679,10 +3679,53 @@ export const EXTRA_COLUMNS = [
     "created_at" timestamp with time zone DEFAULT now() NOT NULL
   )`,
   `CREATE INDEX IF NOT EXISTS "google_slide_edits_org_id_presentation_id_created_at_index" ON "google_slide_edits" ("org_id", "presentation_id", "created_at")`,
+  // WhatsApp funnel partial/expression indexes (kanban card lookup and deal stage transitions),
+  // artifact version run lookups, bug-report invite user lookups, and missing FK cascade/set-null indexes.
+  `CREATE INDEX IF NOT EXISTS "whatsapp_chats_kanban_card_idx" ON "whatsapp_chats" ("org_id", "account_id", "kanban_card_id") WHERE "kanban_card_id" IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS "whatsapp_chats_deal_stage_idx" ON "whatsapp_chats" ("org_id", "account_id", (("deal"->>'stage'))) WHERE "deal" IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS "artifact_versions_run_id_idx" ON "artifact_versions" ("run_id") WHERE "run_id" IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS "bug_report_invites_user_org_idx" ON "bug_report_invites" ("used_by_user_id", "org_id") WHERE "used_by_user_id" IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS "db_queries_connection_id_idx" ON "db_queries" ("connection_id")`,
+  `CREATE INDEX IF NOT EXISTS "db_agent_policies_connection_id_idx" ON "db_agent_policies" ("connection_id")`,
+  `CREATE INDEX IF NOT EXISTS "db_connections_created_by_user_id_idx" ON "db_connections" ("created_by_user_id") WHERE "created_by_user_id" IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS "scroll_tests_artifact_id_idx" ON "scroll_tests" ("artifact_id")`,
+  `CREATE INDEX IF NOT EXISTS "scroll_tests_created_by_idx" ON "scroll_tests" ("created_by")`,
+  `CREATE INDEX IF NOT EXISTS "scroll_test_answers_org_id_idx" ON "scroll_test_answers" ("org_id")`,
+  `CREATE INDEX IF NOT EXISTS "content_reports_reporter_user_id_idx" ON "content_reports" ("reporter_user_id")`,
+  `CREATE INDEX IF NOT EXISTS "user_blocks_blocker_user_id_idx" ON "user_blocks" ("blocker_user_id")`,
+  `CREATE INDEX IF NOT EXISTS "user_blocks_blocked_user_id_idx" ON "user_blocks" ("blocked_user_id")`,
+  `CREATE INDEX IF NOT EXISTS "signature_requests_agent_id_idx" ON "signature_requests" ("agent_id")`,
+  `CREATE INDEX IF NOT EXISTS "signature_requests_requested_for_user_id_idx" ON "signature_requests" ("requested_for_user_id") WHERE "requested_for_user_id" IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS "composio_relay_usage_days_installation_id_idx" ON "composio_relay_usage_days" ("installation_id")`,
+  `CREATE INDEX IF NOT EXISTS "integration_app_channels_org_id_idx" ON "integration_app_channels" ("org_id")`,
+  `CREATE INDEX IF NOT EXISTS "integration_apps_created_by_user_id_idx" ON "integration_apps" ("created_by_user_id") WHERE "created_by_user_id" IS NOT NULL`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */
 export const MIGRATIONS_LOCK = 4_242_017;
+
+/**
+ * Options for the dedicated LISTEN client. It decodes no custom/array column types, so disabling `fetch_types`
+ * avoids a `pg_type` catalog round-trip on boot and reconnects.
+ */
+export const LISTEN_CLIENT_OPTIONS = {
+  max: 1,
+  max_lifetime: null,
+  fetch_types: false,
+  onnotice: () => {},
+} satisfies postgres.Options<Record<string, postgres.PostgresType>>;
+
+/**
+ * Options for the short-lived migration advisory-lock client. It only runs two scalar lock/unlock queries, so
+ * skipping `pg_type` catalog fetches and prepared statements avoids extra round-trips on every boot.
+ */
+export const MIGRATIONS_LOCK_OPTIONS = {
+  max: 1,
+  max_lifetime: null,
+  fetch_types: false,
+  prepare: false,
+  onnotice: () => {},
+} satisfies postgres.Options<Record<string, postgres.PostgresType>>;
 
 /** A Postgres server for a `postgres://` URL, the built-in database for `pglite:///folder` (`pglite.ts`). */
 export function createDatabase(options: DatabaseOptions): DatabaseHandle {
@@ -3704,12 +3747,12 @@ export function createDatabase(options: DatabaseOptions): DatabaseHandle {
     client,
     // Its LISTEN connection is never closed for its age or idleness (postgres.js spares it): only the pub/sub ends it,
     // when its own heartbeat stops coming back.
-    listenClient: () => postgres(options.url, { max: 1, max_lifetime: null, onnotice: () => {} }),
+    listenClient: () => postgres(options.url, LISTEN_CLIENT_OPTIONS),
     migrate: async () => {
       // On a connection of its own: with a pool of one, the migrations need that one. Never closed for its age, as
       // postgres.js closes an idle connection after 30 to 60 minutes: the lock is its session's, and a migration that
       // builds an index concurrently can wait that long behind a dump.
-      const lock = postgres(options.url, { max: 1, max_lifetime: null, onnotice: () => {} });
+      const lock = postgres(options.url, MIGRATIONS_LOCK_OPTIONS);
       try {
         // Asked for again and again, never waited for: a session waiting inside `pg_advisory_lock` holds a snapshot
         // until the lock is its own, and a concurrent index build, in the process that has the lock, ends only when

@@ -38,7 +38,12 @@ export const scrollTests = pgTable(
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     revokedAt: timestamp({ withTimezone: true }),
   },
-  (t) => [uniqueIndex("scroll_tests_token").on(t.tokenHash), index().on(t.orgId, t.artifactId, t.createdBy)],
+  (t) => [
+    uniqueIndex("scroll_tests_token").on(t.tokenHash),
+    index().on(t.orgId, t.artifactId, t.createdBy),
+    index("scroll_tests_artifact_id_idx").on(t.artifactId),
+    index("scroll_tests_created_by_idx").on(t.createdBy),
+  ],
 );
 
 /**
@@ -65,5 +70,9 @@ export const scrollTestAnswers = pgTable(
     dwellMs: integer(),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [uniqueIndex("scroll_test_answers_respondent").on(t.testId, t.respondent), index().on(t.testId, t.createdAt)],
+  (t) => [
+    uniqueIndex("scroll_test_answers_respondent").on(t.testId, t.respondent),
+    index().on(t.testId, t.createdAt),
+    index("scroll_test_answers_org_id_idx").on(t.orgId),
+  ],
 );

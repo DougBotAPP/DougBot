@@ -29,7 +29,11 @@ export const contentReports = pgTable(
     note: text(),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [uniqueIndex().on(t.orgId, t.reporterUserId, t.messageId), index().on(t.orgId, t.createdAt)],
+  (t) => [
+    uniqueIndex().on(t.orgId, t.reporterUserId, t.messageId),
+    index().on(t.orgId, t.createdAt),
+    index("content_reports_reporter_user_id_idx").on(t.reporterUserId),
+  ],
 );
 
 /**
@@ -50,5 +54,10 @@ export const userBlocks = pgTable(
       .references(() => users.id, { onDelete: "cascade" }),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [primaryKey({ columns: [t.orgId, t.blockerUserId, t.blockedUserId] }), index().on(t.orgId, t.blockedUserId)],
+  (t) => [
+    primaryKey({ columns: [t.orgId, t.blockerUserId, t.blockedUserId] }),
+    index().on(t.orgId, t.blockedUserId),
+    index("user_blocks_blocker_user_id_idx").on(t.blockerUserId),
+    index("user_blocks_blocked_user_id_idx").on(t.blockedUserId),
+  ],
 );

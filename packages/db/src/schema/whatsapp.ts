@@ -286,6 +286,12 @@ export const whatsappChats = pgTable(
     index("whatsapp_chats_deal_due").on(t.dealDueAt).where(sql`${t.dealDueAt} is not null`),
     index("whatsapp_chats_recent").on(t.accountId, t.lastAt),
     index("whatsapp_chats_crm_contact").on(t.orgId, t.crmContactId),
+    index("whatsapp_chats_kanban_card_idx")
+      .on(t.orgId, t.accountId, t.kanbanCardId)
+      .where(sql`${t.kanbanCardId} is not null`),
+    index("whatsapp_chats_deal_stage_idx")
+      .on(t.orgId, t.accountId, sql`(${t.deal}->>'stage')`)
+      .where(sql`${t.deal} is not null`),
   ],
 );
 
