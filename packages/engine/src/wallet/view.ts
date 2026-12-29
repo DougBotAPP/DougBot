@@ -1,4 +1,4 @@
-import type { MediaLedgerRow, MediaPack, MediaTopup } from "@dougbot/adapters";
+import type { MediaLedgerRow, MediaPack, MediaTopup, ZimMedia, ZimMediaProxy } from "@dougbot/adapters";
 import { type Database, schema, sql } from "@dougbot/db";
 import { recordAudit } from "../audit";
 import { actingFor } from "../audit-chain";
@@ -18,19 +18,23 @@ export interface WalletPrice {
   credits: number;
 }
 
+/** The wallet's catalog as one opening of the page read it; null when it didn't answer. */
+export type WalletCatalog = Awaited<ReturnType<ZimMedia["catalog"]>> | null;
+
 type PerService<T> = Partial<Record<WalletServiceId, T>>;
 
 /**
  * What the Doug Wallet's routes need (docs/adr/doug-0135-doug-wallet.md §9). Who pays each service and its price come
  * from hooks each service's feature fills: `own` (a key of the workspace's own wins, §1), `platform` (the server's
- * operator pays it under the platform cap) and `price` (a hint for the screen).
+ * operator pays it under the platform cap) and `price` (a hint for the screen, from the catalog the page already read:
+ * a hook that asked for its own would be one more trip to the wallet service per opening).
  */
 export interface WalletViewDeps {
   db: Database;
   wallet: DougWallet;
   own?: PerService<(orgId: string) => Promise<boolean>>;
   platform?: PerService<(orgId: string) => Promise<boolean>>;
-  price?: PerService<(pricing: WalletPricing, orgId: string) => Promise<WalletPrice | null>>;
+  price?: PerService<(pricing: WalletPricing, orgId: string, catalog: WalletCatalog) => Promise<WalletPrice | null>>;
 }
 
 export interface WalletServiceView {
@@ -69,26 +73,33 @@ export interface WalletView {
   services: WalletServiceView[];
 }
 
+type FixedIpState = Awaited<ReturnType<ZimMediaProxy["get"]>>;
+
 /**
  * Prices of the services that exist today, from the wallet's catalog (§3): the house voice by the minute, the house AI
  * by a million tokens (input; the output's is the catalog's too), the fixed IP by the month. Media has its catalog.
  */
-const LIST_PRICES: PerService<(deps: WalletViewDeps, orgId: string) => Promise<WalletPrice | null>> = {
-  "house-voice": async ({ wallet }) => {
-    const perMinute = (await wallet.media.catalog()).calls?.["qwen-live"]?.creditsPerMinute;
+const LIST_PRICES: PerService<
+  (read: { catalog: WalletCatalog; proxy: FixedIpState | null }) => Promise<WalletPrice | null>
+> = {
+  "house-voice": async ({ catalog }) => {
+    const perMinute = catalog?.calls?.["qwen-live"]?.creditsPerMinute;
     return typeof perMinute === "number" ? { unit: "minute", credits: perMinute } : null;
   },
-  "house-ai": async ({ wallet }) => {
-    const perMillion = (await wallet.media.catalog()).ai?.["deepseek-flash"]?.creditsPerMillionTokens.input;
+  "house-ai": async ({ catalog }) => {
+    const perMillion = catalog?.ai?.["deepseek-flash"]?.creditsPerMillionTokens.input;
     return typeof perMillion === "number" ? { unit: "million_tokens", credits: perMillion } : null;
   },
-  "fixed-ip": async ({ wallet }, orgId) => {
-    const proxy = wallet.media.proxy ? await wallet.media.proxy.get(orgId) : null;
-    return proxy ? { unit: "month", credits: proxy.monthlyCredits } : null;
-  },
+  "fixed-ip": async ({ proxy }) => (proxy ? { unit: "month", credits: proxy.monthlyCredits } : null),
 };
 
 const quietly = <T>(p: Promise<T>, fallback: T) => p.catch(() => fallback);
+
+/** The workspace's fixed IP, whose month's price is its own; nothing is asked where the service isn't offered. */
+async function fixedIpOf(wallet: DougWallet, orgId: string): Promise<FixedIpState | null> {
+  if (!wallet.media.proxy || !(await wallet.served("fixed-ip"))) return null;
+  return wallet.media.proxy.get(orgId);
+}
 
 /** The `GET …/wallet` answer (§9): any member. */
 export async function walletView(deps: WalletViewDeps, userId: string, orgId: string): Promise<WalletView> {
@@ -96,11 +107,13 @@ export async function walletView(deps: WalletViewDeps, userId: string, orgId: st
   if (!membership) throw new ForbiddenError();
   const { wallet } = deps;
   const since = monthStartUtc(new Date());
-  const [balance, catalog, pricing, usage] = await Promise.all([
+  // Everything the wallet service is asked, side by side and once: each read is a trip to another server.
+  const [balance, catalog, pricing, usage, proxy] = await Promise.all([
     wallet.balance(orgId),
     quietly(wallet.media.catalog(), null),
     wallet.pricing(),
     quietly(wallet.media.usage(orgId, since), { since: since.toISOString(), credits: 0, services: [] }),
+    quietly(fixedIpOf(wallet, orgId), null),
   ]);
   const available = balance !== null && (wallet.relay ? wallet.relay.available() : true);
   // A top-up seen here re-arms the low and empty notices and closes them (addendum 2026-12-06); only a service's use
@@ -117,7 +130,10 @@ export async function walletView(deps: WalletViewDeps, userId: string, orgId: st
       const hook = deps.price?.[id];
       const list = LIST_PRICES[id];
       const price = served
-        ? await quietly(hook ? hook(pricing, orgId) : list ? list(deps, orgId) : Promise.resolve(null), null)
+        ? await quietly(
+            hook ? hook(pricing, orgId, catalog) : list ? list({ catalog, proxy }) : Promise.resolve(null),
+            null,
+          )
         : null;
       return {
         id,
