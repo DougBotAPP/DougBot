@@ -39,23 +39,27 @@ export async function sweepStalePushes(api: Pick<ApiClient, "push">): Promise<vo
   if (Platform.OS === "web") return;
   try {
     const shown = await Notifications.getPresentedNotificationsAsync();
-    const here = shown
-      .map((n) => {
-        const data = readPushData(n.request.content.data);
-        const place = pushPlace(data.server, placeKey(), signedInServers(), {
-          user: data.user,
-          accounts: placeAccounts(),
-        });
-        return place.kind === "here" && data.notificationId
-          ? { identifier: n.request.identifier, notificationId: data.notificationId }
-          : null;
-      })
-      .filter((x): x is { identifier: string; notificationId: string } => x !== null);
-    if (here.length === 0) return;
-    const stale = new Set<string>();
-    for (const batch of stalePushBatches(here.map((h) => h.notificationId))) {
-      for (const id of await api.push.stale(batch)) stale.add(id);
+    if (shown.length === 0) return;
+    const currentPlace = placeKey();
+    const servers = signedInServers();
+    const accounts = placeAccounts();
+    const here: { identifier: string; notificationId: string }[] = [];
+    for (let i = 0; i < shown.length; i++) {
+      const n = shown[i];
+      if (!n) continue;
+      const data = readPushData(n.request.content.data);
+      if (!data.notificationId) continue;
+      const place = pushPlace(data.server, currentPlace, servers, { user: data.user, accounts });
+      if (place.kind === "here") here.push({ identifier: n.request.identifier, notificationId: data.notificationId });
     }
+    if (here.length === 0) return;
+    const batches = stalePushBatches(here.map((h) => h.notificationId));
+    const results = await Promise.all(batches.map((batch) => api.push.stale(batch)));
+    const stale = new Set<string>();
+    for (const ids of results) {
+      for (const id of ids) stale.add(id);
+    }
+    if (stale.size === 0) return;
     const targets = matchingPresentedIds(here, stale);
     await Promise.all(targets.map((id) => Notifications.dismissNotificationAsync(id).catch(() => {})));
   } catch {

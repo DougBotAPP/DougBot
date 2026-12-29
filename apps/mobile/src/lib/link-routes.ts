@@ -64,6 +64,22 @@ const NEVER = new Set(["javascript:", "data:", "file:", "about:", "blob:", "vbsc
 const GOOGLE = /^(?:[a-z0-9-]+\.)*google\.(?:[a-z]{2,3}|com?\.[a-z]{2})$/;
 const MAPS_GOOGLE = /^maps\.google\.(?:[a-z]{2,3}|com?\.[a-z]{2})$/;
 
+const SITES_BY_HOST = new Map<string, AppLinkSite[]>();
+let GOOGLE_MAPS_SITE: AppLinkSite | null = null;
+let GOOGLE_PATH_MAPS_SITE: AppLinkSite | null = null;
+
+for (const site of APP_LINK_SITES) {
+  if (site.host === "maps.google.*") {
+    GOOGLE_MAPS_SITE = site;
+  } else if (site.host === "google.*") {
+    GOOGLE_PATH_MAPS_SITE = site;
+  } else {
+    const list = SITES_BY_HOST.get(site.host);
+    if (list) list.push(site);
+    else SITES_BY_HOST.set(site.host, [site]);
+  }
+}
+
 const onHost = (host: string, site: string) => {
   if (site === "google.*") return GOOGLE.test(host);
   if (site === "maps.google.*") return MAPS_GOOGLE.test(host);
@@ -73,11 +89,32 @@ const onHost = (host: string, site: string) => {
 /** The site of the app list a web address belongs to, if any. */
 export function appLinkSite(url: URL): AppLinkSite | null {
   const host = url.hostname.toLowerCase();
-  const path = url.pathname.toLowerCase();
-  return (
-    APP_LINK_SITES.find((s) => onHost(host, s.host) && (!s.path || path === s.path || path.startsWith(`${s.path}/`))) ??
-    null
-  );
+  let lowerPath: string | null = null;
+  const pathMatches = (prefix: string | undefined) => {
+    if (!prefix) return true;
+    if (lowerPath === null) lowerPath = url.pathname.toLowerCase();
+    return lowerPath === prefix || (lowerPath.startsWith(prefix) && lowerPath.charCodeAt(prefix.length) === 47);
+  };
+  if (host.includes("google.")) {
+    if (GOOGLE_MAPS_SITE && MAPS_GOOGLE.test(host) && pathMatches(GOOGLE_MAPS_SITE.path)) return GOOGLE_MAPS_SITE;
+    if (GOOGLE_PATH_MAPS_SITE && pathMatches(GOOGLE_PATH_MAPS_SITE.path) && GOOGLE.test(host)) {
+      return GOOGLE_PATH_MAPS_SITE;
+    }
+  }
+  let at = 0;
+  while (at >= 0) {
+    const candidate = at === 0 ? host : host.slice(at);
+    const list = SITES_BY_HOST.get(candidate);
+    if (list) {
+      for (let i = 0; i < list.length; i++) {
+        const site = list[i] as AppLinkSite;
+        if (pathMatches(site.path)) return site;
+      }
+    }
+    const dot = host.indexOf(".", at);
+    at = dot >= 0 ? dot + 1 : -1;
+  }
+  return null;
 }
 
 /** How a link opens (see the module's note). */

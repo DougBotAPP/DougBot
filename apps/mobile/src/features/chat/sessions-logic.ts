@@ -185,9 +185,30 @@ export function sessionFloor(current: Pick<ConversationSession, "startedAt" | "s
 /** The runs that stayed in the session before the pencil: their working lines don't follow into the new one. */
 export const heldRuns = heldRunsOf;
 
+/** Schwarzian transform: parses each `startedAt` once in O(N) instead of O(N log N) inside `.sort()`. */
+function sortNewestByStartedAt<T extends { startedAt: string }>(items: readonly T[]): T[] {
+  const n = items.length;
+  if (n <= 1) return [...items];
+  const keyed = new Array<{ item: T; ts: number }>(n);
+  for (let i = 0; i < n; i++) {
+    const item = items[i] as T;
+    keyed[i] = { item, ts: Date.parse(item.startedAt) };
+  }
+  keyed.sort((a, b) => b.ts - a.ts);
+  const out = new Array<T>(n);
+  for (let i = 0; i < n; i++) out[i] = (keyed[i] as { item: T }).item;
+  return out;
+}
+
 /** The earlier sessions, for "Sessões anteriores": every one but the current, newest first. */
-export const earlierSessions = (sessions: readonly ChatSession[]) =>
-  [...sessions].filter((s) => !s.current).sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt));
+export function earlierSessions(sessions: readonly ChatSession[]): ChatSession[] {
+  const filtered: ChatSession[] = [];
+  for (let i = 0; i < sessions.length; i++) {
+    const s = sessions[i] as ChatSession;
+    if (!s.current) filtered.push(s);
+  }
+  return sortNewestByStartedAt(filtered);
+}
 
 /**
  * A session the person started with the pencil (or reopened), not the conversation's first: it opens empty, with no
@@ -238,19 +259,31 @@ export function earlierRows(input: {
   channelId: string;
 }): EarlierRow[] {
   const { sessions, tabs, baseId, channelId } = input;
-  const others = tabs
+  const combined: EarlierRow[] = [];
+  if (channelId === baseId) {
+    for (let i = 0; i < sessions.length; i++) {
+      const s = sessions[i] as ChatSession;
+      if (!s.current) combined.push(s);
+    }
+  } else {
+    for (let i = 0; i < sessions.length; i++) {
+      const s = sessions[i] as ChatSession;
+      combined.push(s.current ? { ...s, open: baseId } : s);
+    }
+  }
+  for (let i = 0; i < tabs.length; i++) {
+    const tab = tabs[i] as DmTab;
     // The DM itself is its sessions, once it has any.
-    .filter((tab) => tab.used && tab.id !== channelId && !(tab.id === baseId && sessions.length > 0))
-    .map((tab) => ({
-      id: tab.id,
-      title: tabTitle(tab),
-      startedAt: tab.startedAt,
-      lastAt: tab.lastAt ?? null,
-      current: false,
-      open: tab.id,
-    }));
-  const own = channelId === baseId ? earlierSessions(sessions) : sessions;
-  return [...own.map((s) => (s.current ? { ...s, open: baseId } : s)), ...others].sort(
-    (a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt),
-  );
+    if (tab.used && tab.id !== channelId && !(tab.id === baseId && sessions.length > 0)) {
+      combined.push({
+        id: tab.id,
+        title: tabTitle(tab),
+        startedAt: tab.startedAt,
+        lastAt: tab.lastAt ?? null,
+        current: false,
+        open: tab.id,
+      });
+    }
+  }
+  return sortNewestByStartedAt(combined);
 }

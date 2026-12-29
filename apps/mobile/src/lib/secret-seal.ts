@@ -13,14 +13,25 @@ import { sha256 } from "@noble/hashes/sha2.js";
  * app's is `expo-crypto`, ./secret-box.ts). Pure, so `test/secret-seal.test.ts` opens what it seals with the
  * computer's own code.
  */
-const INFO = new TextEncoder().encode("agentes.chat secret v1");
+const ENCODER = new TextEncoder();
+const INFO = ENCODER.encode("agentes.chat secret v1");
+const B64_CHUNK = 8192;
 
 const b64 = (bytes: Uint8Array) => {
+  if (bytes.length <= B64_CHUNK) return btoa(String.fromCharCode.apply(null, bytes as unknown as number[]));
   let s = "";
-  for (const byte of bytes) s += String.fromCharCode(byte);
+  for (let i = 0; i < bytes.length; i += B64_CHUNK) {
+    const end = Math.min(i + B64_CHUNK, bytes.length);
+    s += String.fromCharCode.apply(null, bytes.subarray(i, end) as unknown as number[]);
+  }
   return btoa(s);
 };
-const unb64 = (text: string) => Uint8Array.from(atob(text), (ch) => ch.charCodeAt(0));
+const unb64 = (text: string) => {
+  const raw = atob(text);
+  const out = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+  return out;
+};
 
 export function sealSecretWith(
   random: (n: number) => Uint8Array,
@@ -28,7 +39,7 @@ export function sealSecretWith(
   plaintext: string,
   aad: string,
 ): SecretBox {
-  const data = new TextEncoder().encode(plaintext);
+  const data = ENCODER.encode(plaintext);
   if (data.byteLength === 0) throw new Error("empty");
   if (data.byteLength > MAX_SECRET_BYTES) throw new Error("too_large");
   const recipient = unb64(recipientPublicKey);
@@ -40,6 +51,6 @@ export function sealSecretWith(
   const key = hkdf(sha256, shared, epk, INFO, 32);
   const iv = random(12);
   // Ciphertext then the 16-byte tag, as WebCrypto's AES-GCM.
-  const ct = gcm(key, iv, new TextEncoder().encode(aad)).encrypt(data);
+  const ct = gcm(key, iv, ENCODER.encode(aad)).encrypt(data);
   return { v: 1, epk: b64(epk), iv: b64(iv), ct: b64(ct) };
 }

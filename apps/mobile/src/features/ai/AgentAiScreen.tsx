@@ -20,9 +20,9 @@ import { apiProviderOf, isAuto, providerLabel } from "@dougbot/client/lib/provid
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
 import { limitOffers, planState } from "@dougbot/ui/plan-state";
 import { useQueryClient } from "@tanstack/react-query";
-import { Fragment, useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ActivityIndicator, Alert, ScrollView, StyleSheet, View } from "react-native";
+import { ActivityIndicator, Alert, ScrollView, SectionList, StyleSheet, View } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useOrg } from "@/providers/org";
@@ -35,9 +35,12 @@ import {
   SearchField,
   Text,
   useReducedMotion,
+  useTheme,
   useToast,
 } from "@/ui";
+import { glassLook, SIMPLE_LAYOUT } from "@/ui/glass-look";
 import { router } from "@/ui/navigation";
+import { useSimpleMode } from "@/ui/simple-mode";
 import { useColors, useDirectory, useMeId } from "../shared/hooks";
 import { agentLook } from "../shared/logic";
 import { PushedHeader } from "../shared/parts";
@@ -386,7 +389,8 @@ function ModelEffort({ agentId, scope, view }: { agentId: string; scope?: BrainS
 export function AgentModelScreen({ agentId, scope }: { agentId: string; scope?: BrainScope }) {
   const { t } = useTranslation();
   const { orgId } = useOrg();
-  const c = useColors();
+  const { colors: c, scheme } = useTheme();
+  const simple = useSimpleMode();
   const insets = useSafeAreaInsets();
   const dir = useDirectory();
   const g = agentGrammar(dir.agentById.get(agentId)?.name ?? "");
@@ -397,29 +401,73 @@ export function AgentModelScreen({ agentId, scope }: { agentId: string; scope?: 
   useModels();
   const view = brain.data;
   const plan = view ? brainPlan(view) : undefined;
-  const rows = view ? modelRows(t, view, plan) : [];
+  const rows = useMemo(() => (view ? modelRows(t, view, plan) : []), [t, view, plan]);
   const searchable = rows.length > MODEL_SEARCH_FROM;
-  const shown = searchable && query.trim() ? rows.filter((r) => matchesModelQuery(r, query)) : rows;
+  const shown = useMemo(
+    () => (searchable && query.trim() ? rows.filter((r) => matchesModelQuery(r, query)) : rows),
+    [searchable, query, rows],
+  );
+  const sections = useMemo(() => modelSections(shown).map((s) => ({ ...s, data: s.rows })), [shown]);
   const freeHint = planFreeHint(t, plan);
   // A model without a maker of its own wears its plan's mark, else its brain's.
   const mark = (plan && view?.accounts.find((a) => a.id === view.account)?.provider) || (view?.brain ?? "");
   const hasModels = view !== undefined && view.brain !== "model";
   const fixed = hasModels && !isAuto(view.effectiveModel);
+  const cardLook = useMemo(() => glassLook(scheme, "card", simple, c), [scheme, simple, c]);
+  const cardRadius = simple ? SIMPLE_LAYOUT.cardRadius : 22;
+  const cardSide = useMemo(
+    () => ({
+      backgroundColor: cardLook.solid,
+      borderLeftColor: cardLook.rim.borderLeftColor,
+      borderRightColor: cardLook.rim.borderRightColor,
+      borderLeftWidth: cardLook.rimWidth,
+      borderRightWidth: cardLook.rimWidth,
+    }),
+    [cardLook],
+  );
+  const cardTop = useMemo(
+    () => ({
+      borderTopColor: cardLook.rim.borderTopColor,
+      borderTopWidth: cardLook.rimWidth,
+      borderTopLeftRadius: cardRadius,
+      borderTopRightRadius: cardRadius,
+    }),
+    [cardLook, cardRadius],
+  );
+  const cardBottom = useMemo(
+    () => ({
+      borderBottomColor: cardLook.rim.borderBottomColor,
+      borderBottomWidth: cardLook.rimWidth,
+      borderBottomLeftRadius: cardRadius,
+      borderBottomRightRadius: cardRadius,
+    }),
+    [cardLook, cardRadius],
+  );
   return (
     <View style={[styles.screen, { backgroundColor: c.grouped }]}>
       <PushedHeader title={t("agentPage.work.brain.planModel")} solid={false} grouped />
-      <ScrollView
-        contentInsetAdjustmentBehavior="automatic"
-        keyboardShouldPersistTaps="handled"
-        contentContainerStyle={[styles.in, { paddingBottom: insets.bottom + 24 }]}
-      >
-        {brain.isPending ? (
+      {brain.isPending ? (
+        <View style={[styles.in, { paddingBottom: insets.bottom + 24 }]}>
           <ActivityIndicator color={c.muted} style={styles.loading} />
-        ) : !view || view.brain === "model" ? (
+        </View>
+      ) : !view || view.brain === "model" ? (
+        <View style={[styles.in, { paddingBottom: insets.bottom + 24 }]}>
           <RetryLine onRetry={() => void brain.refetch()} />
-        ) : (
-          <>
-            {searchable ? (
+          {view && freeHint ? <Note icon="info">{freeHint}</Note> : null}
+        </View>
+      ) : (
+        <SectionList
+          sections={sections}
+          keyExtractor={(r) => r.value}
+          stickySectionHeadersEnabled={false}
+          contentInsetAdjustmentBehavior="automatic"
+          keyboardShouldPersistTaps="handled"
+          initialNumToRender={16}
+          maxToRenderPerBatch={12}
+          windowSize={7}
+          contentContainerStyle={[styles.in, { paddingBottom: insets.bottom + 24 }]}
+          ListHeaderComponent={
+            searchable ? (
               <View style={styles.search}>
                 <SearchField
                   value={query}
@@ -428,50 +476,50 @@ export function AgentModelScreen({ agentId, scope }: { agentId: string; scope?: 
                   autoCorrect={false}
                 />
               </View>
-            ) : null}
-            {shown.length === 0 ? (
-              <Text variant="footnote" tone="muted" style={styles.emptySearch}>
-                {t("channel.detailsEmpty", { q: query.trim() })}
-              </Text>
-            ) : (
-              modelSections(shown).map((s) => (
-                <Fragment key={s.maker ?? ""}>
-                  {s.maker ? <GroupedHeader>{providerLabel(s.maker)}</GroupedHeader> : null}
-                  <GroupedList>
-                    {s.rows.map((r) => (
-                      <View key={r.value}>
-                        <GroupedRow
-                          label={r.label}
-                          {...(r.sub ? { sub: r.sub } : {})}
-                          {...(r.note ? { hint: { name: t("common.about", { label: r.label }), text: r.note } } : {})}
-                          {...(isAuto(r.value)
-                            ? { icon: "sparkle" as const }
-                            : { leading: <ProviderLogo id={r.maker ?? mark} size="sm" /> })}
-                          checked={r.checked}
-                          disabled={busy || !view.canEdit}
-                          onPress={() => {
-                            if (r.checked) return;
-                            const ai = aiChoiceOf(view);
-                            const done = t("agentPage.work.saved.brain", {
-                              ...g,
-                              brain: ai === "key" ? r.label : thinksWith(t, ai, r.label),
-                            });
-                            void save(modelInput(r.value, view), done);
-                          }}
-                        />
-                        {r.checked && fixed && !modelSetsEffort(view.brain, r.value) ? (
-                          <ModelEffort agentId={agentId} scope={scope} view={view} />
-                        ) : null}
-                      </View>
-                    ))}
-                  </GroupedList>
-                </Fragment>
-              ))
-            )}
-          </>
-        )}
-        {view && freeHint ? <Note icon="info">{freeHint}</Note> : null}
-      </ScrollView>
+            ) : undefined
+          }
+          ListEmptyComponent={
+            <Text variant="footnote" tone="muted" style={styles.emptySearch}>
+              {t("channel.detailsEmpty", { q: query.trim() })}
+            </Text>
+          }
+          ListFooterComponent={freeHint ? <Note icon="info">{freeHint}</Note> : undefined}
+          renderSectionHeader={({ section: s }) =>
+            s.maker ? <GroupedHeader>{providerLabel(s.maker)}</GroupedHeader> : null
+          }
+          renderItem={({ item: r, index, section }) => {
+            const first = index === 0;
+            const last = index === section.data.length - 1;
+            return (
+              <View style={[styles.sectionRow, cardSide, first && cardTop, last && cardBottom]}>
+                {index > 0 ? <View style={[styles.divider, { backgroundColor: c.line }]} /> : null}
+                <GroupedRow
+                  label={r.label}
+                  {...(r.sub ? { sub: r.sub } : {})}
+                  {...(r.note ? { hint: { name: t("common.about", { label: r.label }), text: r.note } } : {})}
+                  {...(isAuto(r.value)
+                    ? { icon: "sparkle" as const }
+                    : { leading: <ProviderLogo id={r.maker ?? mark} size="sm" /> })}
+                  checked={r.checked}
+                  disabled={busy || !view.canEdit}
+                  onPress={() => {
+                    if (r.checked) return;
+                    const ai = aiChoiceOf(view);
+                    const done = t("agentPage.work.saved.brain", {
+                      ...g,
+                      brain: ai === "key" ? r.label : thinksWith(t, ai, r.label),
+                    });
+                    void save(modelInput(r.value, view), done);
+                  }}
+                />
+                {r.checked && fixed && !modelSetsEffort(view.brain, r.value) ? (
+                  <ModelEffort agentId={agentId} scope={scope} view={view} />
+                ) : null}
+              </View>
+            );
+          }}
+        />
+      )}
     </View>
   );
 }
@@ -484,6 +532,8 @@ const styles = StyleSheet.create({
   loading: { marginTop: 16 },
   search: { marginBottom: 12 },
   emptySearch: { textAlign: "center", marginTop: 20 },
+  sectionRow: { overflow: "hidden" },
+  divider: { height: 1 },
   meter: { paddingHorizontal: 14, paddingVertical: 12, gap: 10 },
   // A list without a header keeps a header's room above it.
   advanced: { marginTop: 20 },

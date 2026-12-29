@@ -1,6 +1,6 @@
 import { Canvas } from "@shopify/react-native-skia";
 import { LinearGradient } from "expo-linear-gradient";
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text as RNText, StyleSheet, View } from "react-native";
 import Animated, {
@@ -124,15 +124,6 @@ function ReconnectBanner({
     if (!visibleRef.current) onHiddenRef.current();
   }, []);
 
-  const [elapsed, setElapsed] = useState(AWAY_AT_FIRST);
-  useEffect(() => {
-    if (!visible) return;
-    setElapsed(AWAY_AT_FIRST);
-    if (!appActive) return;
-    const timer = setInterval(() => setElapsed((s) => s + 1), 1000);
-    return () => clearInterval(timer);
-  }, [visible, appActive]);
-
   const reveal = useSharedValue(reduced && visible ? 1 : 0);
   useEffect(() => {
     cancelAnimation(reveal);
@@ -187,14 +178,10 @@ function ReconnectBanner({
     return () => cancelAnimation(shimmer);
   }, [visible, still, bannerWidth, shimmer]);
 
-  const shimmerStyle = useAnimatedStyle(() => {
-    const offset = reconnectShimmerOffset(shimmer.value, bannerWidth);
-    return {
-      width: offset.bandWidth,
-      opacity: offset.bandWidth > 0 ? 1 : 0,
-      transform: [{ translateX: offset.translateX }],
-    };
-  });
+  const shimmerBandWidth = bannerWidth > 0 ? reconnectShimmerOffset(0, bannerWidth).bandWidth : 0;
+  const shimmerStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: reconnectShimmerOffset(shimmer.value, bannerWidth).translateX }],
+  }));
 
   const dougPhase = useSharedValue(0);
   useEffect(() => {
@@ -234,7 +221,6 @@ function ReconnectBanner({
   const scope = useId().replace(/[^a-zA-Z0-9]/g, "");
   const headXml = useMemo(() => scopeSvgIds(headArt(false), `${scope}rh`), [scope]);
   const dougEyeInk = eyeInk("head", false);
-  const text = `${w.reconnecting} · ${formatReconnectElapsed(elapsed)}`;
 
   return (
     <View pointerEvents="none" style={styles.host}>
@@ -246,10 +232,6 @@ function ReconnectBanner({
             setBannerWidth(next);
           }
         }}
-        accessible
-        accessibilityRole="text"
-        accessibilityLiveRegion="polite"
-        accessibilityLabel={text}
         style={[
           styles.banner,
           specularGlassBox(scheme, "green", RECONNECT_BANNER_RADIUS, simple),
@@ -257,8 +239,8 @@ function ReconnectBanner({
           bannerRevealStyle,
         ]}
       >
-        {!simple && !still && bannerWidth > 0 ? (
-          <Animated.View pointerEvents="none" style={[styles.shimmer, shimmerStyle]}>
+        {!simple && !still && shimmerBandWidth > 0 ? (
+          <Animated.View pointerEvents="none" style={[styles.shimmer, { width: shimmerBandWidth }, shimmerStyle]}>
             <LinearGradient
               colors={palette.shimmer}
               start={SHIMMER_START}
@@ -282,17 +264,49 @@ function ReconnectBanner({
             </Canvas>
           </Animated.View>
         </View>
-        <RNText
-          numberOfLines={1}
-          maxFontSizeMultiplier={CHROME_MAX_SCALE}
-          style={[styles.label, { color: simple ? colors.greenInk : palette.ink }]}
-        >
-          {text}
-        </RNText>
+        <ElapsedLabel
+          visible={visible}
+          appActive={appActive}
+          label={w.reconnecting}
+          color={simple ? colors.greenInk : palette.ink}
+        />
       </Animated.View>
     </View>
   );
 }
+
+/** Isolated 1s timer leaf so ticking elapsed time never re-renders the Skia/SVG banner above it. */
+const ElapsedLabel = memo(function ElapsedLabel({
+  visible,
+  appActive,
+  label,
+  color,
+}: {
+  visible: boolean;
+  appActive: boolean;
+  label: string;
+  color: string;
+}) {
+  const [elapsed, setElapsed] = useState(AWAY_AT_FIRST);
+  useEffect(() => {
+    if (!visible) return;
+    setElapsed(AWAY_AT_FIRST);
+    if (!appActive) return;
+    const timer = setInterval(() => setElapsed((s) => s + 1), 1000);
+    return () => clearInterval(timer);
+  }, [visible, appActive]);
+  return (
+    <RNText
+      numberOfLines={1}
+      maxFontSizeMultiplier={CHROME_MAX_SCALE}
+      accessibilityRole="text"
+      accessibilityLiveRegion="polite"
+      style={[styles.label, { color }]}
+    >
+      {`${label} · ${formatReconnectElapsed(elapsed)}`}
+    </RNText>
+  );
+});
 
 const styles = StyleSheet.create({
   host: {

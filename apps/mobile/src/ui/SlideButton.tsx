@@ -163,8 +163,12 @@ export function SlideButton({
 
   const thumbStyle = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }));
   const fillStyle = useAnimatedStyle(() => {
-    const p = travel.value > 0 ? x.value / travel.value : 0;
-    return { width: x.value + thumbW + inset * 2, opacity: 0.12 + p * 0.2 };
+    const max = travel.value;
+    const p = max > 0 ? x.value / max : 0;
+    return {
+      opacity: max > 0 ? 0.12 + p * 0.2 : 0,
+      transform: [{ translateX: x.value - max }],
+    };
   });
   const labelStyle = useAnimatedStyle(() => {
     const p = travel.value > 0 ? x.value / travel.value : 0;
@@ -275,8 +279,8 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     overflow: "hidden",
   },
-  // The tone's color as a faint wash under the thumb's path (its opacity in `fillStyle`), never a solid block.
-  fill: { position: "absolute", left: 0, top: 0, bottom: 0 },
+  // The tone's color as a faint wash under the thumb's path (GPU translateX clipped by track, no layout passes).
+  fill: { position: "absolute", left: 0, right: 0, top: 0, bottom: 0 },
   label: { flexShrink: 1, textAlign: "center", paddingVertical: 6 },
   thumb: {
     position: "absolute",

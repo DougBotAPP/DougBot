@@ -404,13 +404,39 @@ export function MapArea({ places, interactive = false }: { places: AnswerCard[];
       }),
     [interactive],
   );
-  const tiles = view ? tilesFor(view, size.w, size.h) : [];
+  const server = serverUrl();
+  const cookie = lastCookie();
+  const headers = useMemo(() => appHeaders(cookie), [cookie]);
+  const tileSources = useRef(new Map<string, ReturnType<typeof sessionSource>>());
+  const tileScope = useRef("");
+  const nextScope = `${orgId}\0${server}\0${cookie}`;
+  if (tileScope.current !== nextScope) {
+    tileScope.current = nextScope;
+    tileSources.current.clear();
+  }
+  const tileSourceFor = (tile: { key: string; z: number; x: number; y: number }) => {
+    const cached = tileSources.current.get(tile.key);
+    if (cached) return cached;
+    const uri = mapTileUrl(orgId, tile.z, tile.x, tile.y, server);
+    const source = { uri, headers, cacheKey: uri };
+    if (tileSources.current.size >= 128) {
+      const oldest = tileSources.current.keys().next().value;
+      if (oldest !== undefined) tileSources.current.delete(oldest);
+    }
+    tileSources.current.set(tile.key, source);
+    return source;
+  };
+  const tiles = useMemo(() => (view ? tilesFor(view, size.w, size.h) : []), [view, size.w, size.h]);
+  const pins = useMemo(
+    () => (view ? placedPins(points, view, size, chosen, mapControls(size, interactive)) : []),
+    [points, view, size, chosen, interactive],
+  );
   return (
     <View style={styles.area} onLayout={onLayout} {...(interactive ? pan.panHandlers : {})}>
       {tiles.map((tile) => (
         <Image
           key={tile.key}
-          source={sessionSource(mapTileUrl(orgId, tile.z, tile.x, tile.y, serverUrl()))}
+          source={tileSourceFor(tile)}
           style={[styles.tile, { left: tile.left, top: tile.top }]}
           transition={100}
           accessible={false}
@@ -420,66 +446,64 @@ export function MapArea({ places, interactive = false }: { places: AnswerCard[];
       {scheme === "dark" && tiles.length > 0 ? (
         <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: c.bg, opacity: 0.45 }]} />
       ) : null}
-      {view
-        ? placedPins(points, view, size, chosen, mapControls(size, interactive)).map(({ p, x, y, shape, named }) => {
-            const at = { x, y };
-            const on = chosen === p.card.id;
-            // Where pills would cover each other: a dot on the place, its pill on a tap.
-            if (shape === "dot")
-              return (
-                <Pressable
-                  key={p.card.id}
-                  onPress={() => setChosen(p.card.id)}
-                  accessibilityRole="button"
-                  accessibilityLabel={p.card.title}
-                  hitSlop={16}
-                  style={[
-                    styles.crowded,
-                    { left: at.x - PIN_DOT / 2, top: at.y - PIN_DOT / 2, backgroundColor: c.ink, borderColor: c.bg },
-                  ]}
-                />
-              );
-            return (
-              <Pressable
-                key={p.card.id}
-                onPress={() => setChosen(on ? null : p.card.id)}
-                accessibilityRole="button"
-                accessibilityLabel={p.card.title}
-                accessibilityState={{ selected: on }}
-                style={[styles.pin, { left: at.x - PIN_W / 2, top: at.y - PIN_H }, on && styles.pinOn]}
-              >
-                <View style={[styles.bubble, { backgroundColor: on ? c.ink : c.bg, borderColor: c.line }]}>
-                  {p.card.rating != null ? (
-                    <>
-                      <Star size={12} color={on ? c.bg : c.ink} />
-                      <Text
-                        variant="caption"
-                        style={[styles.bold, { color: on ? c.bg : c.ink }]}
-                        maxFontSizeMultiplier={1.3}
-                      >
-                        {ratingText(p.card.rating, i18n.language)}
-                      </Text>
-                    </>
-                  ) : (
-                    <View style={[styles.dot, { backgroundColor: on ? c.bg : c.ink }]} />
-                  )}
-                </View>
-                {/* Two places side by side would print one name over the other: the best rated keeps it. */}
-                {named ? (
+      {pins.map(({ p, x, y, shape, named }) => {
+        const at = { x, y };
+        const on = chosen === p.card.id;
+        // Where pills would cover each other: a dot on the place, its pill on a tap.
+        if (shape === "dot")
+          return (
+            <Pressable
+              key={p.card.id}
+              onPress={() => setChosen(p.card.id)}
+              accessibilityRole="button"
+              accessibilityLabel={p.card.title}
+              hitSlop={16}
+              style={[
+                styles.crowded,
+                { left: at.x - PIN_DOT / 2, top: at.y - PIN_DOT / 2, backgroundColor: c.ink, borderColor: c.bg },
+              ]}
+            />
+          );
+        return (
+          <Pressable
+            key={p.card.id}
+            onPress={() => setChosen(on ? null : p.card.id)}
+            accessibilityRole="button"
+            accessibilityLabel={p.card.title}
+            accessibilityState={{ selected: on }}
+            style={[styles.pin, { left: at.x - PIN_W / 2, top: at.y - PIN_H }, on && styles.pinOn]}
+          >
+            <View style={[styles.bubble, { backgroundColor: on ? c.ink : c.bg, borderColor: c.line }]}>
+              {p.card.rating != null ? (
+                <>
+                  <Star size={12} color={on ? c.bg : c.ink} />
                   <Text
                     variant="caption"
-                    tone="ink"
-                    numberOfLines={2}
-                    style={[styles.pinName, styles.bold, { textShadowColor: c.bg }]}
+                    style={[styles.bold, { color: on ? c.bg : c.ink }]}
                     maxFontSizeMultiplier={1.3}
                   >
-                    {p.card.title}
+                    {ratingText(p.card.rating, i18n.language)}
                   </Text>
-                ) : null}
-              </Pressable>
-            );
-          })
-        : null}
+                </>
+              ) : (
+                <View style={[styles.dot, { backgroundColor: on ? c.bg : c.ink }]} />
+              )}
+            </View>
+            {/* Two places side by side would print one name over the other: the best rated keeps it. */}
+            {named ? (
+              <Text
+                variant="caption"
+                tone="ink"
+                numberOfLines={2}
+                style={[styles.pinName, styles.bold, { textShadowColor: c.bg }]}
+                maxFontSizeMultiplier={1.3}
+              >
+                {p.card.title}
+              </Text>
+            ) : null}
+          </Pressable>
+        );
+      })}
       {interactive ? (
         <View style={styles.zoom}>
           <IconButton

@@ -8,7 +8,7 @@ import type {
 } from "@dougbot/client";
 import { widgetCardStatus } from "@dougbot/client";
 import { LinearGradient } from "expo-linear-gradient";
-import { createContext, type ReactNode, useContext, useState } from "react";
+import { createContext, memo, type ReactNode, useContext, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { type LayoutChangeEvent, StyleSheet, type TextStyle, View } from "react-native";
 import Animated from "react-native-reanimated";
@@ -36,6 +36,14 @@ import {
 } from "./tile-look";
 import type { WidgetCardData } from "./WidgetView";
 
+interface WidgetTileProps {
+  /** The widget's id: its color. */
+  id: string;
+  widget: WidgetCardData;
+  onPress?: () => void;
+  label?: string;
+}
+
 /**
  * A widget on a board as the iPhone's own widgets (ADR 0135): a colored tile (its color from its id, `tileHue`: never
  * an alert), the title small on top, the data in big Manrope numbers with a mini chart (bars, a goal's ring, a trend),
@@ -43,29 +51,42 @@ import type { WidgetCardData } from "./WidgetView";
  * kind has its shape in each size: S is half a row, M the whole row, L the whole row twice as tall. A tap opens the
  * widget's own screen (its data in full, where it comes from, its routine).
  */
-export function WidgetTile({
+export const WidgetTile = memo(function WidgetTile(props: WidgetTileProps) {
+  const w = props.widget;
+  // Only a widget actively waiting on a reset/computer needs the 60s clock to recompute its status; steady-state
+  // tiles isolate the 60s clock inside `<TileFooter>` so SVG charts never re-render every minute.
+  const needsClockForStatus = Boolean(w.wait && (w.status === "building" || w.status === "updating"));
+  return needsClockForStatus ? <ClockedWidgetTile {...props} /> : <StaticWidgetTile {...props} />;
+});
+
+function ClockedWidgetTile(props: WidgetTileProps) {
+  const words = useWidgetWords();
+  const w = props.widget;
+  const status = widgetCardStatus({ status: w.status, wait: w.wait ?? null }, words.now);
+  const wait = words.wait(w);
+  return <TileShell {...props} status={status} wait={wait} />;
+}
+
+function StaticWidgetTile(props: WidgetTileProps) {
+  return <TileShell {...props} status={props.widget.status} wait="" />;
+}
+
+function TileShell({
   id,
   widget: w,
   onPress,
   label,
-}: {
-  /** The widget's id: its color. */
-  id: string;
-  widget: WidgetCardData;
-  onPress?: () => void;
-  label?: string;
-}) {
+  status,
+  wait,
+}: WidgetTileProps & { status: WidgetCardData["status"]; wait: string }) {
   const { t } = useTranslation();
-  const words = useWidgetWords();
   const look = useAgentLook(w.agentId);
   const size = tileSize(w.w, w.h ?? 1);
   // The room inside the tile, measured (0 until then: the sizes of a 390-point phone stand in).
   const [inner, setInner] = useState(0);
   const hue = tileHue(id);
   const title = shownWidgetTitle(w.title, w.kind, (key) => t(key));
-  const status = widgetCardStatus({ status: w.status, wait: w.wait ?? null }, words.now);
-  const wait = words.wait(w);
-  const shows = w.spec && status !== "building";
+  const shows = Boolean(w.spec && status !== "building");
   const body = shows ? (
     <View style={[styles.fill, status === "failed" || status === "updating" ? styles.dim : null]}>
       <TileBody spec={w.spec as NonNullable<WidgetCardData["spec"]>} size={size} />
@@ -81,21 +102,6 @@ export function WidgetTile({
       still={Boolean(w.needsAi || wait || status === "failed")}
     />
   );
-  // The foot: a wait, an update under way or a failure says so; otherwise when it last updated.
-  const foot: { icon?: "pause" | "info" | "bolt"; text: string } | null = !shows
-    ? null
-    : wait
-      ? { icon: "pause", text: wait }
-      : status === "updating"
-        ? { text: t("widgets.status.updating", { name: look.name }) }
-        : status === "failed"
-          ? {
-              icon: w.needsAi ? "bolt" : "info",
-              text: w.needsAi ? t("widgets.needsAi.short") : t("widgets.status.failed"),
-            }
-          : w.refreshedAt
-            ? { text: t("widgets.updatedAgo", { when: words.ago(w.refreshedAt) }) }
-            : null;
   const labels = shows && size === "m" && w.spec?.kind === "bars" && status !== "failed" ? w.spec : null;
   const content = (
     <TileInner.Provider value={inner}>
@@ -111,21 +117,21 @@ export function WidgetTile({
         {title}
       </Words>
       {body}
-      {foot || labels ? (
-        <View style={styles.foot}>
-          {foot?.icon ? <Icon name={foot.icon} size={12} color={INK} /> : null}
-          <Words style={styles.footText} lines={1}>
-            {foot?.text ?? ""}
-          </Words>
-          {labels ? <BarLabels spec={labels} /> : null}
-        </View>
-      ) : null}
+      <TileFooter
+        shows={shows}
+        wait={wait}
+        status={status}
+        needsAi={w.needsAi}
+        agentName={look.name}
+        refreshedAt={w.refreshedAt ?? null}
+        labels={labels}
+      />
     </TileInner.Provider>
   );
   const box = [styles.tile, { height: TILE_HEIGHT[size] }];
   const measure = (e: LayoutChangeEvent) => {
-    const w = Math.round(e.nativeEvent.layout.width) - 2 * PAD_X;
-    if (w > 0 && w !== inner) setInner(w);
+    const measured = Math.round(e.nativeEvent.layout.width) - 2 * PAD_X;
+    if (measured > 0 && measured !== inner) setInner(measured);
   };
   if (!onPress)
     return (
@@ -150,6 +156,53 @@ export function WidgetTile({
     </PressScale>
   );
 }
+
+/** Isolated footer leaf owning the 60s relative-time clock so chart bodies stay untouched across minute ticks. */
+const TileFooter = memo(function TileFooter({
+  shows,
+  wait,
+  status,
+  needsAi,
+  agentName,
+  refreshedAt,
+  labels,
+}: {
+  shows: boolean;
+  wait: string;
+  status: WidgetCardData["status"];
+  needsAi?: boolean | undefined;
+  agentName: string;
+  refreshedAt: string | null;
+  labels: BarsWidgetSpec | null;
+}) {
+  const { t } = useTranslation();
+  const words = useWidgetWords();
+  // The foot: a wait, an update under way or a failure says so; otherwise when it last updated.
+  const foot: { icon?: "pause" | "info" | "bolt"; text: string } | null = !shows
+    ? null
+    : wait
+      ? { icon: "pause", text: wait }
+      : status === "updating"
+        ? { text: t("widgets.status.updating", { name: agentName }) }
+        : status === "failed"
+          ? {
+              icon: needsAi ? "bolt" : "info",
+              text: needsAi ? t("widgets.needsAi.short") : t("widgets.status.failed"),
+            }
+          : refreshedAt
+            ? { text: t("widgets.updatedAgo", { when: words.ago(refreshedAt) }) }
+            : null;
+  if (!foot && !labels) return null;
+  return (
+    <View style={styles.foot}>
+      {foot?.icon ? <Icon name={foot.icon} size={12} color={INK} /> : null}
+      <Words style={styles.footText} lines={1}>
+        {foot?.text ?? ""}
+      </Words>
+      {labels ? <BarLabels spec={labels} /> : null}
+    </View>
+  );
+});
 
 /** The room inside the tile being drawn, its padding off (0 until measured). */
 const TileInner = createContext(0);
@@ -186,7 +239,7 @@ function Words({
   );
 }
 
-function TileBody({ spec, size }: { spec: NonNullable<WidgetCardData["spec"]>; size: TileSize }) {
+const TileBody = memo(function TileBody({ spec, size }: { spec: NonNullable<WidgetCardData["spec"]>; size: TileSize }) {
   switch (spec.kind) {
     case "kpi":
       return <Kpi spec={spec} size={size} />;
@@ -201,7 +254,7 @@ function TileBody({ spec, size }: { spec: NonNullable<WidgetCardData["spec"]>; s
     case "text":
       return <TextTile spec={spec} size={size} />;
   }
-}
+});
 
 /** The big number of a tile, its size fitted to its room (`fitSize`). */
 function Big({ text, size, place }: { text: string; size: TileSize; place: "m" | "fill" }) {
@@ -515,7 +568,7 @@ function Columns({ values, focus, width, height }: { values: number[]; focus: nu
  * The columns' labels. On M, in a row ending under the last column ("seg ter qua … hoje"); on L (`slotted`), each
  * under its own column. When they don't all fit, the first and the last, at the two ends.
  */
-function BarLabels({ spec, slotted = false }: { spec: BarsWidgetSpec; slotted?: boolean }) {
+const BarLabels = memo(function BarLabels({ spec, slotted = false }: { spec: BarsWidgetSpec; slotted?: boolean }) {
   const n = spec.values.length;
   const labels = spec.labels.slice(0, n);
   const [measured, setMeasured] = useWidthState();
@@ -554,7 +607,7 @@ function BarLabels({ spec, slotted = false }: { spec: BarsWidgetSpec; slotted?: 
       {shown}
     </View>
   );
-}
+});
 
 /** A list: its rows as soft pills, what each says on the right; "mais 3" when they don't all fit. */
 function ListTile({ spec, size }: { spec: ListWidgetSpec; size: TileSize }) {

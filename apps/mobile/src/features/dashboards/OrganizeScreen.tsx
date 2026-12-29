@@ -374,11 +374,22 @@ function Footprint({ size }: { size: WidgetSize }) {
   const { colors: c } = useTheme();
   const reduced = useReducedMotion();
   const { cols, rows } = footprint(size);
-  const width = cols === 2 ? FOOT_W : (FOOT_W - FOOT_GAP) / 2;
-  const height = rows === 2 ? FOOT_H : (FOOT_H - FOOT_GAP) / 2;
+  const targetX = (cols === 2 ? FOOT_W : (FOOT_W - FOOT_GAP) / 2) / FOOT_W;
+  const targetY = (rows === 2 ? FOOT_H : (FOOT_H - FOOT_GAP) / 2) / FOOT_H;
+  const sx = useSharedValue(targetX);
+  const sy = useSharedValue(targetY);
+  useEffect(() => {
+    sx.value = reduced ? targetX : withSpring(targetX, SPRING);
+    sy.value = reduced ? targetY : withSpring(targetY, SPRING);
+  }, [targetX, targetY, reduced, sx, sy]);
+  // Top-left-anchored GPU scaleX/scaleY spring: zero Yoga layout passes per frame.
   const fill = useAnimatedStyle(() => ({
-    width: reduced ? width : withSpring(width, SPRING),
-    height: reduced ? height : withSpring(height, SPRING),
+    transform: [
+      { translateX: ((sx.value - 1) * FOOT_W) / 2 },
+      { translateY: ((sy.value - 1) * FOOT_H) / 2 },
+      { scaleX: sx.value },
+      { scaleY: sy.value },
+    ],
   }));
   return (
     <View
@@ -412,6 +423,13 @@ const styles = StyleSheet.create({
   bottom: { flexDirection: "row", alignItems: "center", gap: 10 },
   grow: { flex: 1, minWidth: 0 },
   semibold: { fontWeight: "600" },
-  foot: { width: FOOT_W + 4, height: FOOT_H + 4, padding: 2, borderRadius: 6, borderBottomLeftRadius: 2 },
-  footFill: { borderRadius: 3, borderBottomLeftRadius: 1, opacity: 0.55 },
+  foot: {
+    width: FOOT_W + 4,
+    height: FOOT_H + 4,
+    padding: 2,
+    borderRadius: 6,
+    borderBottomLeftRadius: 2,
+    overflow: "hidden",
+  },
+  footFill: { width: FOOT_W, height: FOOT_H, borderRadius: 3, borderBottomLeftRadius: 1, opacity: 0.55 },
 });
