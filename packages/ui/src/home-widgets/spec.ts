@@ -178,8 +178,19 @@ const SAFE_ACTION_KEY = /^[A-Za-z][A-Za-z0-9_-]{0,39}$/;
 const SAFE_CONNECTOR_ID = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,79}$/;
 const SAFE_HOST = /^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i;
 const SAFE_URL = /^https:\/\/[^\s"'<>]+$/i;
+const BINDING_URL = /^\{\{[A-Za-z0-9_.]+\}\}$/;
+const STATE_ACTION_OPS: ReadonlySet<string> = /* @__PURE__ */ new Set(["inc", "dec", "set", "toggle", "reset"]);
+const BUTTON_ACTIONS: ReadonlySet<string> = /* @__PURE__ */ new Set([
+  "state",
+  "reset",
+  "ask",
+  "write",
+  "server",
+  "open_url",
+  "permit",
+]);
 
-export const LAYOUT_TYPES: ReadonlySet<string> = new Set([
+export const LAYOUT_TYPES: ReadonlySet<string> = /* @__PURE__ */ new Set([
   "vstack",
   "hstack",
   "card",
@@ -209,7 +220,15 @@ export const isHomeWidgetStateType = (v: unknown): v is HomeWidgetStateType =>
 const issue = (path: string, code: string, message: string): SpecIssue => ({ path, code, message });
 const isPlainObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
-const byteLength = (v: unknown) => new TextEncoder().encode(JSON.stringify(v)).length;
+let textEncoder: TextEncoder | undefined;
+const byteLength = (v: unknown) => {
+  const json = JSON.stringify(v);
+  if (json === undefined) return 0;
+  const B = globalThis.Buffer;
+  if (B) return B.byteLength(json);
+  textEncoder ??= new TextEncoder();
+  return textEncoder.encode(json).length;
+};
 
 function checkStateSchema(raw: unknown, errors: SpecIssue[]): Record<string, StateFieldDef> {
   const out: Record<string, StateFieldDef> = {};
@@ -308,7 +327,7 @@ function checkActions(
     if (typeof value.tool === "string") action.tool = value.tool.slice(0, 120);
     if (value.requiresConfirm === true) action.requiresConfirm = true;
     if (action.kind === "open_url") {
-      if (typeof value.url !== "string" || !(SAFE_URL.test(value.url) || /^\{\{[A-Za-z0-9_.]+\}\}$/.test(value.url))) {
+      if (typeof value.url !== "string" || !(SAFE_URL.test(value.url) || BINDING_URL.test(value.url))) {
         errors.push(issue(`${path}.url`, "invalid", "open_url needs an https URL or a {{binding}}"));
       } else action.url = value.url;
     }
@@ -325,7 +344,7 @@ function checkActions(
             return;
           }
           const kind = op.op;
-          if (!["inc", "dec", "set", "toggle", "reset"].includes(String(kind))) {
+          if (!STATE_ACTION_OPS.has(String(kind))) {
             errors.push(issue(`${path}.ops.${i}.op`, "invalid", "Unknown state op"));
             return;
           }
@@ -364,7 +383,8 @@ function checkHosts(raw: unknown, path: string, errors: SpecIssue[]): string[] {
       errors.push(issue(`${path}.${i}`, "invalid_host", "Host must be a bare domain name"));
       continue;
     }
-    if (!hosts.includes(host.toLowerCase())) hosts.push(host.toLowerCase());
+    const lower = host.toLowerCase();
+    if (!hosts.includes(lower)) hosts.push(lower);
   }
   return hosts;
 }
@@ -411,18 +431,22 @@ export function manifestOfSpec(
     if (!exists) uses.push({ ...use });
   }
   const actions = new Set<string>();
-  for (const [key, action] of Object.entries(spec.actions ?? {})) {
-    if (action.kind === "write" || action.kind === "server") actions.add(key);
+  let hasAsk = false;
+  if (spec.actions) {
+    for (const key in spec.actions) {
+      if (!Object.hasOwn(spec.actions, key)) continue;
+      const kind = spec.actions[key]?.kind;
+      if (kind === "write" || kind === "server") actions.add(key);
+      else if (kind === "ask") hasAsk = true;
+    }
   }
   for (const block of spec.blocks ?? []) {
+    if (block.action === "ask") hasAsk = true;
     if (block.type === "button" && (block.action === "write" || block.action === "server")) {
       actions.add(String(block.id ?? block.label ?? "write"));
     }
   }
   for (const key of spec.manifest?.actions ?? []) actions.add(key);
-  const hasAsk =
-    Object.values(spec.actions ?? {}).some((a) => a.kind === "ask") ||
-    (spec.blocks ?? []).some((b) => b.action === "ask");
   const ai = Boolean(spec.manifest?.ai) || hasAsk;
   return { uses, ai, actions: [...actions].sort() };
 }
@@ -498,9 +522,7 @@ function walkNodes(
       }
     }
     if (raw.type === "button" && typeof raw.action === "string") {
-      const ok =
-        ["state", "reset", "ask", "write", "server", "open_url", "permit"].includes(raw.action) ||
-        SAFE_ACTION_KEY.test(raw.action);
+      const ok = BUTTON_ACTIONS.has(raw.action) || SAFE_ACTION_KEY.test(raw.action);
       if (!ok) ctx.errors.push(issue(`${at}.action`, "invalid", "Button action is invalid"));
       if (raw.action === "open_url" && typeof raw.url === "string" && !SAFE_URL.test(raw.url)) {
         ctx.errors.push(issue(`${at}.url`, "invalid_url", "open_url needs an https URL"));
@@ -616,24 +638,34 @@ export function validateHomeWidgetSpec(raw: unknown): SpecValidation {
     ...(raw.layout !== undefined ? { layout: raw.layout as HomeWidgetSpec["layout"] } : {}),
     manifest: manifest ?? manifestOfSpec({ connector, actions, blocks: blocks as HomeWidgetLayoutNode[] | undefined }),
   };
-  // The effective manifest also includes what connector/actions/blocks ask for.
-  value.manifest = manifest ?? manifestOfSpec(value);
   if (byteLength(value) > HOME_WIDGET_LIMITS.specBytes) {
     return { ok: false, errors: [issue("", "too_large", `Spec exceeds ${HOME_WIDGET_LIMITS.specBytes} bytes`)] };
   }
   return { ok: true, value };
 }
 
+function initialFieldValue(def: StateFieldDef): unknown {
+  if (def.type === "counter") return def.initial ?? def.min ?? 0;
+  if (def.type === "bool") return def.initial === true;
+  if (def.type === "text") return typeof def.initial === "string" ? def.initial : "";
+  return Array.isArray(def.initial) ? structuredClone(def.initial) : [];
+}
+
 /** Initial state values for a new widget from its stateSchema. */
 export function initialStateOf(schema: Record<string, StateFieldDef>): Record<string, unknown> {
   const state: Record<string, unknown> = {};
-  for (const [key, def] of Object.entries(schema)) {
-    if (def.type === "counter") state[key] = def.initial ?? def.min ?? 0;
-    else if (def.type === "bool") state[key] = def.initial === true;
-    else if (def.type === "text") state[key] = typeof def.initial === "string" ? def.initial : "";
-    else state[key] = Array.isArray(def.initial) ? structuredClone(def.initial) : [];
+  for (const key in schema) {
+    if (!Object.hasOwn(schema, key)) continue;
+    const def = schema[key];
+    if (def) state[key] = initialFieldValue(def);
   }
   return state;
+}
+
+function validListRow(row: unknown): boolean {
+  if (typeof row === "string") return row.length <= 200;
+  if (!isPlainObject(row)) return false;
+  return Object.keys(row).length <= 12 && byteLength(row) <= 1024;
 }
 
 /** Rejects values that do not fit a state field; lists accept short JSON rows or strings. */
@@ -650,11 +682,7 @@ export function validStateValue(def: StateFieldDef, value: unknown): boolean {
   if (def.type === "bool") return typeof value === "boolean";
   if (def.type === "text") return typeof value === "string" && value.length <= (def.maxLength ?? 200);
   if (!Array.isArray(value) || value.length > (def.maxItems ?? HOME_WIDGET_LIMITS.listItems)) return false;
-  return value.every((row) => {
-    if (typeof row === "string") return row.length <= 200;
-    if (!isPlainObject(row)) return false;
-    return Object.keys(row).length <= 12 && byteLength(row) <= 1024;
-  });
+  return value.every(validListRow);
 }
 
 export type StateApplyResult =
@@ -671,8 +699,10 @@ export function applyHomeWidgetStateOps(
   ops: readonly HomeWidgetStateOp[],
 ): StateApplyResult {
   const next: Record<string, unknown> = { ...current };
-  for (const [key, def] of Object.entries(schema)) {
-    if (!(key in next)) next[key] = initialStateOf({ [key]: def })[key];
+  for (const key in schema) {
+    if (!Object.hasOwn(schema, key) || key in next) continue;
+    const def = schema[key];
+    if (def) next[key] = initialFieldValue(def);
   }
   for (const [i, op] of ops.entries()) {
     const at = `ops.${i}`;
@@ -718,8 +748,7 @@ export function applyHomeWidgetStateOps(
         next[op.path] = op.value;
       } else if (op.op === "push") {
         const list = Array.isArray(next[op.path]) ? [...(next[op.path] as unknown[])] : [];
-        if (!validStateValue(def, [op.value]))
-          return { ok: false, path: `${at}.value`, message: "List row is invalid" };
+        if (!validListRow(op.value)) return { ok: false, path: `${at}.value`, message: "List row is invalid" };
         list.push(op.value);
         if (list.length > (def.maxItems ?? HOME_WIDGET_LIMITS.listItems))
           return { ok: false, path: `${at}.value`, message: "List is full" };

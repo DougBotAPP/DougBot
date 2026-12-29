@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { BoundedMap } from "../bounded-map";
 
 /** A touch screen: the main pointer is a finger. */
 export const TOUCH = "(pointer: coarse)";
@@ -16,7 +17,14 @@ interface MediaStore {
   onChange: () => void;
 }
 
-const stores = new Map<string, MediaStore>();
+interface MediaBinding {
+  subscribe: (onStoreChange: () => void) => () => void;
+  getSnapshot: () => boolean;
+}
+
+const stores = /* @__PURE__ */ new Map<string, MediaStore>();
+const bindings = /* @__PURE__ */ new BoundedMap<string, MediaBinding>(64);
+const serverSnapshot = () => false;
 
 function subscribeMedia(query: string, listener: () => void): () => void {
   if (typeof window === "undefined" || typeof window.matchMedia !== "function") return () => {};
@@ -43,11 +51,20 @@ function subscribeMedia(query: string, listener: () => void): () => void {
   };
 }
 
+function bindingFor(query: string): MediaBinding {
+  let binding = bindings.get(query);
+  if (!binding) {
+    binding = {
+      subscribe: (onStoreChange) => subscribeMedia(query, onStoreChange),
+      getSnapshot: () => stores.get(query)?.list.matches ?? matchesNow(query),
+    };
+    bindings.set(query, binding);
+  }
+  return binding;
+}
+
 /** Whether `query` (a CSS media query) matches now, sharing one `MediaQueryList` listener per query string. */
 export function useMatchMedia(query: string) {
-  return useSyncExternalStore(
-    (onStoreChange) => subscribeMedia(query, onStoreChange),
-    () => stores.get(query)?.list.matches ?? matchesNow(query),
-    () => false,
-  );
+  const binding = bindingFor(query);
+  return useSyncExternalStore(binding.subscribe, binding.getSnapshot, serverSnapshot);
 }

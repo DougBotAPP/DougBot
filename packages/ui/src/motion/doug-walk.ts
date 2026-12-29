@@ -175,6 +175,24 @@ export function lerpPose(a: DougPose, b: DougPose, t: number): DougPose {
 
 /** His middle's height standing on the floor (the tile's base) at the old logo's size. */
 const STANDING = 1 - FRONT.size * WALK.base;
+/** His standing pose at the jump-in launch point (`walkPose(length, length, WALK.start, WALK.stop, steps).pose`). */
+const JUMP_IN_FROM: DougPose = {
+  x: WALK.start + (WALK.stop - WALK.start),
+  y: STANDING,
+  size: FRONT.size,
+  turn: 0,
+  squashX: 1 + WALK.stepSquash,
+  squashY: 1 - WALK.stepSquash,
+};
+/** His standing pose where he lands outside the tile on the switch jump-out. */
+const JUMP_OUT_TO: DougPose = {
+  x: WALK.exitAt,
+  y: STANDING,
+  size: FRONT.size,
+  turn: 0,
+  squashX: 1,
+  squashY: 1,
+};
 
 /** The tile's pop: from 0.56 of its size past it and back, a spring settled by `OPENING.pop`. */
 export function tilePop(ms: number): number {
@@ -310,9 +328,8 @@ export function openingIntro(ms: number): WalkFrame {
     };
   }
   if (ms < O.land) {
-    const from = walkPose(walkLength, walkLength, WALK.start, WALK.stop, O.steps).pose;
     return {
-      ...base(jumpPose(ms - O.jumpFrom, from, FRONT, WALK.jumpIn)),
+      ...base(jumpPose(ms - O.jumpFrom, JUMP_IN_FROM, FRONT, WALK.jumpIn)),
       words,
       outside: 1,
       floor: 0.3,
@@ -344,10 +361,9 @@ export function switchLoop(ms: number): WalkFrame {
   const S = SWITCH;
   const t = ((ms % S.loop) + S.loop) % S.loop;
   const blink = idleBlink(t, 5);
-  const out = { x: WALK.exitAt, y: STANDING, size: FRONT.size, turn: 0, squashX: 1, squashY: 1 };
   if (t < S.backTo) return { ...base(lerpPose(PEEK, FRONT, easeInOut(seg(t, 0, S.backTo)))), blink };
   if (t < S.jumpOutTo) {
-    const pose = jumpPose(t - S.backTo, FRONT, out, WALK.jumpOut, 8);
+    const pose = jumpPose(t - S.backTo, FRONT, JUMP_OUT_TO, WALK.jumpOut, 8);
     return { ...base(pose), outside: 1, floor: 0.3, lookX: 1, lookY: -0.3, blink };
   }
   if (t < S.walkOffTo) {
@@ -379,9 +395,8 @@ export function switchLoop(ms: number): WalkFrame {
     };
   }
   if (t < S.land) {
-    const from = walkPose(1, 1, WALK.start, WALK.stop, S.inSteps).pose;
     return {
-      ...base(jumpPose(t - S.walkInTo, from, FRONT, WALK.jumpIn)),
+      ...base(jumpPose(t - S.walkInTo, JUMP_IN_FROM, FRONT, WALK.jumpIn)),
       outside: 1,
       floor: 0.3,
       lookX: 0.3,
@@ -420,7 +435,8 @@ function inPlace(f: WalkFrame) {
  */
 export function leaving(at: WalkFrame, ms: number, land?: Landing | null): WalkFrame {
   "worklet";
-  const fly = inPlace(at) ? 0 : WALK.fly;
+  const alreadyInPlace = inPlace(at);
+  const fly = alreadyInPlace ? 0 : WALK.fly;
   if (ms < fly) {
     const k = easeInOut(clamp01(ms / fly));
     return {
@@ -447,7 +463,7 @@ export function leaving(at: WalkFrame, ms: number, land?: Landing | null): WalkF
       landX: land.x * e,
       landY: land.y * e,
       shrink: lerp(1, land.scale, e),
-      words: (inPlace(at) ? at.words : 1) * (1 - clamp01(k * 4)),
+      words: (alreadyInPlace ? at.words : 1) * (1 - clamp01(k * 4)),
       stage: 1 - easeOut(clamp01((ms - fly - 60) / (LAND_MS - 60))),
       done: k >= 1,
     };
@@ -461,7 +477,7 @@ export function leaving(at: WalkFrame, ms: number, land?: Landing | null): WalkF
     shrink: lerp(1, LIFT_SHRINK, e),
     tileOpacity: 1 - e,
     dougOpacity: 1 - e,
-    words: (inPlace(at) ? at.words : 1) * (1 - clamp01(k * 3)),
+    words: (alreadyInPlace ? at.words : 1) * (1 - clamp01(k * 3)),
     stage: 1 - easeOut(fade),
     done: k >= 1,
   };
@@ -500,9 +516,8 @@ export function openingFrame(
 ): WalkFrame {
   "worklet";
   if (reduced) return reducedFrame(skip ? Math.max(ms, WALK.reducedIn) : ms, exitAt, 1);
-  const at = (t: number) => (skip ? waitingFrame(t) : openingIntro(t));
-  if (exitAt === null || ms < exitAt) return at(ms);
-  return leaving(at(exitAt), ms - exitAt, land);
+  if (exitAt === null || ms < exitAt) return skip ? waitingFrame(ms) : openingIntro(ms);
+  return leaving(skip ? waitingFrame(exitAt) : openingIntro(exitAt), ms - exitAt, land);
 }
 
 /** The switch's frame `ms` after it started, `from` into its loop (a page that loaded again starts walking in). */

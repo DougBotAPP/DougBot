@@ -32,9 +32,22 @@ export interface DougCentralDecisionOrder {
   createdAt: string;
 }
 
-const time = (iso: string | null) => {
-  const t = iso ? Date.parse(iso) : Number.NaN;
-  return Number.isFinite(t) ? t : null;
+const RISK_RANK: Record<DougCentralRisk, number> = { high: 0, medium: 1, low: 2 };
+const TIME_CACHE_LIMIT = 512;
+const timeCache = /* @__PURE__ */ new Map<string, number | null>();
+
+const time = (iso: string | null): number | null => {
+  if (!iso) return null;
+  const cached = timeCache.get(iso);
+  if (cached !== undefined) return cached;
+  const t = Date.parse(iso);
+  const parsed = Number.isFinite(t) ? t : null;
+  if (timeCache.size >= TIME_CACHE_LIMIT) {
+    const oldest = timeCache.keys().next().value;
+    if (oldest !== undefined) timeCache.delete(oldest);
+  }
+  timeCache.set(iso, parsed);
+  return parsed;
 };
 
 /**
@@ -49,8 +62,8 @@ export function compareDougCentralDecisions(a: DougCentralDecisionOrder, b: Doug
     if (db === null) return -1;
     return da - db;
   }
-  const ra = DOUG_CENTRAL_RISKS.indexOf(a.risk);
-  const rb = DOUG_CENTRAL_RISKS.indexOf(b.risk);
+  const ra = RISK_RANK[a.risk] ?? -1;
+  const rb = RISK_RANK[b.risk] ?? -1;
   if (ra !== rb) return ra - rb;
   const ca = time(a.createdAt) ?? 0;
   const cb = time(b.createdAt) ?? 0;

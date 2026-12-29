@@ -4,7 +4,7 @@
  * the attribute is set on the element itself, so a list of fifty faces costs one `observe` each and nothing per frame.
  */
 let observer: IntersectionObserver | null | undefined;
-const portraits = new WeakMap<Element, (near: boolean) => void>();
+const portraits = /* @__PURE__ */ new WeakMap<Element, (near: boolean) => void>();
 
 function shared(): IntersectionObserver | null {
   if (observer !== undefined) return observer;
