@@ -33,6 +33,7 @@ import type {
   ChannelCategory,
   ChannelMember,
   ChannelOverride,
+  CliMcpEngineId,
   ComposioUsage,
   Connection,
   ConnectorCatalog,
@@ -71,6 +72,7 @@ import type {
   JoinClaim,
   JoinRequest,
   LegalFacts,
+  MachineMcpsView,
   Me,
   Member,
   MemberPresence,
@@ -126,7 +128,7 @@ import type {
   WorkspaceGuardrailsConfig,
   WorkspaceLimits,
 } from "@dougbot/client";
-import { ApiError, type MachineMcpsView, withToggle } from "@dougbot/client";
+import { ApiError } from "@dougbot/client/boot";
 import type { SignatureRequest } from "@dougbot/client/lib/action-cards";
 import { moveInGroups } from "@dougbot/client/lib/agent-groups";
 import { listsAllAgents } from "@dougbot/client/lib/audience";
@@ -143,31 +145,40 @@ import { sidebarItemOrder, sidebarSections } from "@dougbot/client/lib/sidebar-i
 import { type UnreadThreads, unreadThreadsOf } from "@dougbot/client/lib/unread";
 import { driveFolder, isSecretFile } from "@dougbot/ui/names";
 import { createFakeAccess } from "./fakes/access";
-import { createFakeApps, type FakeApps } from "./fakes/apps";
+import type { FakeApps } from "./fakes/apps";
 import { createMockArtifacts } from "./fakes/artifacts";
 import { createFakeBrowser, type FakeBrowser } from "./fakes/browser";
 import type { MockContext } from "./fakes/context";
-import { createFakeCrm, type FakeCrm } from "./fakes/crm";
+import type { FakeCrm } from "./fakes/crm";
 import { createMockCustomConnectors } from "./fakes/custom-connectors";
-import { createFakeDashboards, type FakeDashboards } from "./fakes/dashboards";
-import { createFakeDatabases, type FakeDatabases } from "./fakes/databases";
+import type { FakeDashboards } from "./fakes/dashboards";
+import type { FakeDatabases } from "./fakes/databases";
 import { createFakeDevices, type FakeDevices } from "./fakes/devices";
-import { createFakeIntegrationApps } from "./fakes/integration-apps";
-import { createFakeKanban, type FakeKanban } from "./fakes/kanban";
-import { createFakeLive, type FakeLive } from "./fakes/live";
-import { createFakeLocalApps, type FakeLocalApps } from "./fakes/local-apps";
+import type { FakeKanban } from "./fakes/kanban";
+import type { FakeLive } from "./fakes/live";
+import type { FakeLocalApps } from "./fakes/local-apps";
 import { createFakeMachines, type FakeMachines } from "./fakes/machines";
-import { createFakeMail, type FakeMail } from "./fakes/mail";
-import { createFakeMarketplace, type FakeMarketplace } from "./fakes/marketplace";
+import type { FakeMail } from "./fakes/mail";
+import type { FakeMarketplace } from "./fakes/marketplace";
 import { createFakeMissions } from "./fakes/missions";
 import { createFakeNotifications } from "./fakes/notifications";
 import { createMockPlanning } from "./fakes/planning";
-import { createFakePortal, type FakePortal } from "./fakes/portal";
+import type { FakePortal } from "./fakes/portal";
 import { createFakeSandbox } from "./fakes/sandbox";
 import { createFakeSkills, type FakeRunSkillDraftEntry } from "./fakes/skills";
 import { createMockStorage } from "./fakes/storage";
 import { createFakeThreads } from "./fakes/threads";
 import { createFakeWiki } from "./fakes/wiki";
+
+function withToggle(
+  view: MachineMcpsView,
+  input: { engine: CliMcpEngineId; serverId: string; enabled: boolean },
+): MachineMcpsView {
+  const list = new Set(view.disabled[input.engine] ?? []);
+  if (input.enabled) list.delete(input.serverId);
+  else list.add(input.serverId);
+  return { ...view, disabled: { ...view.disabled, [input.engine]: [...list].sort() } };
+}
 
 export const NOW = new Date("2026-10-14T13:44:00.000Z");
 /** `GET /api/app/legal`'s services on a fresh installation: every optional service off. */
@@ -5634,44 +5645,112 @@ function newInvitation(email: string, role: Role, roleIds: string[] = []): Invit
   };
 }
 
+/**
+ * A WeakMap whose entries are constructed on first `.get(key)` call so rarely-used fake subsystems
+ * (such as Yjs-backed live files, CRM, Kanban, Mail, or Portal) are never imported or allocated by
+ * tests that do not touch them.
+ */
+class LazyWeakMap<K extends WeakKey, V> extends WeakMap<K, V> {
+  #factories = new WeakMap<K, () => V>();
+
+  register(key: K, factory: () => V) {
+    this.#factories.set(key, factory);
+  }
+
+  override get(key: K): V | undefined {
+    const existing = super.get(key);
+    if (existing !== undefined) return existing;
+    const factory = this.#factories.get(key);
+    if (!factory) return undefined;
+    const created = factory();
+    super.set(key, created);
+    this.#factories.delete(key);
+    return created;
+  }
+
+  override has(key: K): boolean {
+    return super.has(key) || this.#factories.has(key);
+  }
+
+  override delete(key: K): boolean {
+    const deletedFactory = this.#factories.delete(key);
+    return super.delete(key) || deletedFactory;
+  }
+
+  /** Returns an already-instantiated entry without triggering lazy creation. */
+  peek(key: K): V | undefined {
+    return super.get(key);
+  }
+}
+
+function memoize<T>(factory: () => T): () => T {
+  let created = false;
+  let value: T;
+  return () => {
+    if (!created) {
+      value = factory();
+      created = true;
+    }
+    return value;
+  };
+}
+
+function defineLazyProp<T extends object, K extends keyof T>(target: T, key: K, get: () => T[K]) {
+  Object.defineProperty(target, key, {
+    enumerable: true,
+    configurable: true,
+    get() {
+      const value = get();
+      Object.defineProperty(target, key, { value, enumerable: true, configurable: true, writable: true });
+      return value;
+    },
+    set(value: T[K]) {
+      Object.defineProperty(target, key, { value, enumerable: true, configurable: true, writable: true });
+    },
+  });
+}
+
+const lazyRequire = <T>(specifier: string): T => (import.meta as { require: (id: string) => T }).require(specifier);
+
 /** The connected-computers fake behind each `createFakeApi` client (tests pair machines with it). */
 export const fakeMachinesOf = new WeakMap<ApiClient, FakeMachines>();
 /** The devices fake behind each client (tests set the list and move a connect link on with it). */
 export const fakeDevicesOf = new WeakMap<ApiClient, FakeDevices>();
 
 /** The mailboxes fake behind each `createFakeApi` client (tests add mailboxes and failures with it). */
-export const fakeMailOf = new WeakMap<ApiClient, FakeMail>();
+export const fakeMailOf = new LazyWeakMap<ApiClient, FakeMail>();
 
 /** The databases fake behind each `createFakeApi` client (tests add failures and tables with it). */
-export const fakeDatabasesOf = new WeakMap<ApiClient, FakeDatabases>();
+export const fakeDatabasesOf = new LazyWeakMap<ApiClient, FakeDatabases>();
 
 /** The agent browser fake behind each `createFakeApi` client (tests add settings and handoffs with it). */
 export const fakeBrowserOf = new WeakMap<ApiClient, FakeBrowser>();
 
 /** The AI apps fake behind each `createFakeApi` client (tests add consents and connect apps with it). */
-export const fakeAppsOf = new WeakMap<ApiClient, FakeApps>();
+export const fakeAppsOf = new LazyWeakMap<ApiClient, FakeApps>();
 
 /** The boards and widgets fake behind each `createFakeApi` client (tests add boards and finish widgets with it). */
-export const fakeDashboardsOf = new WeakMap<ApiClient, FakeDashboards>();
+export const fakeDashboardsOf = new LazyWeakMap<ApiClient, FakeDashboards>();
 /** The boards fake (Quadros, docs/adr/doug-0050-boards.md) behind each `createFakeApi` client. */
-export const fakeKanbanOf = new WeakMap<ApiClient, FakeKanban>();
+export const fakeKanbanOf = new LazyWeakMap<ApiClient, FakeKanban>();
 /** The internal CRM fake (docs/adr/doug-0088-flexible-crm-boards.md) behind each `createFakeApi` client. */
-export const fakeCrmOf = new WeakMap<ApiClient, FakeCrm>();
+export const fakeCrmOf = new LazyWeakMap<ApiClient, FakeCrm>();
 /** The Marketplace fake (docs/adr/doug-0114-marketplace-bots-skills.md) behind each `createFakeApi` client. */
-export const fakeMarketplaceOf = new WeakMap<ApiClient, FakeMarketplace>();
-export const fakeLocalAppsOf = new WeakMap<ApiClient, FakeLocalApps>();
+export const fakeMarketplaceOf = new LazyWeakMap<ApiClient, FakeMarketplace>();
+export const fakeLocalAppsOf = new LazyWeakMap<ApiClient, FakeLocalApps>();
 /** The approval portal behind a fake client (ADR 9001): its cards, posts and sends. */
-export const fakePortalOf = new WeakMap<ApiClient, FakePortal>();
+export const fakePortalOf = new LazyWeakMap<ApiClient, FakePortal>();
 
 /**
  * The live files fake behind each `createFakeApi` client (ADR 0196): its in-memory live server, the files' pictures,
  * image requests (`finishImages`) and Office previews. `render.tsx` routes the app's live sockets to its server.
  */
-export const fakeLiveOf = new WeakMap<ApiClient, FakeLive>();
+export const fakeLiveOf = new LazyWeakMap<ApiClient, FakeLive>();
 
 /** Full client: fake HTTP + the real in-memory mocks (seeded like development). */
 export function createFakeApi(state: FakeState = seedState(), options: { seed?: boolean } = {}): ApiClient {
   const http = createFakeHttpApi(state);
+  const record = (method: string, ...args: unknown[]) => state.calls.push({ method, args });
   const ctx: MockContext = {
     seed: options.seed ?? true,
     now: () => new Date(),
@@ -5685,12 +5764,12 @@ export function createFakeApi(state: FakeState = seedState(), options: { seed?: 
       agentBrain: (orgId, agentId) => http.agents.brain(orgId, agentId).catch(() => fakeAgentBrain(agentId)),
     },
   };
-  const threads = createFakeThreads(ctx, (method, ...args) => state.calls.push({ method, args }));
+  const threads = createFakeThreads(ctx, record);
   state.openThread = threads.openByReply;
   state.closeThreadByItself = threads.closeByItself;
-  const machines = createFakeMachines(ctx, (method, ...args) => state.calls.push({ method, args }));
+  const machines = createFakeMachines(ctx, record);
   const devices = createFakeDevices(
-    (method, ...args) => state.calls.push({ method, args }),
+    record,
     ctx.now,
     () => machines.all(),
     (orgId, id) => machines.client.remove(orgId, id),
@@ -5700,7 +5779,7 @@ export function createFakeApi(state: FakeState = seedState(), options: { seed?: 
     (await http.agents.list(orgId)).filter((a) => a.ownerUserId === state.me?.user.id).map((a) => a.id);
   const customConnectors = createMockCustomConnectors(
     ctx,
-    (method, ...args) => state.calls.push({ method, args }),
+    record,
     async (orgId, serverId) => {
       // A personal account goes on for its person's own agents, a team one for every agent.
       const server = (await customConnectors.list(orgId)).find((x) => x.id === serverId);
@@ -5710,70 +5789,101 @@ export function createFakeApi(state: FakeState = seedState(), options: { seed?: 
   );
   const access = createFakeAccess(
     (orgId, options) => http.connectors.list(orgId, options),
-    (method, ...args) => state.calls.push({ method, args }),
+    record,
     (orgId, options) => customConnectors.list(orgId, options),
     () => state.me?.user.id ?? null,
   );
-  const mail = createFakeMail(
-    (method, ...args) => state.calls.push({ method, args }),
-    ctx.now,
-    () => state.me?.user.id ?? null,
-  );
-  const databases = createFakeDatabases((method, ...args) => state.calls.push({ method, args }), ctx.now);
-  const dashboards = createFakeDashboards(
-    (method, ...args) => state.calls.push({ method, args }),
-    ctx.now,
-    () => state.me?.user.id ?? null,
-    (agentId) => state.agents.find((a) => a.id === agentId)?.name ?? "",
-  );
-  const kanban = createFakeKanban(
-    (method, ...args) => state.calls.push({ method, args }),
-    ctx.now,
-    () => state.me?.user.id ?? null,
-  );
-  const crm = createFakeCrm(
-    (method, ...args) => state.calls.push({ method, args }),
-    ctx.now,
-    () => state.me?.user.id ?? null,
-    () => kanban.boards,
-  );
-  const browser = createFakeBrowser((method, ...args) => state.calls.push({ method, args }), ctx.now);
-  // On only where the test's server says it has a portal (`authConfig.approvalPortal`), as the real one.
-  const portal = createFakePortal(
-    (method, ...args) => state.calls.push({ method, args }),
-    () => state.authConfig?.approvalPortal === true,
-    () => state.me?.user.id ?? null,
-  );
-  const apps = createFakeApps((method, ...args) => state.calls.push({ method, args }), ctx.now);
-  const integrationApps = createFakeIntegrationApps((method, ...args) => state.calls.push({ method, args }), ctx.now);
-  const artifacts = createMockArtifacts(
-    ctx,
-    (method, ...args) => state.calls.push({ method, args }),
-    () => state.uploadFails,
-  );
+  const browser = createFakeBrowser(record, ctx.now);
+  const artifacts = createMockArtifacts(ctx, record, () => state.uploadFails);
   state.drive = artifacts;
-  const live = createFakeLive(ctx, (method, ...args) => state.calls.push({ method, args }), artifacts);
   const skills = createFakeSkills(
     ctx,
-    (method, ...args) => state.calls.push({ method, args }),
+    record,
     () => {
       const github = state.connections.find((c) => c.connector === "github" && !c.revokedAt);
       return !github ? "none" : github.id === state.refusedGithub ? "refused" : "ok";
     },
     (runId) => state.runSkillDrafts?.[runId],
   );
-  const marketplace = createFakeMarketplace(
-    ctx,
-    (method, ...args) => state.calls.push({ method, args }),
-    () => state.agents,
-    skills,
+  const getMail = memoize(() =>
+    lazyRequire<typeof import("./fakes/mail")>("./fakes/mail").createFakeMail(
+      record,
+      ctx.now,
+      () => state.me?.user.id ?? null,
+    ),
   );
-  const localApps = createFakeLocalApps(ctx, (method, ...args) => state.calls.push({ method, args }), artifacts);
-  const client: ApiClient = {
+  const getDatabases = memoize(() =>
+    lazyRequire<typeof import("./fakes/databases")>("./fakes/databases").createFakeDatabases(record, ctx.now),
+  );
+  const getDashboards = memoize(() =>
+    lazyRequire<typeof import("./fakes/dashboards")>("./fakes/dashboards").createFakeDashboards(
+      record,
+      ctx.now,
+      () => state.me?.user.id ?? null,
+      (agentId) => state.agents.find((a) => a.id === agentId)?.name ?? "",
+    ),
+  );
+  const getKanban = memoize(() =>
+    lazyRequire<typeof import("./fakes/kanban")>("./fakes/kanban").createFakeKanban(
+      record,
+      ctx.now,
+      () => state.me?.user.id ?? null,
+    ),
+  );
+  const getCrm = memoize(() =>
+    lazyRequire<typeof import("./fakes/crm")>("./fakes/crm").createFakeCrm(
+      record,
+      ctx.now,
+      () => state.me?.user.id ?? null,
+      () => getKanban().boards,
+    ),
+  );
+  // On only where the test's server says it has a portal (`authConfig.approvalPortal`), as the real one.
+  const getPortal = memoize(() =>
+    lazyRequire<typeof import("./fakes/portal")>("./fakes/portal").createFakePortal(
+      record,
+      () => state.authConfig?.approvalPortal === true,
+      () => state.me?.user.id ?? null,
+    ),
+  );
+  const getApps = memoize(() =>
+    lazyRequire<typeof import("./fakes/apps")>("./fakes/apps").createFakeApps(record, ctx.now),
+  );
+  const getIntegrationApps = memoize(() =>
+    lazyRequire<typeof import("./fakes/integration-apps")>("./fakes/integration-apps").createFakeIntegrationApps(
+      record,
+      ctx.now,
+    ),
+  );
+  const getLive = memoize(() =>
+    lazyRequire<typeof import("./fakes/live")>("./fakes/live").createFakeLive(ctx, record, artifacts),
+  );
+  const getMarketplace = memoize(() =>
+    lazyRequire<typeof import("./fakes/marketplace")>("./fakes/marketplace").createFakeMarketplace(
+      ctx,
+      record,
+      () => state.agents,
+      skills,
+    ),
+  );
+  const getLocalApps = memoize(() =>
+    lazyRequire<typeof import("./fakes/local-apps")>("./fakes/local-apps").createFakeLocalApps(ctx, record, artifacts),
+  );
+  type LazyClientKeys =
+    | "apps"
+    | "integrationApps"
+    | "marketplace"
+    | "localApps"
+    | "mail"
+    | "databases"
+    | "dashboards"
+    | "kanban"
+    | "crm"
+    | "portal"
+    | "live";
+  const baseClient: Omit<ApiClient, LazyClientKeys> = {
     ...http,
-    apps: apps.client,
-    integrationApps: integrationApps.client,
-    sandbox: createFakeSandbox(ctx, (method, ...args) => state.calls.push({ method, args }), machines),
+    sandbox: createFakeSandbox(ctx, record, machines),
     machines: machines.client,
     devices: devices.client,
     notifications: createFakeNotifications(
@@ -5783,13 +5893,11 @@ export function createFakeApi(state: FakeState = seedState(), options: { seed?: 
           return state.notifications;
         },
       },
-      (method, ...args) => state.calls.push({ method, args }),
+      record,
     ),
-    wiki: createFakeWiki(ctx, (method, ...args) => state.calls.push({ method, args })),
+    wiki: createFakeWiki(ctx, record),
     threads,
-    missions: createFakeMissions(ctx, (method, ...args) => state.calls.push({ method, args })),
-    marketplace: marketplace.client,
-    localApps: localApps.client,
+    missions: createFakeMissions(ctx, record),
     skills,
     access,
     // Someone else's personal server comes with the agents that hold it, as the backend lists it with `others`.
@@ -6016,14 +6124,7 @@ export function createFakeApi(state: FakeState = seedState(), options: { seed?: 
       () => state.storageProvided,
     ),
     artifacts,
-    ...createMockPlanning(ctx, (method, ...args) => state.calls.push({ method, args })),
-    mail: mail.client,
-    databases: databases.client,
-    dashboards: dashboards.client,
-    kanban: kanban.client,
-    crm: crm.client,
-    portal: portal.client,
-    live: live.client,
+    ...createMockPlanning(ctx, record),
     browser: browser.client,
     desktop: browser.desktop,
     // "Trabalhando agora" and the task manager only for a test that gives the task manager (`state.taskManager`).
@@ -6052,6 +6153,18 @@ export function createFakeApi(state: FakeState = seedState(), options: { seed?: 
         }
       : {}),
   };
+  const client = baseClient as ApiClient;
+  defineLazyProp(client, "apps", () => getApps().client);
+  defineLazyProp(client, "integrationApps", () => getIntegrationApps().client);
+  defineLazyProp(client, "marketplace", () => getMarketplace().client);
+  defineLazyProp(client, "localApps", () => getLocalApps().client);
+  defineLazyProp(client, "mail", () => getMail().client);
+  defineLazyProp(client, "databases", () => getDatabases().client);
+  defineLazyProp(client, "dashboards", () => getDashboards().client);
+  defineLazyProp(client, "kanban", () => getKanban().client);
+  defineLazyProp(client, "crm", () => getCrm().client);
+  defineLazyProp(client, "portal", () => getPortal().client);
+  defineLazyProp(client, "live", () => getLive().client);
   // As the server's: the usage views list every account on a computer, so what `setAiAccounts` set is there too, each
   // the viewer's own with its address, after the computer's own sign-in.
   const seededPlans = client.orgs.planUsage;
@@ -6099,17 +6212,17 @@ export function createFakeApi(state: FakeState = seedState(), options: { seed?: 
   };
   fakeMachinesOf.set(client, machines);
   fakeDevicesOf.set(client, devices);
-  fakeMailOf.set(client, mail);
-  fakeDatabasesOf.set(client, databases);
-  fakeDashboardsOf.set(client, dashboards);
-  fakeKanbanOf.set(client, kanban);
-  fakeCrmOf.set(client, crm);
-  fakeMarketplaceOf.set(client, marketplace);
-  fakeLocalAppsOf.set(client, localApps);
-  fakePortalOf.set(client, portal);
-  fakeLiveOf.set(client, live);
+  fakeMailOf.register(client, getMail);
+  fakeDatabasesOf.register(client, getDatabases);
+  fakeDashboardsOf.register(client, getDashboards);
+  fakeKanbanOf.register(client, getKanban);
+  fakeCrmOf.register(client, getCrm);
+  fakeMarketplaceOf.register(client, getMarketplace);
+  fakeLocalAppsOf.register(client, getLocalApps);
+  fakePortalOf.register(client, getPortal);
+  fakeLiveOf.register(client, getLive);
   fakeBrowserOf.set(client, browser);
-  fakeAppsOf.set(client, apps);
+  fakeAppsOf.register(client, getApps);
   return client;
 }
 

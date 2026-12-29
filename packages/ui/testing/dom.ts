@@ -17,6 +17,7 @@
  * never replaced.
  */
 import { afterAll, beforeAll } from "bun:test";
+import { readFileSync } from "node:fs";
 import { Duplex } from "node:stream";
 import { createGunzip, createInflate, createInflateRaw } from "node:zlib";
 import { Window } from "happy-dom";
@@ -85,13 +86,56 @@ const ownOf = (target: object) =>
     Reflect.ownKeys(target).map((key) => [key, Object.getOwnPropertyDescriptor(target, key) as PropertyDescriptor]),
   );
 
-/** The objects a test patches for layout or visibility: every DOM class's prototype, and the document itself. */
+/**
+ * DOM classes whose prototypes tests patch for layout, canvas, selection, or visibility measurements.
+ * Narrowing from every `HTML*`/`SVG*` HappyDOM class (~140 prototypes) avoids snapshotting and restoring
+ * ~120 untouched prototypes on every test worker boot and teardown.
+ */
+const PATCHED_DOM_CLASSES = [
+  "EventTarget",
+  "Node",
+  "CharacterData",
+  "Text",
+  "Element",
+  "Document",
+  "HTMLElement",
+  "HTMLInputElement",
+  "HTMLTextAreaElement",
+  "HTMLCanvasElement",
+  "HTMLIFrameElement",
+  "HTMLButtonElement",
+  "SVGElement",
+  "SVGGraphicsElement",
+  "Range",
+  "CSSStyleDeclaration",
+] as const;
+
+/**
+ * True when running inside a Bun `--test-worker --isolate` worker, where Bun creates a fresh JS global
+ * environment and module graph for every test file (so prototype snapshots and cross-file reset are redundant).
+ */
+let isolatedWorkerCache: boolean | undefined;
+function isIsolatedWorker(): boolean {
+  if (isolatedWorkerCache !== undefined) return isolatedWorkerCache;
+  try {
+    if (process.platform === "linux") {
+      const cmdline = readFileSync("/proc/self/cmdline", "utf8").split("\0");
+      isolatedWorkerCache = cmdline.includes("--test-worker") && cmdline.includes("--isolate");
+      return isolatedWorkerCache;
+    }
+  } catch {
+    // Non-Linux or unreadable `/proc/self/cmdline`: assume shared worker so full reset always runs.
+  }
+  isolatedWorkerCache = false;
+  return false;
+}
+
+/** The objects a test patches for layout or visibility: the core DOM prototypes and the document itself. */
 function patchable(window: Window): object[] {
   const w = window as unknown as Store;
-  const protos = Object.getOwnPropertyNames(window)
-    .filter((name) => /^(Node|Element|Document|CharacterData|Text|EventTarget|(HTML|SVG)\w*Element)$/.test(name))
-    .map((name) => (w[name] as { prototype?: object } | undefined)?.prototype)
-    .filter((proto): proto is object => typeof proto === "object" && proto !== null);
+  const protos = PATCHED_DOM_CLASSES.map((name) => (w[name] as { prototype?: object } | undefined)?.prototype).filter(
+    (proto): proto is object => typeof proto === "object" && proto !== null,
+  );
   // Documents don't inherit from `window.Document.prototype` (see `traverseLikeABrowser`): theirs, as found.
   return [...new Set([...protos, Object.getPrototypeOf(window.document), window.document])];
 }
@@ -246,7 +290,9 @@ function state(): DomState {
   g.IS_REACT_ACT_ENVIRONMENT = true;
   const native = new Map<string, PropertyDescriptor | undefined>();
   for (const key of SWAPPED) native.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
-  const made = new Map(patchable(window).map((target) => [target, ownOf(target)]));
+  const made = isIsolatedWorker()
+    ? new Map<object, Map<PropertyKey, PropertyDescriptor>>()
+    : new Map(patchable(window).map((target) => [target, ownOf(target)]));
   const stack = { prepare: Error.prepareStackTrace, limit: Error.stackTraceLimit };
   const created: DomState = { window, native, attached: false, made, stack };
   g.__agentesDom = created;
@@ -317,14 +363,18 @@ export function setupDom() {
     // fire after the DOM is gone and set state with no `window` ("Unhandled error between tests").
     const { cleanup, fireEvent, render } = await import("@testing-library/react");
     cleanup();
-    // A press a test left down (a `mouseDown` with no `mouseUp`) stays down in React's own memory, and React then takes
-    // no text selection in any later file (the composer's formatting bar never opened): a release through a root lets go.
-    const { createElement } = await import("react");
-    const { container } = render(createElement("div"));
-    fireEvent.mouseUp(container);
-    cleanup();
-    s().window.document.body.innerHTML = "";
-    resetWindow(s());
+    if (!isIsolatedWorker()) {
+      // A press a test left down (a `mouseDown` with no `mouseUp`) stays down in React's own memory, and React then takes
+      // no text selection in any later file (the composer's formatting bar never opened): a release through a root lets go.
+      const { createElement } = await import("react");
+      const { container } = render(createElement("div"));
+      fireEvent.mouseUp(container);
+      cleanup();
+      s().window.document.body.innerHTML = "";
+      resetWindow(s());
+    } else {
+      s().window.document.body.innerHTML = "";
+    }
     // Let React's scheduler finish work queued by the file's last test (it runs on a MessageChannel
     // task and reads `window.event`); detaching first made it throw "window is not defined" between
     // files, now and then.

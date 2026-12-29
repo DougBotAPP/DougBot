@@ -1,6 +1,5 @@
 import { locateLanguage } from "@dougbot/client/lib/country-locale";
 import { type LocaleState, useLocaleSync } from "@dougbot/client/lib/locale-sync";
-import { resources } from "@dougbot/i18n";
 import { BRAND_NAME, brandName, brandTree } from "@dougbot/i18n/brand";
 import { defaultLoadStrings, loadBootStrings, loadRestStrings, loadStrings } from "@dougbot/i18n/load";
 import {
@@ -12,6 +11,7 @@ import {
   localeInfo,
   readyLocales,
 } from "@dougbot/i18n/locale";
+import { fillPluralGaps, type LocaleStrings } from "@dougbot/i18n/plurals";
 import i18n, { type i18n as I18n, type InitOptions } from "i18next";
 import { useEffect, useState } from "react";
 import { initReactI18next, useTranslation } from "react-i18next";
@@ -353,9 +353,104 @@ export function translateTabTitle(instance: I18n, { title = true }: { title?: bo
   });
 }
 
-/** An instance with every language loaded at once (tests). */
+const rawSyncLocales = new Map<LocaleCode, LocaleStrings>();
+const defaultBrandedSyncLocales = new Map<LocaleCode, LocaleStrings>();
+
+/** Loads one locale synchronously for tests (`createI18n`) without parsing all 14 languages up front. */
+function syncLocaleTranslation(code: LocaleCode): LocaleStrings {
+  let base = rawSyncLocales.get(code);
+  if (!base) {
+    const req = (import.meta as { require?: (id: string) => unknown }).require;
+    if (!req) return {};
+    let raw: LocaleStrings;
+    if (code === "en") raw = (req("@dougbot/i18n/en") as { en: LocaleStrings }).en;
+    else if (code === "pt-BR") raw = (req("@dougbot/i18n/pt-BR") as { ptBR: LocaleStrings }).ptBR;
+    else {
+      const mod = req(`@dougbot/i18n/locales/${code}.json`) as { default?: LocaleStrings } | LocaleStrings;
+      raw = (mod && "default" in mod && mod.default ? mod.default : mod) as LocaleStrings;
+    }
+    base = fillPluralGaps(code, raw);
+    rawSyncLocales.set(code, base);
+  }
+  if (brandName() === BRAND_NAME) {
+    let branded = defaultBrandedSyncLocales.get(code);
+    if (!branded) {
+      branded = brandTree(base);
+      defaultBrandedSyncLocales.set(code, branded);
+    }
+    return branded;
+  }
+  return brandTree(base);
+}
+
+/**
+ * An instance for tests: loads only `lng` (plus the English fallback when `lng` differs) up front, and adds any
+ * other language lazily on `changeLanguage`, `getFixedT`, or `getResourceBundle`.
+ */
 export function createI18n(lng: LocaleCode = DEFAULT_LOCALE): I18n {
   const instance = i18n.createInstance();
-  void instance.use(initReactI18next).init({ ...options(lng), resources });
+  const initial: Record<string, { translation: LocaleStrings }> = {
+    [lng]: { translation: syncLocaleTranslation(lng) },
+  };
+  markFull(instance, lng);
+  if (lng !== DEFAULT_LOCALE) {
+    initial[DEFAULT_LOCALE] = { translation: syncLocaleTranslation(DEFAULT_LOCALE) };
+    markFull(instance, DEFAULT_LOCALE);
+  }
+  void instance.use(initReactI18next).init({ ...options(lng), resources: initial });
+
+  const ensureBundled = (code: string | undefined) => {
+    if (!code || !isAppLocale(code) || instance.hasResourceBundle(code, "translation")) return;
+    instance.addResourceBundle(code, "translation", syncLocaleTranslation(code), true, false);
+    markFull(instance, code);
+  };
+
+  const rawChangeLanguage = instance.changeLanguage.bind(instance);
+  instance.changeLanguage = ((next?: string, callback?: Parameters<I18n["changeLanguage"]>[1]) => {
+    ensureBundled(next);
+    return rawChangeLanguage(next, callback);
+  }) as I18n["changeLanguage"];
+
+  const rawGetResourceBundle = instance.getResourceBundle.bind(instance);
+  instance.getResourceBundle = ((code: string, ns: string) => {
+    if (ns === "translation") ensureBundled(code);
+    return rawGetResourceBundle(code, ns);
+  }) as I18n["getResourceBundle"];
+
+  const rawGetResource = instance.getResource.bind(instance);
+  instance.getResource = ((code: string, ns: string, key: string, opts?: Parameters<I18n["getResource"]>[3]) => {
+    if (ns === "translation") ensureBundled(code);
+    return rawGetResource(code, ns, key, opts);
+  }) as I18n["getResource"];
+
+  const rawGetFixedT = instance.getFixedT.bind(instance);
+  instance.getFixedT = ((fixedLng: Parameters<I18n["getFixedT"]>[0], ...rest: unknown[]) => {
+    if (typeof fixedLng === "string") ensureBundled(fixedLng);
+    else if (Array.isArray(fixedLng)) {
+      for (const code of fixedLng) ensureBundled(code);
+    }
+    return (rawGetFixedT as (...args: unknown[]) => ReturnType<I18n["getFixedT"]>)(fixedLng, ...rest);
+  }) as I18n["getFixedT"];
+
+  const ensureOptionLng = (opts: unknown) => {
+    if (opts && typeof opts === "object" && "lng" in opts) {
+      const code = (opts as { lng?: unknown }).lng;
+      if (typeof code === "string") ensureBundled(code);
+    }
+  };
+
+  const rawT = instance.t.bind(instance) as unknown as (...args: unknown[]) => unknown;
+  instance.t = ((key: unknown, opts?: unknown, ...rest: unknown[]) => {
+    ensureOptionLng(opts);
+    if (rest.length > 0) ensureOptionLng(rest[0]);
+    return rawT(key, opts, ...rest);
+  }) as unknown as I18n["t"];
+
+  const rawExists = instance.exists.bind(instance);
+  instance.exists = ((key: Parameters<I18n["exists"]>[0], opts?: Parameters<I18n["exists"]>[1]) => {
+    ensureOptionLng(opts);
+    return rawExists(key, opts);
+  }) as I18n["exists"];
+
   return instance;
 }

@@ -1,5 +1,8 @@
 import type { Agent, AppNotification, Approval, Message, Mission, MissionDecision, ThreadInfo } from "@dougbot/client";
-import { resources } from "@dougbot/i18n";
+import { brandTree } from "@dougbot/i18n/brand";
+import { en } from "@dougbot/i18n/en";
+import { fillPluralGaps, type LocaleStrings } from "@dougbot/i18n/plurals";
+import { ptBR } from "@dougbot/i18n/pt-BR";
 import i18next, { type TFunction } from "i18next";
 import { featureKeysEn } from "../../src/features/i18n/keys.en";
 import { featureKeysPtBR } from "../../src/features/i18n/keys.pt-BR";
@@ -7,16 +10,37 @@ import { withMobileKeys } from "../../src/i18n/merge";
 
 /** Small builders for the screens' pure logic (only the fields each test cares about change). */
 
+const translators = new Map<"pt-BR" | "en", Promise<TFunction>>();
+let sharedBase: Record<"pt-BR" | "en", { translation: LocaleStrings }> | undefined;
+
+function mobileSharedResources(): Record<"pt-BR" | "en", { translation: LocaleStrings }> {
+  if (!sharedBase) {
+    sharedBase = {
+      "pt-BR": { translation: fillPluralGaps("pt-BR", brandTree(ptBR)) },
+      en: { translation: fillPluralGaps("en", brandTree(en)) },
+    };
+  }
+  return sharedBase;
+}
+
 /** The app's `t` in one language: the shared strings with the phone's own, as the app merges them. */
-export async function translator(lng: "pt-BR" | "en"): Promise<TFunction> {
-  const i18n = i18next.createInstance();
-  await i18n.init({
-    lng,
-    fallbackLng: "pt-BR",
-    resources: withMobileKeys(resources, { "pt-BR": featureKeysPtBR, en: featureKeysEn }),
-    interpolation: { escapeValue: false },
-  });
-  return i18n.t;
+export function translator(lng: "pt-BR" | "en"): Promise<TFunction> {
+  const cached = translators.get(lng);
+  if (cached) return cached;
+  const built = (async () => {
+    const shared = mobileSharedResources();
+    const picked = lng === "pt-BR" ? { "pt-BR": shared["pt-BR"] } : { [lng]: shared[lng], "pt-BR": shared["pt-BR"] };
+    const i18n = i18next.createInstance();
+    await i18n.init({
+      lng,
+      fallbackLng: "pt-BR",
+      resources: withMobileKeys(picked, { "pt-BR": featureKeysPtBR, en: featureKeysEn }),
+      interpolation: { escapeValue: false },
+    });
+    return i18n.t;
+  })();
+  translators.set(lng, built);
+  return built;
 }
 
 export const at = (minutesAgo: number, now = new Date(2026, 9, 17, 15, 0)) =>
