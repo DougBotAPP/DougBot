@@ -1,6 +1,7 @@
 import type { PubSub } from "@dougbot/adapters";
-import { and, type Database, eq, inArray, schema } from "@dougbot/db";
+import { and, type Database, eq, inArray, schema, sql } from "@dougbot/db";
 import { getAgentCached } from "./agents";
+import { transcriptKeys } from "./authority";
 import { runBrainOf } from "./brains/select";
 import { effectiveBusyMessageMode } from "./busy-mode";
 import { cancelRun, interruptRun } from "./cancel";
@@ -15,7 +16,7 @@ import { enqueue } from "./outbox";
 import { moveToSibling, quotedRunId, siblingRuns, taskOf } from "./parallel-work";
 import { holdsMessages } from "./run-hold";
 import { handOnMessages, markTriage, queueAfterRun, releaseFromRun } from "./run-inbox";
-import { type AgentRun, computerWaitOf, outageParkedOf, replyThreadOf } from "./runs";
+import { type AgentRun, computerWaitOf, outageParkedOf, replyThreadOf, runStateColumns } from "./runs";
 import { onMessageWhileWaiting } from "./waits";
 import { sharesWorkings } from "./workings";
 
@@ -76,9 +77,32 @@ export interface SteeredInput {
 
 export async function afterSteered(deps: SteeringDeps, input: SteeredInput) {
   const { orgId, userId, channelId, message, now } = input;
-  const runs = await deps.db.select().from(agentRuns).where(inArray(agentRuns.id, input.runIds));
+  if (input.runIds.length === 0) return;
+  const needsRequest = Boolean(deps.judge && !now && message.authorType === "person");
+  const mentioned = needsRequest && message.mentionedAgentIds.length > 0;
+  const activeTranscript = sql<Record<string, unknown> | null>`case
+    when ${agentRuns.status} = 'waiting_input' then ${
+      needsRequest
+        ? transcriptKeys("waitingForBrain", "outage", "pending", "request")
+        : transcriptKeys("waitingForBrain", "outage", "pending")
+    }
+    ${
+      needsRequest
+        ? mentioned
+          ? sql`when ${inArray(agentRuns.agentId, message.mentionedAgentIds)} then null::jsonb else ${transcriptKeys("request")}`
+          : sql`else ${transcriptKeys("request")}`
+        : sql`else null::jsonb`
+    } end`;
+  const [runs, quotedRun] = await Promise.all([
+    deps.db
+      .select({ ...runStateColumns, transcript: activeTranscript })
+      .from(agentRuns)
+      .where(inArray(agentRuns.id, input.runIds)),
+    quotedRunId(deps.db, message).catch(() => null),
+  ]);
+  const runsById = new Map(runs.map((r) => [r.id, r]));
   for (const runId of input.runIds) {
-    const active = runs.find((r) => r.id === runId);
+    const active = runsById.get(runId);
     if (!active) continue;
     const threadId = replyThreadOf(active);
     /** Parked waiting for its computer brain, its plan or its budget (`waitingForBrain`). */
@@ -117,7 +141,6 @@ export async function afterSteered(deps: SteeringDeps, input: SteeredInput) {
       });
     }
     // A quote of another of its runs at work here: that run reads it (docs/adr/doug-0038-parallel-work.md).
-    const quotedRun = await quotedRunId(deps.db, message).catch(() => null);
     if (!now && (await toQuotedSibling(deps, active, message, quotedRun))) continue;
 
     const agent = await getAgentCached(deps.db, orgId, active.agentId);

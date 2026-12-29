@@ -20,6 +20,7 @@ import {
 import { getAgentCached } from "./agents";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
+import { transcriptKeys } from "./authority";
 import { consultedFor } from "./consultations";
 import { publishDelivery } from "./delivery";
 import { isAgentOnlyDm } from "./dms";
@@ -31,7 +32,7 @@ import { notifySecretRequest, resolveSecretRequestNotifications } from "./notifi
 import { requireActiveMembership } from "./organizations";
 import { enqueue } from "./outbox";
 import { personBehindCall } from "./requester";
-import { askedOfRun, lateResult, type StoredTranscript } from "./run-resume";
+import { askedOfRun, lateResult, lateResultRunColumns, type StoredTranscript } from "./run-resume";
 import {
   type ComputerHandle,
   requireComputerManager,
@@ -347,7 +348,13 @@ export async function releaseSecretWaits(deps: { db: Database }, now = new Date(
  * caller's transaction; publish it after the commit. Null: the run still waited, and reads the result itself.
  */
 async function tellLate(tx: Executor, row: SecretRequestRow) {
-  const read = tx.select().from(agentRuns).where(eq(agentRuns.id, row.runId));
+  const read = tx
+    .select({
+      ...lateResultRunColumns,
+      transcript: transcriptKeys("detachedWaits"),
+    })
+    .from(agentRuns)
+    .where(eq(agentRuns.id, row.runId));
   // A secret given is never missed: the run held still either stopped waiting by now or never will.
   const [run] = row.status === "delivered" ? await read.for("update") : await read;
   const waits = (run?.transcript as StoredTranscript | null | undefined)?.detachedWaits;
