@@ -10,6 +10,7 @@ import { bootStyles } from "./vite-boot-styles";
 import { firstScreenChunks, firstScreenOpens } from "./vite-first-screen";
 import { headOrder } from "./vite-head-order";
 import { htmlIntegrity } from "./vite-html-integrity";
+import { jsonLocales } from "./vite-json-locales";
 import { preloadLocale } from "./vite-locale-preload";
 import { precompress } from "./vite-precompress";
 import { releaseNotes } from "./vite-release-notes";
@@ -40,6 +41,7 @@ const smartReactCompiler = {
 export default defineConfig({
   plugins: [
     tanstackRouter({ target: "react", autoCodeSplitting: true }),
+    jsonLocales(),
     react(),
     babel({
       presets: [smartReactCompiler],
@@ -49,6 +51,7 @@ export default defineConfig({
       exclude: [
         /[\\/]node_modules[\\/]/,
         /[\\/]packages[\\/](?:i18n|tokens|live|adapters)[\\/]/,
+        /^\0doug-locale-(?:pack|json)\//,
         /\.gen\.(?:[jt]s)$/,
         /[\\/]docs[\\/]doug-docs\.ts$/,
         /[\\/]emoji-data\.ts$/,
