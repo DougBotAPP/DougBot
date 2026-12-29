@@ -771,8 +771,9 @@ export async function pendingReturns(
   db: Executor,
   viewerId: string,
   orgId: string,
-  options: { channelId?: string } = {},
+  options: { channelId?: string; agentIds?: readonly string[] } = {},
 ): Promise<PendingReturn[]> {
+  if (options.agentIds?.length === 0) return [];
   const now = Date.now();
   const rows = rowsOf<ReturnRow>(
     await db.execute(sql`select m.id, m.author_agent_id as agent_id, m.channel_id, c.kind as channel_kind,
@@ -789,6 +790,7 @@ export async function pendingReturns(
         and m.meta->'notice'->>'kind' = 'follow_up' and m.meta->'notice'->'refs'->>'state' = 'pending'
         and m.meta->'notice'->'refs'->>'wake' is null
         ${options.channelId ? sql`and m.channel_id = ${options.channelId}::uuid` : sql``}
+        ${options.agentIds ? sql`and m.author_agent_id = any(${`{${options.agentIds.join(",")}}`}::uuid[])` : sql``}
         and not ${agentsOnlyIn("c")} and ${channelReaderSql(sql`c.id`, sql`${viewerId}::text`)}`),
   );
   return rows

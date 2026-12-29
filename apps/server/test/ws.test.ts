@@ -658,10 +658,16 @@ test("a new message reaches the other members' sockets as `channel.activity` (no
 
   await owner(`/api/app/organizations/${orgId}/channels/${channelId}/messages`, { json: { body: "hello all" } });
   const heard = await a.next((f) => (f.event as { type?: string } | undefined)?.type === "channel.activity");
-  expect(heard).toEqual({
+  expect(heard).toMatchObject({
     type: "event",
     scope: "user",
     event: { type: "channel.activity", channelId, threadId: null, dm: false },
+  });
+  // What it changes in her list, and no more of the message than the list shows.
+  expect((heard.event as { message?: unknown }).message).toMatchObject({
+    unread: true,
+    mention: false,
+    last: { authorType: "person", preview: "hello all" },
   });
   await Bun.sleep(200);
   expect(o.frames.some((f) => (f.event as { type?: string } | undefined)?.type === "channel.activity")).toBe(false);

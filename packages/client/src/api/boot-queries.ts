@@ -98,6 +98,9 @@ const booting = new Map<string, number>();
 const bootReads = new WeakMap<QueryClient, Map<string, Promise<boolean>>>();
 export const workspaces = new WeakMap<QueryClient, { api: ApiClient; orgId: string }>();
 
+/** Whether a workspace's `GET …/boot` read is currently in flight. */
+export const isBooting = (orgId: string) => (booting.get(orgId) ?? 0) > 0;
+
 /** Suppresses duplicate mount refetches on stale snapshot lists while `readBoot` for that workspace is in flight. */
 export const unlessBooting = (query: Pick<Query, "queryKey">) => !booting.get(String(query.queryKey[1]));
 

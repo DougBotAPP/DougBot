@@ -14,9 +14,11 @@ import {
   schema,
   sql,
 } from "@dougbot/db";
+import { withoutStrayDirectives } from "@dougbot/ui/answer/cards";
 import { resolveChannelAgentAsks } from "./admin-asks";
 import { managesAgent, REACH_COLUMNS } from "./audience";
 import { caches, cachesEnabled } from "./cache";
+import { CHANNEL_PREVIEW_LENGTH } from "./channel-activity";
 import {
   getChannelCached,
   getChannelMembersCached,
@@ -241,8 +243,7 @@ export async function createChannel(
 
 /** The most unread messages counted per channel (clients show "99+"). */
 export const MAX_CHANNEL_UNREAD = 100;
-/** Length of a channel's last-message preview (plain text). */
-export const CHANNEL_PREVIEW_LENGTH = 140;
+export { CHANNEL_PREVIEW_LENGTH };
 
 export interface ChannelLastMessage {
   id: string;
@@ -471,16 +472,20 @@ export async function listChannels(db: Database, userId: string, orgId: string):
       },
       lastMessage:
         r.last_id && r.last_at && r.last_author_type
-          ? {
-              id: r.last_id,
-              authorType: r.last_author_type,
-              authorId: r.last_author_type === "person" ? r.last_user_id : r.last_agent_id,
-              authorName: r.last_author_name,
-              preview: notificationSnippet(readableBody(r.last_body ?? "", lastMeta), CHANNEL_PREVIEW_LENGTH),
-              meta: previewMeta(lastMeta),
-              mediaKind: previewMediaKind(r.last_body, lastMeta),
-              createdAt: asDate(r.last_at),
-            }
+          ? (() => {
+              const lastBody =
+                r.last_author_type === "agent" ? withoutStrayDirectives(r.last_body ?? "") : (r.last_body ?? "");
+              return {
+                id: r.last_id,
+                authorType: r.last_author_type,
+                authorId: r.last_author_type === "person" ? r.last_user_id : r.last_agent_id,
+                authorName: r.last_author_name,
+                preview: notificationSnippet(readableBody(lastBody, lastMeta), CHANNEL_PREVIEW_LENGTH),
+                meta: previewMeta(lastMeta),
+                mediaKind: previewMediaKind(lastBody, lastMeta),
+                createdAt: asDate(r.last_at),
+              };
+            })()
           : null,
     };
   });

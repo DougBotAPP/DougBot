@@ -2,10 +2,14 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { chatActivityTopic, type RealtimeEvent, userTopic } from "@dougbot/adapters";
 import {
   activityAudience,
+  activityAuthorName,
+  activityDelta,
+  activityFor,
   addChannelMember,
   countUnreadThreads,
   countWaitingThreads,
   createThreadFromRange,
+  deleteThread,
   getThread,
   insertMessage,
   listChannels,
@@ -18,6 +22,7 @@ import {
   openDm,
   postPersonMessage,
   publishMessageCreated,
+  returnContextToChannel,
   setChannelMuted,
 } from "../src";
 import { addMember, type Fixture, setup } from "./fixtures";
@@ -262,7 +267,7 @@ describe("messages moved into a thread (Tirar do canal)", () => {
 });
 
 describe("live", () => {
-  test("a new message says which channel moved (no content) for the sockets to relay", async () => {
+  test("a new message says which channel moved, and what it changes in the members' lists, for the sockets to relay", async () => {
     f = await setup();
     const events: RealtimeEvent[] = [];
     f.pubsub.subscribe(chatActivityTopic, (e) => events.push(e));
@@ -280,7 +285,287 @@ describe("live", () => {
         threadId: null,
         authorUserId: f.owner.id,
         mentionedUserIds: [],
+        // docs/adr/doug-0238-channel-activity-delta.md: only what the channel list shows, to the channel's members.
+        message: {
+          id: m.id,
+          at: m.createdAt.toISOString(),
+          unread: true,
+          last: {
+            authorType: "person",
+            authorId: f.owner.id,
+            authorName: null,
+            preview: "secret plans",
+            meta: null,
+            mediaKind: null,
+          },
+        },
       },
     ]);
+  });
+
+  test("many mentions keep channel.activity under Postgres NOTIFY limit by dropping the delta", async () => {
+    f = await setup();
+    const events: RealtimeEvent[] = [];
+    f.pubsub.subscribe(chatActivityTopic, (e) => events.push(e));
+    const m = await insertMessage(f.db, {
+      orgId: f.org.id,
+      channelId: f.general.id,
+      author: { type: "person", userId: f.owner.id },
+      body: "a".repeat(140),
+    });
+    const manyMentions = Array.from(
+      { length: 160 },
+      (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`,
+    );
+    await publishMessageCreated(f.pubsub, { ...messageView(m), mentionedUserIds: manyMentions });
+    expect(events).toHaveLength(1);
+    expect((events[0] as { message?: unknown }).message).toBeNull();
+  });
+
+  test("activityDelta matches listChannels across all message kinds, muted channels, and thread removals", async () => {
+    f = await setup();
+    const bia = await withBia();
+    const runId = Bun.randomUUIDv7();
+    const appId = Bun.randomUUIDv7();
+    const agentAuthor = {
+      type: "agent" as const,
+      agentId: f.agent.id,
+      runId: null,
+      hop: 1,
+      stretchId: null,
+    };
+    const personAuthor = { type: "person" as const, userId: f.owner.id };
+    const gifMedia = {
+      kind: "gif",
+      provider: "giphy",
+      id: "gif-party-1",
+      title: "party",
+      width: 240,
+      height: 180,
+    };
+
+    const serializeLast = (last: Awaited<ReturnType<typeof general>>["lastMessage"]): Record<string, unknown> | null =>
+      last ? { ...last, createdAt: last.createdAt.toISOString() } : null;
+
+    // Track Bia's channel state incrementally from `activityDelta` + `activityFor` and assert 100% parity with `listChannels`.
+    let state = await general(bia.id);
+    let heldUnread = state.unreadCount;
+    let heldMentions = state.mentionCount;
+    let heldLast = serializeLast(state.lastMessage);
+
+    const expectParity = async (
+      m: Awaited<ReturnType<typeof insertMessage>>,
+      expected: "delta" | "quiet" | "refetch",
+    ) => {
+      const view = messageView(m);
+      const delta = activityDelta(view);
+      const fresh = await general(bia.id);
+      if (expected === "refetch") {
+        expect(delta).toBeNull();
+        // Server list is read on null delta; sync our baseline to server state for subsequent checks.
+        heldUnread = fresh.unreadCount;
+        heldMentions = fresh.mentionCount;
+        heldLast = serializeLast(fresh.lastMessage);
+        return;
+      }
+      expect(delta).not.toBeNull();
+      if (!delta) return;
+      const authorName = delta.last ? await activityAuthorName(f.db, delta.last) : null;
+      const mentioned = view.mentionedUserIds.includes(bia.id);
+      const forBia = activityFor(delta, authorName, mentioned);
+      if (expected === "quiet") {
+        expect(forBia.unread).toBe(false);
+        expect(forBia.mention).toBe(false);
+        expect(forBia.last).toBeNull();
+      } else {
+        expect(forBia.unread).toBe(true);
+        expect(forBia.last).not.toBeNull();
+        heldUnread = Math.min(100, heldUnread + 1);
+        if (forBia.mention) heldMentions = Math.min(100, heldMentions + 1);
+        heldLast = forBia.last as Record<string, unknown>;
+      }
+      expect({
+        unreadCount: heldUnread,
+        mentionCount: heldMentions,
+        lastMessage: heldLast,
+      }).toEqual({
+        unreadCount: fresh.unreadCount,
+        mentionCount: fresh.mentionCount,
+        lastMessage: serializeLast(fresh.lastMessage),
+      });
+    };
+
+    const emit = async (
+      input: {
+        author: Parameters<typeof insertMessage>[1]["author"];
+        body: string;
+        meta?: Record<string, unknown>;
+        threadId?: string | null;
+      },
+      expected: "delta" | "quiet" | "refetch",
+    ) => {
+      await nextMillisecond();
+      const m = await insertMessage(f.db, {
+        orgId: f.org.id,
+        channelId: f.general.id,
+        ...input,
+      });
+      await expectParity(m, expected);
+      return m;
+    };
+
+    // 1. Plain person message & @mention
+    const root = await emit({ author: personAuthor, body: "hello everyone" }, "delta");
+    await emit({ author: personAuthor, body: "@bia please check this" }, "delta");
+
+    // 2. Agent reply (authorName lookup)
+    await emit({ author: agentAuthor, body: "Checking the deploy now." }, "delta");
+
+    // 3. Agent reply with stray directive only + attachment (must strip stray directive identically to listChannels)
+    await emit(
+      {
+        author: agentAuthor,
+        body: "::block[01950000-0000-7000-8000-000000000001]",
+        meta: { artifacts: [{ id: Bun.randomUUIDv7(), title: "report.pdf" }] },
+      },
+      "delta",
+    );
+    expect(heldLast).toMatchObject({ preview: "report.pdf", mediaKind: "file" });
+
+    // 4. Quiet notices (agent-only & quiet) change neither unread nor preview
+    await emit(
+      { author: agentAuthor, body: "internal note", meta: { notice: { kind: "agent_note", text: "internal" } } },
+      "quiet",
+    );
+    await emit(
+      { author: agentAuthor, body: "task stopped", meta: { notice: { kind: "run_stopped", text: "stopped" } } },
+      "quiet",
+    );
+    await emit(
+      { author: agentAuthor, body: "follow up", meta: { notice: { kind: "follow_up", text: "later" } } },
+      "quiet",
+    );
+
+    // 5. Visible notices (routine_handoff & github_event)
+    await emit(
+      {
+        author: agentAuthor,
+        body: "Daily digest ready",
+        meta: { notice: { kind: "routine_handoff", text: "Daily digest ready" } },
+      },
+      "delta",
+    );
+    await emit(
+      {
+        author: agentAuthor,
+        body: "PR merged",
+        meta: { notice: { kind: "github_event", text: "Shipped fix", refs: { event: "merged", who: "Ana" } } },
+      },
+      "delta",
+    );
+
+    // 6. sayNow & quick ack lines
+    await emit({ author: agentAuthor, body: "Vou olhar agora.", meta: { sayNow: { runId } } }, "delta");
+    await emit({ author: agentAuthor, body: "Deixa comigo.", meta: { ack: { runId } } }, "delta");
+
+    // 7. GIF-only message & silent mediaAfter GIF after reply
+    const gifMsg = await emit({ author: personAuthor, body: "", meta: { media: gifMedia } }, "delta");
+    expect(heldLast).toMatchObject({ preview: "", mediaKind: "gif" });
+    await emit({ author: agentAuthor, body: "", meta: { media: gifMedia, mediaAfter: gifMsg.id } }, "quiet");
+
+    // 8. Silent auto-work anchor
+    await emit({ author: agentAuthor, body: "Working in background", meta: { longWork: { silent: true } } }, "quiet");
+
+    // 9. Attachment-only messages (photo & generic file)
+    await emit(
+      {
+        author: personAuthor,
+        body: "",
+        meta: { artifacts: [{ id: Bun.randomUUIDv7(), title: "shot.png", width: 800, height: 600 }] },
+      },
+      "delta",
+    );
+    expect(heldLast).toMatchObject({ preview: "shot.png", mediaKind: "photo" });
+    await emit(
+      { author: personAuthor, body: "", meta: { artifacts: [{ id: Bun.randomUUIDv7(), title: "brief.pdf" }] } },
+      "delta",
+    );
+    expect(heldLast).toMatchObject({ preview: "brief.pdf", mediaKind: "file" });
+
+    // 10. Long body (> 140 chars truncation parity)
+    await emit({ author: personAuthor, body: "alpha beta gamma ".repeat(20) }, "delta");
+
+    // 11. Integration app message (`authorType: "app"`)
+    await emit(
+      {
+        author: { type: "app", appId },
+        body: "Release v42 deployed",
+        meta: { app: { id: appId, name: "Deploy Bot", color: "teal", sender: null } },
+      },
+      "delta",
+    );
+    expect(heldLast).toMatchObject({ authorType: "app", authorId: null, authorName: "Deploy Bot" });
+
+    // 12. Muted channel: unreadCount and mentionCount still match listChannels (UI hides unread pill via `muted: true`)
+    await setChannelMuted(f.db, bia.id, f.org.id, f.general.id, true, f.pubsub);
+    await emit({ author: personAuthor, body: "quiet channel chat" }, "delta");
+    await emit({ author: personAuthor, body: "@bia ping in muted channel" }, "delta");
+    state = await general(bia.id);
+    expect(state.muted).toBe(true);
+    expect(state.mentionCount).toBe(2);
+
+    // 13. Person routine call (counts unread without becoming preview) -> delta is null (refetch)
+    await emit(
+      { author: personAuthor, body: "Run routine", meta: { routine: { id: "r1", name: "Daily" } } },
+      "refetch",
+    );
+
+    // 14. Thread reply -> delta is null (refetch)
+    await emit({ author: personAuthor, body: "@bia thread reply", threadId: root.id }, "refetch");
+
+    // 15. Deleting a thread root or moving/returning messages resets channel.activity (message: null)
+    const activityEvents: RealtimeEvent[] = [];
+    f.pubsub.subscribe(chatActivityTopic, (e) => activityEvents.push(e));
+    const m1 = await post(f.owner.id, f.general.id, "range start");
+    const m2 = await post(f.owner.id, f.general.id, "range end");
+    const thread = await createThreadFromRange(deps(), f.owner.id, {
+      orgId: f.org.id,
+      channelId: f.general.id,
+      firstMessageId: m1.id,
+      lastMessageId: m2.id,
+    });
+    activityEvents.length = 0;
+    await moveContextIntoThread(deps(), f.owner.id, f.org.id, thread.id);
+    expect(activityEvents).toContainEqual({
+      type: "channel.activity",
+      orgId: f.org.id,
+      channelId: f.general.id,
+      threadId: null,
+      authorUserId: null,
+      mentionedUserIds: [],
+      message: null,
+    });
+    activityEvents.length = 0;
+    await returnContextToChannel(deps(), f.owner.id, f.org.id, thread.id);
+    expect(activityEvents).toContainEqual({
+      type: "channel.activity",
+      orgId: f.org.id,
+      channelId: f.general.id,
+      threadId: null,
+      authorUserId: null,
+      mentionedUserIds: [],
+      message: null,
+    });
+    activityEvents.length = 0;
+    await deleteThread(deps(), f.owner.id, f.org.id, thread.id);
+    expect(activityEvents).toContainEqual({
+      type: "channel.activity",
+      orgId: f.org.id,
+      channelId: f.general.id,
+      threadId: null,
+      authorUserId: null,
+      mentionedUserIds: [],
+      message: null,
+    });
   });
 });
