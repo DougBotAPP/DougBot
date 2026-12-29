@@ -278,6 +278,37 @@ describe("computer brain failover", () => {
     });
   });
 
+  test("a passing failure in words nobody mapped asks the next account before the run waits", async () => {
+    f = await setup();
+    const { machineId, a, b } = await setupComputerWorld(f, { secondKind: "codex" });
+    const seen: Array<string | undefined> = [];
+    const brainOf = (kind: "claude_code" | "codex", last: BrainEvent): Brain => ({
+      kind,
+      async *run(turn) {
+        seen.push(turn.account?.id);
+        yield last;
+      },
+    });
+    const handlers = createJobHandlers({
+      ...f.jobDeps,
+      brains: {
+        claude_code: () =>
+          brainOf("claude_code", {
+            type: "error",
+            code: "claude_failed",
+            message: "Something went sideways",
+            retryable: true,
+          }),
+        codex: () => brainOf("codex", { type: "done", text: "Answered via Codex." }),
+      },
+      machines: { status: async () => statusOf(machineId) },
+    });
+    await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, { body: "@dev oi" });
+    await drainOutbox(f.db, handlers);
+    expect(seen).toEqual([a, b]);
+    expect((await f.db.select().from(schema.agentRuns))[0]?.status).toBe("done");
+  });
+
   test("brainAccountPinned=true strictly refuses failover and ends in interruptedAfterTools", async () => {
     f = await setup();
     const { machineId, a } = await setupComputerWorld(f, { secondKind: "codex", pinned: true });

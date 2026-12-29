@@ -701,6 +701,7 @@ export function DrivePage({
               />
             )}
             <FolderTiles
+              view={lab ? "grid" : view}
               folders={subfolders}
               folderId={here}
               onOpen={openFolder}

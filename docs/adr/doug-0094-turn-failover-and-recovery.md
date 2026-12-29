@@ -114,3 +114,11 @@ of failures:
   transparently without losing completed work or polluting WhatsApp DMs with internal status noise.
 - Failure cooldowns are held per server process in memory (consistent with `notePlanLimit`), resetting cleanly on
   restart or on the next successful turn.
+
+## Addendum 2026-12-29: a passing failure with no known words
+
+A CLI's failure the runner marks `retryable`, with no cause and in words `classifyTurnFailure` doesn't map, read as
+`other`: the run waited it out as a provider outage without asking the next account of the order. It now reads as
+`provider_unavailable`, before and after the turn worked, so the order is walked first and the run waits only when no
+account can take it. Safety refusals, the codes that never fail over and failures not marked `retryable` stay as they
+were, and so do pinned agents.

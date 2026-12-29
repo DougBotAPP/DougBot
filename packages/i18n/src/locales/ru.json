@@ -12719,6 +12719,8 @@
       "limited": "Лимит исчерпан",
       "signed_out": "Выход выполнен"
     },
+    "queueNextFor": "Следующий в очереди только для: {{origins}}",
+    "queueOnlyFor": "Только для: {{origins}}",
     "roleIsolated": "Только выделенный",
     "rolePaused": "Приостановлен здесь",
     "ceilingLabel": "Порог расхода в приложении",
