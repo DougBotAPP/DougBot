@@ -5,13 +5,24 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button, Icon, PressScale, Text, useTheme } from "@/ui";
 import { type CoverRoute, compactSurface } from "./fold-layout";
 
-export function useCompactSurface() {
+const SUPPORTS_COMPACT_SURFACE = Platform.OS === "android" || Platform.OS === "web";
+
+function useWindowCompactSurface(): boolean {
   const { width, height } = useWindowDimensions();
-  return (
-    (Platform.OS === "android" || Platform.OS === "web") &&
-    compactSurface(width, height, Dimensions.get("screen").height)
-  );
+  return compactSurface(width, height, Dimensions.get("screen").height);
 }
+
+function useIosCompactSurface(): boolean {
+  return false;
+}
+
+/**
+ * Only Android foldables and web cover previews can enter compact cover mode. Choosing the hook once per platform
+ * prevents iOS root screens (`GateContent`, `ChatScreen`) from subscribing to `useWindowDimensions()`.
+ */
+export const useCompactSurface: () => boolean = SUPPORTS_COMPACT_SURFACE
+  ? useWindowCompactSurface
+  : useIosCompactSurface;
 
 export function CompactSummary({
   orgId,

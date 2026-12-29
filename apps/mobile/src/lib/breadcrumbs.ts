@@ -26,11 +26,30 @@ export interface BreadcrumbEntry {
 /** How many the trail keeps: enough to see the way into a screen, short enough to read and send. */
 export const MAX_BREADCRUMBS = 50;
 
-/** One shared trail per JavaScript engine: the root screen records into it, `reportError` reads it. */
-const trail: BreadcrumbEntry[] = [];
+interface RawBreadcrumb {
+  timestamp: number;
+  category: BreadcrumbCategory;
+  rawScreen: string;
+  rawComponent: string | undefined;
+  rawAction: string | undefined;
+}
+
+/**
+ * Fixed-capacity circular ring buffer per JavaScript engine: `recordScreen` and `recordAction` run in O(1) with zero
+ * regex passes or array shifts on user taps; PII scrubbing runs lazily when crash reports or logs read the trail.
+ */
+const ring = new Array<RawBreadcrumb | undefined>(MAX_BREADCRUMBS);
+let head = 0;
+let count = 0;
+let totalWrites = 0;
+let lastScreenSeq = -1;
+let lastRawScreen: string | null = null;
 
 /** A segment with a digit, 24 characters or more (a token, a hash), or the one after a collection of named things. */
 const NAMED_COLLECTION = new Set(["wiki", "pages", "files", "secrets"]);
+
+const CLEAN_SCREEN_CACHE_LIMIT = 128;
+const cleanScreenCache = new Map<string, string>();
 
 /**
  * The route's pattern, cleaned as a path in a report is (`pathPattern`): ids, tokens and the names people chose are
@@ -38,6 +57,9 @@ const NAMED_COLLECTION = new Set(["wiki", "pages", "files", "secrets"]);
  * signed link) as it is, so that rule is applied here too, then the mask.
  */
 function cleanScreen(pathname: string): string {
+  if (!pathname) return "";
+  const cached = cleanScreenCache.get(pathname);
+  if (cached !== undefined) return cached;
   const path = (pathname.split(/[?#]/)[0] ?? "")
     .split("/")
     .map((segment, i, all) =>
@@ -46,7 +68,13 @@ function cleanScreen(pathname: string): string {
         : segment,
     )
     .join("/");
-  return scrubText(pathPattern(path));
+  const cleaned = scrubText(pathPattern(path));
+  if (cleanScreenCache.size >= CLEAN_SCREEN_CACHE_LIMIT) {
+    const oldest = cleanScreenCache.keys().next().value;
+    if (oldest !== undefined) cleanScreenCache.delete(oldest);
+  }
+  cleanScreenCache.set(pathname, cleaned);
+  return cleaned;
 }
 
 /** A component's or an action's words: a name of ours, masked the same as any other free text. */
@@ -56,49 +84,80 @@ function cleanWord(word: string | undefined): string | undefined {
   return clean === "" ? undefined : clean;
 }
 
-function add(entry: Omit<BreadcrumbEntry, "timestamp">): BreadcrumbEntry {
-  const full: BreadcrumbEntry = { timestamp: Date.now(), ...entry, screen: cleanScreen(entry.screen) };
-  if (entry.component !== undefined) {
-    const component = cleanWord(entry.component);
-    if (component === undefined) delete full.component;
-    else full.component = component;
+function materialize(raw: RawBreadcrumb): BreadcrumbEntry {
+  const entry: BreadcrumbEntry = {
+    timestamp: raw.timestamp,
+    category: raw.category,
+    screen: cleanScreen(raw.rawScreen),
+  };
+  const component = cleanWord(raw.rawComponent);
+  if (component !== undefined) entry.component = component;
+  const action = cleanWord(raw.rawAction);
+  if (action !== undefined) entry.action = action;
+  return entry;
+}
+
+function activeRawScreen(): string | null {
+  return lastScreenSeq >= 0 && totalWrites - lastScreenSeq < MAX_BREADCRUMBS ? lastRawScreen : null;
+}
+
+function pushRaw(category: BreadcrumbCategory, rawScreen: string, rawComponent?: string, rawAction?: string): void {
+  const slot = ring[head];
+  const timestamp = Date.now();
+  if (slot) {
+    slot.timestamp = timestamp;
+    slot.category = category;
+    slot.rawScreen = rawScreen;
+    slot.rawComponent = rawComponent;
+    slot.rawAction = rawAction;
+  } else {
+    ring[head] = { timestamp, category, rawScreen, rawComponent, rawAction };
   }
-  if (entry.action !== undefined) {
-    const action = cleanWord(entry.action);
-    if (action === undefined) delete full.action;
-    else full.action = action;
+  if (category === "screen") {
+    lastScreenSeq = totalWrites;
+    lastRawScreen = rawScreen;
   }
-  trail.push(full);
-  // The oldest go first: the way in is less useful than the last few steps before the crash.
-  if (trail.length > MAX_BREADCRUMBS) trail.splice(0, trail.length - MAX_BREADCRUMBS);
-  return full;
+  totalWrites += 1;
+  head = (head + 1) % MAX_BREADCRUMBS;
+  if (count < MAX_BREADCRUMBS) count += 1;
 }
 
 /** A screen opened: the route's pattern. */
 export function recordScreen(pathname: string): void {
   if (!pathname) return;
-  add({ category: "screen", screen: pathname });
+  pushRaw("screen", pathname);
 }
 
 /** Something a person did on a screen, or a part of it drew: what, never with what. */
 export function recordAction(component: string, action: string, screen?: string): void {
-  add({ category: "action", screen: screen ?? lastScreen() ?? "", component, action });
+  pushRaw("action", screen ?? activeRawScreen() ?? "", component, action);
 }
 
 /** Where the person is now, as `recordScreen` last saw it (null before any screen). */
 export function lastScreen(): string | null {
-  for (let i = trail.length - 1; i >= 0; i--) if (trail[i]?.category === "screen") return trail[i]?.screen ?? null;
-  return null;
+  const raw = activeRawScreen();
+  return raw !== null ? cleanScreen(raw) : null;
 }
 
 /** The trail as it is, oldest first. A copy: a caller may keep or send it. */
 export function getBreadcrumbs(): BreadcrumbEntry[] {
-  return trail.map((entry) => ({ ...entry }));
+  const out: BreadcrumbEntry[] = [];
+  const start = count === MAX_BREADCRUMBS ? head : 0;
+  for (let i = 0; i < count; i++) {
+    const raw = ring[(start + i) % MAX_BREADCRUMBS];
+    if (raw) out.push(materialize(raw));
+  }
+  return out;
 }
 
 /** Forgets the trail (a test, or a signed-out app). */
 export function clearBreadcrumbs(): void {
-  trail.length = 0;
+  ring.fill(undefined);
+  head = 0;
+  count = 0;
+  totalWrites = 0;
+  lastScreenSeq = -1;
+  lastRawScreen = null;
 }
 
 /** One entry as the line `last-crash.txt` carries. */
@@ -110,16 +169,18 @@ function lineOf(entry: BreadcrumbEntry): string {
 }
 
 /** The trail to read off the phone: one line per entry, the newest last. Empty when nothing happened yet. */
-export function formatBreadcrumbTrail(entries: BreadcrumbEntry[] = trail): string {
-  return entries.map(lineOf).join("\n");
+export function formatBreadcrumbTrail(entries?: BreadcrumbEntry[]): string {
+  const list = entries ?? getBreadcrumbs();
+  return list.map(lineOf).join("\n");
 }
 
 /**
  * The trail as a report takes it: Sentry breadcrumbs with the three fields in `data`, scrubbed once more by the
  * reporter's own `beforeBreadcrumb` (`scrubBreadcrumb`, which knows these three keys).
  */
-export function breadcrumbsForReport(entries: BreadcrumbEntry[] = trail): Breadcrumb[] {
-  return entries.map((entry) => ({
+export function breadcrumbsForReport(entries?: BreadcrumbEntry[]): Breadcrumb[] {
+  const list = entries ?? getBreadcrumbs();
+  return list.map((entry) => ({
     timestamp: entry.timestamp / 1000,
     category: `ui.${entry.category}`,
     level: "info" as const,
@@ -135,7 +196,7 @@ export function breadcrumbsForReport(entries: BreadcrumbEntry[] = trail): Breadc
  * The screen, component and last action a report should be tagged with, from the trail: what a crash report is
  * searched by when its stack says nothing (a native crash, a frozen frame).
  */
-export function lastContext(entries: BreadcrumbEntry[] = trail): {
+export function lastContext(entries?: BreadcrumbEntry[]): {
   screen?: string;
   component?: string;
   action?: string;
@@ -143,13 +204,25 @@ export function lastContext(entries: BreadcrumbEntry[] = trail): {
   let screen: string | undefined;
   let component: string | undefined;
   let action: string | undefined;
-  for (let i = entries.length - 1; i >= 0; i--) {
-    const entry = entries[i];
-    if (!entry) continue;
-    if (screen === undefined && entry.category === "screen") screen = entry.screen || undefined;
-    if (component === undefined && entry.component) component = entry.component;
-    if (action === undefined && entry.category === "action" && entry.action) action = entry.action;
-    if (screen !== undefined && component !== undefined && action !== undefined) break;
+  if (entries) {
+    for (let i = entries.length - 1; i >= 0; i--) {
+      const entry = entries[i];
+      if (!entry) continue;
+      if (screen === undefined && entry.category === "screen") screen = entry.screen || undefined;
+      if (component === undefined && entry.component) component = entry.component;
+      if (action === undefined && entry.category === "action" && entry.action) action = entry.action;
+      if (screen !== undefined && component !== undefined && action !== undefined) break;
+    }
+  } else {
+    for (let offset = 1; offset <= count; offset++) {
+      const raw = ring[(head - offset + MAX_BREADCRUMBS) % MAX_BREADCRUMBS];
+      if (!raw) continue;
+      if (screen === undefined && raw.category === "screen") screen = cleanScreen(raw.rawScreen) || undefined;
+      if (component === undefined && raw.rawComponent !== undefined) component = cleanWord(raw.rawComponent);
+      if (action === undefined && raw.category === "action" && raw.rawAction !== undefined)
+        action = cleanWord(raw.rawAction);
+      if (screen !== undefined && component !== undefined && action !== undefined) break;
+    }
   }
   return {
     ...(screen ? { screen } : {}),

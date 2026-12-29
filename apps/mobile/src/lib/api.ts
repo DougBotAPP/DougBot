@@ -1,5 +1,5 @@
 import { type ApiClient, createHttpApi } from "@dougbot/client";
-import { appHeaders, readCookie } from "./auth";
+import { appHeaders, peekCachedCookie, readCookie } from "./auth";
 import { serverOf } from "./server-choice";
 
 /**
@@ -7,4 +7,10 @@ import { serverOf } from "./server-choice";
  * `X-DougBot-Client: mobile` (`app-client.ts`) (ADR 0035 §3). Screens reach it through `useApi()`.
  */
 export const createApi = (place: string): ApiClient =>
-  createHttpApi({ baseUrl: serverOf(place), headers: async () => appHeaders(await readCookie(place)) });
+  createHttpApi({
+    baseUrl: serverOf(place),
+    headers: () => {
+      const cached = peekCachedCookie(place);
+      return cached !== null ? appHeaders(cached) : readCookie(place).then(appHeaders);
+    },
+  });

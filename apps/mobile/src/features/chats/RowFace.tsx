@@ -9,24 +9,42 @@ import { type Directory, useDirectory, useOrgId } from "../shared/hooks";
 import type { ConversationRow } from "./logic";
 import { useChatsRowEnv } from "./row-env";
 
-/**
- * A conversation's face on Conversas (the owner, 4 December 2026: no square behind it, as the web's list): an agent's
- * own body alone (moving while it works, asking while it waits on you) with its presence badge on its corner, ringed in
- * the page's color (rule 40); a person's photo with theirs; a group's photo or two of its faces, with none.
- */
-export const RowFace = memo(function RowFace({
-  row,
-  live,
-  mode,
-  asking,
-}: {
+interface RowFaceProps {
   row: ConversationRow;
   live: boolean;
   /** An agent's body: at rest, at work, or dozing (waiting for its computer). */
   mode: "idle" | "run" | "sleep";
   /** It waits on you: its face asks. */
   asking: boolean;
-}) {
+}
+
+/**
+ * Structural comparator for `RowFace`: only the conversation's avatar identity and animation state affect the face,
+ * so new messages updating `preview`, `at`, or `unread` on `row` skip re-rendering the avatar subtree.
+ */
+export function sameRowFaceProps(a: RowFaceProps, b: RowFaceProps): boolean {
+  if (a.live !== b.live || a.mode !== b.mode || a.asking !== b.asking) return false;
+  if (a.row === b.row) return true;
+  if (a.row.kind !== b.row.kind) return false;
+  if (a.row.kind === "dm" && b.row.kind === "dm") {
+    return (
+      a.row.with.type === b.row.with.type &&
+      a.row.with.id === b.row.with.id &&
+      (a.row.with.type !== "agent" || a.row.channelId === b.row.channelId)
+    );
+  }
+  if (a.row.kind === "channel" && b.row.kind === "channel") {
+    return a.row.channelId === b.row.channelId && a.row.icon === b.row.icon;
+  }
+  return true;
+}
+
+/**
+ * A conversation's face on Conversas (the owner, 4 December 2026: no square behind it, as the web's list): an agent's
+ * own body alone (moving while it works, asking while it waits on you) with its presence badge on its corner, ringed in
+ * the page's color (rule 40); a person's photo with theirs; a group's photo or two of its faces, with none.
+ */
+export const RowFace = memo(function RowFace({ row, live, mode, asking }: RowFaceProps) {
   if (row.kind === "dm" && row.with.type === "agent")
     return (
       <AgentFace
@@ -40,11 +58,10 @@ export const RowFace = memo(function RowFace({
         presence
       />
     );
-  if (row.kind === "dm")
-    return <Face who={{ type: row.with.type, id: row.with.id }} size={DIRECT_AVATAR} live={false} presence />;
+  if (row.kind === "dm") return <Face who={row.with} size={DIRECT_AVATAR} live={false} presence />;
   if (row.kind === "channel") return <ChannelFace channelId={row.channelId} icon={row.icon} size={CONVO_AVATAR} />;
   return null;
-});
+}, sameRowFaceProps);
 
 /**
  * A group's face on its row (the redesign's `.pair`): its photo, else two of its agents, read from the group's roster;

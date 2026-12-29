@@ -13,12 +13,72 @@ import { cookieTo, serverOf } from "./server-choice";
 import { challengeOf, newVerifier } from "./sign-in-proof";
 import { cachedSecureStore } from "./storage";
 
+interface CachedCookie {
+  cookie: string;
+  earliestExpiryMs: number;
+}
+
+const CHUNK_MARKER = " ba-chunks:";
+const CHUNKED_COOKIE_TTL_MS = 5_000;
+const cookieCache = new Map<string, CachedCookie>();
+const cookieVersions = new Map<string, number>();
+
+const cookieStorageKey = (storagePrefix: string) => `${storagePrefix}_cookie`.replace(/:/g, "_");
+
+/** Invalidates the formatted cookie header cache for a place (or all places) after a session storage write. */
+export function invalidateCookieCache(place?: string): void {
+  if (place === undefined) {
+    for (const key of cookieCache.keys()) {
+      cookieVersions.set(key, (cookieVersions.get(key) ?? 0) + 1);
+    }
+    cookieCache.clear();
+    return;
+  }
+  cookieVersions.set(place, (cookieVersions.get(place) ?? 0) + 1);
+  cookieCache.delete(place);
+}
+
+/** Parses the earliest future expiry timestamp in `@better-auth/expo`'s stored cookie JSON. */
+export function parseEarliestCookieExpiry(raw: string | null, now = Date.now()): number {
+  if (!raw) return Number.POSITIVE_INFINITY;
+  if (raw.startsWith(CHUNK_MARKER)) return now + CHUNKED_COOKIE_TTL_MS;
+  try {
+    const parsed = JSON.parse(raw) as Record<string, { expires?: string | null } | null> | null;
+    if (!parsed || typeof parsed !== "object") return Number.POSITIVE_INFINITY;
+    let earliest = Number.POSITIVE_INFINITY;
+    for (const entry of Object.values(parsed)) {
+      const expires = entry?.expires;
+      if (typeof expires !== "string" || !expires) continue;
+      const ms = Date.parse(expires);
+      if (Number.isFinite(ms) && ms > now && ms < earliest) earliest = ms;
+    }
+    return earliest;
+  } catch {
+    return now + CHUNKED_COOKIE_TTL_MS;
+  }
+}
+
+function cachedSecureStoreFor(place: string) {
+  return {
+    getItem: (storeKey: string) => cachedSecureStore.getItem(storeKey),
+    getItemAsync: (storeKey: string) => cachedSecureStore.getItemAsync(storeKey),
+    setItem: (storeKey: string, value: string) => {
+      invalidateCookieCache(place);
+      cachedSecureStore.setItem(storeKey, value);
+    },
+    setItemAsync: (storeKey: string, value: string) => {
+      invalidateCookieCache(place);
+      return cachedSecureStore.setItemAsync(storeKey, value);
+    },
+  };
+}
+
 /**
  * Better Auth for the app (ADR 0035 §3): the session cookie lives in SecureStore (Expo plugin), social
  * sign-in goes through the system browser and comes back on `dougbot://`. Every request says the app's
  * language in `Accept-Language`, as the web's does: an account made here keeps it, and its first emails come in it.
  */
-const createClient = (server: string, storagePrefix: string) =>
+const createClient = (place: string, server: string, storagePrefix: string) =>
   createAuthClient({
     baseURL: server,
     basePath: "/api/auth",
@@ -32,7 +92,7 @@ const createClient = (server: string, storagePrefix: string) =>
       expoClient({
         scheme: SCHEME,
         storagePrefix,
-        storage: cachedSecureStore,
+        storage: cachedSecureStoreFor(place),
         cookiePrefix: ["__Host-better-auth", "better-auth"],
       }),
     ],
@@ -50,7 +110,7 @@ const clients = new Map<string, AuthClient>();
 export function authClient(place: string = placeKey()): AuthClient {
   let client = clients.get(place);
   if (!client) {
-    client = createClient(serverOf(place), prefixOf(place));
+    client = createClient(place, serverOf(place), prefixOf(place));
     clients.set(place, client);
   }
   return client;
@@ -151,8 +211,18 @@ export async function signInWithGoogleRelay(
 
 const cookies = new Map<string, string>();
 
-/** A server's session cookie (the current one's by default), read fresh from SecureStore and kept for the synchronous callers. */
+/** Returns the cached formatted cookie header synchronously if still valid before `earliestExpiryMs`, else `null`. */
+export function peekCachedCookie(place: string = placeKey(), now = Date.now()): string | null {
+  const entry = cookieCache.get(place);
+  if (entry && now < entry.earliestExpiryMs) return entry.cookie;
+  return null;
+}
+
+/** A server's session cookie (the current one's by default), cached until expiry or a session storage write. */
 export async function readCookie(place: string = placeKey()): Promise<string> {
+  const cached = peekCachedCookie(place);
+  if (cached !== null) return cached;
+  const version = cookieVersions.get(place) ?? 0;
   let cookie = "";
   try {
     cookie = await authClient(place).getCookie();
@@ -160,6 +230,10 @@ export async function readCookie(place: string = placeKey()): Promise<string> {
     cookie = "";
   }
   cookies.set(place, cookie);
+  if ((cookieVersions.get(place) ?? 0) === version) {
+    const raw = cachedSecureStore.getItem(cookieStorageKey(prefixOf(place)));
+    cookieCache.set(place, { cookie, earliestExpiryMs: parseEarliestCookieExpiry(raw) });
+  }
   return cookie;
 }
 
@@ -184,7 +258,8 @@ export async function authedFetch(
   place: string = placeKey(),
 ): Promise<Response> {
   const headers = new Headers(init.headers);
-  const cookie = cookieTo(input, serverOf(place), await readCookie(place));
+  const rawCookie = peekCachedCookie(place) ?? (await readCookie(place));
+  const cookie = cookieTo(input, serverOf(place), rawCookie);
   for (const [name, value] of Object.entries(appHeaders(cookie))) headers.set(name, value);
   return fetch(input, { ...init, headers, credentials: "omit" });
 }

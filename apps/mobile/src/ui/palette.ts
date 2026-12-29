@@ -352,8 +352,10 @@ const NATIVE_LIGHT_SHADOWS: Partial<Record<ShadowName, ShadowLayer[]>> = {
   ],
 };
 
+const LIGHT_SHADOWS: Record<ShadowName, ShadowLayer[]> = { ...tokenShadows.light, ...NATIVE_LIGHT_SHADOWS };
+
 export function appShadows(scheme: Scheme): Record<ShadowName, ShadowLayer[]> {
-  return scheme === "dark" ? tokenShadows.dark : { ...tokenShadows.light, ...NATIVE_LIGHT_SHADOWS };
+  return scheme === "dark" ? tokenShadows.dark : LIGHT_SHADOWS;
 }
 
 /** A `#rrggbb` color at `alpha` (0–1), as `#rrggbbaa`. */
@@ -371,13 +373,20 @@ function parseHexRgb(hex: string): [number, number, number] | null {
   ];
 }
 
-function relativeLuminance([r, g, b]: [number, number, number]): number {
-  const c = [r, g, b].map((v) => {
-    const s = v / 255;
-    return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
-  }) as [number, number, number];
-  return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+function srgbChannelLuminance(v: number): number {
+  const s = v / 255;
+  return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
 }
+
+function relativeLuminance(r: number, g: number, b: number): number {
+  return 0.2126 * srgbChannelLuminance(r) + 0.7152 * srgbChannelLuminance(g) + 0.0722 * srgbChannelLuminance(b);
+}
+
+const LIGHT_STAGE_LUM = relativeLuminance(0xee, 0xf0, 0xec);
+const ACCENT_INK_CACHE_LIMIT = 256;
+const accentInkLightCache = new Map<string, string>();
+
+const toHex2 = (n: number) => n.toString(16).padStart(2, "0");
 
 /**
  * A bright bot/accent color made readable as text on the current theme: in dark it stays as-is; in light the brand
@@ -385,27 +394,44 @@ function relativeLuminance([r, g, b]: [number, number, number]): number {
  */
 export function accentInk(hex: string, scheme: Scheme): string {
   if (scheme === "dark") return hex;
-  if (hex.toLowerCase() === "#9cfa05") return "#336B00";
-  const rgb = parseHexRgb(hex);
-  if (!rgb) return "#336B00";
-  const stageLum = relativeLuminance([0xee, 0xf0, 0xec]);
-  const ratio = (c: [number, number, number]) => {
-    const l = relativeLuminance(c);
-    return (Math.max(l, stageLum) + 0.05) / (Math.min(l, stageLum) + 0.05);
-  };
-  if (ratio(rgb) >= 4.5) return hex;
-  for (let step = 1; step <= 16; step++) {
-    const f = 1 - step * 0.055;
-    const next: [number, number, number] = [
-      Math.max(10, Math.round(rgb[0] * f)),
-      Math.max(10, Math.round(rgb[1] * f)),
-      Math.max(10, Math.round(rgb[2] * f)),
-    ];
-    if (ratio(next) >= 4.5) {
-      return `#${next.map((n) => n.toString(16).padStart(2, "0")).join("")}`;
+  const cached = accentInkLightCache.get(hex);
+  if (cached !== undefined) return cached;
+  let resolved: string;
+  if (hex.toLowerCase() === "#9cfa05") {
+    resolved = "#336B00";
+  } else {
+    const rgb = parseHexRgb(hex);
+    if (!rgb) {
+      resolved = "#336B00";
+    } else {
+      const [r, g, b] = rgb;
+      const ratio = (cr: number, cg: number, cb: number) => {
+        const l = relativeLuminance(cr, cg, cb);
+        return (Math.max(l, LIGHT_STAGE_LUM) + 0.05) / (Math.min(l, LIGHT_STAGE_LUM) + 0.05);
+      };
+      if (ratio(r, g, b) >= 4.5) {
+        resolved = hex;
+      } else {
+        resolved = "#1F211C";
+        for (let step = 1; step <= 16; step++) {
+          const f = 1 - step * 0.055;
+          const nr = Math.max(10, Math.round(r * f));
+          const ng = Math.max(10, Math.round(g * f));
+          const nb = Math.max(10, Math.round(b * f));
+          if (ratio(nr, ng, nb) >= 4.5) {
+            resolved = `#${toHex2(nr)}${toHex2(ng)}${toHex2(nb)}`;
+            break;
+          }
+        }
+      }
     }
   }
-  return "#1F211C";
+  if (accentInkLightCache.size >= ACCENT_INK_CACHE_LIMIT) {
+    const oldest = accentInkLightCache.keys().next().value;
+    if (oldest !== undefined) accentInkLightCache.delete(oldest);
+  }
+  accentInkLightCache.set(hex, resolved);
+  return resolved;
 }
 
 export type ToastTone = "success" | "info" | "warning" | "danger" | "neutral";

@@ -34,20 +34,26 @@ export function labHalves(
   list: { pinned: readonly LabRow[]; rest: readonly LabRow[] },
   mixed: boolean,
 ): { rows: LabRow[]; pinned: boolean }[] {
-  const { groups, direct } = groupsFirst(list.rest);
-  const rest = mixed ? [[...list.rest]] : [groups, direct];
-  return [{ rows: [...list.pinned], pinned: true }, ...rest.map((rows) => ({ rows, pinned: false }))].filter(
-    (half) => half.rows.length > 0,
-  );
+  const out: { rows: LabRow[]; pinned: boolean }[] = [];
+  if (list.pinned.length > 0) out.push({ rows: [...list.pinned], pinned: true });
+  if (mixed) {
+    if (list.rest.length > 0) out.push({ rows: [...list.rest], pinned: false });
+  } else if (list.rest.length > 0) {
+    const { groups, direct } = groupsFirst(list.rest);
+    if (groups.length > 0) out.push({ rows: groups, pinned: false });
+    if (direct.length > 0) out.push({ rows: direct, pinned: false });
+  }
+  return out;
 }
 
 /** The keys the person pinned, in the three kinds of `SidebarView.pins`. */
-export const pinnedKeys = (pins: SidebarPins) =>
-  new Set<string>([
-    ...pins.agents.map((id) => `a:${id}`),
-    ...pins.people.map((id) => `p:${id}`),
-    ...pins.channels.map((id) => `c:${id}`),
-  ]);
+export const pinnedKeys = (pins: SidebarPins) => {
+  const keys = new Set<string>();
+  for (let i = 0; i < pins.agents.length; i++) keys.add(`a:${pins.agents[i]}`);
+  for (let i = 0; i < pins.people.length; i++) keys.add(`p:${pins.people[i]}`);
+  for (let i = 0; i < pins.channels.length; i++) keys.add(`c:${pins.channels[i]}`);
+  return keys;
+};
 
 /**
  * The list as WhatsApp's chats (the owner, 29 November 2026): no sections, the Doug first, what the person pinned,
@@ -115,11 +121,17 @@ export function splitUnreadLab(
 ): { unread: LabRow[]; pinned: LabRow[]; rest: LabRow[] } {
   const unreadKeys = new Set<string>();
   const unread: LabRow[] = [];
-  for (const item of [...pinned, ...rest]) {
+  for (const item of pinned) {
     if (item.row.unread <= 0 || unreadKeys.has(item.key)) continue;
     unreadKeys.add(item.key);
     unread.push(item);
   }
+  for (const item of rest) {
+    if (item.row.unread <= 0 || unreadKeys.has(item.key)) continue;
+    unreadKeys.add(item.key);
+    unread.push(item);
+  }
+  if (unread.length === 0) return { unread, pinned: [...pinned], rest: [...rest] };
   return {
     unread,
     pinned: pinned.filter((item) => !unreadKeys.has(item.key)),

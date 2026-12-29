@@ -119,6 +119,8 @@ export function buildChatsVirtualItems(input: ChatsVirtualInput): ChatsVirtualIt
     });
   };
 
+  const collapsed = !(input.lab && input.labList) || input.others.length > 0 ? new Set(input.collapsed) : null;
+
   if (input.lab && input.labList) {
     const split = input.unreadSplit;
     if (input.parts) {
@@ -143,7 +145,7 @@ export function buildChatsVirtualItems(input: ChatsVirtualInput): ChatsVirtualIt
     if (nothing && input.openFolder) items.push({ type: "see-all", key: "folder-edit", kind: "folder-edit" });
   } else {
     for (const s of input.sections) {
-      const off = input.collapsed.includes(s.key);
+      const off = collapsed?.has(s.key) ?? false;
       items.push({
         type: "section-header",
         key: `section:${s.key}`,
@@ -178,7 +180,7 @@ export function buildChatsVirtualItems(input: ChatsVirtualInput): ChatsVirtualIt
   }
 
   if (input.others.length > 0) {
-    const off = input.collapsed.includes(OTHER_CHANNELS_KEY);
+    const off = collapsed?.has(OTHER_CHANNELS_KEY) ?? false;
     items.push({
       type: "section-header",
       key: "others-header",

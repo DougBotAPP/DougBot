@@ -11,9 +11,8 @@ import {
   type Sector,
   sectorOfTab,
   sectorPart,
-  sectorsWith,
 } from "@dougbot/client/lib/lab-list";
-import { type LabRow, labKeyOf } from "./lab-list";
+import type { LabRow } from "./lab-list";
 import type { ConversationRow } from "./logic";
 
 export { folderPart, sectorPart };
@@ -54,7 +53,12 @@ export function togglePart(stored: readonly string[], id: string, byDefault: boo
 
 /** "Recolher todos" (`open` false) or "Expandir todos" (true): every part said, whatever its default. */
 export function setAllParts(stored: readonly string[], ids: readonly string[], open: boolean): string[] {
-  const rest = stored.filter((k) => !ids.some((id) => k === id || k === `+${id}`));
+  const drop = new Set<string>();
+  for (const id of ids) {
+    drop.add(id);
+    drop.add(`+${id}`);
+  }
+  const rest = stored.filter((k) => !drop.has(k));
   return [...rest, ...ids.map((id) => (open ? `+${id}` : id))];
 }
 
@@ -63,11 +67,13 @@ export function setAllParts(stored: readonly string[], ids: readonly string[], o
  * and no part. `rows` are the list's conversations (`useLabSource`).
  */
 export function sectorsShown<S extends Sector>(sectors: readonly S[], rows: readonly ConversationRow[]): S[] {
-  const keys = rows.flatMap((r) => {
-    const key = labKeyOf(r);
-    return key ? [{ key, name: "", at: null }] : [];
-  });
-  return sectorsWith(sectors, keys);
+  if (sectors.length === 0 || rows.length === 0) return [];
+  const agents = new Set<string>();
+  for (const r of rows) {
+    if (r.kind === "dm" && r.with.type === "agent") agents.add(r.with.id);
+  }
+  if (agents.size === 0) return [];
+  return sectors.filter((s) => s.agentIds.some((id) => agents.has(id)));
 }
 
 /** The sector a chip stands for, among the ones shown; null for Todas, Não lidas, a category, or a sector gone. */

@@ -112,26 +112,53 @@ export interface Theme {
   setPreference(preference: ThemePreference): void;
 }
 
-export function makeTheme(scheme: Scheme, reducedMotion = CALM): Omit<Theme, "preference" | "setPreference"> {
+type MadeTheme = Omit<Theme, "preference" | "setPreference">;
+
+const SCHEME_BASE_CACHE: Partial<Record<Scheme, { colors: AppColors; shadows: Theme["shadows"] }>> = {};
+const MADE_THEME_CACHE: Partial<Record<string, MadeTheme>> = {};
+
+function schemeBase(scheme: Scheme): { colors: AppColors; shadows: Theme["shadows"] } {
+  const cached = SCHEME_BASE_CACHE[scheme];
+  if (cached) return cached;
   const s = appShadows(scheme);
-  return {
-    scheme,
+  const built = {
     colors: appColors(scheme),
-    shadows: { e1: boxShadow(s.e1), e2: boxShadow(s.e2), e3: boxShadow(s.e3), top: boxShadow(s.top) },
+    shadows: Object.freeze({ e1: boxShadow(s.e1), e2: boxShadow(s.e2), e3: boxShadow(s.e3), top: boxShadow(s.top) }),
+  };
+  SCHEME_BASE_CACHE[scheme] = built;
+  return built;
+}
+
+export function makeTheme(scheme: Scheme, reducedMotion = CALM): MadeTheme {
+  const key = `${scheme}:${reducedMotion ? 1 : 0}`;
+  const cached = MADE_THEME_CACHE[key];
+  if (cached) return cached;
+  const { colors, shadows } = schemeBase(scheme);
+  const built: MadeTheme = Object.freeze({
+    scheme,
+    colors,
+    shadows,
     radius: radii,
     fonts,
     motion,
     reducedMotion,
-  };
+  });
+  MADE_THEME_CACHE[key] = built;
+  return built;
 }
 
 const ThemeContext = createContext<Theme | null>(null);
 
+let lastNativePreference: ThemePreference | null = null;
+let lastNativeBg: string | null = null;
+
 /** Keeps native surfaces (sheets, alerts, Liquid Glass/blur, keyboard) in sync with the chosen preference. */
 function applyNativeAppearance(preference: ThemePreference) {
+  if (preference === lastNativePreference) return;
   if (Platform.OS !== "web" && typeof Appearance.setColorScheme === "function") {
     try {
       Appearance.setColorScheme(nativeColorSchemeFor(preference));
+      lastNativePreference = preference;
     } catch {
       // Unsupported host: React-level theme still applies.
     }
@@ -165,7 +192,12 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       if (typeof document !== "undefined") document.documentElement.style.colorScheme = scheme;
       return;
     }
-    void SystemUI.setBackgroundColorAsync(value.colors.bg).catch(() => {});
+    const bg = value.colors.bg;
+    if (bg === lastNativeBg) return;
+    lastNativeBg = bg;
+    void SystemUI.setBackgroundColorAsync(bg).catch(() => {
+      if (lastNativeBg === bg) lastNativeBg = null;
+    });
   }, [scheme, value.colors.bg]);
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;

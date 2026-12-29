@@ -72,11 +72,13 @@ const restored = new WeakSet<LiveRoom>();
 function useKeptChanges(room: LiveRoom | null, server: string) {
   useEffect(() => {
     if (!room) return;
+    let alive = true;
     const store = keptChangesFor(server);
     if (!restored.has(room)) {
       restored.add(room);
-      const kept = store.read(room.fileId);
-      if (kept) room.restoreUnsent(kept);
+      void store.readAsync(room.fileId).then((kept) => {
+        if (alive && !room.destroyed && kept) room.restoreUnsent(kept);
+      });
     }
     let timer: ReturnType<typeof setTimeout> | null = null;
     const save = () => {
@@ -104,6 +106,7 @@ function useKeptChanges(room: LiveRoom | null, server: string) {
       if (s !== "active" && room.unsent) save();
     });
     return () => {
+      alive = false;
       offState();
       offDoc();
       offApp.remove();
