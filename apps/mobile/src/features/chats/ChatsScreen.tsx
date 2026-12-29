@@ -61,7 +61,6 @@ import {
   View,
 } from "react-native";
 import Animated, { useSharedValue } from "react-native-reanimated";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LivePause } from "@/agent/live";
 import { DB_FONTES } from "@/brand/tokens";
 import { readValueSync, STORED, writeValue } from "@/lib/storage";
@@ -91,7 +90,7 @@ import type { HeaderAction } from "@/ui/headerActions";
 import { useEntranceStyle } from "@/ui/motion/light";
 import { PullDoug, useDougRefresh } from "@/ui/motion/PullDoug";
 import { router } from "@/ui/navigation";
-import { useForm } from "@/ui/pane";
+import { useForm, usePanePart } from "@/ui/pane";
 import { PAGE_X } from "@/ui/rhythm";
 import { SearchField } from "@/ui/SearchField";
 import { Stage } from "@/ui/Stage";
@@ -122,7 +121,8 @@ import { SheetHostProvider } from "../shared/SheetHost";
 import { useTabHeader } from "../shared/tabHeader";
 import { useReconnectRoom } from "../shell/HeaderStatusPill";
 import { searchTabShown } from "../shell/places";
-import { LendBlur, TabScreen, TabTop, TitleRow, tabHeaderHeight, tabRootEnd } from "../shell/TabScreen";
+import { LendBlur, TabScreen, TabTop, TitleRow } from "../shell/TabScreen";
+import { useTabChrome } from "../shell/tab-chrome";
 import { useTabPlaces } from "../shell/useTabPlaces";
 import { usePresenceOf } from "../status/hooks";
 import { AndroidAppUpdateNotice } from "../updates/AndroidAppUpdateNotice";
@@ -450,8 +450,10 @@ function Home() {
   const failed = list.failed && list.rows.length === 0;
   // Agents already in the team fill the home (Agentes) instead of the invitation to create the first one.
   const empty = !list.loading && !failed && allRows.length === 0 && starters.length === 0 && !pinnedId;
-  // Android's home is one virtualized list (below); the tab's page isn't built beside it.
-  const androidList = Platform.OS === "android" && !failed && !empty && !list.loading && !org?.deletion;
+  // Both iOS and Android use one virtualized LegendList (below) instead of 4× hidden ScrollView copies; web and
+  // loading/failed/empty/deletion states keep `TabScreen`.
+  const virtualList =
+    (Platform.OS === "android" || Platform.OS === "ios") && !failed && !empty && !list.loading && !org?.deletion;
   // One conversation's row: its long press (the lab's menu or the sections'), and swiped left Fixar no topo (or
   // Desafixar) and on a channel Silenciar (or Reativar), on panes.
   const rowMenus = lab ? labMenus : menus;
@@ -463,6 +465,32 @@ function Home() {
   // iOS's own menu too: its actions are asked for as the row is held, so they are the moment's (`useHeldMenu`).
   const holdActions = stableRowActions;
   const holdLabel = t("sidebarPins.pin");
+  const pinLabel = t("sidebarPins.pin");
+  const unpinLabel = t("sidebarPins.unpin");
+  const muteLabel = t("mobile.chats.swipe.mute");
+  const unmuteLabel = t("mobile.chats.swipe.unmute");
+  const channelIds = useMemo(() => new Set((allChannels ?? []).map((ch) => ch.id)), [allChannels]);
+  const pinTargetOf = useCallback(
+    (r: ConversationRow): { kind: "channels" | "agents" | "people"; id: string } | null => {
+      if (lab) {
+        if (r.kind === "channel") return { kind: "channels", id: r.channelId };
+        if (r.kind !== "dm") return null;
+        if (r.with.type === "agent" && r.with.id === pinnedId) return null;
+        return { kind: r.with.type === "agent" ? "agents" : "people", id: r.with.id };
+      }
+      return r.kind === "channel" && channelIds.has(r.channelId) ? { kind: "channels", id: r.channelId } : null;
+    },
+    [lab, pinnedId, channelIds],
+  );
+  const swipeActionsRef = useRef({ pinTargetOf, pins, toggleMute });
+  swipeActionsRef.current = { pinTargetOf, pins, toggleMute };
+  const handleSwipePin = useCallback((r: ConversationRow) => {
+    const target = swipeActionsRef.current.pinTargetOf(r);
+    if (target) swipeActionsRef.current.pins.toggle(target.kind, target.id);
+  }, []);
+  const handleSwipeMute = useCallback((r: ConversationRow) => {
+    if (r.kind === "channel") swipeActionsRef.current.toggleMute(r.channelId, !r.muted);
+  }, []);
   // Every visible row joins the shared mobile live-avatar budget (working agents first, capped at MOBILE_ALIVE_MAX).
   const rowOf = (r: ConversationRow, shown: boolean, pinned: boolean) => {
     const view = (
@@ -479,32 +507,26 @@ function Home() {
         {...(r.kind === "dm" && !r.channelId ? { onStart: startDm } : {})}
       />
     );
-    // Swiped left: Fixar no topo (or Desafixar), the menu's first action, and on a channel Silenciar (or
-    // Reativar) beside it, on panes; the row stays opaque over them (the sky never shows).
-    const pin = rowMenus.rowActionsOf(r).find((a) => a.key === "pin");
-    if (!pin) return view;
-    const pinPane = {
-      label: pin.label,
-      icon: "pin" as const,
-      color: c.agent,
-      ink: c.onAgent,
-      onAction: pin.run,
-    };
-    const mutePane =
-      r.kind === "channel"
-        ? {
-            label: t(r.muted ? "mobile.chats.swipe.unmute" : "mobile.chats.swipe.mute"),
-            icon: "mute" as const,
-            color: c.muted,
-            ink: c.bg,
-            onAction: () => mute.mutate({ channelId: r.channelId, muted: !r.muted }),
-          }
-        : null;
+    const target = pinTargetOf(r);
+    if (!target) return view;
     return (
-      <SwipeRow key={r.key} right={mutePane ? [pinPane, mutePane] : pinPane}>
-        {/* On the stage itself (its lights show through), the swipe's panes hidden until it moves. */}
-        <View>{view}</View>
-      </SwipeRow>
+      <SwipeableChatRow
+        key={r.key}
+        row={r}
+        isPinned={pins.isPinned(target.kind, target.id)}
+        pinLabel={pinLabel}
+        unpinLabel={unpinLabel}
+        muteLabel={muteLabel}
+        unmuteLabel={unmuteLabel}
+        agentColor={c.agent}
+        onAgentColor={c.onAgent}
+        mutedColor={c.muted}
+        bgColor={c.bg}
+        onPin={handleSwipePin}
+        onMute={handleSwipeMute}
+      >
+        {view}
+      </SwipeableChatRow>
     );
   };
   // The lab's list (the owner's passes of 4 December 2026): one list, the unread conversations grouped on top when
@@ -513,7 +535,7 @@ function Home() {
   // round "+" that makes one, choosing its conversations as it is made (or from a conversation's long press, "Mover
   // para categoria").
   // A chip shows its first screen of conversations at once and the rest right after, and stays drawn once seen.
-  const keptTabs = useKeptTabs(chosenTab);
+  const keptTabs = useKeptTabs(chosenTab, !virtualList);
   let room = keptTabs.includes(chosenTab) ? Number.POSITIVE_INFINITY : FIRST_ROWS;
   const labRowsOf = (rows: readonly LabRow[], pinned: boolean) => {
     const now = rows.slice(0, room);
@@ -679,7 +701,7 @@ function Home() {
   ) : undefined;
   const labNothing = !showPinnedDoug && (labList ? labList.pinned.length === 0 && labList.rest.length === 0 : false);
   const labView =
-    labList && !androidList ? (
+    labList && !virtualList ? (
       <>
         {unreadSplit && unreadSplit.unread.length > 0 ? (
           <View>
@@ -769,7 +791,7 @@ function Home() {
     </SectionErrorBoundary>
   ) : undefined;
 
-  const tabScreen = androidList ? null : (
+  const tabScreen = virtualList ? null : (
     <TabScreen
       title={t("mobile.vidro.place.chats")}
       bare
@@ -831,10 +853,14 @@ function Home() {
             <>
               {/* The redesign's widgets (rule 11): Decisões and Alterações first, two to a page, hold to edit. The
                   lab's list has them over its title. */}
-              {lab || inColumn ? null : (
-                <SectionErrorBoundary component="HomeWidgets" screen="/">
-                  <HomeWidgets />
-                </SectionErrorBoundary>
+              {inColumn ? null : (
+                <>
+                  {lab ? null : (
+                    <SectionErrorBoundary component="HomeWidgets" screen="/">
+                      <HomeWidgets />
+                    </SectionErrorBoundary>
+                  )}
+                </>
               )}
               {/* Fixado: Doug pinned #1 at the top in a compact green Liquid Glass card (never duplicated below). */}
               {showPinnedDoug && pinnedRow ? (
@@ -938,12 +964,13 @@ function Home() {
     </TabScreen>
   );
 
-  // Android's home (the list's whole length is drawn on a phone that can't afford it): one virtualized list, only
-  // the rows on screen and a few past them, recycled by their type. Its top is the same as the tab's (the title, the
-  // chips, the notices, the Doug's card) in the list's header; the top bar and the tab bar's foot sit over it. Loading,
-  // a failure, an empty workspace and one being deleted keep the tab's page. A search stays in this list (its results
-  // in the header), so the field keeps the keyboard as the words come.
-  const safe = useSafeAreaInsets();
+  // Native home (iOS & Android): one virtualized LegendList, only the rows on screen and a few past them, recycled by
+  // their type (avoiding 4× hidden ScrollView copies on iOS). Its top is the same as the tab's (the title, the chips,
+  // the notices, Doug's card) in the list's header; the top bar and the tab bar's foot sit over it. Loading, a failure,
+  // an empty workspace, one being deleted, and web keep the tab's page. A search stays in this list (its results in the
+  // header), so the field keeps the keyboard as the words come.
+  const chrome = useTabChrome();
+  const panePart = usePanePart();
   const foot = useContext(TabFoot);
   const scrollY = useSharedValue(0);
   // The list goes down with the reconnect banner, which covers nothing of it (as `TabScreen`'s page).
@@ -958,6 +985,19 @@ function Home() {
     <RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} tintColor={PULL_TINT} />,
   );
 
+  // Remember each filter chip's scroll offset across switches without keeping 4 hidden ScrollViews mounted.
+  const tabOffsetsRef = useRef(new Map<string, number>());
+  const chosenTabRef = useRef(chosenTab);
+  chosenTabRef.current = chosenTab;
+  const prevTabRef = useRef(chosenTab);
+  useEffect(() => {
+    if (!virtualList) return;
+    if (prevTabRef.current === chosenTab) return;
+    prevTabRef.current = chosenTab;
+    const saved = tabOffsetsRef.current.get(chosenTab) ?? 0;
+    listRef.current?.scrollToOffset({ offset: saved, animated: false });
+  }, [chosenTab, virtualList]);
+
   const lastScrollYRef = useRef(0);
   const scrollCap = showHero ? 240 : 24;
   const scrollFloor = showHero ? -240 : 0;
@@ -967,6 +1007,7 @@ function Home() {
       // Clamp & deduplicate writes so scrolling past the header hairline threshold stays silent to Reanimated.
       const y = e?.nativeEvent?.contentOffset?.y;
       const finite = typeof y === "number" && Number.isFinite(y) ? y : 0;
+      tabOffsetsRef.current.set(chosenTabRef.current, finite > 0 ? finite : 0);
       const clamped = finite < scrollFloor ? scrollFloor : finite > scrollCap ? scrollCap : finite;
       if (clamped === lastScrollYRef.current) return;
       lastScrollYRef.current = clamped;
@@ -980,7 +1021,7 @@ function Home() {
     null;
   const virtualItems: ChatsVirtualItem[] = useMemo(
     () =>
-      androidList && !searching
+      virtualList && !searching
         ? buildChatsVirtualItems({
             unreadSplit,
             parts: listParts,
@@ -999,7 +1040,7 @@ function Home() {
           })
         : [],
     [
-      androidList,
+      virtualList,
       searching,
       unreadSplit,
       listParts,
@@ -1047,8 +1088,9 @@ function Home() {
       parts: partState.collapsed,
       atWork,
       rows,
+      pins: pins.pins,
     }),
-    [agentStates, collapsed, clientsHere, labMenus.folders, partState.collapsed, atWork, rows],
+    [agentStates, collapsed, clientsHere, labMenus.folders, partState.collapsed, atWork, rows, pins.pins],
   );
   const renderVirtualItem = useCallback(
     ({ item }: LegendListRenderItemProps<ChatsVirtualItem>) => {
@@ -1111,9 +1153,10 @@ function Home() {
         }
         case "half-line":
           return <HalfLine />;
-        case "row":
-          // No key and no SwipeRow on Android recycled rows: LegendList pools native row views; long press holds Pin/Mute.
-          return (
+        case "row": {
+          // Recycled rows omit `key=` so LegendList pools native row views; Android skips swipe wrappers (long press
+          // holds Pin/Mute), while iOS wraps in the memoized `SwipeableChatRow` with stabilized callbacks/panes.
+          const rowView = (
             <ConversationRowView
               row={item.row}
               live={item.live}
@@ -1126,6 +1169,28 @@ function Home() {
               {...(item.row.kind === "dm" && !item.row.channelId ? { onStart: startDm } : {})}
             />
           );
+          if (Platform.OS !== "ios") return rowView;
+          const target = swipeActionsRef.current.pinTargetOf(item.row);
+          if (!target) return rowView;
+          return (
+            <SwipeableChatRow
+              row={item.row}
+              isPinned={swipeActionsRef.current.pins.isPinned(target.kind, target.id)}
+              pinLabel={pinLabel}
+              unpinLabel={unpinLabel}
+              muteLabel={muteLabel}
+              unmuteLabel={unmuteLabel}
+              agentColor={c.agent}
+              onAgentColor={c.onAgent}
+              mutedColor={c.muted}
+              bgColor={c.bg}
+              onPin={handleSwipePin}
+              onMute={handleSwipeMute}
+            >
+              {rowView}
+            </SwipeableChatRow>
+          );
+        }
         case "see-all": {
           const { seeAllLabel: seeAllOf, openFolder: folder } = virtualActionsRef.current;
           const s = item.block;
@@ -1181,10 +1246,20 @@ function Home() {
       holdActions,
       aiLimits,
       startDm,
+      pinLabel,
+      unpinLabel,
+      muteLabel,
+      unmuteLabel,
+      c.agent,
+      c.onAgent,
+      c.muted,
+      c.bg,
+      handleSwipePin,
+      handleSwipeMute,
     ],
   );
   // The page's search: a large title's field of its own under it, else the field beside the small title.
-  const androidSearchField = !(lab && searchTabShown(liquidHere, places.length));
+  const androidSearchField = !(lab && form === "phone" && searchTabShown(liquidHere, places.length));
   const androidHeader = useMemo(
     () => (
       <>
@@ -1238,10 +1313,14 @@ function Home() {
               {lab ? null : <OutageNotices />}
               {lab ? null : <AiLimitNotices />}
               {list.stale ? <HomeServerNotice retry={list.refetch} /> : null}
-              {lab ? null : (
-                <SectionErrorBoundary component="HomeWidgets" screen="/">
-                  <HomeWidgets />
-                </SectionErrorBoundary>
+              {inColumn ? null : (
+                <>
+                  {lab ? null : (
+                    <SectionErrorBoundary component="HomeWidgets" screen="/">
+                      <HomeWidgets />
+                    </SectionErrorBoundary>
+                  )}
+                </>
               )}
               {showPinnedDoug && pinnedRow ? (
                 <PinnedDougCard
@@ -1268,6 +1347,7 @@ function Home() {
       foldActions,
       t,
       lab,
+      inColumn,
       query,
       searchChips,
       androidSearchField,
@@ -1287,15 +1367,15 @@ function Home() {
   );
   const listContentStyle = useMemo(
     () => ({
-      paddingTop: tabHeaderHeight(safe.top),
-      paddingBottom: tabRootEnd(Platform.OS, safe.bottom) + (foot?.height ?? 0),
+      paddingTop: chrome.top,
+      paddingBottom: chrome.end + (foot?.height ?? 0),
     }),
-    [safe.top, safe.bottom, foot?.height],
+    [chrome.top, chrome.end, foot?.height],
   );
   const androidBody = (
     <>
       {BLUR_TARGETS ? <LendBlur target={blurTargetRef} /> : null}
-      <Stage />
+      {panePart === "column" ? null : <Stage />}
       <LivePause paused={!focused}>
         <ChatsRowEnvProvider org={org ?? null} orgId={orgId} dir={dir} allChannels={allChannels} aiLimits={aiLimits}>
           <SectionErrorBoundary component="ChatsList" screen="/">
@@ -1315,6 +1395,7 @@ function Home() {
                 onScroll={onListScroll}
                 scrollEventThrottle={16}
                 refreshControl={androidPull.refreshControl}
+                contentInsetAdjustmentBehavior="never"
                 keyboardDismissMode="on-drag"
                 keyboardShouldPersistTaps="handled"
                 contentContainerStyle={listContentStyle}
@@ -1341,12 +1422,7 @@ function Home() {
       <AndroidBlurTargetProvider value={BLUR_TARGETS ? blurTargetRef : null}>
         {showHero ? null : (
           <SectionErrorBoundary component="PullDoug" screen="/" silent>
-            <PullDoug
-              y={scrollY}
-              top={tabHeaderHeight(safe.top)}
-              refreshing={androidPull.refreshing}
-              done={androidPull.done}
-            />
+            <PullDoug y={scrollY} top={chrome.top} refreshing={androidPull.refreshing} done={androidPull.done} />
           </SectionErrorBoundary>
         )}
         <TabTop y={scrollY} paused={!focused} room={reconnect.room} />
@@ -1369,7 +1445,7 @@ function Home() {
         >
           {/* The rows read who is here, the clock and the channels from one place: each on its own, a dozen reads a row
               was most of what drawing the list cost. */}
-          {androidList ? (
+          {virtualList ? (
             androidHome
           ) : (
             <ChatsRowEnvProvider
@@ -1408,18 +1484,98 @@ const KEPT_TABS = 4;
  * The chips whose whole list is drawn, the latest first. A chip pressed for the first time draws its first rows now and
  * joins them right after, in a transition: the tap answers in the next frame however long the list is.
  */
-function useKeptTabs(tab: string): readonly string[] {
+function useKeptTabs(tab: string, enabled = true): readonly string[] {
   const [kept, setKept] = useState<readonly string[]>([]);
   useEffect(() => {
+    if (!enabled) return;
     const frame = requestAnimationFrame(() =>
       startTransition(() =>
         setKept((k) => (k[0] === tab ? k : [tab, ...k.filter((x) => x !== tab)].slice(0, KEPT_TABS))),
       ),
     );
     return () => cancelAnimationFrame(frame);
-  }, [tab]);
+  }, [tab, enabled]);
   return kept;
 }
+
+/**
+ * Memoized swipe wrapper for conversation rows: stabilizes `pinPane`, `mutePane`, and `onAction` handlers across
+ * renders without querying `rowActionsOf()` for every row on every list update.
+ */
+const SwipeableChatRow = memo(function SwipeableChatRow({
+  row,
+  isPinned,
+  pinLabel,
+  unpinLabel,
+  muteLabel,
+  unmuteLabel,
+  agentColor,
+  onAgentColor,
+  mutedColor,
+  bgColor,
+  onPin,
+  onMute,
+  children,
+}: {
+  row: ConversationRow;
+  isPinned: boolean;
+  pinLabel: string;
+  unpinLabel: string;
+  muteLabel: string;
+  unmuteLabel: string;
+  agentColor: string;
+  onAgentColor: string;
+  mutedColor: string;
+  bgColor: string;
+  onPin: (row: ConversationRow) => void;
+  onMute: (row: ConversationRow) => void;
+  children: ReactNode;
+}) {
+  const latest = useRef({ row, onPin, onMute });
+  latest.current = { row, onPin, onMute };
+  const handlePin = useCallback(() => latest.current.onPin(latest.current.row), []);
+  const handleMute = useCallback(() => latest.current.onMute(latest.current.row), []);
+  const isChannel = row.kind === "channel";
+  const isMuted = isChannel && row.muted;
+  const right = useMemo(() => {
+    const pinPane = {
+      label: isPinned ? unpinLabel : pinLabel,
+      icon: "pin" as const,
+      color: agentColor,
+      ink: onAgentColor,
+      onAction: handlePin,
+    };
+    if (!isChannel) return pinPane;
+    const mutePane = {
+      label: isMuted ? unmuteLabel : muteLabel,
+      icon: "mute" as const,
+      color: mutedColor,
+      ink: bgColor,
+      onAction: handleMute,
+    };
+    return [pinPane, mutePane];
+  }, [
+    isPinned,
+    isChannel,
+    isMuted,
+    pinLabel,
+    unpinLabel,
+    muteLabel,
+    unmuteLabel,
+    agentColor,
+    onAgentColor,
+    mutedColor,
+    bgColor,
+    handlePin,
+    handleMute,
+  ]);
+  return (
+    <SwipeRow right={right}>
+      {/* On the stage itself (its lights show through), the swipe's panes hidden until it moves. */}
+      <View>{children}</View>
+    </SwipeRow>
+  );
+});
 
 /**
  * The chosen chip's list, the ones seen before drawn out of sight as they were left: going back to Todas shows rows

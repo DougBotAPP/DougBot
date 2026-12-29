@@ -127,6 +127,7 @@ import { StretchCard } from "../ai/StretchCard";
 import { UsagePauseCard, UsageWaitCancel } from "../ai/UsagePauseCard";
 import { HandoffCard } from "../browser/HandoffCard";
 import { TrailCard } from "../browser/TrailCard";
+import { useChatsRowEnv } from "../chats/row-env";
 import { DeviceWait } from "../devices/DeviceWait";
 import { deviceWaitOf } from "../devices/logic";
 import { WaitToolOffAction } from "../devices/ToolOneClick";
@@ -143,7 +144,16 @@ import { ReplyChips, TeamCard } from "../right-hand/TeamCard";
 import { TeamWeek } from "../right-hand/TeamWeekCard";
 import { botColor } from "../shared/bot-color";
 import { AgentFace, Face, withAgentFaces } from "../shared/Face";
-import { useColors, useDirectory, useMeId, useMyHandle, useNamesComputers, useOrgId, useWhen } from "../shared/hooks";
+import {
+  type Directory,
+  useColors,
+  useDirectory,
+  useMeId,
+  useMyHandle,
+  useNamesComputers,
+  useOrgId,
+  useWhen,
+} from "../shared/hooks";
 import { agentLook } from "../shared/logic";
 import { tapHaptic } from "../shared/parts";
 import { VoiceMessage } from "../voice/VoiceMessage";
@@ -231,6 +241,18 @@ const TRAIL_RECENT_MS = 12 * 60 * 60_000;
  * into view, and a part that fades in when it changes (a receipt's mark, a decided request's outcome, an undone
  * action's line) faded in again on every scroll. What changes while the row shows still fades in.
  */
+type DirectoryAgent = Directory["agentById"] extends Map<string, infer A> ? A : never;
+/** Cache handle lookup maps per `Directory.agentById` instance so agent rows don't rebuild the map on every call. */
+const agentsByHandleCache = new WeakMap<Directory["agentById"], Map<string, DirectoryAgent>>();
+function cachedAgentsByAnyHandle(agentById: Directory["agentById"]): Map<string, DirectoryAgent> {
+  let indexed = agentsByHandleCache.get(agentById);
+  if (!indexed) {
+    indexed = agentsByAnyHandle([...agentById.values()]);
+    agentsByHandleCache.set(agentById, indexed);
+  }
+  return indexed;
+}
+
 export const MessageRow = memo(function MessageRow(props: RowProps) {
   const spoken = useSpokenMenu(props);
   return (
@@ -241,6 +263,17 @@ export const MessageRow = memo(function MessageRow(props: RowProps) {
     </LayoutAnimationConfig>
   );
 });
+
+function RowBody(props: RowProps) {
+  const rowEnv = useChatsRowEnv();
+  return rowEnv ? <RowBodyInner {...props} dir={rowEnv.dir} when={rowEnv.when} /> : <RowBodyStandalone {...props} />;
+}
+
+function RowBodyStandalone(props: RowProps) {
+  const dir = useDirectory();
+  const when = useWhen();
+  return <RowBodyInner {...props} dir={dir} when={when} />;
+}
 
 /**
  * The message's menu for a screen reader. The row's press area steps aside for one (`accessible={false}`): read whole,
@@ -316,7 +349,7 @@ interface RowProps {
   answers?: ReplyAnswers;
 }
 
-function RowBody({
+function RowBodyInner({
   message: m,
   grouped: groupedIn,
   newTurn,
@@ -336,13 +369,13 @@ function RowBody({
   above,
   aboveThread = false,
   relay,
-}: RowProps) {
+  dir,
+  when,
+}: RowProps & { dir: Directory; when: ReturnType<typeof useWhen> }) {
   const { t, i18n } = useTranslation();
   // Mine and not sent for lack of a connection: it waits and goes by itself when the connection is back.
   const offline = useWaiting(m.local === "failed" ? m.clientId : null);
-  const dir = useDirectory();
   const c = useColors();
-  const when = useWhen();
   const isAgent = m.author.type === "agent";
   const responseTime = statusReplyTime(t, m);
   const agent = isAgent && m.author.id ? dir.agentById.get(m.author.id) : undefined;
@@ -359,7 +392,13 @@ function RowBody({
   const routine = routineReplyOf(m);
   // Its report in parts (`meta.routineReport`): a card in place of the tag, under the words it opens with.
   const routineParts = routine ? routineReportOf(m.meta) : null;
+  // Keyed to `m.id` so recycled rows never inherit another message's expanded routine report state.
   const [reportOpen, setReportOpen] = useState(() => keptOpen(`report:${m.id}`));
+  const [reportMsgId, setReportMsgId] = useState(m.id);
+  if (reportMsgId !== m.id) {
+    setReportMsgId(m.id);
+    setReportOpen(keptOpen(`report:${m.id}`));
+  }
   const qc = useQueryClient();
   const orgId = useOrgId();
   const { org } = useOrg();
@@ -432,7 +471,7 @@ function RowBody({
       !inThread &&
       !readOnly &&
       !m.local &&
-      talksToAgent(m, (handle) => agentsByAnyHandle([...dir.agentById.values()]).get(handle)?.id)
+      talksToAgent(m, (handle) => cachedAgentsByAnyHandle(dir.agentById).get(handle)?.id)
         ? foldTalk(body, TALK_LINE_CHARS.phone)
         : null,
     [isAgent, inThread, readOnly, m, body, dir.agentById],
@@ -488,37 +527,42 @@ function RowBody({
   const reduced = useReducedMotion();
   const cachedReactions = useReactions(orgId, m.id, false);
   const toggleThumbs = useToggleReaction(orgId, m.id);
-  const lastTap = useRef(0);
-  const [pop, setPop] = useState<{ x: number; y: number; at: number } | null>(null);
+  const lastTap = useRef<{ id: string; at: number }>({ id: m.id, at: 0 });
+  const [pop, setPop] = useState<{ id: string; x: number; y: number; at: number } | null>(null);
+  const activePop = pop && pop.id === m.id ? pop : null;
   const canReact = !readOnly && !m.local;
   const onTap = canReact
     ? (e: GestureResponderEvent) => {
         const at = Date.now();
-        if (at - lastTap.current > DOUBLE_TAP_MS) {
-          lastTap.current = at;
+        if (lastTap.current.id !== m.id || at - lastTap.current.at > DOUBLE_TAP_MS) {
+          lastTap.current = { id: m.id, at };
           return;
         }
-        lastTap.current = 0;
+        lastTap.current = { id: m.id, at: 0 };
         haptics.light();
         const mine =
           reactionPills(cachedReactions.data ?? m.reactions, meId).find((p) => p.reaction === THUMBS)?.mine ?? false;
         toggleThumbs.mutate({ reaction: THUMBS, on: !mine });
-        setPop({ x: e.nativeEvent.locationX, y: e.nativeEvent.locationY, at });
+        setPop({ id: m.id, x: e.nativeEvent.locationX, y: e.nativeEvent.locationY, at });
         teachDoubleTap();
       }
     : undefined;
   useEffect(() => {
     if (!pop) return;
+    if (pop.id !== m.id) {
+      setPop(null);
+      return;
+    }
     const timer = setTimeout(() => setPop(null), POP_MS);
     return () => clearTimeout(timer);
-  }, [pop]);
-  const popNode = pop ? (
+  }, [pop, m.id]);
+  const popNode = activePop ? (
     <Animated.View
-      key={pop.at}
+      key={activePop.at}
       pointerEvents="none"
       entering={reduced ? undefined : POP_IN}
       exiting={reduced ? undefined : POP_OUT}
-      style={[styles.pop, { left: pop.x - POP / 2, top: pop.y - POP / 2 }]}
+      style={[styles.pop, { left: activePop.x - POP / 2, top: activePop.y - POP / 2 }]}
     >
       <Text style={styles.popEmoji} maxFontSizeMultiplier={CHROME_MAX_SCALE}>
         👍
@@ -531,8 +575,28 @@ function RowBody({
   // A long work's end after its AI provider failed: Continuar under it too.
   const providerCut = isAgent && m.agentRunId && !stopped && !atLimit ? workContinuable(meta) : null;
   // This reply just took its live block's place here: the same tools (and the messages it read) stay, also each time
-  // the row comes back into view (`keptTurn`).
-  const [kept] = useState(() => (ownWork && m.agentRunId ? keptTurn(m.id, m.agentRunId, Date.now()) : null));
+  // the row comes back into view (`keptTurn`). Re-resolved immediately when LegendList recycles this row to another id.
+  const keptCacheRef = useRef<{
+    id: string;
+    runId: string | null;
+    ownWork: boolean;
+    value: ReturnType<typeof keptTurn>;
+  } | null>(null);
+  const keptRunId = m.agentRunId ?? null;
+  if (
+    !keptCacheRef.current ||
+    keptCacheRef.current.id !== m.id ||
+    keptCacheRef.current.runId !== keptRunId ||
+    keptCacheRef.current.ownWork !== ownWork
+  ) {
+    keptCacheRef.current = {
+      id: m.id,
+      runId: keptRunId,
+      ownWork,
+      value: ownWork && m.agentRunId ? keptTurn(m.id, m.agentRunId, Date.now()) : null,
+    };
+  }
+  const kept = keptCacheRef.current.value;
   // The line its block opened with stays above the tools, where it was, instead of moving into them (`turnOpener`).
   const opened = kept ? turnOpener(kept.items, body) : null;
   const approvalId = approvalIdOf(meta);
@@ -710,7 +774,7 @@ function RowBody({
       {readOnly ? null : <Reactions message={m} meId={meId} end={onRight} />}
       {m.local === "pending" && meta?.voiceAccepted === true ? null : m.local === "pending" ||
         (m.local === "failed" && offline) ? (
-        <Sending offline={offline} end={onRight} />
+        <Sending messageId={m.id} offline={offline} end={onRight} />
       ) : m.local === "failed" ? (
         // A 16-point caption: 14 of slop gives the retry its 44-point target.
         <Pressable
@@ -767,6 +831,7 @@ function RowBody({
     // first of a run and the time at the end of the others.
     const myStamp = myBubble && !m.local && !meLine && look.names;
     const myMark = myBubble && !m.local && whatsapp;
+    const myBehind = [strongMine ? (look.fill ?? c.bubble) : myGlass.base];
     const player = voiceOf(meta) ? (
       <View style={styles.meFiles}>
         <VoiceMessage message={m} mine />
@@ -799,7 +864,7 @@ function RowBody({
         {quote ? <QuotePlate reply={quote} onJump={onQuote} {...(solidInk ? { ink: solidInk } : {})} /> : null}
         <View style={bubbled ? (stampBeside ? styles.bubbleLine : styles.bubbleLineRow) : undefined}>
           <View style={bubbled && !stampBeside ? styles.bubbleWords : undefined}>
-            <ClippedMessage id={m.id} behind={[strongMine ? (look.fill ?? c.bubble) : myGlass.base]} ink={solidInk}>
+            <ClippedMessage key={m.id} id={m.id} behind={myBehind} ink={solidInk}>
               <MessageText
                 mine
                 body={body}
@@ -1078,7 +1143,7 @@ function RowBody({
   ) : hasAnswers ? (
     saying(body)
   ) : body ? (
-    <ClippedMessage id={m.id} behind={behindWords} lead={talk ? saying(talk.lead) : undefined}>
+    <ClippedMessage key={m.id} id={m.id} behind={behindWords} lead={talk ? saying(talk.lead) : undefined}>
       {saying(body)}
     </ClippedMessage>
   ) : null;
@@ -1130,6 +1195,7 @@ function RowBody({
       </View>
     ) : null;
 
+  const faceSize = compact ? 18 : bubbled ? BUBBLES_FACE : MSG_AVATAR;
   const quoteAbove = Boolean(quote && !inBubble);
   const nameOrWords = Boolean(
     inBubble || (nameLine && !askAlone) || pinLine || reportOpened || opener || relayQuote || words,
@@ -1172,9 +1238,9 @@ function RowBody({
                 </View>
               ) : null
             ) : app ? (
-              <AppMark color={app.color} name={app.name} size={compact ? 18 : bubbled ? BUBBLES_FACE : MSG_AVATAR} />
+              <AppMark color={app.color} name={app.name} size={faceSize} />
             ) : (
-              <Face who={m.author} channelId={m.channelId} size={compact ? 18 : bubbled ? BUBBLES_FACE : MSG_AVATAR} />
+              <Face who={m.author} channelId={m.channelId} size={faceSize} live={false} />
             )}
           </View>
         ) : null}
@@ -1257,6 +1323,7 @@ function RowBody({
             ) : null}
             {routine && routineParts && reported ? (
               <RoutineReportCard
+                key={m.id}
                 routineId={routine.id}
                 name={routine.name}
                 parts={routineParts}
@@ -1326,6 +1393,7 @@ function RowBody({
                 open, they come back open (`keptOpen`). */}
             {workLook === "none" ? null : kept ? (
               <TurnTools
+                key={`tools:${m.id}`}
                 items={opened?.lines ?? kept.items}
                 agentName={agent?.name ?? name}
                 color={color}
@@ -1335,6 +1403,7 @@ function RowBody({
               />
             ) : workShown && savedShown && m.agentRunId ? (
               <SavedTools
+                key={`tools:${m.id}`}
                 runId={m.agentRunId}
                 meta={meta}
                 agentName={agent?.name ?? name}
@@ -1347,6 +1416,7 @@ function RowBody({
                 its steps (ADR doug-0046 addendum 2026-11-27, doug-0040). A background work's card is its own. */}
             {workFolded ? (
               <WorkFold
+                key={`work:${m.id}`}
                 card={
                   workLook === "card"
                     ? {
@@ -1367,6 +1437,7 @@ function RowBody({
                 {trailCards}
                 {kept ? (
                   <TurnTools
+                    key={`tools:${m.id}`}
                     items={opened?.lines ?? kept.items}
                     agentName={agent?.name ?? name}
                     color={color}
@@ -1377,6 +1448,7 @@ function RowBody({
                   />
                 ) : savedShown && m.agentRunId ? (
                   <SavedTools
+                    key={`tools:${m.id}`}
                     runId={m.agentRunId}
                     meta={meta}
                     agentName={agent?.name ?? name}
@@ -1406,8 +1478,8 @@ function RowBody({
               {isAgent ? <InstructionProposals message={m} /> : null}
               {isAgent && settingsCard ? <SettingsProposals message={m} /> : null}
               {isAgent ? <TeamWeek message={m} /> : null}
-              {approvalId ? <ApprovalInline approvalId={approvalId} messageId={m.id} /> : null}
-              {handoff ? <HandoffCard handoff={handoff} /> : null}
+              {approvalId ? <ApprovalInline key={approvalId} approvalId={approvalId} messageId={m.id} /> : null}
+              {handoff ? <HandoffCard key={handoff.id} handoff={handoff} /> : null}
               {question ? <QuestionCard key={`${question.id}:${question.status}`} question={question} /> : null}
               {secret ? <SecretCard key={secret.id} request={secret} /> : null}
             </BubbleHeadContext.Provider>
@@ -1448,14 +1520,15 @@ function teachDoubleTap() {
   writeValueSync(STORED.doubleTapTaught, "1");
 }
 /** My message on its way: "Enviando" only past half a second; offline, a clock and when it will go. */
-function Sending({ offline, end }: { offline: boolean; end: boolean }) {
+function Sending({ messageId, offline, end }: { messageId: string; offline: boolean; end: boolean }) {
   const { t } = useTranslation();
   const c = useColors();
-  const [slow, setSlow] = useState(false);
+  const [slowId, setSlowId] = useState<string | null>(null);
   useEffect(() => {
-    const timer = setTimeout(() => setSlow(true), 500);
+    const timer = setTimeout(() => setSlowId(messageId), 500);
     return () => clearTimeout(timer);
-  }, []);
+  }, [messageId]);
+  const slow = slowId === messageId;
   if (!offline && !slow) return null;
   return (
     <View style={[styles.status, end && styles.statusEnd]}>
@@ -1474,12 +1547,7 @@ function Sending({ offline, end }: { offline: boolean; end: boolean }) {
  * itself (`stoppedRunsOf`). Continue picks up from where it stopped (a new run) and goes away once it did, for
  * everyone.
  */
-function StoppedLine({
-  message: m,
-  runId,
-  stopped,
-  limit,
-}: {
+interface StoppedLineProps {
   message: Message;
   runId: string;
   stopped: ReplyStop & { continuedRunId: string | null };
@@ -1488,16 +1556,28 @@ function StoppedLine({
    * already says so, so only Continue shows): nobody stopped it.
    */
   limit?: "steps" | "stuck" | "failed";
-}) {
+}
+
+function StoppedLine(props: StoppedLineProps) {
+  const rowEnv = useChatsRowEnv();
+  return rowEnv ? <StoppedLineCore {...props} dir={rowEnv.dir} /> : <StoppedLineStandalone {...props} />;
+}
+
+function StoppedLineStandalone(props: StoppedLineProps) {
+  const dir = useDirectory();
+  return <StoppedLineCore {...props} dir={dir} />;
+}
+
+function StoppedLineCore({ message: m, runId, stopped, limit, dir }: StoppedLineProps & { dir: Directory }) {
   const { t } = useTranslation();
   const orgId = useOrgId();
   const api = useApi();
   const qc = useQueryClient();
   const toast = useToast();
   const meId = useMeId();
-  const dir = useDirectory();
   const { colors: c, shadows } = useTheme();
-  const [busy, setBusy] = useState(false);
+  const [busyRunId, setBusyRunId] = useState<string | null>(null);
+  const busy = busyRunId === runId;
   // The stop's notice, when it is in this conversation: who stopped it, the reason, its time.
   const stop = useStoppedRun(limit ? null : runId);
   // Continued here or on another device (`run.continued`), or already in the message's meta.
@@ -1535,12 +1615,13 @@ function StoppedLine({
   // Only a stop a person made (also through the right hand) or a run at its limit picks up again: never the system's.
   const open = Boolean(limit || by) && may && !continued && !busy && !movedOn;
   const onContinue = () => {
-    setBusy(true);
+    const targetRunId = runId;
+    setBusyRunId(targetRunId);
     api.agents
-      .continueRun(orgId, runId)
+      .continueRun(orgId, targetRunId)
       .then(({ runId: newRunId }) => cacheContinued(qc, orgId, m.channelId, m.id, newRunId))
       .catch((err: unknown) => {
-        setBusy(false);
+        setBusyRunId((current) => (current === targetRunId ? null : current));
         // Refused for a reason it can say (already continued, the agent busy here, not allowed): say it.
         // The event or a refetch hides the button when it has no job left.
         const code = errorCode(err);
@@ -1662,17 +1743,24 @@ function Tag({
 }
 
 /** On a card this agent posted while answering another agent's question: "ajudando o Theo · Ver conversa". */
-function HelpingTag({
-  consultation: c,
-  channelId,
-  inBubble,
-}: {
+interface HelpingTagProps {
   consultation: RunConsultation;
   channelId: string;
   inBubble: boolean;
-}) {
-  const { t } = useTranslation();
+}
+
+function HelpingTag(props: HelpingTagProps) {
+  const rowEnv = useChatsRowEnv();
+  return rowEnv ? <HelpingTagCore {...props} dir={rowEnv.dir} /> : <HelpingTagStandalone {...props} />;
+}
+
+function HelpingTagStandalone(props: HelpingTagProps) {
   const dir = useDirectory();
+  return <HelpingTagCore {...props} dir={dir} />;
+}
+
+function HelpingTagCore({ consultation: c, channelId, inBubble, dir }: HelpingTagProps & { dir: Directory }) {
+  const { t } = useTranslation();
   const from = agentGrammar(dir.agentById.get(c.agentId)?.name ?? t("mobile.chat.someone"));
   return (
     <>
@@ -1969,9 +2057,17 @@ function Revision({ message, children }: { message: Message; children: ReactNode
   const { t } = useTranslation();
   const { colors: c } = useTheme();
   const frame = useRewriteFrame(message, useReducedMotion());
-  const [open, setOpen] = useState(false);
-  const [copied, setCopied] = useState(-1);
-  const [details, setDetails] = useState<string | null>(null);
+  const messageIdRef = useRef(message.id);
+  messageIdRef.current = message.id;
+  const [ui, setUi] = useState<{ id: string; open: boolean; copied: number; details: string | null }>({
+    id: message.id,
+    open: false,
+    copied: -1,
+    details: null,
+  });
+  const open = ui.id === message.id ? ui.open : false;
+  const copied = ui.id === message.id ? ui.copied : -1;
+  const details = ui.id === message.id ? ui.details : null;
   // The request that made this version: offered as "Faça assim daqui pra frente".
   const ask = message.rewrite?.versions.at(-1)?.ask;
   return (
@@ -1987,7 +2083,7 @@ function Revision({ message, children }: { message: Message; children: ReactNode
       <Pressable
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
-        onPress={() => setOpen(!open)}
+        onPress={() => setUi({ id: message.id, open: !open, copied, details })}
         hitSlop={8}
       >
         <Text variant="caption" tone="muted">
@@ -2005,11 +2101,17 @@ function Revision({ message, children }: { message: Message; children: ReactNode
                 <Pressable
                   accessibilityRole="button"
                   hitSlop={8}
-                  onPress={() =>
+                  onPress={() => {
+                    const targetId = message.id;
                     void copyRevision(text).then((ok) => {
-                      if (ok) setCopied(index);
-                    })
-                  }
+                      if (ok && messageIdRef.current === targetId)
+                        setUi((cur) =>
+                          cur.id === targetId
+                            ? { ...cur, copied: index }
+                            : { id: targetId, open: true, copied: index, details: null },
+                        );
+                    });
+                  }}
                 >
                   <Text variant="caption">{t(copied === index ? "common.copied" : "common.copy")}</Text>
                 </Pressable>
@@ -2017,7 +2119,7 @@ function Revision({ message, children }: { message: Message; children: ReactNode
                   accessibilityRole="button"
                   accessibilityState={{ expanded: details === id }}
                   hitSlop={8}
-                  onPress={() => setDetails(details === id ? null : id)}
+                  onPress={() => setUi({ id: message.id, open, copied, details: details === id ? null : id })}
                 >
                   <Text variant="caption">{t("copyCraft.restore.title")}</Text>
                 </Pressable>
