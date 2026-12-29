@@ -321,22 +321,50 @@ export function pointsBounds(points: readonly number[]): Box | null {
 }
 
 /**
+ * One contiguous slice of a pen stroke as SVG path data over point indices `[from, to)` (`final`: include the stroke's
+ * trailing `L` segment; `false`: end cleanly at `mid(P[to-1], P[to])` so the next chunk continues with C¹ continuity).
+ */
+export function strokeChunkPath(points: readonly number[], from: number, to: number, final: boolean): string {
+  const total = Math.floor(points.length / 2);
+  const end = Math.min(to, total);
+  if (end <= 0 || from >= end) return "";
+  if (from === 0) {
+    const x0 = points[0] as number;
+    const y0 = points[1] as number;
+    if (end === 1) return final ? `M${round2(x0)} ${round2(y0)} L${round2(x0 + 0.01)} ${round2(y0)}` : "";
+    if (end === 2 && final)
+      return `M${round2(x0)} ${round2(y0)} L${round2(points[2] as number)} ${round2(points[3] as number)}`;
+    const parts = [`M${round2(x0)} ${round2(y0)}`];
+    const lastQ = final ? end - 1 : Math.min(end, total - 1);
+    for (let i = 1; i < lastQ; i++) {
+      const px = points[2 * i] as number;
+      const py = points[2 * i + 1] as number;
+      const qx = points[2 * i + 2] as number;
+      const qy = points[2 * i + 3] as number;
+      parts.push(`Q${round2(px)} ${round2(py)} ${round2((px + qx) / 2)} ${round2((py + qy) / 2)}`);
+    }
+    if (final) parts.push(`L${round2(points[2 * (end - 1)] as number)} ${round2(points[2 * (end - 1) + 1] as number)}`);
+    return parts.join(" ");
+  }
+  const mx = ((points[2 * (from - 1)] as number) + (points[2 * from] as number)) / 2;
+  const my = ((points[2 * (from - 1) + 1] as number) + (points[2 * from + 1] as number)) / 2;
+  const parts = [`M${round2(mx)} ${round2(my)}`];
+  const lastQ = final ? end - 1 : Math.min(end, total - 1);
+  for (let i = from; i < lastQ; i++) {
+    const px = points[2 * i] as number;
+    const py = points[2 * i + 1] as number;
+    const qx = points[2 * i + 2] as number;
+    const qy = points[2 * i + 3] as number;
+    parts.push(`Q${round2(px)} ${round2(py)} ${round2((px + qx) / 2)} ${round2((py + qy) / 2)}`);
+  }
+  if (final) parts.push(`L${round2(points[2 * (end - 1)] as number)} ${round2(points[2 * (end - 1) + 1] as number)}`);
+  return parts.join(" ");
+}
+
+/**
  * A pen stroke as SVG path data (its points as they are, in its box's units): smoothed through the middles of its
  * segments, so a hand-drawn line has no corners; one point is a dot (drawn by the round cap).
  */
 export function strokePath(points: readonly number[]): string {
-  const n = Math.floor(points.length / 2);
-  const at = (i: number): Point => ({ x: points[2 * i] as number, y: points[2 * i + 1] as number });
-  if (n === 0) return "";
-  const first = at(0);
-  if (n === 1) return `M${pt(first)} L${pt({ x: first.x + 0.01, y: first.y })}`;
-  if (n === 2) return `M${pt(first)} L${pt(at(1))}`;
-  const parts = [`M${pt(first)}`];
-  for (let i = 1; i < n - 1; i++) {
-    const p = at(i);
-    const q = at(i + 1);
-    parts.push(`Q${pt(p)} ${pt({ x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 })}`);
-  }
-  parts.push(`L${pt(at(n - 1))}`);
-  return parts.join(" ");
+  return strokeChunkPath(points, 0, Math.floor(points.length / 2), true);
 }

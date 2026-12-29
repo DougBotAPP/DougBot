@@ -455,9 +455,11 @@ html:not([data-pointer]) .cnv__plane:focus-visible {
 [data-theme="dark"] .cnv-draw path {
   stroke: var(--stroke-dark, var(--ink));
 }
+.cnv-draw[data-tool="marker"] {
+  opacity: 0.4;
+}
 .cnv-draw[data-tool="marker"] path {
   stroke-width: var(--stroke-width, 16);
-  opacity: 0.4;
 }
 /* The stroke being drawn: in world units at the world's corner, its points where they are. */
 .cnv-draw--ink {

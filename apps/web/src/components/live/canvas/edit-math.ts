@@ -1,4 +1,5 @@
 import {
+  type ArrowEnd,
   type ArrowRoute,
   type Box,
   center,
@@ -7,7 +8,6 @@ import {
   type ImageCrop,
   type Point,
   rectsIntersect,
-  resolveEnd,
   routeArrow,
   type ShapeView,
   shapeBounds,
@@ -290,19 +290,38 @@ export function cropFrom(rect: Box, full: Box): { box: Box; crop: ImageCrop | nu
   return { box: { x: rect.x, y: rect.y, w: rect.w, h: rect.h }, crop: whole ? null : { x, y, w, h } };
 }
 
-/** An arrow's line now: its ends' boxes from border to border (bound ends follow their shapes), or null. */
-export function arrowLine(
+function resolveEndShape(end: ArrowEnd | undefined, shape: ShapeView | undefined): Box | Point | null {
+  if (!end) return null;
+  if ("shape" in end) {
+    return shape && shape.type !== "arrow" ? { x: shape.x, y: shape.y, w: shape.w, h: shape.h } : null;
+  }
+  return end;
+}
+
+/** An arrow's line given its already-resolved endpoint shapes (lets `memo(ArrowOf)` skip unrelated shapes). */
+export function arrowLineBetween(
   arrow: ShapeView,
-  byId: ReadonlyMap<string, ShapeView>,
+  fromShape: ShapeView | undefined,
+  toShape: ShapeView | undefined,
 ): { x1: number; y1: number; x2: number; y2: number } | null {
-  const from = resolveEnd(arrow.from, byId);
-  const to = resolveEnd(arrow.to, byId);
+  const from = resolveEndShape(arrow.from, fromShape);
+  const to = resolveEndShape(arrow.to, toShape);
   if (!from || !to) return null;
   const a = "w" in from ? center(from) : from;
   const b = "w" in to ? center(to) : to;
   const start = "w" in from ? exitPoint(from, b) : a;
   const end = "w" in to ? exitPoint(to, a) : b;
   return { x1: start.x, y1: start.y, x2: end.x, y2: end.y };
+}
+
+/** An arrow's line now: its ends' boxes from border to border (bound ends follow their shapes), or null. */
+export function arrowLine(
+  arrow: ShapeView,
+  byId: ReadonlyMap<string, ShapeView>,
+): { x1: number; y1: number; x2: number; y2: number } | null {
+  const fromShape = arrow.from && "shape" in arrow.from ? byId.get(arrow.from.shape) : undefined;
+  const toShape = arrow.to && "shape" in arrow.to ? byId.get(arrow.to.shape) : undefined;
+  return arrowLineBetween(arrow, fromShape, toShape);
 }
 
 /** Where the line from a box's center towards `toward` leaves the box, a little outside it. */
@@ -334,6 +353,173 @@ export const HIT_SLOP = 6;
 /** What a press on a shape's body takes: a frame's inside is room for a marquee unless the frame is chosen. */
 export type HitPart = "body" | "frameInside" | "frameEdge";
 
+interface Aabb {
+  minX: number;
+  minY: number;
+  maxX: number;
+  maxY: number;
+}
+
+interface RotatedAabb extends Aabb {
+  /** Multiplier for growing the AABB when the shape is expanded by `slop` on each local side (`|cos| + |sin|`). */
+  slopMul: number;
+}
+
+interface ArrowHitCache extends Aabb {
+  fromRef: ShapeView | undefined;
+  toRef: ShapeView | undefined;
+  fx: number;
+  fy: number;
+  fw: number;
+  fh: number;
+  tx: number;
+  ty: number;
+  tw: number;
+  th: number;
+  points: Point[] | null;
+}
+
+const rotatedAabbCache = new WeakMap<ShapeView, RotatedAabb>();
+const drawAabbCache = new WeakMap<ShapeView, Aabb | null>();
+const arrowHitCache = new WeakMap<ShapeView, ArrowHitCache>();
+
+function rotatedAabbOf(s: ShapeView): RotatedAabb {
+  const cached = rotatedAabbCache.get(s);
+  if (cached) return cached;
+  const a = rad(s.rot ?? 0);
+  const cos = Math.abs(Math.cos(a));
+  const sin = Math.abs(Math.sin(a));
+  const hw = (s.w * cos + s.h * sin) / 2;
+  const hh = (s.w * sin + s.h * cos) / 2;
+  const cx = s.x + s.w / 2;
+  const cy = s.y + s.h / 2;
+  const entry: RotatedAabb = {
+    minX: cx - hw,
+    minY: cy - hh,
+    maxX: cx + hw,
+    maxY: cy + hh,
+    slopMul: cos + sin,
+  };
+  rotatedAabbCache.set(s, entry);
+  return entry;
+}
+
+function drawAabbOf(s: ShapeView): Aabb | null {
+  const cached = drawAabbCache.get(s);
+  if (cached !== undefined) return cached;
+  const pts = s.points;
+  if (!pts || pts.length < 2) {
+    drawAabbCache.set(s, null);
+    return null;
+  }
+  let minX = Number.POSITIVE_INFINITY;
+  let minY = Number.POSITIVE_INFINITY;
+  let maxX = Number.NEGATIVE_INFINITY;
+  let maxY = Number.NEGATIVE_INFINITY;
+  for (let i = 0; i + 1 < pts.length; i += 2) {
+    const x = s.x + (pts[i] as number);
+    const y = s.y + (pts[i + 1] as number);
+    if (x < minX) minX = x;
+    if (x > maxX) maxX = x;
+    if (y < minY) minY = y;
+    if (y > maxY) maxY = y;
+  }
+  let box: Aabb = { minX, minY, maxX, maxY };
+  if (s.rot) {
+    // Rotate the 4 corners of the unturned points box around `center(s)` so world-space AABB rejection is exact.
+    const c = center(s);
+    const a = rad(s.rot);
+    const cos = Math.cos(a);
+    const sin = Math.sin(a);
+    let rMinX = Number.POSITIVE_INFINITY;
+    let rMinY = Number.POSITIVE_INFINITY;
+    let rMaxX = Number.NEGATIVE_INFINITY;
+    let rMaxY = Number.NEGATIVE_INFINITY;
+    for (const [bx, by] of [
+      [minX, minY],
+      [maxX, minY],
+      [maxX, maxY],
+      [minX, maxY],
+    ] as const) {
+      const dx = bx - c.x;
+      const dy = by - c.y;
+      const rx = c.x + dx * cos - dy * sin;
+      const ry = c.y + dx * sin + dy * cos;
+      if (rx < rMinX) rMinX = rx;
+      if (rx > rMaxX) rMaxX = rx;
+      if (ry < rMinY) rMinY = ry;
+      if (ry > rMaxY) rMaxY = ry;
+    }
+    box = { minX: rMinX, minY: rMinY, maxX: rMaxX, maxY: rMaxY };
+  }
+  drawAabbCache.set(s, box);
+  return box;
+}
+
+/** Distance from `p` to a flat `[x0, y0, x1, y1, ...]` polyline offset by `(ox, oy)` without allocating Point objects. */
+function distanceToFlatPolyline(p: Point, ox: number, oy: number, pts: readonly number[]): number {
+  const n = pts.length >> 1;
+  if (n === 0) return Number.POSITIVE_INFINITY;
+  if (n === 1) return Math.hypot(p.x - (ox + (pts[0] as number)), p.y - (oy + (pts[1] as number)));
+  let best = Number.POSITIVE_INFINITY;
+  let ax = ox + (pts[0] as number);
+  let ay = oy + (pts[1] as number);
+  for (let i = 2; i + 1 < pts.length; i += 2) {
+    const bx = ox + (pts[i] as number);
+    const by = oy + (pts[i + 1] as number);
+    const dx = bx - ax;
+    const dy = by - ay;
+    const len = dx * dx + dy * dy;
+    const t = len === 0 ? 0 : Math.max(0, Math.min(1, ((p.x - ax) * dx + (p.y - ay) * dy) / len));
+    const d = Math.hypot(p.x - (ax + t * dx), p.y - (ay + t * dy));
+    if (d < best) best = d;
+    ax = bx;
+    ay = by;
+  }
+  return best;
+}
+
+function arrowHitOf(s: ShapeView, byId: ReadonlyMap<string, ShapeView>): ArrowHitCache {
+  const fromRef = s.from && "shape" in s.from ? byId.get(s.from.shape) : undefined;
+  const toRef = s.to && "shape" in s.to ? byId.get(s.to.shape) : undefined;
+  const fx = fromRef ? fromRef.x : Number.NaN;
+  const fy = fromRef ? fromRef.y : Number.NaN;
+  const fw = fromRef ? fromRef.w : Number.NaN;
+  const fh = fromRef ? fromRef.h : Number.NaN;
+  const tx = toRef ? toRef.x : Number.NaN;
+  const ty = toRef ? toRef.y : Number.NaN;
+  const tw = toRef ? toRef.w : Number.NaN;
+  const th = toRef ? toRef.h : Number.NaN;
+  const cached = arrowHitCache.get(s);
+  if (
+    cached &&
+    cached.fromRef === fromRef &&
+    cached.toRef === toRef &&
+    (!fromRef || (cached.fx === fx && cached.fy === fy && cached.fw === fw && cached.fh === fh)) &&
+    (!toRef || (cached.tx === tx && cached.ty === ty && cached.tw === tw && cached.th === th))
+  ) {
+    return cached;
+  }
+  const line = arrowLineBetween(s, fromRef, toRef);
+  let points: Point[] | null = null;
+  let minX = Number.POSITIVE_INFINITY;
+  let minY = Number.POSITIVE_INFINITY;
+  let maxX = Number.NEGATIVE_INFINITY;
+  let maxY = Number.NEGATIVE_INFINITY;
+  if (line) {
+    points = routePoints(line, s.route);
+    for (const q of points) {
+      if (q.x < minX) minX = q.x;
+      if (q.x > maxX) maxX = q.x;
+      if (q.y < minY) minY = q.y;
+      if (q.y > maxY) maxY = q.y;
+    }
+  }
+  const entry: ArrowHitCache = { fromRef, toRef, fx, fy, fw, fh, tx, ty, tw, th, points, minX, minY, maxX, maxY };
+  arrowHitCache.set(s, entry);
+  return entry;
+}
+
 /**
  * The topmost shape under the world point `p` (`z`: the zoom, for slop in screen pixels): arrows near their line,
  * frames on their edge or (as `frameInside`) anywhere inside, the rest inside their turned box. Locked shapes are
@@ -346,33 +532,64 @@ export function hitShape(
   z: number,
 ): { id: string; part: HitPart } | null {
   const slop = HIT_SLOP / z;
+  const px = p.x;
+  const py = p.y;
   let inside: string | null = null;
   for (let i = shapes.length - 1; i >= 0; i--) {
     const s = shapes[i];
     if (!s) continue;
     if (s.type === "arrow") {
-      const line = arrowLine(s, byId);
+      const hit = arrowHitOf(s, byId);
+      if (!hit.points) continue;
       const reach = slop + (s.strokeWidth ?? 2) / 2;
-      if (line && distanceToPolyline(p, routePoints(line, s.route)) <= reach) return { id: s.id, part: "body" };
+      if (px < hit.minX - reach || px > hit.maxX + reach || py < hit.minY - reach || py > hit.maxY + reach) continue;
+      if (distanceToPolyline(p, hit.points) <= reach) return { id: s.id, part: "body" };
       continue;
     }
     if (s.type === "draw") {
       // A pen stroke is taken near its line, not anywhere in its box (a circle drawn round a picture leaves it free).
+      const box = drawAabbOf(s);
+      if (!box) continue;
       const reach = slop + (s.strokeWidth ?? (s.tool === "marker" ? 16 : 4)) / 2;
-      if (distanceToPolyline(unturned(s, p), strokePoints(s)) <= reach) return { id: s.id, part: "body" };
+      if (px < box.minX - reach || px > box.maxX + reach || py < box.minY - reach || py > box.maxY + reach) continue;
+      const pts = s.points as readonly number[];
+      if (distanceToFlatPolyline(unturned(s, p), s.x, s.y, pts) <= reach) return { id: s.id, part: "body" };
       continue;
     }
     if (s.type === "frame") {
+      if (!s.rot) {
+        if (px < s.x - slop || px > s.x + s.w + slop || py < s.y - slop || py > s.y + s.h + slop) continue;
+        if (
+          s.w - 2 * slop <= 0 ||
+          s.h - 2 * slop <= 0 ||
+          px < s.x + slop ||
+          px > s.x + s.w - slop ||
+          py < s.y + slop ||
+          py > s.y + s.h - slop
+        ) {
+          return { id: s.id, part: "frameEdge" };
+        }
+        inside ??= s.id;
+        continue;
+      }
+      const box = rotatedAabbOf(s);
+      const pad = slop * box.slopMul;
+      if (px < box.minX - pad || px > box.maxX + pad || py < box.minY - pad || py > box.maxY + pad) continue;
       const grown = { x: s.x - slop, y: s.y - slop, w: s.w + 2 * slop, h: s.h + 2 * slop };
-      if (!containsPoint(grown, p, s.rot ?? 0)) continue;
+      if (!containsPoint(grown, p, s.rot)) continue;
       const shrunk = { x: s.x + slop, y: s.y + slop, w: s.w - 2 * slop, h: s.h - 2 * slop };
-      if (shrunk.w <= 0 || shrunk.h <= 0 || !containsPoint(shrunk, p, s.rot ?? 0))
-        return { id: s.id, part: "frameEdge" };
+      if (shrunk.w <= 0 || shrunk.h <= 0 || !containsPoint(shrunk, p, s.rot)) return { id: s.id, part: "frameEdge" };
       // Frames are drawn first: anything else over this point wins, so keep looking and fall back to the frame.
       inside ??= s.id;
       continue;
     }
-    if (containsPoint(s, p, s.rot ?? 0)) return { id: s.id, part: "body" };
+    if (!s.rot) {
+      if (px >= s.x && px <= s.x + s.w && py >= s.y && py <= s.y + s.h) return { id: s.id, part: "body" };
+      continue;
+    }
+    const box = rotatedAabbOf(s);
+    if (px < box.minX || px > box.maxX || py < box.minY || py > box.maxY) continue;
+    if (containsPoint(s, p, s.rot)) return { id: s.id, part: "body" };
   }
   return inside ? { id: inside, part: "frameInside" } : null;
 }
@@ -393,15 +610,61 @@ export function marqueeHits(shapes: readonly ShapeView[], byId: ReadonlyMap<stri
     }
     if (rectsIntersect(b, rect) || (b.w === 0 && b.h === 0 && containsPoint(rect, b))) hits.push(s.id);
   }
-  return topLevelOf(hits, shapes);
+  return topLevelOf(hits, shapes, byId);
 }
 
 /** The ids without the ones inside a frame that is among them. */
-export function topLevelOf(ids: readonly string[], shapes: readonly ShapeView[]): string[] {
-  const frames = ids.filter((id) => shapes.some((s) => s.id === id && s.type === "frame"));
-  if (!frames.length) return [...ids];
-  const inside = descendantsOf(frames, shapes);
-  return ids.filter((id) => !inside.has(id));
+export function topLevelOf(
+  ids: readonly string[],
+  shapes: readonly ShapeView[],
+  byId?: ReadonlyMap<string, ShapeView>,
+): string[] {
+  if (!ids.length) return [];
+  let map = byId;
+  if (!map) {
+    const wanted = new Set(ids);
+    let hasFrame = false;
+    for (const s of shapes) {
+      if (s.type === "frame" && wanted.has(s.id)) {
+        hasFrame = true;
+        break;
+      }
+    }
+    if (!hasFrame) return [...ids];
+    const built = new Map<string, ShapeView>();
+    for (const s of shapes) built.set(s.id, s);
+    map = built;
+  }
+  const frames = new Set<string>();
+  for (const id of ids) {
+    if (map.get(id)?.type === "frame") frames.add(id);
+  }
+  if (!frames.size) return [...ids];
+  const out: string[] = [];
+  for (const id of ids) {
+    let cur = map.get(id)?.parent;
+    let inside = false;
+    if (cur) {
+      let steps = 0;
+      let seen: Set<string> | undefined;
+      while (cur) {
+        if (frames.has(cur)) {
+          inside = true;
+          break;
+        }
+        const parentShape = map.get(cur);
+        if (!parentShape?.parent) break;
+        if (++steps > 8) {
+          seen ??= new Set<string>();
+          if (seen.has(cur)) break;
+          seen.add(cur);
+        }
+        cur = parentShape.parent;
+      }
+    }
+    if (!inside) out.push(id);
+  }
+  return out;
 }
 
 /** The box around shapes (their turned bounds), or null. */

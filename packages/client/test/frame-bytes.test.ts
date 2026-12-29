@@ -70,3 +70,38 @@ test("a frame says the device the agent's page is emulated as, either way it cam
   const odd = { ...META, emulated: "watch" };
   expect(decodeBrowserFrameBytes(frameBytes({ seq: 6, metadata: odd }, JPEG))?.metadata).toEqual(META);
 });
+
+test("base64 data URLs are bit-exact across native toBase64 and the 256-entry LUT fallback", () => {
+  const random200k = new Uint8Array(200 * 1024);
+  for (let i = 0; i < random200k.length; i++) random200k[i] = (i * 131 + 17) & 0xff;
+  const allBytes = Uint8Array.from({ length: 256 }, (_, i) => i);
+  const backing = new Uint8Array(64);
+  for (let i = 0; i < backing.length; i++) backing[i] = (i * 37) & 0xff;
+  const sliced = backing.subarray(11, 44);
+
+  const cases: Uint8Array[] = [
+    new Uint8Array(0),
+    new Uint8Array([0x00]),
+    new Uint8Array([0xff]),
+    new Uint8Array([0x4d, 0x61]),
+    new Uint8Array([0x4d, 0x61, 0x6e]),
+    new Uint8Array([0x01, 0x02, 0x03, 0x04]),
+    new Uint8Array([0x01, 0x02, 0x03, 0x04, 0x05]),
+    allBytes,
+    sliced,
+    random200k,
+  ];
+
+  for (const bytes of cases) {
+    const expectedBase64 = Buffer.from(bytes).toString("base64");
+    const expectedUrl = expectedBase64 ? `data:image/jpeg;base64,${expectedBase64}` : null;
+
+    // Native ES2025 `Uint8Array.prototype.toBase64()` path (when present in the runtime).
+    expect(browserFrameDataUrl({ jpeg: bytes })).toBe(expectedUrl);
+
+    // Force the 256-entry LUT fallback path by shadowing `toBase64` on a view of the exact same bytes.
+    const fallbackBytes = bytes.subarray(0);
+    Object.defineProperty(fallbackBytes, "toBase64", { value: undefined });
+    expect(browserFrameDataUrl({ jpeg: fallbackBytes })).toBe(expectedUrl);
+  }
+});
