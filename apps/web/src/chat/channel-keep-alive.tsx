@@ -261,22 +261,6 @@ interface Scrolled {
  */
 const keepsLayout = () => typeof CSS !== "undefined" && CSS.supports?.("content-visibility", "hidden") === true;
 
-/**
- * `Activity` hides a conversation once more whenever something in it is drawn in the background (a list that changed),
- * after the switch: taken off again at once, before the browser makes any style, or the layout it keeps would go.
- */
-let hiddenAgain: MutationObserver | null = null;
-const stayLaidOut = (node: HTMLElement) => {
-  if (node.style.display === "none") node.style.removeProperty("display");
-  if (typeof MutationObserver === "undefined") return;
-  hiddenAgain ??= new MutationObserver((changes) => {
-    for (const { target } of changes)
-      if (target instanceof HTMLElement && target.matches(KEPT_AWAY) && target.style.display === "none")
-        target.style.removeProperty("display");
-  });
-  hiddenAgain.observe(node, { attributes: true, attributeFilter: ["style"] });
-};
-
 /** What scrolls in a conversation: its messages, and a page's own column. */
 const SCROLLERS = ".channel__messages, [data-keep-scroll]";
 /** Within this of its end, a list is at its end. */
@@ -313,6 +297,28 @@ class KeptConversation extends Component<{
   private readonly end = createRef<HTMLTemplateElement>();
   private scrolled: Scrolled[] = [];
   private bodyBefore = new Set<Element>();
+  /**
+   * `Activity` hides a conversation once more whenever something in it is drawn in the background (a list that
+   * changed), after the switch: taken off again at once, before the browser makes any style, or the layout it keeps
+   * would go. Owned per conversation so unhiding or evicting disconnects cleanly and never retains detached DOM nodes.
+   */
+  private hiddenObserver: MutationObserver | null = null;
+
+  private stayLaidOut(node: HTMLElement) {
+    if (node.style.display === "none") node.style.removeProperty("display");
+    if (typeof MutationObserver === "undefined") return;
+    this.hiddenObserver ??= new MutationObserver((changes) => {
+      for (const { target } of changes)
+        if (target instanceof HTMLElement && target.matches(KEPT_AWAY) && target.style.display === "none")
+          target.style.removeProperty("display");
+    });
+    this.hiddenObserver.observe(node, { attributes: true, attributeFilter: ["style"] });
+  }
+
+  private stopObserving() {
+    this.hiddenObserver?.disconnect();
+    this.hiddenObserver = null;
+  }
 
   /** Its own top-level nodes, between the two marks. */
   private nodes(): Element[] {
@@ -344,7 +350,10 @@ class KeptConversation extends Component<{
   }
 
   override componentWillUnmount() {
+    this.stopObserving();
     this.props.all.delete(this);
+    this.scrolled = [];
+    this.bodyBefore.clear();
   }
 
   override componentDidUpdate(prev: { shown: boolean }) {
@@ -367,13 +376,14 @@ class KeptConversation extends Component<{
 
   mark() {
     const hidden = !this.props.shown;
+    if (!hidden) this.stopObserving();
     const laidOut = keepsLayout();
     for (const node of this.nodes()) {
       const before = ownHidden.get(node);
       if (hidden && !before) {
         ownHidden.set(node, { ariaHidden: node.getAttribute("aria-hidden"), inert: node.hasAttribute("inert") });
         node.setAttribute("data-kept-away", "");
-        if (laidOut && node instanceof HTMLElement) stayLaidOut(node);
+        if (laidOut && node instanceof HTMLElement) this.stayLaidOut(node);
         else node.setAttribute("inert", "");
         node.setAttribute("aria-hidden", "true");
       } else if (!hidden && before) {

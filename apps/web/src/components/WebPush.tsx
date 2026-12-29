@@ -89,25 +89,35 @@ const SHOWN_AT = `${STORAGE_KEYS.pushOffers}.at`;
  * first answer from an agent to the person, then the first request waiting on them. Never on a billing hold, never
  * where this browser can't take notifications. Shown once it counts as an offer, and stays there until answered.
  */
-export function usePushAsk(messages: readonly Message[] | undefined) {
+export function usePushAsk(messages: readonly Message[] | undefined, enabled = true) {
   const { org, me } = useOrg();
   const here = offered();
-  const publicKey = useWebPushKey(here).data;
   const held = billingHoldOf(org.standing) !== null;
-  const approvals = useApprovals(org.id).data;
   const [offers, setOffers] = useState(() => pushOffersFrom(storage.get(STORAGE_KEYS.pushOffers), false));
   const [shownAt, setShownAt] = useState(() => sessionStore.get(SHOWN_AT));
-  const pending = new Set((approvals ?? []).filter((a) => a.status === "pending").map((a) => a.id));
-  const found =
-    here && publicKey && messages
-      ? pushAskAt(messages, me.user.id, {
-          held,
-          offers,
-          permission: promptState(),
-          turnedOff: false,
-          waitsOnMe: (m) => typeof m.meta?.approvalId === "string" && pending.has(m.meta.approvalId),
-        })
-      : null;
+  const permission = promptState();
+  const canAsk =
+    enabled &&
+    here &&
+    !held &&
+    Boolean(messages?.length) &&
+    !shownAt &&
+    offers < MAX_PUSH_OFFERS &&
+    permission === "undetermined";
+  const publicKey = useWebPushKey(canAsk).data;
+  const approvals = useApprovals(org.id).data;
+  const found = useMemo(() => {
+    if (!canAsk || !publicKey || !messages) return null;
+    return pushAskAt(messages, me.user.id, {
+      held,
+      offers,
+      permission,
+      turnedOff: false,
+      waitsOnMe: (m) =>
+        typeof m.meta?.approvalId === "string" &&
+        Boolean(approvals?.some((a) => a.status === "pending" && a.id === m.meta?.approvalId)),
+    });
+  }, [canAsk, publicKey, messages, me.user.id, held, offers, permission, approvals]);
   const next = found?.messageId ?? null;
   useEffect(() => {
     if (!next || sessionStore.get(SHOWN_AT)) return;

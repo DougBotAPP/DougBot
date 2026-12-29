@@ -394,6 +394,35 @@ export interface StreamsState {
   landing?: Record<string, true>;
 }
 
+/** Maximum entries retained in append-only run history records (`finished`, `background`, `landing`). */
+export const MAX_STREAM_HISTORY = 500;
+
+/** Appends `key` to an immutable record, evicting the oldest entries FIFO when past `limit`. */
+function appendBounded<V>(
+  record: Record<string, V> | undefined,
+  key: string,
+  value: V,
+  limit = MAX_STREAM_HISTORY,
+): Record<string, V> {
+  if (!record) return { [key]: value };
+  const keys = Object.keys(record);
+  const hasKey = Object.hasOwn(record, key);
+  if (!hasKey && keys.length < limit) return { ...record, [key]: value };
+  const drop = keys.length + (hasKey ? 0 : 1) - limit;
+  const next: Record<string, V> = {};
+  let skipped = 0;
+  for (const k of keys) {
+    if (k === key) continue;
+    if (skipped < drop) {
+      skipped++;
+      continue;
+    }
+    next[k] = record[k] as V;
+  }
+  next[key] = value;
+  return next;
+}
+
 export const emptyStreams: StreamsState = { runs: {}, finished: {} };
 
 const provisionalId = (agentId: string, threadId: string) => `pending:${agentId}:${threadId}`;
@@ -549,7 +578,7 @@ function backgroundRun(state: StreamsState, event: StreamEvent): StreamsState | 
   // Announced at post time (no run yet): no "pensando…" for it either.
   if (!runId || state.background?.[runId]) return state;
   const { [runId]: _row, ...runs } = state.runs;
-  return { ...state, runs, background: { ...state.background, [runId]: true } };
+  return { ...state, runs, background: appendBounded(state.background, runId, true as const) };
 }
 
 export function applyChannelEvent(state: StreamsState, event: StreamEvent, now = Date.now()): StreamsState {
@@ -727,7 +756,7 @@ function applyEvent(state: StreamsState, event: StreamEvent, now: number): Strea
       if (!runId || postedOnTheWay(state, { agentRunId: runId, meta: m?.meta }) || isMediaAfterReply(m?.meta))
         return state;
       const ended = finish(state, runId);
-      const next = m ? ended : { ...ended, landing: { ...state.landing, [runId]: true as const } };
+      const next = m ? ended : { ...ended, landing: appendBounded(state.landing, runId, true as const) };
       const agentId = m ? (m.author?.type === "agent" ? m.author.id : null) : state.runs[runId]?.agentId;
       const threadId = m ? m.threadId : event.threadId;
       if (!agentId) return next;
@@ -880,7 +909,7 @@ function applyEvent(state: StreamsState, event: StreamEvent, now: number): Strea
 
 function finish(state: StreamsState, runId: string): StreamsState {
   const { [runId]: _done, ...runs } = state.runs;
-  return { ...state, runs, finished: { ...state.finished, [runId]: Date.now() } };
+  return { ...state, runs, finished: appendBounded(state.finished, runId, Date.now()) };
 }
 
 /**
