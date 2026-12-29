@@ -484,6 +484,10 @@ html:not([data-pointer]) .rh-tl__bar:focus-visible {
 [data-theme="light"] .rh-player__play {
   background: linear-gradient(160deg, rgba(255, 255, 255, 0.6), rgba(255, 255, 255, 0.25));
 }
+html[data-desktop] .rh-player__play {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
 .rh-player__caption {
   position: absolute;
   left: 0;

@@ -21,9 +21,12 @@ export const Route = createFileRoute("/")({
   validateSearch: (search: Record<string, unknown>): { open?: "jev" | "password" | "devices" } =>
     search.open === "jev" || search.open === "password" || search.open === "devices" ? { open: search.open } : {},
   beforeLoad: async ({ context, search, preload }) => {
+    // Start authConfig beside me so an unauthenticated cold boot pays 1 RTT instead of 2 serial RTTs.
+    const configPromise = context.queryClient.ensureQueryData(authConfigQuery(context.api));
+    configPromise.catch(() => {});
     const me = await context.queryClient.ensureQueryData(meQuery(context.api));
     if (!me) {
-      const config = await context.queryClient.ensureQueryData(authConfigQuery(context.api));
+      const config = await configPromise;
       if (!search.open && !config.firstRun && !inDesktopApp() && (await showsCompanyRequests(context))) return;
       throw redirect({ to: "/login", ...(search.open ? { search: { redirect: `/?open=${search.open}` } } : {}) });
     }

@@ -18,6 +18,16 @@ import "./team-now.css";
 /** The order rows read in: what waits on you, who works, who is free, who is off. */
 const RANK = { you: 0, working: 1, other: 2, free: 3, off: 4 } as const;
 
+const COLLATORS = new Map<string, Intl.Collator>();
+function collatorFor(locale: string): Intl.Collator {
+  let c = COLLATORS.get(locale);
+  if (!c) {
+    c = new Intl.Collator(locale);
+    COLLATORS.set(locale, c);
+  }
+  return c;
+}
+
 /**
  * "Seu time agora" (docs/adr/doug-0017-agents-lean.md): the team's front. The right hand on top, coordinating, with
  * how many work and wait on you; then each agent with what it does now (its own line, else its face's word) and its
@@ -34,17 +44,20 @@ export function TeamNow({ team }: { team: Team }) {
   const channels = useChannels(org.id).data ?? [];
   const clock = useNow(WORK_TICK_MS);
   const byId = new Map<string, AgentStatus>(statuses.map((s) => [s.agentId, s]));
+  const aiById = new Map(ai?.agents.map((x) => [x.agentId, x.state]));
+  const channelById = new Map(channels.map((c) => [c.id, c.name]));
+  const collator = collatorFor(locale);
   const rightHand = dir.agents.find(isRightHand);
   const names = {
     agentName: (id: string) => dir.agentById.get(id)?.name,
-    channelName: (id: string) => channels.find((c) => c.id === id)?.name,
+    channelName: (id: string) => channelById.get(id),
   };
 
   const rows = team.agents
     .filter((a) => !isRightHand(dir.agentById.get(a.id)))
     .map((a) => {
       const status = byId.get(a.id);
-      const aiState = ai?.agents.find((x) => x.agentId === a.id)?.state ?? null;
+      const aiState = aiById.get(a.id) ?? null;
       const { presence, noAi } = agentFaceOf(status, aiState, a.busy);
       const work = agentWork(status ?? null);
       const line = workLine(t, locale, work, names, clock);
@@ -66,7 +79,7 @@ export function TeamNow({ team }: { team: Team }) {
       const now = shown ? null : (own ?? (noAi ? t("noAi.chip") : agentFaceWord(t, presence)));
       return { agent: a, line: shown, now, rank, presence };
     })
-    .sort((x, y) => x.rank - y.rank || x.agent.name.localeCompare(y.agent.name, locale));
+    .sort((x, y) => x.rank - y.rank || collator.compare(x.agent.name, y.agent.name));
 
   const working = rows.filter((r) => r.rank === RANK.working).length;
   const waiting = rows.filter((r) => r.rank === RANK.you).length;

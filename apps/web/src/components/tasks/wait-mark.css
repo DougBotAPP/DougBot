@@ -1,0 +1,21 @@
+/* Fallback wait-mark styling when RequestCard's stylesheet is not loaded (e.g. ComputerQueue, RunPeek). */
+.tm-state .rq-wait,
+.tm-mark .rq-wait {
+  color: var(--warn);
+  flex: none;
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  vertical-align: calc(var(--cap-top) - var(--cap-mid) - 6px);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tm-state .rq-wait:not(.rq-wait--still),
+  .tm-mark .rq-wait:not(.rq-wait--still) {
+    animation: tm-wait-pulse 1.4s ease-in-out infinite;
+  }
+}
+@keyframes tm-wait-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}

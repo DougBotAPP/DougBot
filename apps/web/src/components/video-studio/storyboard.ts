@@ -17,8 +17,11 @@ export function stageLabel({ stage }: StudioSummary, pt: boolean) {
   }[stage];
 }
 
+const CREDITS_FMT_PT = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 20 });
+const CREDITS_FMT_EN = new Intl.NumberFormat("en", { maximumFractionDigits: 20 });
+
 export const creditsLabel = (amount: number, pt: boolean) =>
-  `${amount.toLocaleString(pt ? "pt-BR" : "en", { maximumFractionDigits: 20 })} ${pt ? (amount === 1 ? "crédito" : "créditos") : amount === 1 ? "credit" : "credits"}`;
+  `${(pt ? CREDITS_FMT_PT : CREDITS_FMT_EN).format(amount)} ${pt ? (amount === 1 ? "crédito" : "créditos") : amount === 1 ? "credit" : "credits"}`;
 
 export function masterOf(project: StudioProject) {
   return project.outputs.findLast((output) => output.kind === "master");

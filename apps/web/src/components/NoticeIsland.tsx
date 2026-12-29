@@ -11,6 +11,7 @@ import {
   waitingCardOf,
 } from "@dougbot/client/lib/notifications";
 import { Button, CountBadge, cx, Icon, Kbd, Locked, prefersReducedMotion } from "@dougbot/ui";
+import { onSight, sight } from "@dougbot/ui/boot";
 import { Link, useRouterState } from "@tanstack/react-router";
 import {
   type FormEvent,
@@ -53,19 +54,7 @@ const ESC = "Esc";
  * answer right there; a notice leaves after a few seconds, and one waiting on me shrinks and stays until I decide.
  */
 export function NoticeIsland() {
-  const { t } = useTranslation();
-  const { org } = useOrg();
-  const dir = useDirectory(org.id);
-  const opener = useOpenNotice();
-  const channels = useChannels(org.id);
-  const channelName = useCallback((id: string) => channels.data?.find((c) => c.id === id)?.name ?? "", [channels.data]);
   const snap = useSyncExternalStore(island.subscribe, island.get, island.get);
-  // On Decisões the page's head is its chips: the island rises from the bottom there, clear of them (no composer).
-  const low = useRouterState({ select: (s) => /\/org\/[^/]+\/waiting\/?$/.test(s.location.pathname) });
-  const [open, setOpen] = useState(false);
-  const root = useRef<HTMLDivElement>(null);
-  const hover = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-
   // The same island folds away when the last notice leaves.
   const [leaving, setLeaving] = useState<IslandItem[] | null>(null);
   const last = useRef<IslandItem[]>([]);
@@ -75,7 +64,6 @@ export function NoticeIsland() {
       setLeaving(null);
       return;
     }
-    setOpen(false);
     // It may leave under the pointer: no leave event comes then.
     island.pause("hover", false);
     if (!last.current.length) return;
@@ -85,24 +73,60 @@ export function NoticeIsland() {
     return () => clearTimeout(timer);
   }, [snap.items]);
 
+  // Idle shell guard: skip directory, channels, router and timer hooks while no notice is showing or leaving.
+  if (!snap.items.length && !leaving) {
+    return createPortal(<span className="ac-visually-hidden" role="status" />, document.body);
+  }
+  return <NoticeIslandBody snap={snap} leaving={leaving} />;
+}
+
+function NoticeIslandBody({ snap, leaving }: { snap: ReturnType<typeof island.get>; leaving: IslandItem[] | null }) {
+  const { t } = useTranslation();
+  const { org } = useOrg();
+  const dir = useDirectory(org.id);
+  const opener = useOpenNotice();
+  const channels = useChannels(org.id);
+  const channelName = useCallback((id: string) => channels.data?.find((c) => c.id === id)?.name ?? "", [channels.data]);
+  // On Decisões the page's head is its chips: the island rises from the bottom there, clear of them (no composer).
+  const low = useRouterState({ select: (s) => /\/org\/[^/]+\/waiting\/?$/.test(s.location.pathname) });
+  const [open, setOpen] = useState(false);
+  const [sightPresent, setSightPresent] = useState(
+    () => sight() === "present" && (typeof document === "undefined" || document.visibilityState === "visible"),
+  );
+  const root = useRef<HTMLDivElement>(null);
+  const hover = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+  useEffect(() => {
+    if (!snap.items.length) setOpen(false);
+  }, [snap.items.length]);
+
   const hasItems = snap.items.length > 0;
-  // Advance TTL clocks only while notices exist; an empty island leaves zero timers running.
+  // Advance TTL clocks only while notices exist, the island is collapsed, and the window is present (ADR 0228).
   useEffect(() => {
     if (!hasItems) return;
+    if (open || !sightPresent) return;
     const timer = setInterval(() => island.tick(TICK_MS), TICK_MS);
     return () => clearInterval(timer);
-  }, [hasItems]);
+  }, [hasItems, open, sightPresent]);
 
-  // Pause expiry while hidden or hovered.
+  // Pause expiry while hidden/away or hovered (ADR 0228).
   useEffect(() => {
-    const hidden = () => island.pause("hidden", document.visibilityState !== "visible");
-    hidden();
-    document.addEventListener("visibilitychange", hidden);
+    const sync = (nextSight = sight()) => {
+      const present = nextSight === "present" && document.visibilityState === "visible";
+      setSightPresent(present);
+      island.pause("hidden", !present);
+    };
+    sync();
+    const offSight = onSight((s) => sync(s));
+    const onVisibility = () => sync();
+    document.addEventListener("visibilitychange", onVisibility);
     return () => {
       clearTimeout(hover.current);
-      document.removeEventListener("visibilitychange", hidden);
+      offSight();
+      document.removeEventListener("visibilitychange", onVisibility);
       island.pause("hidden", false);
       island.pause("hover", false);
+      island.pause("open", false);
     };
   }, []);
   useEffect(() => island.pause("open", open), [open]);
@@ -275,14 +299,24 @@ function Who({ n, dir, className }: { n: AppNotification; dir: Dir; className?: 
 }
 
 function Line({ n, className }: { n: AppNotification; className?: string }) {
+  if (n.kind === "approval") return <ApprovalLine n={n} className={className} />;
+  return <PlainLine n={n} className={className} />;
+}
+
+function ApprovalLine({ n, className }: { n: AppNotification; className?: string }) {
   const { t } = useTranslation();
   const { org } = useOrg();
   // A request's title in words, from the request itself (the notification keeps the tool's raw title), as the phone.
   const approvals = useApprovals(org.id);
-  const request = n.kind === "approval" ? approvals.data?.find((a) => a.id === n.source.approvalId) : undefined;
+  const request = approvals.data?.find((a) => a.id === n.source.approvalId);
+  const line = request ? approvalTitle(t, request) : noticeLine(n, (kind) => mediaWord(t, kind));
+  return line ? <span className={className}>{line}</span> : null;
+}
+
+function PlainLine({ n, className }: { n: AppNotification; className?: string }) {
+  const { t } = useTranslation();
   // What the right hand found is its headline: nothing under it says it again.
-  const line =
-    n.kind === "team_watch" ? "" : request ? approvalTitle(t, request) : noticeLine(n, (kind) => mediaWord(t, kind));
+  const line = n.kind === "team_watch" ? "" : noticeLine(n, (kind) => mediaWord(t, kind));
   return line ? <span className={className}>{line}</span> : null;
 }
 

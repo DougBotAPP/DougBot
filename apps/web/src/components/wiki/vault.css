@@ -260,6 +260,10 @@ html:not([data-pointer]) .vault-drop__area:focus-visible {
   backdrop-filter: blur(10px) saturate(1.3);
   pointer-events: none;
 }
+html[data-desktop] .wiki-dropzone {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
 .wiki-dropzone__in {
   flex: 1;
   display: flex;

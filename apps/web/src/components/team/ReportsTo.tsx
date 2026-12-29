@@ -12,7 +12,7 @@ import { AgentAvatar } from "@/components/AgentAvatar";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useToast } from "@/lib/toast";
-import "@/pages/team.css";
+import "./team-reports.css";
 
 const NOBODY = "";
 

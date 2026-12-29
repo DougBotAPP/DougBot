@@ -1,15 +1,41 @@
-import { useMemoryAction, useTeamMemories } from "@dougbot/client";
+import { type Memory, useMemoryAction, useTeamMemories } from "@dougbot/client";
 import { FIELD_LIMITS } from "@dougbot/client/lib/field-limits";
 import { can } from "@dougbot/client/lib/permissions";
 import { memoryLine } from "@dougbot/client/lib/proposals";
 import { Button, Card, CardHeader, Field, Locked, overLimit, Textarea } from "@dougbot/ui";
+import type { TFunction } from "i18next";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ErrorState, LoadingLine } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { useTextLimit } from "@/hooks/useTextLimit";
 import { useToast } from "@/lib/toast";
-import { memorySource } from "@/pages/MemoryPage";
+
+const SHORT_DATES = new Map<string, Intl.DateTimeFormat>();
+function formatShortUtcDate(language: string, at: string): string {
+  let fmt = SHORT_DATES.get(language);
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat(language, { day: "numeric", month: "short", timeZone: "UTC" });
+    SHORT_DATES.set(language, fmt);
+  }
+  return fmt.format(new Date(at)).replace(".", "");
+}
+
+/** Where a memory came from, inlined to decouple SettingsPage from MemoryPage.tsx. */
+function memorySource(t: TFunction, language: string, m: Memory) {
+  const o = m.origin;
+  if (!o) return m.source;
+  const tt = t as unknown as (key: string, options: Record<string, string>) => string;
+  const how = tt(`memory.origin.${o.by}`, {
+    name: o.name ?? tt("memory.origin.someone", { defaultValue: "a person" }),
+    defaultValue: "",
+  });
+  if (!how) return m.source;
+  const where = o.channel
+    ? tt("memory.origin.inChannel", { channel: o.channel, defaultValue: ` in #${o.channel}` })
+    : "";
+  return `${how}${where} · ${formatShortUtcDate(language, o.at)}`;
+}
 
 /**
  * Memória do time (ADR 0167): what people asked every agent to keep, with who and when, under the context every agent

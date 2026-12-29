@@ -1,0 +1,80 @@
+/* Extracted entry/kept-running styles for ComputerNow so AgentPage/AgentPanel avoid pulling all of computer.css. */
+.cmp-entry {
+  position: relative;
+}
+.cmp-entry:where(:not(.agp-ficha__card .cmp-entry)) {
+  overflow: hidden;
+  border-radius: var(--radius-section) var(--radius-section) var(--radius-section) var(--radius-cut);
+  background: linear-gradient(180deg, var(--card-face-top), var(--surface-raised) 64px);
+  box-shadow: var(--card-shadow);
+}
+.cmp-entry[data-tone="warn"]:where(:not(.agp-ficha__card .cmp-entry)) {
+  background: var(--raised);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--warn) 35%, transparent),
+    var(--e1);
+}
+.cmp-entry__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 12px 14px;
+}
+.cmp-entry__row > .ac-btn {
+  align-self: center;
+}
+.cmp-entry__line {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+}
+.cmp-entry__line:where(:not(.agp-ficha__card .agp-frow__value .cmp-entry__line)) {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.cmp-entry__line > span:last-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.agp-ficha__card .agp-frow.cmp-kept {
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas:
+    "key label"
+    "value value";
+  row-gap: var(--space-1);
+}
+.cmp-kept__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cmp-kept__item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.cmp-kept__t {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.cmp-kept__t b {
+  color: var(--ink);
+  font-weight: 600;
+}
+.cmp-kept__t > span {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.ac-menu__note .cmp-kept__t > span {
+  color: var(--faint);
+  font-size: inherit;
+}

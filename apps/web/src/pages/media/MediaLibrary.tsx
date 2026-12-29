@@ -10,17 +10,19 @@ import { useOrg } from "@/components/org-context";
  * downloading it and sending it up again (the Zim Studio's "Biblioteca"). Only the kinds the slot takes show; the
  * server reads the Drive file as the person and hands it to the service (`POST …/media/refs/drive`).
  */
-export function MediaLibrary({
-  open,
-  onOpenChange,
-  kinds,
-  onPick,
-}: {
+interface MediaLibraryProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   kinds: MediaRefKind[];
   onPick: (generation: MediaGenerationView & { artifactId: string }) => void;
-}) {
+}
+
+export function MediaLibrary(props: MediaLibraryProps) {
+  if (!props.open) return null;
+  return <MediaLibraryDialog {...props} />;
+}
+
+function MediaLibraryDialog({ open, onOpenChange, kinds, onPick }: MediaLibraryProps) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const api = useApi();

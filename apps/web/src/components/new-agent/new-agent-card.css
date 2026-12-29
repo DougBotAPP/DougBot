@@ -248,6 +248,11 @@
   box-shadow: 0 0 0 1px var(--sky-line);
   color: var(--sky-ink);
 }
+html[data-desktop] .nac__glass.ac-btn,
+html[data-desktop] .nac__glass.ac-btn:hover:not(:disabled) {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
 
 .nac__body {
   display: flex;
@@ -680,10 +685,11 @@
   display: block;
   width: 4px;
   height: 4px;
-  background: color-mix(in srgb, var(--trail, #fff) 34%, transparent);
+  background: var(--trail, #fff);
+  opacity: 0.34;
 }
 .nac-band__trail[data-lit] i {
-  background: var(--trail, #fff);
+  opacity: 1;
 }
 .nac-band__trail[data-fresh] i {
   animation: nac-walk 0.9s steps(1) both;
@@ -705,10 +711,10 @@
 }
 @keyframes nac-walk {
   0% {
-    background: color-mix(in srgb, var(--trail, #fff) 34%, transparent);
+    opacity: 0.34;
   }
   100% {
-    background: var(--trail, #fff);
+    opacity: 1;
   }
 }
 .nac-band__slot {

@@ -17,16 +17,23 @@ export const Route = createFileRoute("/org/$orgId/")({
     if (!opensWorkspace(params.orgId) || Object.keys(search).length > 0) throw redirect(home);
     const byDefault = !choice || choice.page === "home";
     if (byDefault && !personal) throw redirect(home);
-    const channels = await context.queryClient
-      .ensureQueryData(channelsQuery(context.api, params.orgId))
-      // A list the server didn't answer for is the can't-reach screen (ErrorScreen), never a place it can't check.
-      .catch((error: unknown) => {
-        if (noAnswer(error)) throw error;
-        return [];
-      });
-    const inChannel = (id: string) => channels.some((c) => c.id === id && c.isMember);
     const kept = lastPlace(params.orgId);
     const keptChannel = kept ? channelOfPath(kept) : null;
+    // Personal workspace reopen on a DM or non-channel chat: no channel membership check needed (0 RTTs).
+    if (byDefault && kept && !keptChannel && isChatPath(kept)) throw redirect({ href: kept });
+    const loadChannels = () =>
+      context.queryClient
+        .ensureQueryData(channelsQuery(context.api, params.orgId))
+        // A list the server didn't answer for is the can't-reach screen (ErrorScreen), never a place it can't check.
+        .catch((error: unknown) => {
+          if (noAnswer(error)) throw error;
+          return [];
+        });
+    const needChannels = byDefault
+      ? Boolean(kept && keptChannel && isChatPath(kept))
+      : choice.page === "channel" || Boolean(keptChannel);
+    const channels = needChannels ? await loadChannels() : [];
+    const inChannel = (id: string) => channels.some((c) => c.id === id && c.isMember);
     const last = keptChannel && !inChannel(keptChannel) ? null : kept;
     if (byDefault) {
       // The conversation this browser showed last, else the right hand's; the home only with neither.
