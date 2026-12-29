@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { cpus } from "node:os";
 import { join } from "node:path";
 import { loadStrings } from "@dougbot/i18n/load";
 import { readyLocales } from "@dougbot/i18n/locale";
@@ -10,6 +11,19 @@ import { transformWithOxc } from "vite";
 import { CompaniesLanding } from "../src/pages/CompaniesLanding";
 import { SCREENS } from "../src/pages/landing/catalog";
 import { compressFile } from "../vite-precompress";
+
+async function mapLimit<T>(items: readonly T[], limit: number, fn: (item: T) => Promise<void>): Promise<void> {
+  const concurrency = Math.max(1, Math.min(limit, items.length));
+  let cursor = 0;
+  await Promise.all(
+    Array.from({ length: concurrency }, async () => {
+      while (cursor < items.length) {
+        const idx = cursor++;
+        await fn(items[idx] as T);
+      }
+    }),
+  );
+}
 
 async function bundle(entry: string) {
   const filename = join(import.meta.dir, "../src/pages", entry);
@@ -37,41 +51,42 @@ async function bundle(entry: string) {
 }
 
 export async function buildLanding(directory: string) {
+  const concurrency = Math.min(8, Math.max(2, cpus().length));
   const thumbnail = async (input: string, output: string, width: number) => {
     const bytes = await Bun.file(join(import.meta.dir, "../public", input)).bytes();
     const image = await new Bun.Image(bytes).resize(width).webp({ quality: 80 }).bytes();
     await Bun.write(join(directory, "landing", output), image);
   };
-  for (const locale of ["pt", "en"]) {
-    for (const { file } of SCREENS) {
-      const name = `${locale}-${file}.webp`;
-      await thumbnail(`landing/${name}`, `small/${name}`, 720);
-    }
-  }
+  const thumbNames = ["pt", "en"].flatMap((locale) => SCREENS.map(({ file }) => `${locale}-${file}.webp`));
+  const thumbTask = mapLimit(thumbNames, concurrency, (name) => thumbnail(`landing/${name}`, `small/${name}`, 720));
+
   const write = async (path: string, content: string) => {
     const file = join(directory, path);
     await Bun.write(file, content);
     await compressFile(file);
   };
-  const [css, scenes, script, actions, gaze] = await Promise.all([
+  const [css, scenes, script, actions, gaze, icon] = await Promise.all([
     bundle("companies-landing.css"),
     bundle("landing/scenes.css"),
     bundle("landing/standalone.ts"),
     bundle("landing/actions.ts"),
     bundle("landing/gaze.ts"),
+    Bun.file(join(import.meta.dir, "../public/apple-touch-icon.png")).bytes(),
   ]);
   const hash = (source: string) => createHash("sha256").update(source).digest("hex").slice(0, 16);
-  const icon = await Bun.file(join(import.meta.dir, "../public/apple-touch-icon.png")).bytes();
   const favicon = await new Bun.Image(icon).resize(16).webp({ quality: 80 }).bytes();
+  const faviconHref = `data:image/webp;base64,${Buffer.from(favicon).toString("base64")}`;
   const fonts = `@font-face{font-family:"Funnel Display";src:url(/email/funnel-display-latin.woff2);font-weight:300 800;font-display:swap}
     @font-face{font-family:"Source Sans 3";src:url(/email/source-sans-3-latin.woff2);font-weight:200 900;font-display:swap}`;
   const formScript = `/assets/landing-actions-${hash(actions)}.js`;
   const sceneStyle = `/assets/landing-scenes-${hash(fonts + scenes)}.css`;
   const gazeScript = `/assets/landing-gaze-${hash(gaze)}.js`;
-  await write(gazeScript, gaze);
-  await write(sceneStyle, fonts + scenes);
-  await write(formScript, actions);
-  for (const { code } of readyLocales()) {
+  const assetTask = Promise.all([
+    write(gazeScript, gaze),
+    write(sceneStyle, fonts + scenes),
+    write(formScript, actions),
+  ]);
+  const localeTask = mapLimit(readyLocales(), concurrency, async ({ code }) => {
     const instance = createInstance();
     await instance.init({
       lng: code,
@@ -87,7 +102,7 @@ export async function buildLanding(directory: string) {
           <meta charSet="utf-8" />
           <meta name="viewport" content="width=device-width, initial-scale=1" />
           <meta name="theme-color" content="#060608" />
-          <link rel="icon" href={`data:image/webp;base64,${Buffer.from(favicon).toString("base64")}`} />
+          <link rel="icon" href={faviconHref} />
           <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
           <title>{title}</title>
           <meta name="description" content={description} />
@@ -111,7 +126,8 @@ export async function buildLanding(directory: string) {
       </html>,
     );
     await write(`.landing/${code}.html`, `<!doctype html>${html}`);
-  }
+  });
+  await Promise.all([thumbTask, assetTask, localeTask]);
 }
 
 if (import.meta.main) await buildLanding(join(import.meta.dir, "../dist"));

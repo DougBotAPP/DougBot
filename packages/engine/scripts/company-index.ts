@@ -19,12 +19,12 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
+import { cpus } from "node:os";
 import { join } from "node:path";
 import { gzipSync, inflateRawSync } from "node:zlib";
 import { cnpjOf } from "../src/people/cnpj";
 import {
   BLOCK_ROWS,
-  companyOf,
   GROUP_ROWS_MAX,
   INDEX_FORMAT,
   type IndexCity,
@@ -391,62 +391,201 @@ async function main() {
     idle.push(w);
     return w;
   });
-  const jobs: Promise<void>[] = [];
-  for await (const { entry, raw } of download(source.zip_url, entries, source.zip_size)) {
-    const w = idle.pop() ?? (await new Promise<Worker>((take) => waiting.push(take)));
-    // A copy of its own bytes: `raw` is a view over what the download still holds.
-    const bytes = new Uint8Array(raw);
-    jobs.push(
-      new Promise<void>((resolve, reject) => {
-        busy.set(w, { resolve, reject });
-        w.postMessage({ bytes, entry, tmp, id: workers.indexOf(w) }, [bytes.buffer]);
-      }),
-    );
+  try {
+    const jobs: Promise<void>[] = [];
+    for await (const { entry, raw } of download(source.zip_url, entries, source.zip_size)) {
+      const w = idle.pop() ?? (await new Promise<Worker>((take) => waiting.push(take)));
+      // A copy of its own bytes: `raw` is a view over what the download still holds.
+      const bytes = new Uint8Array(raw);
+      jobs.push(
+        new Promise<void>((resolve, reject) => {
+          busy.set(w, { resolve, reject });
+          w.postMessage({ kind: "read", bytes, entry, tmp, id: workers.indexOf(w) }, [bytes.buffer]);
+        }),
+      );
+    }
+    await Promise.all(jobs);
+    if (done !== entries.length) throw new Error(`${done} of ${entries.length} parts were read`);
+    await writeRelease(out, tmp, { month, id, sample: sample > 0, companies }, { workers });
+    rmSync(tmp, { recursive: true, force: true });
+  } finally {
+    for (const w of workers) w.terminate();
   }
-  await Promise.all(jobs);
-  for (const w of workers) w.terminate();
-  if (done !== entries.length) throw new Error(`${done} of ${entries.length} parts were read`);
-  writeRelease(out, tmp, { month, id, sample: sample > 0, companies });
-  rmSync(tmp, { recursive: true, force: true });
+}
+
+type RawRow = [string, number, number, IndexRow];
+
+interface StateTask {
+  uf: string;
+  places: { place: string; parts: string[] }[];
+}
+
+interface PackStateResult {
+  uf: string;
+  count: number;
+  bytes: number;
+}
+
+/** Packs one state's temporary files directly into `<UF>.bin` + `<UF>.json.gz` without companyOf/rowOf roundtrips. */
+function packStates(
+  tmp: string,
+  made: string,
+  tasks: readonly StateTask[],
+): { results: PackStateResult[]; byActivity: [number, number][] } {
+  const byActivity = new Map<number, number>();
+  const results: PackStateResult[] = [];
+  for (const s of tasks) {
+    const cities: Record<string, IndexCity> = {};
+    const offsets = [0];
+    const blocks: Buffer[] = [];
+    let held: IndexRow[] = [];
+    let keptTotal = 0;
+    let stateCount = 0;
+    const flush = () => {
+      if (held.length === 0) return;
+      const block = gzipSync(JSON.stringify(held), { level: 9 });
+      blocks.push(block);
+      offsets.push((offsets.at(-1) as number) + block.length);
+      held = [];
+    };
+    for (const pl of s.places) {
+      const rows: RawRow[] = [];
+      for (const part of pl.parts) {
+        const text = readFileSync(join(tmp, part), "utf8");
+        let start = 0;
+        while (start < text.length) {
+          let end = text.indexOf("\n", start);
+          if (end < 0) end = text.length;
+          if (end > start) {
+            const parsed = JSON.parse(text.slice(start, end)) as RawRow;
+            const cnae = parsed[1];
+            byActivity.set(cnae, (byActivity.get(cnae) ?? 0) + 1);
+            rows.push(parsed);
+          }
+          start = end + 1;
+        }
+      }
+      stateCount += rows.length;
+      rows.sort(
+        (a, b) =>
+          (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0) || a[1] - b[1] || b[2] - a[2] || (a[3][0] < b[3][0] ? -1 : 1),
+      );
+      for (let i = 0; i < rows.length; ) {
+        const first = rows[i] as RawRow;
+        const city = first[0];
+        const cnae = first[1];
+        let j = i;
+        while (j < rows.length && (rows[j] as RawRow)[0] === city && (rows[j] as RawRow)[1] === cnae) j++;
+        const keep = Math.min(j - i, GROUP_ROWS_MAX);
+        cities[city] ??= [keptTotal];
+        (cities[city] as IndexCity).push([cnae, j - i, keep]);
+        for (let k = i; k < i + keep; k++) {
+          held.push((rows[k] as RawRow)[3]);
+          if (held.length === BLOCK_ROWS) flush();
+        }
+        keptTotal += keep;
+        i = j;
+      }
+    }
+    flush();
+    const state: IndexState = { offsets, cities };
+    const bin = Buffer.concat(blocks);
+    writeFileSync(join(made, `${s.uf}.bin`), bin);
+    writeFileSync(join(made, `${s.uf}.json.gz`), gzipSync(JSON.stringify(state), { level: 9 }));
+    results.push({ uf: s.uf, count: stateCount, bytes: bin.length });
+  }
+  return { results, byActivity: [...byActivity] };
 }
 
 /** The release's files out of the rows the workers left in `tmp`, put in place once all of them are made. */
-export function writeRelease(
+export async function writeRelease(
   out: string,
   tmp: string,
   { month, id, sample, companies }: { month: string; id: string; sample: boolean; companies: number },
+  opts: { workers?: Worker[]; concurrency?: number } = {},
 ) {
   const files = readdirSync(tmp)
     .filter((f) => /^[A-Z]{2}\./.test(f))
     .sort();
-  const states = [...new Set(files.map((f) => f.slice(0, 2)))];
+  const byState = new Map<string, Map<string, string[]>>();
+  for (const f of files) {
+    const uf = f.slice(0, 2);
+    const place = f.slice(0, 4);
+    let pMap = byState.get(uf);
+    if (!pMap) {
+      pMap = new Map();
+      byState.set(uf, pMap);
+    }
+    let parts = pMap.get(place);
+    if (!parts) {
+      parts = [];
+      pMap.set(place, parts);
+    }
+    parts.push(f);
+  }
+  const states = [...byState.keys()];
   if (!sample && (states.length !== STATES || companies < COMPANIES_MIN))
     throw new Error(`${companies} companies in ${states.length} states: the file is short`);
   const release = `${sample ? "sample-" : ""}${month}-${id}`;
   const made = join(tmp, "release");
   rmSync(made, { recursive: true, force: true });
   mkdirSync(made);
+
+  const tasks: StateTask[] = states.map((uf) => ({
+    uf,
+    places: [...(byState.get(uf)?.entries() ?? [])].map(([place, parts]) => ({ place, parts })),
+  }));
+
   const byActivity = new Map<number, number>();
-  for (const uf of states) {
-    const packer = createPacker();
-    let count = 0;
-    for (const place of new Set(files.filter((f) => f.startsWith(uf)).map((f) => f.slice(0, 4)))) {
-      const rows: Projected[] = [];
-      for (const part of files.filter((f) => f.startsWith(`${place}.`))) {
-        for (const line of readFileSync(join(tmp, part), "utf8").split("\n")) {
-          if (!line) continue;
-          const [city, cnae, score, r] = JSON.parse(line) as [string, number, number, IndexRow];
-          byActivity.set(cnae, (byActivity.get(cnae) ?? 0) + 1);
-          rows.push({ uf, city, cnae, score, company: companyOf(r) });
-        }
+  const packedByUf = new Map<string, PackStateResult>();
+
+  const poolSize =
+    opts.workers?.length ?? Math.min(opts.concurrency ?? Math.min(8, Math.max(2, cpus().length)), tasks.length);
+  if (tasks.length <= 1 || poolSize <= 1) {
+    const { results, byActivity: pairs } = packStates(tmp, made, tasks);
+    for (const r of results) packedByUf.set(r.uf, r);
+    for (const [k, v] of pairs) byActivity.set(k, (byActivity.get(k) ?? 0) + v);
+  } else {
+    const count = Math.min(poolSize, tasks.length);
+    const buckets: StateTask[][] = Array.from({ length: count }, () => []);
+    for (let i = 0; i < tasks.length; i++) (buckets[i % count] as StateTask[]).push(tasks[i] as StateTask);
+    const ownedWorkers: Worker[] = [];
+    const pool = opts.workers
+      ? opts.workers.slice(0, count)
+      : Array.from({ length: count }, () => {
+          const w = new Worker(import.meta.url);
+          ownedWorkers.push(w);
+          return w;
+        });
+    try {
+      const partials = await Promise.all(
+        buckets.map(
+          (chunk, idx) =>
+            new Promise<{ results: PackStateResult[]; byActivity: [number, number][] }>((resolve, reject) => {
+              const w = pool[idx] as Worker;
+              w.onmessage = (
+                e: MessageEvent<{ results?: PackStateResult[]; byActivity?: [number, number][]; error?: string }>,
+              ) => {
+                if (e.data.error) reject(new Error(e.data.error));
+                else resolve({ results: e.data.results ?? [], byActivity: e.data.byActivity ?? [] });
+              };
+              w.onerror = (err) => reject(err);
+              w.postMessage({ kind: "pack", tmp, made, states: chunk });
+            }),
+        ),
+      );
+      for (const p of partials) {
+        for (const r of p.results) packedByUf.set(r.uf, r);
+        for (const [k, v] of p.byActivity) byActivity.set(k, (byActivity.get(k) ?? 0) + v);
       }
-      count += rows.length;
-      packer.add(rows);
+    } finally {
+      for (const w of ownedWorkers) w.terminate();
     }
-    const { state, bin } = packer.done();
-    writeFileSync(join(made, `${uf}.bin`), bin);
-    writeFileSync(join(made, `${uf}.json.gz`), gzipSync(JSON.stringify(state), { level: 9 }));
-    console.log(`${uf}: ${count} companies, ${Math.round(bin.length / 1e6)} MB`);
+  }
+
+  for (const uf of states) {
+    const r = packedByUf.get(uf);
+    if (r) console.log(`${uf}: ${r.count} companies, ${Math.round(r.bytes / 1e6)} MB`);
   }
   rmSync(join(out, release), { recursive: true, force: true });
   renameSync(made, join(out, release));
@@ -455,9 +594,22 @@ export function writeRelease(
   console.log(`${companies} companies, release ${release}`);
 }
 
+type WorkerMessage =
+  | { kind?: "read"; bytes: Uint8Array; entry: Entry; tmp: string; id: number }
+  | { kind: "pack"; tmp: string; made: string; states: StateTask[] };
+
 if (!Bun.isMainThread) {
-  self.onmessage = (e: MessageEvent<{ bytes: Uint8Array; entry: Entry; tmp: string; id: number }>) => {
-    const { bytes, entry, tmp, id } = e.data;
+  self.onmessage = (e: MessageEvent<WorkerMessage>) => {
+    const msg = e.data;
+    if (msg.kind === "pack") {
+      try {
+        postMessage(packStates(msg.tmp, msg.made, msg.states));
+      } catch (error) {
+        postMessage({ error: error instanceof Error ? error.message : String(error) });
+      }
+      return;
+    }
+    const { bytes, entry, tmp, id } = msg;
     try {
       postMessage({ count: readEntry(Buffer.from(bytes.buffer, 0, bytes.byteLength), entry, tmp, id) });
     } catch (error) {

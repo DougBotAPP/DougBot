@@ -19,9 +19,13 @@ const mobile = resolve(import.meta.dir, "..");
 const repo = resolve(mobile, "../..");
 const fromApp = createRequire(join(mobile, "package.json"));
 const expoPreset = fromApp.resolve("babel-preset-expo");
+const fromPreset = createRequire(expoPreset);
 // biome-ignore lint/suspicious/noExplicitAny: Babel's own types aren't a dependency of the app.
 type Any = any;
-const babel = createRequire(expoPreset)("@babel/core") as Any;
+const babel = fromPreset("@babel/core") as Any;
+const workletsPlugin = fromApp.resolve("react-native-worklets/plugin");
+const transformTs = fromPreset.resolve("@babel/plugin-transform-typescript");
+const syntaxJsx = fromPreset.resolve("@babel/plugin-syntax-jsx");
 
 /** Library functions that are worklets themselves (Reanimated and worklets mark them so): safe to call there. */
 const LIBRARY_WORKLETS: Record<string, ReadonlySet<string>> = {
@@ -109,51 +113,97 @@ const UI_VALUE_HOOKS = new Set([
   "useFrameCallback",
 ]);
 
-const TRANSFORM_CALLER = { name: "metro", bundler: "metro", platform: "ios", isDev: false };
+const optsByExt = new Map<string, Any>();
+function babelOptions(file: string): Any {
+  const isTsx = file.endsWith(".tsx") || file.endsWith(".jsx");
+  const key = isTsx ? "tsx" : "ts";
+  let base = optsByExt.get(key);
+  if (!base) {
+    base = babel.loadOptionsSync({
+      filename: join(mobile, `stub.${key}`),
+      babelrc: false,
+      configFile: false,
+      plugins: [[transformTs, { isTSX: isTsx, allExtensions: true }], ...(isTsx ? [syntaxJsx] : []), workletsPlugin],
+      ast: false,
+      code: true,
+      compact: true,
+      comments: false,
+      sourceMaps: false,
+    });
+    optsByExt.set(key, base);
+  }
+  return { ...base, filename: file };
+}
 
-const parsedCache = new Map<string, Any>();
-function transformed(file: string): Any {
-  const known = parsedCache.get(file);
-  if (known) return known;
-  const { code } = babel.transformSync(readFileSync(file, "utf8"), {
-    filename: file,
-    babelrc: false,
-    configFile: false,
-    presets: [[expoPreset, { disableImportExportTransform: true }]],
-    caller: TRANSFORM_CALLER,
-  });
-  const ast = babel.parseSync(code, {
-    filename: `${file}.out.js`,
-    babelrc: false,
-    configFile: false,
-    sourceType: "module",
-  });
-  const entry = { code, ast };
-  parsedCache.set(file, entry);
+const parsedCache = new Map<string, { code: string; ast: Any | null }>();
+function transformed(file: string, requireAst = false): { code: string; ast: Any | null } {
+  let entry = parsedCache.get(file);
+  if (!entry) {
+    const res = babel.transformSync(readFileSync(file, "utf8"), babelOptions(file));
+    const code: string = res?.code ?? "";
+    const ast =
+      requireAst || code.includes("Factory(")
+        ? babel.parseSync(code, {
+            filename: `${file}.out.js`,
+            babelrc: false,
+            configFile: false,
+            sourceType: "module",
+            parserOpts: { plugins: file.endsWith(".tsx") || file.endsWith(".jsx") ? ["jsx"] : [] },
+          })
+        : null;
+    entry = { code, ast };
+    parsedCache.set(file, entry);
+  } else if (!entry.ast && (requireAst || entry.code.includes("Factory("))) {
+    entry.ast = babel.parseSync(entry.code, {
+      filename: `${file}.out.js`,
+      babelrc: false,
+      configFile: false,
+      sourceType: "module",
+      parserOpts: { plugins: file.endsWith(".tsx") || file.endsWith(".jsx") ? ["jsx"] : [] },
+    });
+  }
   return entry;
 }
 
+const resolveCache = new Map<string, string | undefined>();
+const pkgEntryCache = new Map<string, string | null>();
 /** `@/x` and relative imports to a file; `@dougbot/<pkg>/…` to the package's source. */
 export function resolveImport(from: string, source: string): string | undefined {
+  const key = `${from}\0${source}`;
+  if (resolveCache.has(key)) return resolveCache.get(key);
   let base: string | undefined;
   if (source.startsWith(".")) base = resolve(dirname(from), source);
   else if (source.startsWith("@/")) base = join(mobile, "src", source.slice(2));
   else if (source.startsWith("@dougbot/")) {
     const [, pkg, ...rest] = source.split("/");
     const root = join(repo, "packages", pkg ?? "");
-    if (!existsSync(root)) return undefined;
-    base = rest.length ? join(root, "src", ...rest) : join(root, "src", "index");
-    if (!rest.length) {
-      try {
-        const main = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
-        const entry =
-          typeof main.exports === "string"
-            ? main.exports
-            : (main.exports?.["."]?.default ?? main.exports?.["."] ?? main.main);
-        if (typeof entry === "string") base = resolve(root, entry).replace(/\.(t|j)sx?$/, "");
-      } catch {}
+    if (!existsSync(root)) {
+      resolveCache.set(key, undefined);
+      return undefined;
     }
-  } else return undefined;
+    if (rest.length) {
+      base = join(root, "src", ...rest);
+    } else {
+      let cached = pkgEntryCache.get(root);
+      if (cached === undefined) {
+        cached = null;
+        try {
+          const main = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+          const entry =
+            typeof main.exports === "string"
+              ? main.exports
+              : (main.exports?.["."]?.default ?? main.exports?.["."] ?? main.main);
+          if (typeof entry === "string") cached = resolve(root, entry).replace(/\.(t|j)sx?$/, "");
+        } catch {}
+        pkgEntryCache.set(root, cached);
+      }
+      base = cached ?? join(root, "src", "index");
+    }
+  } else {
+    resolveCache.set(key, undefined);
+    return undefined;
+  }
+  let found: string | undefined;
   for (const ext of [
     "",
     ".ts",
@@ -167,9 +217,13 @@ export function resolveImport(from: string, source: string): string | undefined 
     "/index.tsx",
   ]) {
     const path = base + ext;
-    if (existsSync(path) && statSync(path).isFile()) return path;
+    if (existsSync(path) && statSync(path).isFile()) {
+      found = path;
+      break;
+    }
   }
-  return undefined;
+  resolveCache.set(key, found);
+  return found;
 }
 
 /** True when `init` is a worklet the plugin made: `fooFactory(...)` (a function expression named `…Factory`, called). */
@@ -191,7 +245,7 @@ function exportIsWorklet(file: string, name: string, depth = 0): Verdict {
   const known = exportCache.get(key);
   if (known) return known;
   if (depth > 8) return { ok: false, why: `re-export chain too deep at ${short(file)}` };
-  const { ast } = transformed(file);
+  const { ast } = transformed(file, true);
   let verdict: Verdict = { ok: false, why: `${name} is not exported by ${short(file)}` };
   babel.traverse(ast, {
     Program(path: Any) {
@@ -308,15 +362,32 @@ export interface WorkletCall {
   why: string;
 }
 
-/** Every call a worklet in `file` makes to something that isn't one, as `{ worklet, call, why }`. */
-export function badWorkletCalls(file: string): WorkletCall[] {
-  const { ast } = transformed(file);
+interface FileAnalysis {
+  bad: WorkletCall[];
+  forward: WorkletCall[];
+  scroll: ScrollHandler[];
+}
+
+const analysisCache = new Map<string, FileAnalysis>();
+
+function analyzeFile(file: string): FileAnalysis {
+  const cached = analysisCache.get(file);
+  if (cached) return cached;
+  const { ast } = transformed(file, false);
   const bad: WorkletCall[] = [];
+  const forward: WorkletCall[] = [];
+  const scroll: ScrollHandler[] = [];
+  if (!ast) {
+    const empty: FileAnalysis = { bad, forward, scroll };
+    analysisCache.set(file, empty);
+    return empty;
+  }
+  const relFile = short(file);
   babel.traverse(ast, {
     CallExpression(path: Any) {
       if (!isFactoryCall(path.node)) return;
       const factory = path.node.callee;
-      // The worklet's UI-thread code: the `init_data` named by the factory's first parameter.
+      const worklet = factory.id.name.replace(/Factory$/, "");
       const arg = path.node.arguments[0];
       const handed: string[] = (
         arg?.type === "ArrayExpression"
@@ -328,57 +399,92 @@ export function badWorkletCalls(file: string): WorkletCall[] {
         .map((e: Any) => (e?.type === "Identifier" ? e.name : null))
         .filter(Boolean);
       const initName = handed.find((n) => /^_worklet_\d+_init_data$/.test(n));
-      if (!initName) return;
-      const literal = initDataCode(path.scope, initName);
-      if (!literal) return;
-      const worklet = factory.id.name.replace(/Factory$/, "");
-      const inner = babel.parseSync(`(${literal})`, { babelrc: false, configFile: false, sourceType: "script" });
-      const captured = new Set(handed.filter((n) => n !== initName));
-      babel.traverse(inner, {
-        CallExpression(callPath: Any) {
-          const callee = callPath.node.callee;
-          let root: string | undefined;
-          let member = false;
-          if (callee.type === "Identifier") root = callee.name;
-          else if (callee.type === "MemberExpression" || callee.type === "OptionalMemberExpression") {
-            let object = callee.object;
-            while (object.type === "MemberExpression" || object.type === "OptionalMemberExpression")
-              object = object.object;
-            if (object.type === "Identifier") root = object.name;
-            member = true;
-          }
-          if (!root || !captured.has(root)) return;
-          // A method of a shared value (`sv.get()`, `sv.set()`, `sv.modify()`) or of what it holds (`sv.value.indexOf()`,
-          // a copy made for the UI thread): both live there.
-          if (
-            member &&
-            /\.(value|get\(\))\b/.test(
-              callPath
-                .get("callee")
-                .toString()
-                .replace(/\.[\w$]+$/, ""),
+      const capturedList = handed.filter((n) => n !== initName);
+      const literal = initName ? initDataCode(path.scope, initName) : undefined;
+
+      // 1. badWorkletCalls
+      if (literal) {
+        const inner = babel.parseSync(`(${literal})`, { babelrc: false, configFile: false, sourceType: "script" });
+        const captured = new Set(capturedList);
+        babel.traverse(inner, {
+          CallExpression(callPath: Any) {
+            const callee = callPath.node.callee;
+            let root: string | undefined;
+            let member = false;
+            if (callee.type === "Identifier") root = callee.name;
+            else if (callee.type === "MemberExpression" || callee.type === "OptionalMemberExpression") {
+              let object = callee.object;
+              while (object.type === "MemberExpression" || object.type === "OptionalMemberExpression")
+                object = object.object;
+              if (object.type === "Identifier") root = object.name;
+              member = true;
+            }
+            if (!root || !captured.has(root)) return;
+            // A method of a shared value (`sv.get()`, `sv.set()`, `sv.modify()`) or of what it holds (`sv.value.indexOf()`,
+            // a copy made for the UI thread): both live there.
+            if (
+              member &&
+              /\.(value|get\(\))\b/.test(
+                callPath
+                  .get("callee")
+                  .toString()
+                  .replace(/\.[\w$]+$/, ""),
+              )
             )
-          )
-            return;
-          if (member && ["get", "set", "modify"].includes(callee.property?.name)) return;
-          if (REVIEWED.has(`${short(file)}#${root}`)) return;
-          // Shadowed inside the worklet (its own `const`/parameter): not the captured value.
-          const own = callPath.scope.getBinding(root);
-          if (own && own.kind !== "module" && !isClosureUnpack(own)) return;
-          const binding = path.scope.getBinding(root);
-          const verdict = member
-            ? callee.object.type === "Identifier"
-              ? receiverIsUiValue(binding, file, root)
-              : receiverIsUiValue(binding, file, root)
-            : classifyBinding(binding, file, root, 0);
-          if (!verdict.ok)
-            bad.push({ file: short(file), worklet, call: callPath.toString().slice(0, 80), why: verdict.why });
-        },
-      });
-      void factory;
+              return;
+            if (member && ["get", "set", "modify"].includes(callee.property?.name)) return;
+            if (REVIEWED.has(`${relFile}#${root}`)) return;
+            // Shadowed inside the worklet (its own `const`/parameter): not the captured value.
+            const own = callPath.scope.getBinding(root);
+            if (own && own.kind !== "module" && !isClosureUnpack(own)) return;
+            const binding = path.scope.getBinding(root);
+            const verdict = member ? receiverIsUiValue(binding, file, root) : classifyBinding(binding, file, root, 0);
+            if (!verdict.ok)
+              bad.push({ file: relFile, worklet, call: callPath.toString().slice(0, 80), why: verdict.why });
+          },
+        });
+      }
+
+      // 2. forwardCaptures (module-level factories only)
+      if (!path.getFunctionParent() && arg?.type === "ArrayExpression") {
+        for (const name of capturedList) {
+          const binding = path.scope.getBinding(name);
+          if (!binding || binding.kind === "module" || binding.kind === "hoisted") continue;
+          if (binding.scope.block.type !== "Program") continue;
+          const declaredAt = binding.path.node.start ?? 0;
+          if (declaredAt > (path.node.start ?? 0)) {
+            forward.push({
+              file: relFile,
+              worklet,
+              call: name,
+              why: `${name} is declared below the worklet that captures it: the UI thread gets undefined`,
+            });
+          }
+        }
+      }
+
+      // 3. scrollHandlers
+      let call = path.parentPath;
+      if (call.node.type === "ObjectProperty") call = call.parentPath.parentPath;
+      if (
+        call.node.type === "CallExpression" &&
+        call.node.callee.type === "Identifier" &&
+        SCROLL_HOOKS.has(call.node.callee.name) &&
+        literal
+      ) {
+        const arrayHanded = arg?.type === "ArrayExpression" ? capturedList : [];
+        scroll.push({ file: relFile, hook: call.node.callee.name, code: literal, closure: arrayHanded });
+      }
     },
   });
-  return bad;
+  const result: FileAnalysis = { bad, forward, scroll };
+  analysisCache.set(file, result);
+  return result;
+}
+
+/** Every call a worklet in `file` makes to something that isn't one, as `{ worklet, call, why }`. */
+export function badWorkletCalls(file: string): WorkletCall[] {
+  return analyzeFile(file).bad;
 }
 
 /**
@@ -388,32 +494,7 @@ export function badWorkletCalls(file: string): WorkletCall[] {
  * reads the name later, once it exists.
  */
 export function forwardCaptures(file: string): WorkletCall[] {
-  const { ast } = transformed(file);
-  const bad: WorkletCall[] = [];
-  babel.traverse(ast, {
-    CallExpression(path: Any) {
-      if (!isFactoryCall(path.node)) return;
-      if (path.getFunctionParent()) return; // made while rendering or calling: every module name exists by then
-      const arg = path.node.arguments[0];
-      const handed: string[] = (arg?.type === "ArrayExpression" ? arg.elements : [])
-        .map((e: Any) => (e?.type === "Identifier" ? e.name : null))
-        .filter((n: string | null): n is string => Boolean(n) && !/^_worklet_\d+_init_data$/.test(n as string));
-      for (const name of handed) {
-        const binding = path.scope.getBinding(name);
-        if (!binding || binding.kind === "module" || binding.kind === "hoisted") continue;
-        if (binding.scope.block.type !== "Program") continue;
-        const declaredAt = binding.path.node.start ?? 0;
-        if (declaredAt > (path.node.start ?? 0))
-          bad.push({
-            file: short(file),
-            worklet: path.node.callee.id.name.replace(/Factory$/, ""),
-            call: name,
-            why: `${name} is declared below the worklet that captures it: the UI thread gets undefined`,
-          });
-      }
-    },
-  });
-  return bad;
+  return analyzeFile(file).forward;
 }
 
 /** A name the worklet unpacks from `this.__closure` (`const [a, b] = this.__closure` / `const { a } = …`). */
@@ -476,24 +557,5 @@ export const SCROLL_HOOKS = new Set(["useAnimatedScrollHandler", "useScrollViewO
 
 /** Every worklet `file` hands a scroll hook (`useAnimatedScrollHandler(fn)` or its `{ onScroll: fn, … }`). */
 export function scrollHandlers(file: string): ScrollHandler[] {
-  const { ast } = transformed(file);
-  const found: ScrollHandler[] = [];
-  babel.traverse(ast, {
-    CallExpression(path: Any) {
-      if (!isFactoryCall(path.node)) return;
-      let call = path.parentPath;
-      if (call.node.type === "ObjectProperty") call = call.parentPath.parentPath;
-      if (call.node.type !== "CallExpression" || call.node.callee.type !== "Identifier") return;
-      const hook = call.node.callee.name;
-      if (!SCROLL_HOOKS.has(hook)) return;
-      const arg = path.node.arguments[0];
-      const handed: string[] = (arg?.type === "ArrayExpression" ? arg.elements : [])
-        .map((e: Any) => (e?.type === "Identifier" ? e.name : ""))
-        .filter(Boolean);
-      const initName = handed.find((n) => /^_worklet_\d+_init_data$/.test(n));
-      const code = initName ? initDataCode(path.scope, initName) : undefined;
-      if (code) found.push({ file: short(file), hook, code, closure: handed.filter((n) => n !== initName) });
-    },
-  });
-  return found;
+  return analyzeFile(file).scroll;
 }

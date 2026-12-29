@@ -220,47 +220,63 @@ async function say(input: Omit<Parameters<typeof insertMessage>[1], "orgId">) {
   return message;
 }
 
-// ── Pictures and the video (demo only, drawn by ffmpeg) ─────────────────────────────────────────────────────────────
+// ── Pictures and the video (demo only, drawn lazily by ffmpeg) ──────────────────────────────────────────────────────
 
-const work = mkdtempSync(join(tmpdir(), "vidro-demo-"));
-function ffmpeg(name: string, args: string[]) {
-  const out = join(work, name);
-  const run = Bun.spawnSync(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", ...args, out]);
-  if (run.exitCode !== 0) throw new Error(`ffmpeg failed for ${name}: ${run.stderr.toString()}`);
+let workDir: string | null = null;
+const workPath = () => (workDir ??= mkdtempSync(join(tmpdir(), "vidro-demo-")));
+
+async function ffmpeg(name: string, args: string[]): Promise<Uint8Array> {
+  const out = join(workPath(), name);
+  const proc = Bun.spawn(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", ...args, out], {
+    stdout: "ignore",
+    stderr: "pipe",
+  });
+  const [stderr, exitCode] = await Promise.all([new Response(proc.stderr).text(), proc.exited]);
+  if (exitCode !== 0) throw new Error(`ffmpeg failed for ${name}: ${stderr}`);
   return new Uint8Array(readFileSync(out));
 }
+
+function once<T>(fn: () => Promise<T>): () => Promise<T> {
+  let pending: Promise<T> | null = null;
+  return () => (pending ??= fn());
+}
+
 /** A still picture: a soft gradient in the piece's colours. */
 const picture = (name: string, colors: string[], radial = false) =>
-  ffmpeg(name, [
-    "-f",
-    "lavfi",
-    "-i",
-    `gradients=s=1080x1350:${colors.map((c, i) => `c${i}=0x${c}`).join(":")}:nb_colors=${colors.length}:seed=7${radial ? ":type=radial" : ""}`,
-    "-frames:v",
-    "1",
-  ]);
+  once(() =>
+    ffmpeg(name, [
+      "-f",
+      "lavfi",
+      "-i",
+      `gradients=s=1080x1350:${colors.map((c, i) => `c${i}=0x${c}`).join(":")}:nb_colors=${colors.length}:seed=7${radial ? ":type=radial" : ""}`,
+      "-frames:v",
+      "1",
+    ]),
+  );
 const cacauPng = picture("cacau-e-canela.png", ["2b150b", "9a5b32", "d9a066"], true);
 const dezembroPng = picture("carrossel-dezembro.png", ["e9d5b9", "b98a62", "6f4a30"]);
 const cdbPng = picture("o-que-e-cdb.png", ["0f3d3e", "2f7d6d", "9fd3b8"]);
 const torraPng = picture("bastidores-da-torra-v2.png", ["3a2416", "c08a55", "f3e2c7"]);
 /** "Vista Mar": 48 silent seconds of moving sea colours, vertical like a reel. */
-const vistaMarMp4 = ffmpeg("vista-mar.mp4", [
-  "-f",
-  "lavfi",
-  "-i",
-  "gradients=s=360x640:r=12:c0=0x0b3954:c1=0x7fb7be:c2=0xe8d5b5:nb_colors=3:speed=0.02:d=48",
-  "-c:v",
-  "libx264",
-  "-preset",
-  "veryfast",
-  "-crf",
-  "34",
-  "-pix_fmt",
-  "yuv420p",
-  "-an",
-  "-movflags",
-  "+faststart",
-]);
+const vistaMarMp4 = once(() =>
+  ffmpeg("vista-mar.mp4", [
+    "-f",
+    "lavfi",
+    "-i",
+    "gradients=s=360x640:r=12:c0=0x0b3954:c1=0x7fb7be:c2=0xe8d5b5:nb_colors=3:speed=0.02:d=48",
+    "-c:v",
+    "libx264",
+    "-preset",
+    "veryfast",
+    "-crf",
+    "34",
+    "-pix_fmt",
+    "yuv420p",
+    "-an",
+    "-movflags",
+    "+faststart",
+  ]),
+);
 
 // ── 2. Decisões: approvals waiting on Ana ───────────────────────────────────────────────────────────────────────────
 
@@ -383,7 +399,7 @@ async function seedDecisions() {
       title: "Cacau e canela",
       caption: "Notas de cacau e canela no blend da semana. Vem provar.",
       publish_at: tomorrow10.toISOString(),
-      artifact_ids: [await agentPicture(rosa, cafe, runId, "cacau-e-canela.png", cacauPng)],
+      artifact_ids: [await agentPicture(rosa, cafe, runId, "cacau-e-canela.png", await cacauPng())],
     }),
     minutesAgo: 9 * 60,
   });
@@ -413,7 +429,7 @@ async function seedDecisions() {
       client: "ipe",
       type: "carousel",
       title: "Carrossel de dezembro",
-      artifact_ids: [await agentPicture(rosa, ipe, runId, "carrossel-dezembro.png", dezembroPng)],
+      artifact_ids: [await agentPicture(rosa, ipe, runId, "carrossel-dezembro.png", await dezembroPng())],
     }),
     minutesAgo: 2 * 60,
   });
@@ -741,7 +757,7 @@ async function sentBack(input: {
   client: string;
   title: string;
   type: "carousel" | "reel";
-  files: { name: string; bytes: Uint8Array }[];
+  files: { name: string; bytes: Uint8Array | (() => Promise<Uint8Array>) }[];
   /** Drive files instead of loose bytes: the send then goes as the team's does (`sendForApproval`). */
   drive?: { id: string; name: string; bytes: Uint8Array }[];
   card?: string;
@@ -775,7 +791,11 @@ async function sentBack(input: {
     : await portal.send({
         client: input.client,
         type: input.type,
-        files: await Promise.all(input.files.map((f) => portal.upload(f.name, f.bytes))),
+        files: await Promise.all(
+          input.files.map(async (f) =>
+            portal.upload(f.name, typeof f.bytes === "function" ? await f.bytes() : f.bytes),
+          ),
+        ),
         title: input.title,
         ...(input.card ? { card: input.card } : {}),
         key,
@@ -807,7 +827,7 @@ async function seedClientChanges() {
   // answer it (`newVersion`): Decisões then lists the two requests the mock shows.
   const torra = await postNamed("aurora", "Bastidores da torra");
   if (torra && (torra.status === "adjust_requested" || torra.status === "adjusting")) {
-    const upload = await portal.upload("bastidores-da-torra-v2.png", torraPng);
+    const upload = await portal.upload("bastidores-da-torra-v2.png", await torraPng());
     await portal.newVersion("aurora", torra.id, {
       files: [upload],
       note: "Foto da torra trocada por uma com mais luz.",
@@ -844,7 +864,8 @@ async function seedClientChanges() {
     : await Promise.all(
         [1, 2, 3].map(async (n) => {
           const name = `o-que-e-cdb-${n}.png`;
-          return { id: await agentPicture(rosa, ipe, null, name, cdbPng), name, bytes: cdbPng };
+          const bytes = await cdbPng();
+          return { id: await agentPicture(rosa, ipe, null, name, bytes), name, bytes };
         }),
       );
   const [vistaCard] = await db
@@ -1017,11 +1038,15 @@ async function seedSchedule() {
       await portal.comment(card.id, text, i % 2 === 0 ? anaId : `agent:${member}`);
     }
     if (seed.stage === "approval" || seed.stage === "adjusting" || seed.stage === "scheduled") {
-      const files =
+      const [files, cover] =
         seed.type === "reel"
-          ? [await portal.upload(`${slug(seed.title)}.mp4`, vistaMarMp4)]
-          : [await portal.upload(`${slug(seed.title)}-1.png`, dezembroPng)];
-      const cover = seed.type === "reel" ? await portal.upload(`${slug(seed.title)}-capa.png`, cacauPng) : undefined;
+          ? await Promise.all([
+              vistaMarMp4()
+                .then((bytes) => portal.upload(`${slug(seed.title)}.mp4`, bytes))
+                .then((u) => [u]),
+              cacauPng().then((bytes) => portal.upload(`${slug(seed.title)}-capa.png`, bytes)),
+            ])
+          : [[await portal.upload(`${slug(seed.title)}-1.png`, await dezembroPng())], undefined];
       const job = await portal.send({
         client: "aurora",
         type: seed.type,
@@ -1105,7 +1130,7 @@ async function seedReview() {
         title: `Vista Mar v${version}`,
         name: `vista-mar-v${version}.mp4`,
         contentType: "video/mp4",
-        bytes: vistaMarMp4,
+        bytes: await vistaMarMp4(),
       },
     );
     const sent = await sendForReview(deps, ctx, {
@@ -1589,9 +1614,11 @@ async function seedCafeGroup(people: Record<string, string>) {
       { name: "cacau-e-canela.png", colors: ["6f4a30", "c9976a", "f0d2b0"], title: ["Cacau & canela"] },
       { name: "o-inverno-tem-cheiro.png", colors: ["1d130e", "4a3326", "7a5a45"], title: ["O inverno tem", "cheiro"] },
     ];
+    const coverBytes = await Promise.all(covers.map((c) => cover(c.name, c.colors, c.title)));
     const files = [];
-    for (const c of covers) {
-      const id = await agentPicture(rosa, cafe, null, c.name, cover(c.name, c.colors, c.title));
+    for (let i = 0; i < covers.length; i++) {
+      const c = covers[i] as (typeof covers)[number];
+      const id = await agentPicture(rosa, cafe, null, c.name, coverBytes[i] as Uint8Array);
       files.push({ id, version: 1, title: c.name.replace(/\.png$/, ""), width: 1080, height: 1350 });
     }
     await say({
@@ -2115,7 +2142,7 @@ try {
   await unrouted();
   console.log(JSON.stringify(created, null, 2));
 } finally {
-  rmSync(work, { recursive: true, force: true });
+  if (workDir) rmSync(workDir, { recursive: true, force: true });
   await handle.close();
 }
 process.exit(0);

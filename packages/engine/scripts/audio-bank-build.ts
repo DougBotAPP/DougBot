@@ -14,6 +14,7 @@
  */
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { cpus } from "node:os";
 import { basename, extname, join, relative, resolve, sep } from "node:path";
 import {
   AUDIO_BANK_MIX_PRESETS,
@@ -186,37 +187,133 @@ export function readWav(bytes: Uint8Array): ProbedAudio | null {
   return null;
 }
 
-const ffmpegOn = () => Boolean(Bun.which("ffmpeg") && Bun.which("ffprobe"));
+const ffmpegOn = () => Boolean(Bun.which("ffmpeg"));
 
-/** Length (ffprobe), integrated loudness (ebur128) and loudest moment (the envelope at 4 kHz) with ffmpeg. */
-export function probeWithFfmpeg(path: string): ProbedAudio {
+const PROBE_PCM_RATE = 4000;
+const INTEGRATED_RE = /I:\s+(-?\d+(?:\.\d+)?)\s+LUFS/g;
+const DURATION_RE = /Duration:\s+(\d+):(\d+):(\d+(?:\.\d+)?)/;
+
+interface ProbeNeeds {
+  duration?: boolean;
+  hit?: boolean;
+  lufs?: boolean;
+}
+
+function buildProbeArgs(path: string, needHit: boolean, needLufs: boolean): string[] {
+  if (needHit && needLufs) {
+    return [
+      "ffmpeg",
+      "-hide_banner",
+      "-nostats",
+      "-i",
+      path,
+      "-filter_complex",
+      `[0:a]asplit=2[a][b];[a]ebur128[n];[b]aformat=channel_layouts=mono,aresample=${PROBE_PCM_RATE}[p]`,
+      "-map",
+      "[n]",
+      "-f",
+      "null",
+      "-",
+      "-map",
+      "[p]",
+      "-f",
+      "s16le",
+      "pipe:1",
+    ];
+  }
+  if (needLufs) return ["ffmpeg", "-hide_banner", "-nostats", "-i", path, "-af", "ebur128", "-f", "null", "-"];
+  if (needHit) {
+    return [
+      "ffmpeg",
+      "-hide_banner",
+      "-nostats",
+      "-i",
+      path,
+      "-ac",
+      "1",
+      "-ar",
+      String(PROBE_PCM_RATE),
+      "-f",
+      "s16le",
+      "pipe:1",
+    ];
+  }
+  return ["ffmpeg", "-hide_banner", "-nostats", "-i", path, "-f", "null", "-"];
+}
+
+function parseProbeOutput(
+  pcm: Uint8Array,
+  stderrText: string,
+  exitCode: number,
+  needDuration: boolean,
+  needHit: boolean,
+  needLufs: boolean,
+): ProbedAudio {
   const out: ProbedAudio = {};
-  const dur = Bun.spawnSync(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path]);
-  const seconds = Number(new TextDecoder().decode(dur.stdout).trim());
-  if (dur.exitCode === 0 && Number.isFinite(seconds) && seconds > 0) out.durationMs = Math.round(seconds * 1000);
-  const loud = Bun.spawnSync(["ffmpeg", "-hide_banner", "-nostats", "-i", path, "-af", "ebur128", "-f", "null", "-"]);
-  const integrated = /I:\s+(-?\d+(?:\.\d+)?)\s+LUFS/g;
-  const log = new TextDecoder().decode(loud.stderr);
-  // The summary's integrated value is the last one ebur128 prints.
-  const last = [...log.matchAll(integrated)].at(-1)?.[1] ?? null;
-  const lufs = last === null ? Number.NaN : Number(last);
-  if (Number.isFinite(lufs) && lufs > -70 && lufs <= 0) out.lufs = Math.round(lufs * 10) / 10;
-  const RATE = 4000;
-  const pcm = Bun.spawnSync(["ffmpeg", "-v", "error", "-i", path, "-ac", "1", "-ar", String(RATE), "-f", "s16le", "-"]);
-  if (pcm.exitCode === 0 && pcm.stdout.length >= 2) {
-    const view = new DataView(pcm.stdout.buffer, pcm.stdout.byteOffset, pcm.stdout.byteLength);
+  if (needLufs) {
+    let last: string | null = null;
+    INTEGRATED_RE.lastIndex = 0;
+    for (let m = INTEGRATED_RE.exec(stderrText); m !== null; m = INTEGRATED_RE.exec(stderrText)) {
+      last = m[1] ?? null;
+    }
+    const lufs = last === null ? Number.NaN : Number(last);
+    if (Number.isFinite(lufs) && lufs > -70 && lufs <= 0) out.lufs = Math.round(lufs * 10) / 10;
+  }
+  if (needDuration) {
+    const dm = DURATION_RE.exec(stderrText);
+    if (dm) {
+      const secs = Number(dm[1]) * 3600 + Number(dm[2]) * 60 + Number(dm[3]);
+      if (Number.isFinite(secs) && secs > 0) out.durationMs = Math.round(secs * 1000);
+    } else if (exitCode === 0 && pcm.length >= 2) {
+      out.durationMs = Math.round((pcm.length / 2 / PROBE_PCM_RATE) * 1000);
+    }
+  }
+  if (needHit && exitCode === 0 && pcm.length >= 2) {
+    const view = new DataView(pcm.buffer, pcm.byteOffset, pcm.byteLength);
     let peak = -1;
     let at = 0;
-    for (let i = 0; i + 1 < pcm.stdout.length; i += 2) {
+    for (let i = 0; i + 1 < pcm.length; i += 2) {
       const v = Math.abs(view.getInt16(i, true));
       if (v > peak) {
         peak = v;
         at = i / 2;
       }
     }
-    if (peak > 0) out.hitMs = Math.round((at / RATE) * 1000);
+    if (peak > 0) out.hitMs = Math.round((at / PROBE_PCM_RATE) * 1000);
   }
   return out;
+}
+
+/** Length, integrated loudness (ebur128) and loudest moment (4 kHz envelope) in one fused ffmpeg pass. */
+export function probeWithFfmpeg(path: string, needs: ProbeNeeds = {}): ProbedAudio {
+  const needDuration = needs.duration !== false;
+  const needHit = needs.hit !== false;
+  const needLufs = needs.lufs !== false;
+  if (!needDuration && !needHit && !needLufs) return {};
+  const res = Bun.spawnSync(buildProbeArgs(path, needHit, needLufs), { stdout: "pipe", stderr: "pipe" });
+  return parseProbeOutput(
+    res.stdout,
+    new TextDecoder().decode(res.stderr),
+    res.exitCode,
+    needDuration,
+    needHit,
+    needLufs,
+  );
+}
+
+/** Async single-pass ffmpeg probe for bounded parallel indexing. */
+export async function probeWithFfmpegAsync(path: string, needs: ProbeNeeds = {}): Promise<ProbedAudio> {
+  const needDuration = needs.duration !== false;
+  const needHit = needs.hit !== false;
+  const needLufs = needs.lufs !== false;
+  if (!needDuration && !needHit && !needLufs) return {};
+  const proc = Bun.spawn(buildProbeArgs(path, needHit, needLufs), { stdout: "pipe", stderr: "pipe" });
+  const [stdoutBuf, stderrText, exitCode] = await Promise.all([
+    new Response(proc.stdout).arrayBuffer(),
+    new Response(proc.stderr).text(),
+    proc.exited,
+  ]);
+  return parseProbeOutput(new Uint8Array(stdoutBuf), stderrText, exitCode, needDuration, needHit, needLufs);
 }
 
 /** What an older `sfx_index.json` said of a file, by its name: the house library's own fields. */
@@ -281,8 +378,27 @@ export interface BuildBankOptions {
   out?: string;
 }
 
-/** The index of a bank's folder (`sfx/` and `music/`), sorted by kind and path, one entry per identical file. */
-export function buildAudioBankIndex(rootDir: string, opts: BuildBankOptions = {}): AudioBankIndex {
+interface PreparedFile {
+  rel: string;
+  kind: "sfx" | "music";
+  full: string;
+  sha256: string;
+  format: string;
+  old: AudioBankEntry | undefined;
+  said: LegacySfx | undefined;
+  wav: ProbedAudio | null;
+  needs: { duration: boolean; hit: boolean; lufs: boolean };
+}
+
+function collectAudioFiles(
+  rootDir: string,
+  opts: BuildBankOptions,
+): {
+  items: PreparedFile[];
+  useFfmpeg: boolean;
+  license: string;
+  base: string | null;
+} {
   const root = resolve(rootDir);
   const out = resolve(opts.out ?? join(root, "index.json"));
   const legacy = legacyIndex(root);
@@ -300,7 +416,7 @@ export function buildAudioBankIndex(rootDir: string, opts: BuildBankOptions = {}
   }
   files.sort((a, b) => (a.kind === b.kind ? (a.rel < b.rel ? -1 : 1) : a.kind === "sfx" ? -1 : 1));
   const seen = new Set<string>();
-  const entries: AudioBankEntry[] = [];
+  const items: PreparedFile[] = [];
   for (const f of files) {
     const bytes = readFileSync(f.full);
     const sha256 = createHash("sha256").update(bytes).digest("hex");
@@ -310,41 +426,95 @@ export function buildAudioBankIndex(rootDir: string, opts: BuildBankOptions = {}
     const said = legacy.get(basename(f.rel).toLowerCase());
     const format = extname(f.rel).slice(1).toLowerCase();
     const wav = format === "wav" ? readWav(bytes) : null;
-    const probed = useFfmpeg ? probeWithFfmpeg(f.full) : {};
-    const category = old?.category ?? said?.category ?? inferCategory(f.rel, f.kind);
-    const durationMs = num(said?.duration_ms) ?? wav?.durationMs ?? probed.durationMs ?? old?.durationMs ?? 0;
-    const hitMs = num(said?.hit_ms) ?? old?.hitMs ?? wav?.hitMs ?? probed.hitMs;
-    const gainDb = num(said?.gain_db) ?? old?.gainDb ?? inferGainDb(f.rel, category, f.kind);
-    const lufs = num(said?.lufs) ?? probed.lufs ?? old?.lufs;
-    const mood = old?.mood ?? said?.mood ?? (f.kind === "music" ? category : undefined);
-    const tags = old?.tags?.length
-      ? old.tags
-      : [
-          ...new Set([
-            ...(said?.tags ?? []),
-            ...(said?.use ? tokensOf(said.use).filter((w) => w.length > 3) : []),
-            ...tagsOf(f.rel, category),
-          ]),
-        ].slice(0, 20);
-    const entry: AudioBankEntry = {
-      id: old?.id ?? `${f.kind}-${sha256.slice(0, 12)}`,
-      kind: f.kind,
-      title: old?.title ?? titleOf(f.rel),
-      category,
-      ...(mood ? { mood } : {}),
-      tags,
-      durationMs: Math.max(0, Math.round(durationMs)),
-      ...(hitMs !== undefined ? { hitMs: Math.max(0, Math.round(hitMs)) } : {}),
-      ...(gainDb !== undefined ? { gainDb } : {}),
-      ...(lufs !== undefined ? { lufs } : {}),
-      format,
-      sha256,
-      path: f.rel,
-      ...(base ? { url: new URL(f.rel, base).href } : {}),
-      license: old?.license ?? said?.license ?? license,
+    // Short-circuit ffmpeg probing when SHA-256 cache / legacy index / WAV header already supplies the fields.
+    const cachedDuration = old && old.durationMs > 0 ? old.durationMs : undefined;
+    const needs = {
+      duration: num(said?.duration_ms) === undefined && wav?.durationMs === undefined && cachedDuration === undefined,
+      hit: num(said?.hit_ms) === undefined && old?.hitMs === undefined && wav?.hitMs === undefined,
+      lufs: num(said?.lufs) === undefined && old?.lufs === undefined,
     };
-    entries.push(entry);
+    items.push({ rel: f.rel, kind: f.kind, full: f.full, sha256, format, old, said, wav, needs });
   }
+  return { items, useFfmpeg, license, base };
+}
+
+function finalizeEntry(item: PreparedFile, probed: ProbedAudio, license: string, base: string | null): AudioBankEntry {
+  const { rel, kind, sha256, format, old, said, wav } = item;
+  const category = old?.category ?? said?.category ?? inferCategory(rel, kind);
+  const durationMs = num(said?.duration_ms) ?? wav?.durationMs ?? probed.durationMs ?? old?.durationMs ?? 0;
+  const hitMs = num(said?.hit_ms) ?? old?.hitMs ?? wav?.hitMs ?? probed.hitMs;
+  const gainDb = num(said?.gain_db) ?? old?.gainDb ?? inferGainDb(rel, category, kind);
+  const lufs = num(said?.lufs) ?? probed.lufs ?? old?.lufs;
+  const mood = old?.mood ?? said?.mood ?? (kind === "music" ? category : undefined);
+  const tags = old?.tags?.length
+    ? old.tags
+    : [
+        ...new Set([
+          ...(said?.tags ?? []),
+          ...(said?.use ? tokensOf(said.use).filter((w) => w.length > 3) : []),
+          ...tagsOf(rel, category),
+        ]),
+      ].slice(0, 20);
+  return {
+    id: old?.id ?? `${kind}-${sha256.slice(0, 12)}`,
+    kind,
+    title: old?.title ?? titleOf(rel),
+    category,
+    ...(mood ? { mood } : {}),
+    tags,
+    durationMs: Math.max(0, Math.round(durationMs)),
+    ...(hitMs !== undefined ? { hitMs: Math.max(0, Math.round(hitMs)) } : {}),
+    ...(gainDb !== undefined ? { gainDb } : {}),
+    ...(lufs !== undefined ? { lufs } : {}),
+    format,
+    sha256,
+    path: rel,
+    ...(base ? { url: new URL(rel, base).href } : {}),
+    license: old?.license ?? said?.license ?? license,
+  };
+}
+
+/** The index of a bank's folder (`sfx/` and `music/`), sorted by kind and path, one entry per identical file. */
+export function buildAudioBankIndex(rootDir: string, opts: BuildBankOptions = {}): AudioBankIndex {
+  const { items, useFfmpeg, license, base } = collectAudioFiles(rootDir, opts);
+  const entries = items.map((item) => {
+    const probed =
+      useFfmpeg && (item.needs.duration || item.needs.hit || item.needs.lufs)
+        ? probeWithFfmpeg(item.full, item.needs)
+        : {};
+    return finalizeEntry(item, probed, license, base);
+  });
+  return { version: 1, ...(base ? { baseUrl: base } : {}), entries };
+}
+
+/** Parallel async index builder using a bounded `Bun.spawn` ffmpeg pool with SHA-256 cache short-circuit. */
+export async function buildAudioBankIndexAsync(
+  rootDir: string,
+  opts: BuildBankOptions & { concurrency?: number } = {},
+): Promise<AudioBankIndex> {
+  const { items, useFfmpeg, license, base } = collectAudioFiles(rootDir, opts);
+  const results: ProbedAudio[] = Array.from({ length: items.length }, () => ({}));
+  if (useFfmpeg) {
+    const pending: number[] = [];
+    for (let i = 0; i < items.length; i++) {
+      const n = (items[i] as PreparedFile).needs;
+      if (n.duration || n.hit || n.lufs) pending.push(i);
+    }
+    if (pending.length > 0) {
+      const conc = Math.min(opts.concurrency ?? Math.max(2, cpus().length), pending.length);
+      let cursor = 0;
+      await Promise.all(
+        Array.from({ length: conc }, async () => {
+          while (cursor < pending.length) {
+            const idx = pending[cursor++] as number;
+            const item = items[idx] as PreparedFile;
+            results[idx] = await probeWithFfmpegAsync(item.full, item.needs);
+          }
+        }),
+      );
+    }
+  }
+  const entries = items.map((item, i) => finalizeEntry(item, results[i] as ProbedAudio, license, base));
   return { version: 1, ...(base ? { baseUrl: base } : {}), entries };
 }
 
@@ -375,7 +545,7 @@ if (import.meta.main) {
     process.exit(2);
   }
   const out = resolve(typeof flags.out === "string" && flags.out ? flags.out : join(root, "index.json"));
-  const index = buildAudioBankIndex(root, {
+  const index = await buildAudioBankIndexAsync(root, {
     baseUrl,
     license: typeof flags.license === "string" && flags.license ? flags.license : undefined,
     probe: flags["no-probe"] !== true,

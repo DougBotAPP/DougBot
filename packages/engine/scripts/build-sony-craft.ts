@@ -61,7 +61,17 @@ const ENGINE = resolve(import.meta.dir, "..");
 const REPO = resolve(ENGINE, "../..");
 const ROSTER = join(ENGINE, "src/doug-team");
 
-const sha = (s: string) => createHash("sha256").update(s).digest("hex");
+const SHA_CACHE_MAX = 50_000;
+const shaCache = new Map<string, string>();
+function sha(s: string): string {
+  let h = shaCache.get(s);
+  if (h === undefined) {
+    h = createHash("sha256").update(s).digest("hex");
+    if (shaCache.size >= SHA_CACHE_MAX) shaCache.clear();
+    shaCache.set(s, h);
+  }
+  return h;
+}
 
 /** The SONY's 23 house skills, in the order its roster lists them. */
 export const SONY_SKILLS = [
@@ -1051,6 +1061,7 @@ const CRAFT_NAMES: readonly string[] = [
   "0325efebee212ed2fd26ef7744f7a6a19b8012b774b9f96c6f0474c9c899e0f6",
 ];
 const CRAFT_NAME_SET: ReadonlySet<string> = new Set(CRAFT_NAMES);
+const ALL_DENIED_1: ReadonlySet<string> = new Set([...DENIED_1, ...CRAFT_NAME_SET]);
 
 /** The material guard's own hashes (`test/doug-team-leak.test.ts`), read from it so both refuse the same names. */
 export function guardHashes(): Set<string> {
@@ -1063,22 +1074,31 @@ export function guardHashes(): Set<string> {
 // ---------------------------------------------------------------------------------------------------------------
 // The gate.
 
+const NON_ASCII_RE = /[\u0080-\u{10ffff}]/u;
+
+const LEGACY_APP_HOST = ["my", "doug"].join("");
+const LEGACY_APP_HOST_RE = new RegExp(`\\b${LEGACY_APP_HOST}\\\\?\\.app\\b(?![-\\w]|\\.[\\w-])`, "gi");
+
+function asciiWords(text: string): string[] {
+  const safe = text.toLowerCase().includes(LEGACY_APP_HOST) ? text.replace(LEGACY_APP_HOST_RE, "dougbot.app") : text;
+  const ascii = NON_ASCII_RE.test(safe) ? safe.normalize("NFD").replace(/[\u0300-\u036f]/g, "") : safe;
+  return ascii
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+}
+
 /** The denied names a text holds, by hash: single words, the repository's phrases and two words in a row. */
 function nameLeaksOf(text: string, extra: ReadonlySet<string>): string[] {
   const merged = extra.size ? new Set([...CRAFT_NAME_SET, ...extra]) : CRAFT_NAME_SET;
   const safeText = text.replace(/\bdon['’]t\b/gi, "dont");
-  const found = namesIn("", safeText, undefined, merged).map((l) => `name ${l}`);
+  const found = namesIn("", safeText, shaCache, merged).map((l) => `name ${l}`);
   // A name written into another word reads as one once the word is split.
   const split = splitJoined(safeText);
   if (split !== safeText)
-    for (const l of namesIn("", split, undefined, merged)) if (!found.includes(`name ${l}`)) found.push(`name ${l}`);
+    for (const l of namesIn("", split, shaCache, merged)) if (!found.includes(`name ${l}`)) found.push(`name ${l}`);
   // Two words in a row against the single-word and craft-name lists, as the material guard reads them.
-  const words = split
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .split(/[^a-z0-9]+/)
-    .filter(Boolean);
+  const words = asciiWords(split);
   for (let i = 0; i + 1 < words.length; i++) {
     const h = sha(`${words[i]} ${words[i + 1]}`);
     if (DENIED_1.has(h) || merged.has(h)) found.push(`name 2-gram:${h}`);
@@ -1096,25 +1116,125 @@ export function leaksOf(text: string, extra: ReadonlySet<string> = new Set()): s
   return found;
 }
 
+function hasWordLeak(words: readonly string[], denied1: ReadonlySet<string>, check2GramDenied1: boolean): boolean {
+  for (let i = 0; i < words.length; i++) {
+    const w1 = words[i] as string;
+    const h1 = sha(w1);
+    if (denied1.has(h1)) return true;
+    if (check2GramDenied1 && i + 1 < words.length) {
+      const h2 = sha(`${w1} ${words[i + 1]}`);
+      if (denied1.has(h2)) return true;
+    }
+    if (FIRST_WORD_HASHES.has(h1)) {
+      if (i + 1 < words.length && DENIED_N.has(sha(`${w1} ${words[i + 1]}`))) return true;
+      if (i + 2 < words.length && DENIED_N.has(sha(`${w1} ${words[i + 1]} ${words[i + 2]}`))) return true;
+      if (i + 3 < words.length && DENIED_N.has(sha(`${w1} ${words[i + 1]} ${words[i + 2]} ${words[i + 3]}`)))
+        return true;
+    }
+  }
+  return false;
+}
+
+function hasBoundaryLeak(
+  prev: readonly string[],
+  next: readonly string[],
+  denied1: ReadonlySet<string>,
+  check2GramDenied1: boolean,
+): boolean {
+  if (!prev.length || !next.length) return false;
+  const splitAt = Math.min(3, prev.length);
+  const boundary = [...prev.slice(-splitAt), ...next.slice(0, 3)];
+  for (let s = 0; s < splitAt; s++) {
+    const w = boundary[s] as string;
+    const h1 = sha(w);
+    if (check2GramDenied1 && s === splitAt - 1 && denied1.has(sha(`${w} ${boundary[splitAt]}`))) return true;
+    if (FIRST_WORD_HASHES.has(h1)) {
+      for (const span of [2, 3, 4]) {
+        if (s + span <= splitAt || s + span > boundary.length) continue;
+        if (DENIED_N.has(sha(boundary.slice(s, s + span).join(" ")))) return true;
+      }
+    }
+  }
+  return false;
+}
+
+function hasPatternLeak(line: string): boolean {
+  EMAIL.lastIndex = 0;
+  if (EMAIL.test(line)) return true;
+  PHONE.lastIndex = 0;
+  if (PHONE.test(line)) return true;
+  for (const m of line.match(LINK) ?? []) if (!ALLOWED_HOSTS.has(hostOf(m))) return true;
+  for (const m of line.match(PRIVATE_PATH) ?? []) if (m.length > 2) return true;
+  return false;
+}
+
 /**
  * A text with every line that still leaks dropped, and how many were; a name split over two lines (a phrase broken by
  * the wrap) takes both lines.
  */
-function gateText(text: string, extra: ReadonlySet<string>): { text: string; dropped: number } {
-  if (!leaksOf(text, extra).length) return { text, dropped: 0 };
+export function gateText(text: string, extra: ReadonlySet<string>): { text: string; dropped: number } {
+  const denied1 = extra.size ? new Set([...ALL_DENIED_1, ...extra]) : ALL_DENIED_1;
   const lines = text.split("\n");
-  const drop = new Set<number>();
-  lines.forEach((line, i) => {
-    if (leaksOf(line, extra).length) drop.add(i);
-  });
-  for (let i = 0; i + 1 < lines.length; i++) {
-    if (drop.has(i) || drop.has(i + 1)) continue;
-    if (leaksOf(`${lines[i]}\n${lines[i + 1]}`, extra).length) {
-      drop.add(i);
-      drop.add(i + 1);
+  const rawWordsByLine: (string[] | null)[] = new Array(lines.length);
+  const splitWordsByLine: string[][] = new Array(lines.length);
+  const drop = new Uint8Array(lines.length);
+  let dropped = 0;
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i] as string;
+    if (hasPatternLeak(line)) {
+      drop[i] = 1;
+      dropped++;
+      continue;
+    }
+    const safeText = line.replace(/\bdon['’]t\b/gi, "dont");
+    const split = splitJoined(safeText);
+    const splitWords = asciiWords(split);
+    splitWordsByLine[i] = splitWords;
+    if (split !== safeText) {
+      const rawWords = asciiWords(safeText);
+      rawWordsByLine[i] = rawWords;
+      if (hasWordLeak(rawWords, denied1, false) || hasWordLeak(splitWords, denied1, true)) {
+        drop[i] = 1;
+        dropped++;
+      }
+    } else {
+      rawWordsByLine[i] = null;
+      if (hasWordLeak(splitWords, denied1, true)) {
+        drop[i] = 1;
+        dropped++;
+      }
     }
   }
-  return { text: lines.filter((_, i) => !drop.has(i)).join("\n"), dropped: drop.size };
+
+  // Only inspect the 3-word boundary (and phone-wrap boundary) across adjacent surviving lines.
+  for (let i = 0; i + 1 < lines.length; i++) {
+    if (drop[i] || drop[i + 1]) continue;
+    const prevSplit = splitWordsByLine[i] as string[];
+    const nextSplit = splitWordsByLine[i + 1] as string[];
+    let hit = hasBoundaryLeak(prevSplit, nextSplit, denied1, true);
+    if (!hit && (rawWordsByLine[i] !== null || rawWordsByLine[i + 1] !== null)) {
+      const prevRaw = rawWordsByLine[i] ?? prevSplit;
+      const nextRaw = rawWordsByLine[i + 1] ?? nextSplit;
+      hit = hasBoundaryLeak(prevRaw, nextRaw, denied1, false);
+    }
+    if (!hit) {
+      const a = lines[i] as string;
+      const b = lines[i + 1] as string;
+      PHONE.lastIndex = 0;
+      if (PHONE.test(`${a.slice(-32)}\n${b.slice(0, 32)}`)) hit = true;
+    }
+    if (hit) {
+      drop[i] = 1;
+      drop[i + 1] = 1;
+      dropped += 2;
+    }
+  }
+
+  if (dropped === 0) return { text, dropped: 0 };
+  const kept: string[] = [];
+  for (let i = 0; i < lines.length; i++) if (!drop[i]) kept.push(lines[i] as string);
+  return { text: kept.join("\n"), dropped };
 }
 
 // ---------------------------------------------------------------------------------------------------------------

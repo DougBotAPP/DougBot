@@ -36,7 +36,10 @@ export class Picture {
   blend(x: number, y: number, c: RGB, alpha = 1) {
     if (x < 0 || y < 0 || x >= this.w || y >= this.h || alpha <= 0) return;
     const i = (y * this.w + x) * 3;
-    for (let k = 0; k < 3; k++) this.px[i + k] = (this.px[i + k] as number) * (1 - alpha) + (c[k] as number) * alpha;
+    const inv = 1 - alpha;
+    this.px[i] = (this.px[i] as number) * inv + c[0] * alpha;
+    this.px[i + 1] = (this.px[i + 1] as number) * inv + c[1] * alpha;
+    this.px[i + 2] = (this.px[i + 2] as number) * inv + c[2] * alpha;
   }
 
   rect(x: number, y: number, w: number, h: number, c: RGB) {
@@ -116,12 +119,6 @@ export class Picture {
   }
 }
 
-const CRC = Array.from({ length: 256 }, (_, n) => {
-  let c = n;
-  for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-  return c >>> 0;
-});
-
 /** One PNG chunk: length, type, data and the CRC of type + data. */
 function chunk(type: string, data: Uint8Array): Uint8Array {
   const out = new Uint8Array(12 + data.length);
@@ -129,9 +126,7 @@ function chunk(type: string, data: Uint8Array): Uint8Array {
   v.setUint32(0, data.length);
   for (let i = 0; i < 4; i++) out[4 + i] = type.charCodeAt(i);
   out.set(data, 8);
-  let c = 0xffffffff;
-  for (let i = 4; i < 8 + data.length; i++) c = (CRC[(c ^ (out[i] as number)) & 255] as number) ^ (c >>> 8);
-  v.setUint32(8 + data.length, (c ^ 0xffffffff) >>> 0);
+  v.setUint32(8 + data.length, Bun.hash.crc32(out.subarray(4, 8 + data.length)));
   return out;
 }
 
@@ -168,39 +163,84 @@ const SS = 4; // samples per axis on the edges
 
 function inPill(u: number, v: number, e: { x: number; y: number; w: number; h: number }): boolean {
   if (u < e.x || u > e.x + e.w || v < e.y || v > e.y + e.h) return false;
-  const r = Math.min(e.w, e.h) / 2;
-  const cx = Math.min(Math.max(u, e.x + r), e.x + e.w - r);
-  const cy = Math.min(Math.max(v, e.y + r), e.y + e.h - r);
-  return (u - cx) ** 2 + (v - cy) ** 2 <= r * r;
+  const r = Math.min(e.w, e.h) * 0.5;
+  const cx = u < e.x + r ? e.x + r : u > e.x + e.w - r ? e.x + e.w - r : u;
+  const cy = v < e.y + r ? e.y + r : v > e.y + e.h - r ? e.y + e.h - r : v;
+  const dx = u - cx;
+  const dy = v - cy;
+  return dx * dx + dy * dy <= r * r;
 }
 
-function distToSegment(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
-  const dx = bx - ax;
-  const dy = by - ay;
-  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy)));
-  return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+const ARC_STEPS = 24;
+
+interface PreparedArc {
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+  halfLwSq: number;
+  ax: Float64Array;
+  ay: Float64Array;
+  dx: Float64Array;
+  dy: Float64Array;
+  invLenSq: Float64Array;
 }
 
-/** The engine's "arc" eye (drawEyes): the top half of an ellipse, stroked with round ends, in body units. */
-function onArc(u: number, v: number, e: { x: number; y: number; w: number; h: number }, line: number): boolean {
-  const lw = line;
+/** Precomputes the engine's "arc" eye polyline segments and bounding box in body units. */
+function prepareArc(e: { x: number; y: number; w: number; h: number }, lw: number): PreparedArc {
   const rx = Math.max(0.5 / 128, e.w / 2 - lw / 2);
   const ry = e.h;
   const cx = e.x + e.w / 2;
   const cy = e.y + e.h;
-  const steps = 24;
-  for (let k = 0; k < steps; k++) {
-    const a0 = Math.PI + (Math.PI * k) / steps;
-    const a1 = Math.PI + (Math.PI * (k + 1)) / steps;
-    const d = distToSegment(
-      u,
-      v,
-      cx + rx * Math.cos(a0),
-      cy + ry * Math.sin(a0),
-      cx + rx * Math.cos(a1),
-      cy + ry * Math.sin(a1),
-    );
-    if (d <= lw / 2) return true;
+  const half = lw / 2;
+  const ax = new Float64Array(ARC_STEPS);
+  const ay = new Float64Array(ARC_STEPS);
+  const dx = new Float64Array(ARC_STEPS);
+  const dy = new Float64Array(ARC_STEPS);
+  const invLenSq = new Float64Array(ARC_STEPS);
+  for (let k = 0; k < ARC_STEPS; k++) {
+    const a0 = Math.PI + (Math.PI * k) / ARC_STEPS;
+    const a1 = Math.PI + (Math.PI * (k + 1)) / ARC_STEPS;
+    const x0 = cx + rx * Math.cos(a0);
+    const y0 = cy + ry * Math.sin(a0);
+    const x1 = cx + rx * Math.cos(a1);
+    const y1 = cy + ry * Math.sin(a1);
+    ax[k] = x0;
+    ay[k] = y0;
+    const ddx = x1 - x0;
+    const ddy = y1 - y0;
+    dx[k] = ddx;
+    dy[k] = ddy;
+    invLenSq[k] = 1 / (ddx * ddx + ddy * ddy);
+  }
+  return {
+    minX: cx - rx - half,
+    maxX: cx + rx + half,
+    minY: cy - ry - half,
+    maxY: cy + half,
+    halfLwSq: half * half,
+    ax,
+    ay,
+    dx,
+    dy,
+    invLenSq,
+  };
+}
+
+function onPreparedArc(u: number, v: number, arc: PreparedArc): boolean {
+  if (u < arc.minX || u > arc.maxX || v < arc.minY || v > arc.maxY) return false;
+  const { ax, ay, dx, dy, invLenSq, halfLwSq } = arc;
+  for (let k = 0; k < ARC_STEPS; k++) {
+    const px = u - (ax[k] as number);
+    const py = v - (ay[k] as number);
+    const ddx = dx[k] as number;
+    const ddy = dy[k] as number;
+    let t = (px * ddx + py * ddy) * (invLenSq[k] as number);
+    if (t < 0) t = 0;
+    else if (t > 1) t = 1;
+    const ex = px - t * ddx;
+    const ey = py - t * ddy;
+    if (ex * ex + ey * ey <= halfLwSq) return true;
   }
   return false;
 }
@@ -211,7 +251,8 @@ export function agent(p: Picture, x: number, y: number, size: number, happy = fa
   const ox = Math.round(x * p.k);
   const oy = Math.round(y * p.k);
   const tones = (bodyTones(color) as string[]).map(hex);
-  const eyes = eyeShapes("round", happy ? { expression: "happy" } : {}) as {
+  const eyeColor = hex(EYE_COLOR);
+  const rawEyes = eyeShapes("round", happy ? { expression: "happy" } : {}) as {
     x: number;
     y: number;
     w: number;
@@ -219,26 +260,70 @@ export function agent(p: Picture, x: number, y: number, size: number, happy = fa
     kind: string;
   }[];
   const line = Math.max(1.4, s * 0.055) / s;
-  const eye = (u: number, v: number) => eyes.some((e) => (e.kind === "arc" ? onArc(u, v, e, line) : inPill(u, v, e)));
-  for (let py = 0; py < s; py++)
+  const arcs: PreparedArc[] = [];
+  const pills: { x: number; y: number; w: number; h: number }[] = [];
+  let eyeMinX = 1;
+  let eyeMaxX = 0;
+  let eyeMinY = 1;
+  let eyeMaxY = 0;
+  for (const e of rawEyes) {
+    if (e.kind === "arc") {
+      const a = prepareArc(e, line);
+      arcs.push(a);
+      if (a.minX < eyeMinX) eyeMinX = a.minX;
+      if (a.maxX > eyeMaxX) eyeMaxX = a.maxX;
+      if (a.minY < eyeMinY) eyeMinY = a.minY;
+      if (a.maxY > eyeMaxY) eyeMaxY = a.maxY;
+    } else {
+      pills.push(e);
+      if (e.x < eyeMinX) eyeMinX = e.x;
+      if (e.x + e.w > eyeMaxX) eyeMaxX = e.x + e.w;
+      if (e.y < eyeMinY) eyeMinY = e.y;
+      if (e.y + e.h > eyeMaxY) eyeMaxY = e.y + e.h;
+    }
+  }
+  const invS = 1 / s;
+  const invSS = 1 / (SS * SS);
+  const subStep = 1 / SS;
+  for (let py = 0; py < s; py++) {
     for (let px = 0; px < s; px++) {
       let hits = 0;
       let white = 0;
-      for (let sy = 0; sy < SS; sy++)
+      for (let sy = 0; sy < SS; sy++) {
+        const v = (py + (sy + 0.5) * subStep) * invS;
+        const vInEye = v >= eyeMinY && v <= eyeMaxY;
         for (let sx = 0; sx < SS; sx++) {
-          const u = (px + (sx + 0.5) / SS) / s;
-          const v = (py + (sy + 0.5) / SS) / s;
+          const u = (px + (sx + 0.5) * subStep) * invS;
           if (!inBody(u, v)) continue;
           hits++;
-          if (eye(u, v)) white++;
+          if (vInEye && u >= eyeMinX && u <= eyeMaxX) {
+            let hitEye = false;
+            for (let k = 0; k < arcs.length; k++) {
+              if (onPreparedArc(u, v, arcs[k] as PreparedArc)) {
+                hitEye = true;
+                break;
+              }
+            }
+            if (!hitEye) {
+              for (let k = 0; k < pills.length; k++) {
+                if (inPill(u, v, pills[k] as { x: number; y: number; w: number; h: number })) {
+                  hitEye = true;
+                  break;
+                }
+              }
+            }
+            if (hitEye) white++;
+          }
         }
+      }
       if (!hits) continue;
-      const u = (px + 0.5) / s;
-      const v = (py + 0.5) / s;
+      const u = (px + 0.5) * invS;
+      const v = (py + 0.5) * invS;
       const tone = tones[toneAt(Math.min(n - 1, Math.floor(u * n)), Math.min(n - 1, Math.floor(v * n)), n)] as RGB;
-      p.blend(ox + px, oy + py, tone, hits / (SS * SS));
-      if (white) p.blend(ox + px, oy + py, hex(EYE_COLOR), white / hits);
+      p.blend(ox + px, oy + py, tone, hits * invSS);
+      if (white) p.blend(ox + px, oy + py, eyeColor, white / hits);
     }
+  }
 }
 
 /* ---------- The wordmark: "agentes" in Funnel Display Light, ".chat" after it ---------- */
@@ -318,23 +403,72 @@ export function edges(d: string, scale: number, dx: number, dy: number): Edge[] 
 /** Coverage (0..1) per pixel of the shapes in `e` (non-zero winding), 4×4 samples. */
 export function coverage(e: Edge[], w: number, h: number): Float64Array {
   const cov = new Float64Array(w * h);
+  if (e.length === 0 || w <= 0 || h <= 0) return cov;
   const n = 4;
-  for (let row = 0; row < h * n; row++) {
+  const invN2 = 1 / (n * n);
+  const m = e.length;
+  const ex0 = new Float64Array(m);
+  const ey0 = new Float64Array(m);
+  const eslope = new Float64Array(m);
+  const eminY = new Float64Array(m);
+  const emaxY = new Float64Array(m);
+  const edir = new Int8Array(m);
+  let count = 0;
+  let globalMinY = h;
+  let globalMaxY = 0;
+  for (let i = 0; i < m; i++) {
+    const [x0, y0, x1, y1] = e[i] as Edge;
+    if (y0 === y1) continue;
+    const lo = y0 < y1 ? y0 : y1;
+    const hi = y0 < y1 ? y1 : y0;
+    if (hi <= 0 || lo >= h) continue;
+    ex0[count] = x0;
+    ey0[count] = y0;
+    eslope[count] = (x1 - x0) / (y1 - y0);
+    eminY[count] = lo;
+    emaxY[count] = hi;
+    edir[count] = y1 > y0 ? 1 : -1;
+    if (lo < globalMinY) globalMinY = lo;
+    if (hi > globalMaxY) globalMaxY = hi;
+    count++;
+  }
+  if (count === 0) return cov;
+
+  const startRow = Math.max(0, Math.floor(globalMinY * n));
+  const endRow = Math.min(h * n, Math.ceil(globalMaxY * n) + 1);
+  const hits: [number, number][] = [];
+  for (let row = startRow; row < endRow; row++) {
     const sy = (row + 0.5) / n;
-    const hits: [number, number][] = [];
-    for (const [x0, y0, x1, y1] of e) {
-      if (y0 === y1 || sy < Math.min(y0, y1) || sy >= Math.max(y0, y1)) continue;
-      hits.push([x0 + ((sy - y0) / (y1 - y0)) * (x1 - x0), y1 > y0 ? 1 : -1]);
+    hits.length = 0;
+    for (let i = 0; i < count; i++) {
+      if (sy < (eminY[i] as number) || sy >= (emaxY[i] as number)) continue;
+      hits.push([(ex0[i] as number) + (sy - (ey0[i] as number)) * (eslope[i] as number), edir[i] as number]);
     }
+    if (hits.length === 0) continue;
     hits.sort((a, b) => a[0] - b[0]);
-    for (let col = 0; col < w * n; col++) {
+    const pyOff = (row >> 2) * w;
+    let hi = 0;
+    let wind = 0;
+    const hLen = hits.length;
+    const firstCol = Math.max(0, Math.floor((hits[0] as [number, number])[0] * n) - 1);
+    const lastCol = Math.min(w * n, Math.ceil((hits[hLen - 1] as [number, number])[0] * n) + 1);
+    if (firstCol > 0) {
+      const startSx = (firstCol - 0.5) / n;
+      while (hi < hLen && (hits[hi] as [number, number])[0] <= startSx) wind += (hits[hi++] as [number, number])[1];
+    }
+    for (let col = firstCol; col < lastCol; col++) {
       const sx = (col + 0.5) / n;
-      let wind = 0;
-      for (const [hx, dir] of hits) {
-        if (hx > sx) break;
-        wind += dir;
+      while (hi < hLen && (hits[hi] as [number, number])[0] <= sx) wind += (hits[hi++] as [number, number])[1];
+      if (wind !== 0) {
+        const idx = pyOff + (col >> 2);
+        cov[idx] = (cov[idx] as number) + invN2;
       }
-      if (wind !== 0) cov[Math.floor(row / n) * w + Math.floor(col / n)] += 1 / (n * n);
+    }
+    if (wind !== 0) {
+      for (let col = lastCol; col < w * n; col++) {
+        const idx = pyOff + (col >> 2);
+        cov[idx] = (cov[idx] as number) + invN2;
+      }
     }
   }
   return cov;
@@ -342,25 +476,38 @@ export function coverage(e: Edge[], w: number, h: number): Float64Array {
 
 /** A soft shadow under a coverage mask: box-blurred three times, `radius` px. */
 export function blur(src: Float64Array, w: number, h: number, radius: number): Float64Array {
+  if (radius <= 0 || w <= 0 || h <= 0) return new Float64Array(src);
   let a = src;
+  const invD = 1 / (2 * radius + 1);
+  const b = new Float64Array(w * h);
+  const c = new Float64Array(w * h);
   for (let pass = 0; pass < 3; pass++) {
-    const b = new Float64Array(w * h);
-    for (let y = 0; y < h; y++)
-      for (let x = 0; x < w; x++) {
-        let sum = 0;
-        for (let k = -radius; k <= radius; k++) sum += a[y * w + Math.min(w - 1, Math.max(0, x + k))] as number;
-        b[y * w + x] = sum / (2 * radius + 1);
+    for (let y = 0; y < h; y++) {
+      const row = y * w;
+      let sum = (a[row] as number) * (radius + 1);
+      for (let k = 1; k <= radius; k++) sum += a[row + (k < w ? k : w - 1)] as number;
+      b[row] = sum * invD;
+      for (let x = 1; x < w; x++) {
+        const addIdx = x + radius < w ? x + radius : w - 1;
+        const subIdx = x - radius - 1 > 0 ? x - radius - 1 : 0;
+        sum += (a[row + addIdx] as number) - (a[row + subIdx] as number);
+        b[row + x] = sum * invD;
       }
-    const c = new Float64Array(w * h);
-    for (let y = 0; y < h; y++)
-      for (let x = 0; x < w; x++) {
-        let sum = 0;
-        for (let k = -radius; k <= radius; k++) sum += b[Math.min(h - 1, Math.max(0, y + k)) * w + x] as number;
-        c[y * w + x] = sum / (2 * radius + 1);
+    }
+    for (let x = 0; x < w; x++) {
+      let sum = (b[x] as number) * (radius + 1);
+      for (let k = 1; k <= radius; k++) sum += b[(k < h ? k : h - 1) * w + x] as number;
+      c[x] = sum * invD;
+      for (let y = 1; y < h; y++) {
+        const addRow = y + radius < h ? y + radius : h - 1;
+        const subRow = y - radius - 1 > 0 ? y - radius - 1 : 0;
+        sum += (b[addRow * w + x] as number) - (b[subRow * w + x] as number);
+        c[y * w + x] = sum * invD;
       }
+    }
     a = c;
   }
-  return a;
+  return c;
 }
 
 /** The cover's text shadow under `mask` (rgba(4,32,63,.5), 8 points of blur, 1 point down), then `mask` in white. */
