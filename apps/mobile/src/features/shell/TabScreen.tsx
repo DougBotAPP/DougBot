@@ -12,6 +12,8 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import {
+  type FlatList,
+  type ListRenderItem,
   Platform,
   Pressable,
   type RefreshControlProps,
@@ -608,6 +610,17 @@ export function useTabScroll() {
   return { y, onScroll };
 }
 
+export interface TabVirtualList<T = unknown> {
+  data: readonly T[];
+  keyExtractor: (item: T, index: number) => string;
+  renderItem: ListRenderItem<T>;
+  initialNumToRender?: number;
+  maxToRenderPerBatch?: number;
+  windowSize?: number;
+  footer?: ReactElement | null;
+  empty?: ReactElement | null;
+}
+
 export interface TabScreenProps {
   title: string;
   /**
@@ -629,6 +642,9 @@ export interface TabScreenProps {
   /** Between the title and the content, scrolling with it (filters, chips). */
   below?: ReactNode;
   children?: ReactNode;
+  /** Virtualizes the screen body through `Animated.FlatList` (with `children` rendered above the items as header). */
+  // biome-ignore lint/suspicious/noExplicitAny: callers supply concrete item types to a non-generic TabScreen
+  virtualList?: TabVirtualList<any> | undefined;
   refreshControl?: ReactElement<RefreshControlProps>;
   onScrollBeginDrag?: () => void;
   /** The page's own width on a big screen, in the middle of the room it has (`WideHome`). */
@@ -656,6 +672,7 @@ export function TabScreen({
   hidePullDoug = false,
   below,
   children,
+  virtualList,
   refreshControl,
   onScrollBeginDrag,
   scrollEnabled = true,
@@ -672,7 +689,8 @@ export function TabScreen({
   const pull = useDougRefresh(refreshControl);
   // A press on the tab already on show takes its list back to the top, as the system's bar did.
   const list = useRef<Animated.ScrollView>(null);
-  useScrollToTop(list);
+  const flatList = useRef<FlatList<unknown>>(null);
+  useScrollToTop(virtualList ? flatList : list);
   // The tab's own name, for what it records: the address is the whole app's, and reading it drew every tab again on
   // each navigation.
   const route = tabPath(useRoute().name);
@@ -696,54 +714,96 @@ export function TabScreen({
   // (`ActiveTabBlurHost`). A glass inside the target reads none (`AndroidBlurTargetProvider value={null}`).
   const gpuBlur = androidLiveBlurEnabled(Platform.OS, Platform.Version);
   const blurTargetRef = useRef<ComponentRef<typeof View> | null>(null);
+  const contentStyle = {
+    paddingTop: headerH,
+    paddingBottom: chrome.end + (foot?.height ?? 0),
+    ...(centred ? { width: centred, alignSelf: "center" as const } : null),
+  };
+  const headerBlock = (
+    <Animated.View style={headIn}>
+      {above}
+      {aboveWithScroll?.(y)}
+      <TitleRow
+        title={title}
+        large={large}
+        {...(actions ? { actions } : {})}
+        {...(search && !large ? { find: search.find } : {})}
+        search={!noSearch && !large}
+      />
+      {underSearch ? <SearchUnderTitle find={underSearch.find} /> : null}
+      {below}
+    </Animated.View>
+  );
+  const handleBeginDrag = () => {
+    onScrollBeginDrag?.();
+    if (!pull.refreshing) recordAction("TabScreen", "pull", route);
+  };
   const scene = (
     <>
       {gpuBlur ? <LendBlur target={blurTargetRef} /> : null}
       {part === "column" ? null : <Stage />}
       <LivePause paused={!focused}>
-        <Animated.ScrollView
-          ref={list}
-          style={reconnect.style}
-          onScroll={onScroll}
-          onScrollBeginDrag={() => {
-            onScrollBeginDrag?.();
-            if (!pull.refreshing) recordAction("TabScreen", "pull", route);
-          }}
-          scrollEventThrottle={16}
-          scrollEnabled={scrollEnabled}
-          refreshControl={pull.refreshControl}
-          contentInsetAdjustmentBehavior="never"
-          keyboardDismissMode="on-drag"
-          keyboardShouldPersistTaps="handled"
-          contentContainerStyle={{
-            paddingTop: headerH,
-            paddingBottom: chrome.end + (foot?.height ?? 0),
-            ...(centred ? { width: centred, alignSelf: "center" as const } : null),
-          }}
-        >
-          {/* The app opening and a workspace switch bring the page in, its title first, then its content (light
-              motion, docs/adr/doug-0147-mobile-stability-first.md, addendum 2026-12-07). */}
-          <Animated.View style={headIn}>
-            {above}
-            {aboveWithScroll?.(y)}
-            <TitleRow
-              title={title}
-              large={large}
-              {...(actions ? { actions } : {})}
-              {...(search && !large ? { find: search.find } : {})}
-              search={!noSearch && !large}
-            />
-            {underSearch ? <SearchUnderTitle find={underSearch.find} /> : null}
-            {below}
-          </Animated.View>
-          {/* The page's own content, guarded: one of its blocks breaking shows a small "Tentar de novo" in place,
-              never the top bar, the tab bar or the other tabs (§0104's addendum). */}
-          <Animated.View style={bodyIn}>
-            <SectionErrorBoundary component="TabScreenContent" screen={route} onReset={search?.close}>
-              {children}
-            </SectionErrorBoundary>
-          </Animated.View>
-        </Animated.ScrollView>
+        {virtualList ? (
+          <Animated.FlatList
+            ref={flatList}
+            data={virtualList.data}
+            keyExtractor={virtualList.keyExtractor}
+            renderItem={virtualList.renderItem}
+            ListHeaderComponent={
+              <>
+                {headerBlock}
+                {children ? (
+                  <Animated.View style={bodyIn}>
+                    <SectionErrorBoundary component="TabScreenContent" screen={route} onReset={search?.close}>
+                      {children}
+                    </SectionErrorBoundary>
+                  </Animated.View>
+                ) : null}
+              </>
+            }
+            {...(virtualList.footer ? { ListFooterComponent: virtualList.footer } : {})}
+            {...(virtualList.empty ? { ListEmptyComponent: virtualList.empty } : {})}
+            style={reconnect.style}
+            onScroll={onScroll}
+            onScrollBeginDrag={handleBeginDrag}
+            scrollEventThrottle={16}
+            scrollEnabled={scrollEnabled}
+            refreshControl={pull.refreshControl}
+            contentInsetAdjustmentBehavior="never"
+            keyboardDismissMode="on-drag"
+            keyboardShouldPersistTaps="handled"
+            initialNumToRender={virtualList.initialNumToRender ?? 12}
+            maxToRenderPerBatch={virtualList.maxToRenderPerBatch ?? 10}
+            windowSize={virtualList.windowSize ?? 7}
+            removeClippedSubviews={Platform.OS === "android"}
+            contentContainerStyle={contentStyle}
+          />
+        ) : (
+          <Animated.ScrollView
+            ref={list}
+            style={reconnect.style}
+            onScroll={onScroll}
+            onScrollBeginDrag={handleBeginDrag}
+            scrollEventThrottle={16}
+            scrollEnabled={scrollEnabled}
+            refreshControl={pull.refreshControl}
+            contentInsetAdjustmentBehavior="never"
+            keyboardDismissMode="on-drag"
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={contentStyle}
+          >
+            {/* The app opening and a workspace switch bring the page in, its title first, then its content (light
+                motion, docs/adr/doug-0147-mobile-stability-first.md, addendum 2026-12-07). */}
+            {headerBlock}
+            {/* The page's own content, guarded: one of its blocks breaking shows a small "Tentar de novo" in place,
+                never the top bar, the tab bar or the other tabs (§0104's addendum). */}
+            <Animated.View style={bodyIn}>
+              <SectionErrorBoundary component="TabScreenContent" screen={route} onReset={search?.close}>
+                {children}
+              </SectionErrorBoundary>
+            </Animated.View>
+          </Animated.ScrollView>
+        )}
       </LivePause>
       {/* Subtle travelling green line + halo on the screen background strictly behind the floating native bar (iOS 26+
           Liquid Glass / web); omitted on Android and iOS < 26 where the native bar is docked/opaque. */}

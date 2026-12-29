@@ -1,4 +1,5 @@
-import { type OrgSummary, useApi, useMe } from "@dougbot/client";
+import type { OrgSummary } from "@dougbot/client";
+import { useApi, useMe } from "@dougbot/client/boot";
 import { simpleModeOf } from "@dougbot/client/lib/chat-look";
 import { useLocaleSync } from "@dougbot/client/lib/locale-sync";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";

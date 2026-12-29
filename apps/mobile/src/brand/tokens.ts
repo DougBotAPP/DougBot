@@ -130,8 +130,21 @@ export const dbTokens = (scheme: DbScheme): DbTokens => (scheme === "dark" ? DB_
  */
 export const DB_RAIO = { r1: 8, r2: 12, r3: 16, r4: 22, r5: 34 } as const;
 
-/** Famílias carregadas pelo expo-font (`src/providers/fonts.ts`): um nome por peso, como o React Native pede. */
-export const DB_FONTES = {
+/** PostScript names (OpenType name ID 6) of the 9 bundled TTFs registered natively in iOS `Info.plist` (`UIAppFonts`). */
+export const DB_FONTES_IOS = {
+  titulo800: "Manrope-ExtraBold",
+  titulo700: "Manrope-Bold",
+  titulo500: "Manrope-Medium",
+  texto400: "Inter-Regular",
+  texto500: "Inter-Medium",
+  texto600: "Inter-SemiBold",
+  texto700: "Inter-Bold",
+  codigo400: "JetBrainsMono-Regular",
+  codigo500: "JetBrainsMono-Medium",
+} as const;
+
+/** File-stem font names resolved natively by Android `ReactFontManager` (`assets/fonts/`) and by `expo-font` on web. */
+export const DB_FONTES_DEFAULT = {
   titulo800: "Manrope_800ExtraBold",
   titulo700: "Manrope_700Bold",
   titulo500: "Manrope_500Medium",
@@ -142,6 +155,15 @@ export const DB_FONTES = {
   codigo400: "JetBrainsMono_400Regular",
   codigo500: "JetBrainsMono_500Medium",
 } as const;
+
+/** Resolves the platform-native font map (iOS uses PostScript names; Android/web/tests keep file stems). */
+export const dbFontesFor = (os: string | undefined) => (os === "ios" ? DB_FONTES_IOS : DB_FONTES_DEFAULT);
+
+/**
+ * Famílias carregadas nativamente no Frame 0 em iOS (`UIAppFonts`) e Android (`assets/fonts/`), e pelo `expo-font`
+ * na web (`src/providers/fonts.web.ts`). Lido via `EXPO_OS` (inlined pelo Metro) para manter este módulo puro nos testes.
+ */
+export const DB_FONTES = dbFontesFor(process.env.EXPO_OS);
 
 /** A família Inter do peso pedido (o React Native não escolhe peso dentro de uma família carregada por arquivo). */
 export function interDoPeso(peso: string | number | undefined): string {

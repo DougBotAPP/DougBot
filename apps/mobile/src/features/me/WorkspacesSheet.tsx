@@ -4,7 +4,7 @@ import type { Href } from "expo-router";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Text as RNText, ScrollView, StyleSheet, View } from "react-native";
-import { CORES_BOTS } from "@/brand/tokens";
+import { CORES_BOTS, DB_FONTES } from "@/brand/tokens";
 import { useOrg } from "@/providers/org";
 import { Count, SheetScreen, Text, useTheme } from "@/ui";
 import { DougLogo } from "@/ui/DougLogo";
@@ -165,7 +165,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  initial: { fontFamily: "Manrope_800ExtraBold", fontSize: 15 },
+  initial: { fontFamily: DB_FONTES.titulo800, fontSize: 15 },
   here: {
     width: 22,
     height: 22,

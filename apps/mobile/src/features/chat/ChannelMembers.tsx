@@ -26,6 +26,7 @@ import type { TFunction } from "i18next";
 import { Fragment, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Alert, StyleSheet, View } from "react-native";
+import { runWithConcurrency } from "@/lib/concurrency";
 import { useOrg } from "@/providers/org";
 import { Button, Card, Count, Icon, Locked, Row, SearchField, Text, useToast, weights } from "@/ui";
 import { router } from "@/ui/navigation";
@@ -441,10 +442,10 @@ function AddChannelMembers({ channelId, channelName }: { channelId: string; chan
   const back = () => sheet.open(<ChannelMembersSheet channelId={channelId} channelName={channelName} />);
   const add = useMutation({
     mutationFn: async () => {
-      for (const key of selected) {
+      await runWithConcurrency([...selected], 6, async (key) => {
         const [kind, id = ""] = key.split(":");
         await api.chat.addMember(orgId, channelId, kind === "agent" ? { agentId: id } : { userId: id });
-      }
+      });
     },
     onSuccess: () => {
       refresh();

@@ -14,7 +14,7 @@ import {
 } from "@dougbot/client/lib/portal";
 import { Image } from "expo-image";
 import { useLocalSearchParams } from "expo-router";
-import { memo, useMemo, useState } from "react";
+import { memo, useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, RefreshControl, Text as RNText, StyleSheet, View } from "react-native";
 import { DB_FONTES } from "@/brand/tokens";
@@ -23,7 +23,8 @@ import { DougLogo } from "@/ui/DougLogo";
 import { GlassCard } from "@/ui/GlassCard";
 import { glassInk } from "@/ui/glass-look";
 import { router } from "@/ui/navigation";
-import { PaneGrid } from "@/ui/PaneGrid";
+import { usePane } from "@/ui/pane";
+import { columnsIn } from "@/ui/pane-layout";
 import { CHROME_MAX_SCALE } from "@/ui/type-scale";
 import { matches } from "../search/logic";
 import { useOrgId, usePullRefresh, useWhen } from "../shared/hooks";
@@ -59,6 +60,30 @@ export function PortalScreen() {
   );
 }
 
+interface ClientCardItem {
+  client: string;
+  status: PortalClientStatus;
+  summary: PortalClientSummary | undefined;
+  next: string | null;
+}
+
+type PortalVirtualItem =
+  | { kind: "clientRow"; key: string; items: ClientCardItem[] }
+  | { kind: "projectsLabel"; key: "projects-label" }
+  | { kind: "lastAnswer"; key: "last-answer"; entry: PortalPipelineEntry }
+  | { kind: "answerRow"; key: string; entries: PortalPipelineEntry[] }
+  | { kind: "scheduledRow"; key: string; entries: { entry: PortalPipelineEntry; when: string | null }[] };
+
+function chunkBy<T>(items: readonly T[], size: number): T[][] {
+  if (items.length === 0) return [];
+  const n = Math.max(1, size);
+  const out: T[][] = [];
+  for (let i = 0; i < items.length; i += n) out.push(items.slice(i, i + n));
+  return out;
+}
+
+const portalVirtualKey = (item: PortalVirtualItem) => item.key;
+
 function Clients() {
   const w = usePortalWords();
   const header = useTabHeader();
@@ -71,51 +96,162 @@ function Clients() {
   const pipeline = usePortalPipeline(orgId, on);
   const pull = usePullRefresh(() => Promise.all([overview.refetch(), pipeline.refetch()]));
   const off = (known && !on) || isPortalOff(overview.error);
-  const clients = overview.data?.clients ?? [];
-  const summaries = new Map(clients.map((c) => [c.client, c]));
+  const clients = useMemo(() => overview.data?.clients ?? [], [overview.data?.clients]);
+  const summaries = useMemo(() => new Map(clients.map((c) => [c.client, c])), [clients]);
   const entries = pipeline.data?.entries;
+  const day = pipeline.data?.day;
   const [view, setView] = useState<View3>("clients");
   // Início's "Alterações" with several clients asking: only them, until "Ver todos".
   const { alteracoes } = useLocalSearchParams<{ alteracoes?: string }>();
   const { changes } = usePortalRights();
   const sheet = useSheet();
-  const edit = changes ? (client: string) => sheet.open(<ClientEditSheet client={client} />) : undefined;
+  const openEdit = useCallback((client: string) => sheet.open(<ClientEditSheet client={client} />), [sheet]);
+  const edit = changes ? openEdit : undefined;
   // A new client or project, from the title's "+" and from the page with none yet.
   const make = changes && overview.data ? () => sheet.open(<NewBoardSheet />) : null;
-  const asking = (client: string) => (summaries.get(client)?.counts.adjusting ?? 0) > 0;
   // A link kept after the changes were answered shows every client, never an empty list.
-  const onlyAsking = alteracoes === "1" && clients.some((c) => asking(c.client));
+  const onlyAsking = useMemo(
+    () => alteracoes === "1" && clients.some((c) => (summaries.get(c.client)?.counts.adjusting ?? 0) > 0),
+    [alteracoes, clients, summaries],
+  );
   // The pipeline knows what is late; until it answers, the overview's counts say the rest.
-  const rows = entries
-    ? pipelineClients(
-        clients.map((c) => c.client),
-        entries,
-      ).map((r) => ({ client: r.client, status: r.status, own: r.entries as PortalPipelineEntry[] }))
-    : sortPortalClients(clients).map((c) => ({ client: c.client, status: summaryStatus(c), own: null }));
+  const rows = useMemo(
+    () =>
+      entries
+        ? pipelineClients(
+            clients.map((c) => c.client),
+            entries,
+          ).map((r) => ({ client: r.client, status: r.status, own: r.entries as PortalPipelineEntry[] }))
+        : sortPortalClients(clients).map((c) => ({ client: c.client, status: summaryStatus(c), own: null })),
+    [clients, entries],
+  );
   // Procurar in place: the clients whose name holds what is typed, and the posts whose title does.
   const [query, setQuery] = useState("");
-  const named = (client: string) => matches(query, summaries.get(client)?.name, client);
-  const shown = (onlyAsking ? rows.filter((r) => asking(r.client)) : rows).filter((r) => named(r.client));
+  const shown = useMemo(() => {
+    const base = onlyAsking ? rows.filter((r) => (summaries.get(r.client)?.counts.adjusting ?? 0) > 0) : rows;
+    if (!query.trim()) return base;
+    return base.filter((r) => matches(query, summaries.get(r.client)?.name, r.client));
+  }, [onlyAsking, rows, summaries, query]);
   const allAnswers = useMemo(() => latestAnswers(entries ?? []), [entries]);
   const allScheduled = useMemo(() => (entries ?? []).filter((e) => e.stage === "scheduled"), [entries]);
-  const told = (e: PortalPipelineEntry) => named(e.client) || matches(query, e.title, e.note);
-  const boards = gestaoBoards(shown, (client) => summaries.get(client));
-  const card = ({ client, status, own }: (typeof shown)[number]) => {
-    const summary = summaries.get(client);
-    const next = own && pipeline.data ? pipelineNextPost(own, pipeline.data.day) : (summary?.next ?? null);
-    return (
-      <ClientCard
-        key={client}
-        client={client}
-        status={status}
-        summary={summary}
-        next={next ? shortWhen(i18n.language, next) : null}
-        onEdit={edit}
-      />
+  const boards = useMemo(() => gestaoBoards(shown, (client) => summaries.get(client)), [shown, summaries]);
+  const answers = useMemo(() => {
+    if (!query.trim()) return allAnswers;
+    return allAnswers.filter(
+      (e) => matches(query, summaries.get(e.client)?.name, e.client) || matches(query, e.title, e.note),
     );
-  };
-  const answers = query.trim() ? allAnswers.filter(told) : allAnswers;
-  const scheduled = query.trim() ? allScheduled.filter(told) : allScheduled;
+  }, [allAnswers, query, summaries]);
+  const scheduled = useMemo(() => {
+    if (!query.trim()) return allScheduled;
+    return allScheduled.filter(
+      (e) => matches(query, summaries.get(e.client)?.name, e.client) || matches(query, e.title, e.note),
+    );
+  }, [allScheduled, query, summaries]);
+
+  const paneRoom = usePane().width - 32;
+  const columns = columnsIn(paneRoom, CLIENT_MIN, 10);
+  const colWidth = columns > 1 ? Math.floor((paneRoom - 10 * (columns - 1)) / columns) : ("100%" as const);
+
+  const ready = !off && known && !overview.isLoading && Boolean(overview.data) && clients.length > 0;
+  const virtualItems = useMemo<PortalVirtualItem[]>(() => {
+    if (!ready) return [];
+    if (view === "answers") {
+      if (!entries || answers.length === 0) return [];
+      return chunkBy(answers, columns).map((chunk) => ({
+        kind: "answerRow" as const,
+        key: `a:${chunk.map((e) => `${e.kind}:${e.id}`).join(",")}`,
+        entries: chunk,
+      }));
+    }
+    if (view === "scheduled") {
+      if (!entries || scheduled.length === 0) return [];
+      return chunkBy(scheduled, columns).map((chunk) => ({
+        kind: "scheduledRow" as const,
+        key: `s:${chunk.map((e) => `${e.kind}:${e.id}`).join(",")}`,
+        entries: chunk.map((e) => ({ entry: e, when: portalWhen(i18n.language, e.postOn) })),
+      }));
+    }
+    const toCard = ({ client, status, own }: (typeof shown)[number]): ClientCardItem => {
+      const summary = summaries.get(client);
+      const next = own && day ? pipelineNextPost(own, day) : (summary?.next ?? null);
+      return { client, status, summary, next: next ? shortWhen(i18n.language, next) : null };
+    };
+    const out: PortalVirtualItem[] = [];
+    for (const chunk of chunkBy(boards.clients.map(toCard), columns)) {
+      out.push({ kind: "clientRow", key: `c:${chunk.map((x) => x.client).join(",")}`, items: chunk });
+    }
+    if (boards.clients.length > 0 && boards.projects.length > 0) {
+      out.push({ kind: "projectsLabel", key: "projects-label" });
+    }
+    for (const chunk of chunkBy(boards.projects.map(toCard), columns)) {
+      out.push({ kind: "clientRow", key: `p:${chunk.map((x) => x.client).join(",")}`, items: chunk });
+    }
+    if (answers[0]) {
+      out.push({ kind: "lastAnswer", key: "last-answer", entry: answers[0] });
+    }
+    return out;
+  }, [ready, view, entries, answers, scheduled, boards, summaries, day, i18n.language, columns]);
+
+  const renderVirtualItem = useCallback(
+    ({ item }: { item: PortalVirtualItem }) => {
+      switch (item.kind) {
+        case "clientRow":
+          return (
+            <View style={styles.vRow}>
+              {item.items.map((x) => (
+                <View key={x.client} style={{ width: colWidth }}>
+                  <ClientCard client={x.client} status={x.status} summary={x.summary} next={x.next} onEdit={edit} />
+                </View>
+              ))}
+            </View>
+          );
+        case "projectsLabel":
+          return (
+            <View style={styles.vLabel}>
+              <GlassLabel inset={16}>{t("lab.portal.projects")}</GlassLabel>
+            </View>
+          );
+        case "lastAnswer":
+          return (
+            <View style={styles.vLastAnswer}>
+              <GlassLabel inset={16}>{t("mobile.vidro.board.portal.lastAnswer")}</GlassLabel>
+              <AnswerCard entry={item.entry} />
+            </View>
+          );
+        case "answerRow":
+          return (
+            <View style={styles.vRow}>
+              {item.entries.map((e) => (
+                <View key={`${e.kind}:${e.id}`} style={{ width: colWidth }}>
+                  <AnswerCard entry={e} />
+                </View>
+              ))}
+            </View>
+          );
+        case "scheduledRow":
+          return (
+            <View style={styles.vRow}>
+              {item.entries.map(({ entry: e, when }) => (
+                <View key={`${e.kind}:${e.id}`} style={{ width: colWidth }}>
+                  <EntryCard entry={e} when={when} />
+                </View>
+              ))}
+            </View>
+          );
+      }
+    },
+    [colWidth, edit, t],
+  );
+
+  const virtualList = useMemo(
+    () => ({
+      data: virtualItems,
+      keyExtractor: portalVirtualKey,
+      renderItem: renderVirtualItem,
+    }),
+    [virtualItems, renderVirtualItem],
+  );
+
   if (turnedOff)
     return (
       <TabScreen title={w.title} noSearch>
@@ -123,7 +259,6 @@ function Clients() {
       </TabScreen>
     );
   if (off) return <PortalSoon title={w.title} />;
-  const ready = !off && known && !overview.isLoading && Boolean(overview.data) && clients.length > 0;
   const chips = (
     <GlassChips
       value={view}
@@ -148,6 +283,7 @@ function Clients() {
       refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} tintColor={PULL_TINT} />}
       pullMark={<PullOrbit refreshing={pull.refreshing} />}
       below={ready ? chips : null}
+      virtualList={virtualList}
     >
       <View style={styles.in}>
         {!known || overview.isLoading ? (
@@ -173,13 +309,7 @@ function Clients() {
               <RetryLine onRetry={() => void pipeline.refetch()} />
             ) : answers.length === 0 ? (
               <EmptyLine text={t("mobile.vidro.board.portal.noAnswers")} />
-            ) : (
-              <PaneGrid min={CLIENT_MIN} gap={10} inset={16}>
-                {answers.map((e) => (
-                  <AnswerCard key={`${e.kind}:${e.id}`} entry={e} />
-                ))}
-              </PaneGrid>
-            )}
+            ) : null}
           </>
         ) : view === "scheduled" ? (
           <>
@@ -190,13 +320,7 @@ function Clients() {
               <RetryLine onRetry={() => void pipeline.refetch()} />
             ) : scheduled.length === 0 ? (
               <EmptyLine text={t("mobile.vidro.board.portal.noScheduled")} />
-            ) : (
-              <PaneGrid min={CLIENT_MIN} gap={10} inset={16}>
-                {scheduled.map((e) => (
-                  <EntryCard key={`${e.kind}:${e.id}`} entry={e} when={portalWhen(i18n.language, e.postOn)} />
-                ))}
-              </PaneGrid>
-            )}
+            ) : null}
           </>
         ) : (
           <>
@@ -214,21 +338,6 @@ function Clients() {
             ) : null}
             {shown.length === 0 && query.trim() ? (
               <EmptyLine text={t("mobile.find.nothing", { q: query.trim() })} />
-            ) : null}
-            <PaneGrid min={CLIENT_MIN} gap={10} inset={16}>
-              {boards.clients.map(card)}
-            </PaneGrid>
-            {boards.clients.length > 0 && boards.projects.length > 0 ? (
-              <GlassLabel inset={16}>{t("lab.portal.projects")}</GlassLabel>
-            ) : null}
-            <PaneGrid min={CLIENT_MIN} gap={10} inset={16}>
-              {boards.projects.map(card)}
-            </PaneGrid>
-            {answers[0] ? (
-              <View>
-                <GlassLabel inset={16}>{t("mobile.vidro.board.portal.lastAnswer")}</GlassLabel>
-                <AnswerCard entry={answers[0]} />
-              </View>
             ) : null}
           </>
         )}
@@ -457,6 +566,9 @@ const CLIENT_MIN = 330;
 
 const styles = StyleSheet.create({
   in: { paddingHorizontal: 16, gap: 10 },
+  vRow: { flexDirection: "row", gap: 10, paddingHorizontal: 16, marginTop: 10 },
+  vLabel: { paddingHorizontal: 16, marginTop: 10 },
+  vLastAnswer: { paddingHorizontal: 16, marginTop: 10 },
   seeAll: { alignSelf: "flex-start", paddingHorizontal: 6, paddingBottom: 2 },
   seeAllWords: { fontFamily: DB_FONTES.texto600, fontSize: 13 },
   empty: { fontFamily: DB_FONTES.texto400, fontSize: 14, textAlign: "center", paddingVertical: 32 },

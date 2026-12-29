@@ -1,4 +1,4 @@
-import { readSnapshot, type SavedSnapshot, type SnapshotStorage } from "@dougbot/client";
+import { readSnapshot, type SavedSnapshot, type SnapshotStorage } from "@dougbot/client/boot";
 import { File, Paths } from "expo-file-system";
 import { perServer } from "./server";
 

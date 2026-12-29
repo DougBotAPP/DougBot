@@ -36,10 +36,13 @@ class AndroidStageView(context: Context, appContext: AppContext) : ExpoView(cont
   private val bottomRightPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { isDither = true }
   private val blitPaint = Paint(Paint.FILTER_BITMAP_FLAG)
   private val dstRect = Rect()
+  private val stopColors = IntArray(OFFSETS.size)
+  private val shaderMatrix = Matrix()
   private var stageBitmap: Bitmap? = null
   private var stageCanvas: Canvas? = null
   private var hasTopLeft = false
   private var hasBottomRight = false
+  private var dirty = false
 
   init {
     setWillNotDraw(false)
@@ -51,51 +54,75 @@ class AndroidStageView(context: Context, appContext: AppContext) : ExpoView(cont
     val next = parse(value) ?: Color.BLACK
     if (next == baseInt) return
     baseInt = next
-    rebuild()
+    dirty = true
   }
 
   fun setTopLeftColor(value: String) {
-    topLeftColor = parse(value) ?: Color.TRANSPARENT
-    rebuild()
+    val next = parse(value) ?: Color.TRANSPARENT
+    if (next == topLeftColor) return
+    topLeftColor = next
+    dirty = true
   }
 
   fun setTopLeftAlpha(value: Double) {
-    topLeftAlpha = unit(value)
-    rebuild()
+    val next = unit(value)
+    if (next == topLeftAlpha) return
+    topLeftAlpha = next
+    dirty = true
   }
 
   fun setTopLeftRx(value: Double) {
-    topLeftRx = positive(value)
-    rebuild()
+    val next = positive(value)
+    if (next == topLeftRx) return
+    topLeftRx = next
+    dirty = true
   }
 
   fun setTopLeftRy(value: Double) {
-    topLeftRy = positive(value)
-    rebuild()
+    val next = positive(value)
+    if (next == topLeftRy) return
+    topLeftRy = next
+    dirty = true
   }
 
   fun setBottomRightColor(value: String) {
-    bottomRightColor = parse(value) ?: Color.TRANSPARENT
-    rebuild()
+    val next = parse(value) ?: Color.TRANSPARENT
+    if (next == bottomRightColor) return
+    bottomRightColor = next
+    dirty = true
   }
 
   fun setBottomRightAlpha(value: Double) {
-    bottomRightAlpha = unit(value)
-    rebuild()
+    val next = unit(value)
+    if (next == bottomRightAlpha) return
+    bottomRightAlpha = next
+    dirty = true
   }
 
   fun setBottomRightRx(value: Double) {
-    bottomRightRx = positive(value)
-    rebuild()
+    val next = positive(value)
+    if (next == bottomRightRx) return
+    bottomRightRx = next
+    dirty = true
   }
 
   fun setBottomRightRy(value: Double) {
-    bottomRightRy = positive(value)
+    val next = positive(value)
+    if (next == bottomRightRy) return
+    bottomRightRy = next
+    dirty = true
+  }
+
+  /** Coalesces every prop update in a batch into a single bitmap rebuild (called from `OnViewDidUpdateProps`). */
+  fun flush() {
+    if (!dirty) return
+    dirty = false
     rebuild()
   }
 
   override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
     super.onSizeChanged(w, h, oldw, oldh)
+    dirty = false
     rebuild()
   }
 
@@ -188,18 +215,18 @@ class AndroidStageView(context: Context, appContext: AppContext) : ExpoView(cont
     val r = Color.red(color)
     val g = Color.green(color)
     val b = Color.blue(color)
-    val colors = IntArray(OFFSETS.size) { i ->
+    for (i in OFFSETS.indices) {
       val offset = OFFSETS[i]
       val inv = 1f - offset
       val falloff = inv * inv * (3f - 2f * inv)
       val alpha = if (offset >= 1f) 0f else peak * falloff
-      Color.argb(Math.round(alpha * 255f).coerceIn(0, 255), r, g, b)
+      stopColors[i] = Color.argb(Math.round(alpha * 255f).coerceIn(0, 255), r, g, b)
     }
-    val shader = RadialGradient(0f, 0f, 1f, colors, OFFSETS, Shader.TileMode.CLAMP)
-    val matrix = Matrix()
-    matrix.setScale(rx, ry)
-    matrix.postTranslate(cx, cy)
-    shader.setLocalMatrix(matrix)
+    val shader = RadialGradient(0f, 0f, 1f, stopColors, OFFSETS, Shader.TileMode.CLAMP)
+    shaderMatrix.reset()
+    shaderMatrix.setScale(rx, ry)
+    shaderMatrix.postTranslate(cx, cy)
+    shader.setLocalMatrix(shaderMatrix)
     paint.shader = shader
     return true
   }

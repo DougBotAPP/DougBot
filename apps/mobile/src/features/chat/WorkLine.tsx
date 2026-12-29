@@ -25,14 +25,14 @@ import { can } from "@dougbot/client/lib/permissions";
 import { calmChat } from "@dougbot/client/lib/simple-mode";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useLocalSearchParams } from "expo-router";
-import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
+import { createContext, type ReactNode, useContext, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, type StyleProp, StyleSheet, View, type ViewStyle } from "react-native";
 import { useOrg, useOrgMaybe } from "@/providers/org";
 import { haptics, Icon, LineIcon, PixelOrbit, Text, useToast } from "@/ui";
 import { router } from "@/ui/navigation";
 import { chatHref } from "../links/logic";
-import { useColors, useDirectory, useMeId, useOrgId } from "../shared/hooks";
+import { useColors, useDirectory, useMeId, useNow, useOrgId } from "../shared/hooks";
 import { tapHaptic, useSurface } from "../shared/parts";
 import { ApprovalInline } from "./cards";
 import { RowPartContext, useCardTop } from "./look";
@@ -45,17 +45,6 @@ export const JumpToMessageContext = createContext<((messageId: string) => boolea
 /** Loaded message IDs in the open conversation, so anchor cards never duplicate approvals already in the chat. */
 export const SeenMessagesContext = createContext<ReadonlySet<string> | undefined>(undefined);
 
-/** Redraws a live work's minutes every half minute. */
-function useNow(live: boolean) {
-  const [now, setNow] = useState(() => new Date());
-  useEffect(() => {
-    if (!live) return;
-    const id = setInterval(() => setNow(new Date()), 30_000);
-    return () => clearInterval(id);
-  }, [live]);
-  return now;
-}
-
 /** Shared hooks and actions for a long work on mobile. */
 function useWorkActions(work: WorkView, inUpdatesThread = false) {
   const { t, i18n } = useTranslation();
@@ -66,7 +55,8 @@ function useWorkActions(work: WorkView, inUpdatesThread = false) {
   const qc = useQueryClient();
   const toast = useToast();
   const live = work.status === "live" || work.status === "queued";
-  const now = useNow(live);
+  const nowMs = useNow(30_000, live);
+  const now = useMemo(() => new Date(nowMs), [nowMs]);
   const agent = dir.agentById.get(work.agentId);
   const org = useOrgMaybe()?.org;
   const stop = useMutation({

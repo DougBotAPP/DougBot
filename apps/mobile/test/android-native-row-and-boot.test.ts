@@ -56,7 +56,7 @@ describe("Build 44 native boot, font bundling, disk avatar cache, and zero-alloc
     expect(view).toContain("timePaint.typeface = if (unread) fontMonoMedium else fontMono");
   });
 
-  test("app.config.ts bundles all 9 DB_FONTES TTF files via expo-font and fonts.ts resolves synchronously on Android", () => {
+  test("app.config.ts bundles all 9 DB_FONTES TTF files via expo-font and native fonts.ts resolves synchronously on Frame 0", () => {
     const config = read("app.config.ts");
     expect(config).toContain('["expo-font", { fonts: NATIVE_FONTS }]');
     for (const file of [
@@ -74,9 +74,25 @@ describe("Build 44 native boot, font bundling, disk avatar cache, and zero-alloc
     }
     expect(config).not.toContain("./${path.relative");
 
+    // Native (iOS & Android): Frame-0 synchronous return true with zero .ttf / @expo-google-fonts imports.
     const fonts = read("src/providers/fonts.ts");
-    expect(fonts).toContain('Platform.OS === "android" ? NO_FONTS : FONT_MAP');
-    expect(fonts).toContain('Platform.OS === "android" ? true : loaded || Boolean(error)');
+    expect(fonts).toContain("return true;");
+    expect(fonts).not.toContain("@expo-google-fonts/");
+    expect(fonts).not.toContain("useFonts");
+
+    // Web keeps JS font loading via fonts.web.ts.
+    const fontsWeb = read("src/providers/fonts.web.ts");
+    expect(fontsWeb).toContain("useFonts(FONT_MAP)");
+    expect(fontsWeb).toContain("@expo-google-fonts/manrope/800ExtraBold");
+    expect(fontsWeb).toContain("@expo-google-fonts/inter/400Regular");
+    expect(fontsWeb).toContain("@expo-google-fonts/jetbrains-mono/400Regular");
+
+    // Tokens select PostScript names on iOS and keep exact file stems on Android/web/tests.
+    const tokens = read("src/brand/tokens.ts");
+    expect(tokens).toContain("DB_FONTES_IOS");
+    expect(tokens).toContain("Manrope-ExtraBold");
+    expect(tokens).toContain("Inter-Regular");
+    expect(tokens).toContain("JetBrainsMono-Regular");
   });
 
   test("cold start hydrates snapshot & org synchronously, preserves session queries, and defers idle work past 5s window", () => {

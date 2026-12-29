@@ -321,11 +321,41 @@ export const BoardCard = memo(function BoardCard({
   issue: i,
   live,
   project = true,
+  mentions: mentionsProp,
+  unread: unreadProp,
 }: {
   issue: Issue;
   live: boolean;
   /** Its project among the facts. A project's own board leaves it out. */
   project?: boolean;
+  /** Hoisted unread counts from `useUnreadTasks` so cards don't each subscribe and scan the list. */
+  mentions?: number;
+  unread?: number;
+}) {
+  if (mentionsProp !== undefined && unreadProp !== undefined) {
+    return <BoardCardBody issue={i} live={live} project={project} mentions={mentionsProp} unread={unreadProp} />;
+  }
+  return <BoardCardStandalone issue={i} live={live} project={project} />;
+});
+
+function BoardCardStandalone({ issue, live, project }: { issue: Issue; live: boolean; project: boolean }) {
+  // Mentions of me not read in its conversation (ADR 0145), red as on the web's card.
+  const { mentions, unread } = useTaskUnread(useOrgId(), issue.id);
+  return <BoardCardBody issue={issue} live={live} project={project} mentions={mentions} unread={unread} />;
+}
+
+function BoardCardBody({
+  issue: i,
+  live,
+  project,
+  mentions,
+  unread,
+}: {
+  issue: Issue;
+  live: boolean;
+  project: boolean;
+  mentions: number;
+  unread: number;
 }) {
   const { t } = useTranslation();
   const dir = useDirectory();
@@ -335,8 +365,6 @@ export const BoardCard = memo(function BoardCard({
   const { state, words } = useCardState(i);
   const agent = dir.agentById.get(taskAgentId(i) ?? "");
   const [who, ...others] = i.assignees;
-  // Mentions of me not read in its conversation (ADR 0145), red as on the web's card.
-  const { mentions, unread } = useTaskUnread(useOrgId(), i.id);
   return (
     <Pressable
       onPress={() => router.push(`/issues/${i.number}`)}
@@ -383,7 +411,7 @@ export const BoardCard = memo(function BoardCard({
       ) : null}
     </Pressable>
   );
-});
+}
 
 /** A project's color as one flat tone, as the web's dot: the middle of the five its dither is drawn in. */
 export const projectTone = (color: string) => bodyTones(color)[2];

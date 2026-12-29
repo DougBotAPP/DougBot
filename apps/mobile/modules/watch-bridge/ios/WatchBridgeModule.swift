@@ -64,12 +64,12 @@ public class WatchBridgeModule: Module {
     return kept.isEmpty ? nil : String(kept.prefix(64))
   }
 
-  private static var facesFolder: URL? {
+  private static let facesFolder: URL? = {
     guard let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first else { return nil }
     let folder = caches.appendingPathComponent("watch-faces", isDirectory: true)
     try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     return folder
-  }
+  }()
 
   public func definition() -> ModuleDefinition {
     Name("WatchBridge")
@@ -119,7 +119,7 @@ public class WatchBridgeModule: Module {
 
     /// An agent's face (a PNG in base64) as a file the watch keeps; a face still on its way for the same agent is
     /// dropped first, so only the latest one arrives.
-    Function("transferFace") { (agentId: String, pngBase64: String) -> Bool in
+    AsyncFunction("transferFace") { (agentId: String, pngBase64: String) -> Bool in
       guard Self.activated, let id = Self.safeId(agentId) else { return false }
       let session = WCSession.default
       guard session.isPaired, session.isWatchAppInstalled else { return false }

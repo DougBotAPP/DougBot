@@ -1,6 +1,7 @@
 import { getRandomValues } from "expo-crypto";
 import { useSyncExternalStore } from "react";
 import { readValueSync, STORED, writeValue } from "@/lib/storage";
+import { nativeDerivePbkdf2 } from "./pbkdf2";
 import { createAppLockStore } from "./store-core";
 import type { AppLockSettings } from "./types";
 
@@ -12,6 +13,7 @@ export const appLockStore = createAppLockStore({
   readPinRaw: () => readValueSync(STORED.appLockPin),
   writePinRaw: (value) => writeValue(STORED.appLockPin, value),
   randomBytes: (size) => getRandomValues(new Uint8Array(size)),
+  deriveKey: nativeDerivePbkdf2,
 });
 
 export function useAppLockSettings(): AppLockSettings {

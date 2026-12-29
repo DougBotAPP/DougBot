@@ -13,7 +13,7 @@ interface WatchBridgeModule {
   /** The whole state as JSON (`WatchSyncPayload`); false: no watch with the app to send it to. */
   syncContext(json: string): boolean;
   /** An agent's face, a PNG in base64. */
-  transferFace(agentId: string, pngBase64: string): boolean;
+  transferFace(agentId: string, pngBase64: string): Promise<boolean>;
   addListener(event: "onWatchMessage", listener: (message: Record<string, unknown>) => void): EventSubscription;
   addListener(event: "onReachabilityChange", listener: (e: { reachable: boolean }) => void): EventSubscription;
 }
@@ -43,11 +43,16 @@ export const watchBridge = {
       return false;
     }
   },
-  transferFace(agentId: string, pngBase64: string): boolean {
+  transferFace(agentId: string, pngBase64: string): Promise<boolean> {
     try {
-      return native?.transferFace(agentId, pngBase64) === true;
+      return (
+        native?.transferFace(agentId, pngBase64).then(
+          (ok) => ok === true,
+          () => false,
+        ) ?? Promise.resolve(false)
+      );
     } catch {
-      return false;
+      return Promise.resolve(false);
     }
   },
   onMessage: (listener: (message: Record<string, unknown>) => void) =>

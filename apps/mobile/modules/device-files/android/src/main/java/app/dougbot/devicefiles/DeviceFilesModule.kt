@@ -17,6 +17,7 @@ import expo.modules.kotlin.Promise
 import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
+import java.io.BufferedOutputStream
 import java.io.File
 import java.io.IOException
 
@@ -32,13 +33,62 @@ class DeviceFilesModule : Module() {
   private fun fileOf(uri: String): File =
     File(requireNotNull(Uri.parse(uri).path) { "not a file" })
 
-  private fun <T> withPdf(uri: String, use: (PdfRenderer) -> T): T =
-    ParcelFileDescriptor.open(fileOf(uri), ParcelFileDescriptor.MODE_READ_ONLY).use { descriptor ->
-      PdfRenderer(descriptor).use(use)
+  private class CachedPdf(
+    val uri: String,
+    val mtime: Long,
+    val descriptor: ParcelFileDescriptor,
+    val renderer: PdfRenderer,
+  )
+
+  private val pdfLock = Any()
+  private var cachedPdf: CachedPdf? = null
+
+  private fun closeCachedPdfLocked() {
+    val current = cachedPdf ?: return
+    cachedPdf = null
+    try {
+      current.renderer.close()
+    } catch (_: Exception) {
     }
+    try {
+      current.descriptor.close()
+    } catch (_: Exception) {
+    }
+  }
+
+  private fun <T> withPdf(uri: String, use: (PdfRenderer) -> T): T {
+    val file = fileOf(uri)
+    val mtime = file.lastModified()
+    synchronized(pdfLock) {
+      val current = cachedPdf
+      val entry =
+        if (current != null && current.uri == uri && current.mtime == mtime) {
+          current
+        } else {
+          closeCachedPdfLocked()
+          val descriptor = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+          val renderer =
+            try {
+              PdfRenderer(descriptor)
+            } catch (e: Exception) {
+              try {
+                descriptor.close()
+              } catch (_: Exception) {
+              }
+              throw e
+            }
+          CachedPdf(uri, mtime, descriptor, renderer).also { cachedPdf = it }
+        }
+      return use(entry.renderer)
+    }
+  }
 
   override fun definition() = ModuleDefinition {
     Name("DeviceFiles")
+
+    OnDestroy {
+      synchronized(pdfLock) { closeCachedPdfLocked() }
+    }
 
     AsyncFunction("printLines") { uri: String, promise: Promise ->
       val source = Uri.parse(uri)
@@ -112,7 +162,9 @@ class DeviceFilesModule : Module() {
               bitmap.eraseColor(Color.WHITE)
               page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
               val part = File(source.parentFile, "${picture.name}.${System.nanoTime()}.part")
-              part.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 92, it) }
+              BufferedOutputStream(part.outputStream(), 32768).use {
+                bitmap.compress(Bitmap.CompressFormat.JPEG, 92, it)
+              }
               if (!part.renameTo(picture)) throw IOException("The page was not kept")
             } finally {
               bitmap.recycle()

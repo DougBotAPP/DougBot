@@ -57,6 +57,7 @@ struct WatchRootView: View {
       LiveCallView()
         .overlay(alignment: .top) { WatchErrorPill() }
         .environmentObject(store)
+        .environmentObject(store.audioMeter)
         .tint(WatchTheme.clear)
     }
     .onAppear {
@@ -118,7 +119,7 @@ struct WatchRootView: View {
         tab = .operations
       }
     case .agent(let id):
-      if store.callState == .idle, store.agents.contains(where: { $0.id == id }) {
+      if store.callState == .idle, store.agentsById[id] != nil {
         tab = .voice
         sheet = .agent(agentId: id)
       }

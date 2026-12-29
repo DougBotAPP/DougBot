@@ -22,6 +22,10 @@ class AndroidStageModule : Module() {
       Prop("bottomRightAlpha") { view: AndroidStageView, value: Double -> view.setBottomRightAlpha(value) }
       Prop("bottomRightRx") { view: AndroidStageView, value: Double -> view.setBottomRightRx(value) }
       Prop("bottomRightRy") { view: AndroidStageView, value: Double -> view.setBottomRightRy(value) }
+
+      OnViewDidUpdateProps { view: AndroidStageView ->
+        view.flush()
+      }
     }
   }
 }

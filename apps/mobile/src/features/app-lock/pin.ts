@@ -48,8 +48,42 @@ export function constantTimeEqual(a: Uint8Array, b: Uint8Array): boolean {
   return diff === 0;
 }
 
+/** Optional async native PBKDF2-HMAC-SHA256 deriver; returning null or throwing falls back to `@noble/hashes`. */
+export type Pbkdf2DeriveFn = (
+  password: string,
+  salt: Uint8Array,
+  iterations: number,
+  keyBytes: number,
+) => Promise<Uint8Array | null>;
+
+function pinPassword(pin: string): string {
+  return `${PIN_DOMAIN}${pin}`;
+}
+
 function pinInput(pin: string): Uint8Array {
-  return new TextEncoder().encode(`${PIN_DOMAIN}${pin}`);
+  return new TextEncoder().encode(pinPassword(pin));
+}
+
+async function derivePinKeyAsync(
+  pin: string,
+  salt: Uint8Array,
+  iterations: number,
+  keyBytes: number,
+  deriveKey?: Pbkdf2DeriveFn,
+): Promise<Uint8Array> {
+  if (deriveKey) {
+    try {
+      const native = await deriveKey(pinPassword(pin), salt, iterations, keyBytes);
+      if (native && native.length === keyBytes) return native;
+    } catch {
+      // Fall back to pure-JS `@noble/hashes` (e.g. Android < API 26 or unlinked native module).
+    }
+  }
+  return pbkdf2Async(sha256, pinInput(pin), salt, {
+    c: iterations,
+    dkLen: keyBytes,
+    asyncTick: 8,
+  });
 }
 
 /** Synchronous PBKDF2-HMAC-SHA256 PIN hashing with injected random source (deterministic in tests). */
@@ -71,19 +105,16 @@ export function hashPinWith(
   };
 }
 
-/** Non-blocking PBKDF2-HMAC-SHA256 PIN hashing yielding every 8 ms so animations stay smooth on mobile. */
+/** Non-blocking PBKDF2-HMAC-SHA256 PIN hashing using native crypto when available, else yielding `@noble/hashes`. */
 export async function hashPinAsyncWith(
   randomBytes: (size: number) => Uint8Array,
   pin: string,
   iterations = PIN_PBKDF2_ITERATIONS,
+  deriveKey?: Pbkdf2DeriveFn,
 ): Promise<StoredPinRecord> {
   if (!isValidPin(pin)) throw new Error("invalid_pin");
   const salt = randomBytes(PIN_SALT_BYTES);
-  const derived = await pbkdf2Async(sha256, pinInput(pin), salt, {
-    c: iterations,
-    dkLen: PIN_KEY_BYTES,
-    asyncTick: 8,
-  });
+  const derived = await derivePinKeyAsync(pin, salt, iterations, PIN_KEY_BYTES, deriveKey);
   return {
     v: 1,
     salt: toHex(salt),
@@ -103,16 +134,16 @@ export function verifyPinHash(record: StoredPinRecord, pin: string): boolean {
   return constantTimeEqual(derived, expected);
 }
 
-export async function verifyPinHashAsync(record: StoredPinRecord, pin: string): Promise<boolean> {
+export async function verifyPinHashAsync(
+  record: StoredPinRecord,
+  pin: string,
+  deriveKey?: Pbkdf2DeriveFn,
+): Promise<boolean> {
   if (!isValidPin(pin)) return false;
   const salt = fromHex(record.salt);
   const expected = fromHex(record.hash);
   if (!salt || !expected || record.iterations < 1) return false;
-  const derived = await pbkdf2Async(sha256, pinInput(pin), salt, {
-    c: record.iterations,
-    dkLen: expected.length,
-    asyncTick: 8,
-  });
+  const derived = await derivePinKeyAsync(pin, salt, record.iterations, expected.length, deriveKey);
   return constantTimeEqual(derived, expected);
 }
 

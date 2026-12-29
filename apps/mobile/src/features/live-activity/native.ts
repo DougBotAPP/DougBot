@@ -29,7 +29,7 @@ interface LiveActivityModule {
   /** `dismissAt` in ms since 1970; 0: at once. */
   end(id: string, state: LiveActivityState | null, dismissAt: number): Promise<void>;
   list(): LiveActivityRow[];
-  saveFace(file: string, png: string): boolean;
+  saveFace(file: string, png: string): Promise<boolean>;
   /** Presses of the activity's buttons the app hasn't taken yet (JSON). */
   takePresses(): string;
   pressDone(id: string, ok: boolean): void;
@@ -64,7 +64,11 @@ export const liveActivities = {
   end: (id: string, state: LiveActivityState | null, dismissAt: number) =>
     native?.end(id, state, dismissAt).catch(() => {}) ?? Promise.resolve(),
   list: (): LiveActivityRow[] => quietly(() => native?.list() ?? [], []),
-  saveFace: (file: string, png: string) => quietly(() => native?.saveFace(file, png) ?? false, false),
+  saveFace: (file: string, png: string): Promise<boolean> =>
+    native?.saveFace(file, png).then(
+      (ok) => ok === true,
+      () => false,
+    ) ?? Promise.resolve(false),
   takePresses: () => quietly(() => native?.takePresses() ?? "[]", "[]"),
   pressDone: (id: string, ok: boolean) => quietly(() => native?.pressDone(id, ok), undefined),
   holdBackground: () => quietly(() => native?.holdBackground(), undefined),

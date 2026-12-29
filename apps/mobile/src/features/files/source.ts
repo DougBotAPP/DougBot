@@ -8,6 +8,7 @@ import i18n from "i18next";
 import { useMemo, useState } from "react";
 import { Platform } from "react-native";
 import { appHeaders, lastCookie, readCookie } from "@/lib/auth";
+import { pipelineOrdered } from "@/lib/concurrency";
 import { serverUrl } from "@/lib/server";
 import { router } from "@/ui/navigation";
 import { resolveDownloadUrl, type ShareSource, safeFileName, shareSource } from "./logic";
@@ -237,16 +238,20 @@ export async function saveKitToPhone(
     denied = !perm.granted;
   }
   let done = 0;
-  for (const f of denied ? [] : pictures) {
-    try {
-      const uri = await kitCopy(api, orgId, f);
-      // One at a time, in order: each new photo lands after the one before.
-      await MediaLibrary.Asset.create(uri);
-      gallery++;
-    } catch {
-      failed++;
-    }
-    onStep(++done);
+  if (!denied && pictures.length > 0) {
+    // Download up to 6 kit items concurrently while committing MediaLibrary.Asset.create strictly in delivery order
+    // (0, 1, 2, ...) so gallery photos always land in sequence.
+    const result = await pipelineOrdered(
+      pictures,
+      6,
+      (f) => kitCopy(api, orgId, f),
+      async (uri) => {
+        await MediaLibrary.Asset.create(uri);
+      },
+      () => onStep(++done),
+    );
+    gallery = result.succeeded;
+    failed = result.failed;
   }
   return { gallery, rest: denied ? files.slice() : rest, failed, denied };
 }
