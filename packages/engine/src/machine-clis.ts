@@ -8,7 +8,7 @@ import {
   type InstallableCli,
   isInstallableCli,
   parseExecutors,
-} from "@dougbot/adapters";
+} from "@dougbot/adapters/machine-protocol";
 import type { Database } from "@dougbot/db";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
@@ -23,8 +23,10 @@ type Deps = AccessDeps & { hub: Pick<MachineCaller, "call" | "status"> };
 
 /** The computer, refused where nobody installs from here: the workspace's own (ours installs by itself) and old apps. */
 async function installable(db: Database, actorId: string, orgId: string, machineId: string): Promise<MachineRow> {
-  await requirePermission(db, actorId, orgId, "read");
-  const machine = await getMachine(db, orgId, machineId);
+  const [, machine] = await Promise.all([
+    requirePermission(db, actorId, orgId, "read"),
+    getMachine(db, orgId, machineId),
+  ]);
   if (!machine) throw new NotFoundError("Computer not found", "machine.not_found");
   if (machine.kind === "managed") {
     throw new ForbiddenError(
@@ -145,30 +147,34 @@ export async function askMachineCliInstall(
   machineId: string,
   tool: InstallableCli,
 ): Promise<{ ownerId: string }> {
-  await requirePermission(deps.db, actorId, orgId, "read");
-  const machine = await getMachine(deps.db, orgId, machineId);
+  const [, machine] = await Promise.all([
+    requirePermission(deps.db, actorId, orgId, "read"),
+    getMachine(deps.db, orgId, machineId),
+  ]);
   if (!machine) throw new NotFoundError("Computer not found", "machine.not_found");
   const ownerId = machine.pairedByUserId;
   if (machine.kind === "managed" || !ownerId) {
     throw new ForbiddenError("This computer's programs stay as they are", "machine.managed_access");
   }
   if (ownerId === actorId) throw new ConflictError("It's your computer: install it yourself", "machine.ask_self");
-  await notify(deps, {
-    orgId,
-    userIds: [ownerId],
-    kind: "device.cli_request",
-    groupKey: cliRequestKey(machine.id, tool),
-    waiting: true,
-    actor: { type: "user", id: actorId },
-    source: { machineId: machine.id, label: machine.name },
-    latest: { reason: tool },
-  });
-  await recordAudit(deps.db, {
-    orgId,
-    ...actingFor(actorId),
-    action: "machine.cli_ask",
-    target: { type: "machine", id: machine.id },
-    details: { tool },
-  });
+  await Promise.all([
+    notify(deps, {
+      orgId,
+      userIds: [ownerId],
+      kind: "device.cli_request",
+      groupKey: cliRequestKey(machine.id, tool),
+      waiting: true,
+      actor: { type: "user", id: actorId },
+      source: { machineId: machine.id, label: machine.name },
+      latest: { reason: tool },
+    }),
+    recordAudit(deps.db, {
+      orgId,
+      ...actingFor(actorId),
+      action: "machine.cli_ask",
+      target: { type: "machine", id: machine.id },
+      details: { tool },
+    }),
+  ]);
   return { ownerId };
 }

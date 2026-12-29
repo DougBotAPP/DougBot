@@ -5,7 +5,7 @@
 // The scripted answer is deliberately uninformative. Catalog size includes the MCP listing even if a CLI
 // defers tools. Prefix reuse varies by provider. Neither size estimates nor local timers measure billing.
 // Score what reaches the first request. Timing includes local dispatch but no inference or network to a model.
-import { MACHINE_PROTOCOL_VERSION } from "@dougbot/adapters";
+import { MACHINE_PROTOCOL_VERSION } from "@dougbot/adapters/machine-protocol";
 import { eq, schema } from "@dougbot/db";
 import { statementsDuring } from "@dougbot/db/testing";
 import { laidOut } from "@dougbot/providers";

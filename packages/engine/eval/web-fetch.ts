@@ -318,15 +318,18 @@ async function runCase(c: Case, side: Side, tool: ToolDefinition, model: string)
       answer = step.text;
       break;
     }
-    const results: Array<{ id: string; name: string; content: string }> = [];
-    for (const call of step.calls) {
+    const results = await Promise.all(
+      step.calls.map(async (call) => {
+        const result = await tool.execute(call.args, ctx);
+        return { call, result };
+      }),
+    );
+    for (const { call, result } of results) {
       calls.push(call.args);
-      const result = await tool.execute(call.args, ctx);
       resultChars += result.content.length;
       if (fold(result.content).includes(fold(c.fact))) grounded = true;
-      results.push({ id: call.id, name: call.name, content: result.content });
     }
-    chat.give(results);
+    chat.give(results.map(({ call, result }) => ({ id: call.id, name: call.name, content: result.content })));
   }
   const final = /ANSWER:\s*(.+)/i.exec(answer)?.[1] ?? answer;
   const correct = !/NOT FOUND/i.test(final) && c.accept.some((re) => re.test(final));
@@ -600,7 +603,7 @@ async function main() {
   };
   const cli = arg("cli") as Cli | undefined;
   if (cli && !(cli in CLIS)) throw new Error(`--cli is one of ${Object.keys(CLIS).join(", ")}`);
-  const parallel = Number(arg("parallel") ?? (cli ? 3 : 1));
+  const parallel = Number(arg("parallel") ?? 3);
   const tools = {} as Record<Side, ToolDefinition>;
   for (const side of ["before", "after"] as const) {
     const found = (await sources[side].tools(ctx)).find((t) => t.name === "web_fetch");
@@ -609,12 +612,19 @@ async function main() {
   }
 
   // Where each fact sits today, read once with the new tool's whole-page lines.
+  const preflight = await Promise.all(
+    CASES.filter((c) => !only || only.includes(c.id)).map(async (c) => {
+      const [whole, first] = await Promise.all([
+        tools.after.execute({ url: c.url, find: c.fact }, ctx),
+        tools.before.execute({ url: c.url }, ctx),
+      ]);
+      const inOld = first.content.replace(/\s+/g, " ").includes(c.fact.replace(/\s+/g, " "));
+      const found = !whole.isError && !/^Page: .*\nNothing on this page says/.test(whole.content);
+      return { c, inOld, found };
+    }),
+  );
   const cases: Array<Case & { deep: boolean }> = [];
-  for (const c of CASES.filter((c) => !only || only.includes(c.id))) {
-    const whole = await tools.after.execute({ url: c.url, find: c.fact }, ctx);
-    const first = await tools.before.execute({ url: c.url }, ctx);
-    const inOld = first.content.replace(/\s+/g, " ").includes(c.fact.replace(/\s+/g, " "));
-    const found = !whole.isError && !/^Page: .*\nNothing on this page says/.test(whole.content);
+  for (const { c, inOld, found } of preflight) {
     if (!found) {
       console.log(`SKIP ${c.id}: its fact is no longer on ${c.url}`);
       continue;

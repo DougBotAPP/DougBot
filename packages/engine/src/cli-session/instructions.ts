@@ -111,9 +111,14 @@ export async function editInstructionsForRun(
 /** Undoes one edit (who may edit the agent): the text before it, if nothing changed it since. */
 export async function undoInstructionsEdit(db: Database, actorId: string, orgId: string, auditId: string) {
   const [row] = await db
-    .select()
+    .select({
+      action: schema.auditLog.action,
+      targetId: schema.auditLog.targetId,
+      details: schema.auditLog.details,
+    })
     .from(schema.auditLog)
-    .where(and(eq(schema.auditLog.orgId, orgId), eq(schema.auditLog.id, auditId)));
+    .where(and(eq(schema.auditLog.orgId, orgId), eq(schema.auditLog.id, auditId)))
+    .limit(1);
   if (!row || row.action !== INSTRUCTIONS_EDITED || !row.targetId) throw new NotFoundError("Edit not found");
   const agentId = row.targetId;
   const [may] = rowsOf<{ may: boolean }>(

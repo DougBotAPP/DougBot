@@ -138,9 +138,22 @@ async function waitQuiet(
 ): Promise<void> {
   const author = trigger.authorUserId;
   // Parar or a shutdown drain ends the wait at once: the run frees its slot instead of sitting out the window.
-  const aborted = signal
-    ? new Promise<void>((resolve) => signal.addEventListener("abort", () => resolve(), { once: true }))
-    : null;
+  const sleep = (ms: number) =>
+    new Promise<void>((resolve) => {
+      if (signal?.aborted) {
+        resolve();
+        return;
+      }
+      const onAbort = () => {
+        clearTimeout(timer);
+        resolve();
+      };
+      const timer = setTimeout(() => {
+        signal?.removeEventListener("abort", onAbort);
+        resolve();
+      }, ms);
+      signal?.addEventListener("abort", onAbort, { once: true });
+    });
   const from = trigger.createdAt.getTime();
   const cap = from + quietMs * BURST_MAX_WINDOWS;
   for (;;) {
@@ -168,7 +181,6 @@ async function waitQuiet(
     const quiet = typed && !typed(row.now - Date.now()) && last - from < 1;
     const wait = Math.min(quiet ? from + Math.min(graceMs, quietMs) : last + quietMs, cap) - row.now;
     if (wait <= 0) return;
-    const nap = Bun.sleep(Math.min(wait, quietMs));
-    await (aborted ? Promise.race([nap, aborted]) : nap);
+    await sleep(Math.min(wait, quietMs));
   }
 }

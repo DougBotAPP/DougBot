@@ -47,9 +47,9 @@ async function readDefault(db: Executor, orgId: string): Promise<CliSessionDefau
 
 /** Read by any member. */
 export async function getCliSessionDefault(db: Database, actorId: string, orgId: string) {
-  const membership = await getMembership(db, actorId, orgId);
+  const [membership, view] = await Promise.all([getMembership(db, actorId, orgId), readDefault(db, orgId)]);
   if (!membership) throw new NotFoundError("Organization not found");
-  return readDefault(db, orgId);
+  return view;
 }
 
 /** Set by who manages agents: `false` keeps new agents off here, `null` follows the server. Audited. */
@@ -73,5 +73,5 @@ export async function setCliSessionDefaultFor(
       details: { workspace },
     });
   });
-  return readDefault(db, orgId);
+  return { server: serverDefault, workspace, newAgents: serverDefault && workspace !== false };
 }

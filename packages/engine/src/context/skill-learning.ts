@@ -1,4 +1,3 @@
-import { z } from "zod";
 import {
   extractJsonObject,
   formatReviewTranscript,
@@ -21,6 +20,7 @@ export const LESSON_ROOM_CHARS = 2_000;
 const DROPPED_SHARE = 0.25;
 const DROPPED_CHARS = 200;
 const DROPPED_NON_ASCII_LETTERS = 10;
+const NON_ASCII_LETTER = /(?![A-Za-z])\p{L}/gu;
 
 export interface LearnedSkillSource {
   description: string;
@@ -28,12 +28,10 @@ export interface LearnedSkillSource {
   revision: number;
 }
 
-const skillWriterResultSchema = z.object({
-  description: z.string().trim().min(1).max(LEARNED_DESCRIPTION_MAX),
-  instructions: z.string().trim().min(1).max(LEARNED_INSTRUCTIONS_MAX),
-});
-
-export type SkillWriterResult = z.infer<typeof skillWriterResultSchema>;
+export interface SkillWriterResult {
+  description: string;
+  instructions: string;
+}
 
 /** Skills larger than 10,000 chars leave too little room under the 12,000 char ceiling for safe automated revision. */
 export function writerCanRevise(currentInstructions: string): boolean {
@@ -45,7 +43,10 @@ function keeps(before: number, after: number, maxDrop: number): boolean {
 }
 
 function nonAsciiLetters(text: string): number {
-  return text.match(/(?![A-Za-z])\p{L}/gu)?.length ?? 0;
+  NON_ASCII_LETTER.lastIndex = 0;
+  let count = 0;
+  while (NON_ASCII_LETTER.exec(text)) count++;
+  return count;
 }
 
 /**
@@ -122,7 +123,16 @@ export function skillWriterPrompt(
 
 export function parseSkillWriterOutput(raw: string): SkillWriterResult | null {
   const obj = extractJsonObject(raw);
-  if (!obj) return null;
-  const parsed = skillWriterResultSchema.safeParse(obj);
-  return parsed.success ? parsed.data : null;
+  if (!obj || typeof obj.description !== "string" || typeof obj.instructions !== "string") return null;
+  const description = obj.description.trim();
+  const instructions = obj.instructions.trim();
+  if (
+    !description ||
+    description.length > LEARNED_DESCRIPTION_MAX ||
+    !instructions ||
+    instructions.length > LEARNED_INSTRUCTIONS_MAX
+  ) {
+    return null;
+  }
+  return { description, instructions };
 }

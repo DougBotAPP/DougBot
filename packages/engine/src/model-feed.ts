@@ -40,6 +40,41 @@ function use(signed: unknown, publicKey: string): ModelFeedRead {
   }
 }
 
+async function readCappedText(res: Response, maxBytes: number): Promise<string | null> {
+  const len = res.headers.get("content-length");
+  if (len !== null && Number(len) > maxBytes) {
+    await res.body?.cancel().catch(() => {});
+    return null;
+  }
+  if (!res.body) {
+    const text = await res.text();
+    return Buffer.byteLength(text) > maxBytes ? null : text;
+  }
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let bytes = 0;
+  let text = "";
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      bytes += value.byteLength;
+      if (bytes > maxBytes) {
+        await reader.cancel().catch(() => {});
+        return null;
+      }
+      text += decoder.decode(value, { stream: true });
+    }
+    text += decoder.decode();
+    return text;
+  } catch (error) {
+    await reader.cancel().catch(() => {});
+    throw error;
+  } finally {
+    reader.releaseLock();
+  }
+}
+
 /**
  * Asks for a newer list, uses it and keeps it. Never throws for what the site answers: the list in use stays, and the
  * outcome says why.
@@ -52,10 +87,16 @@ export async function refreshModelFeed(db: Database, source: ModelFeedSource): P
       `${source.url}/api${MODEL_FEED_PATH}/models?have=${modelListRevision()}`,
       { headers: { accept: "application/json" }, signal: AbortSignal.timeout(TIMEOUT_MS) },
     );
-    if (res.status === 204) return "unchanged";
-    if (!res.ok) return "unreachable";
-    const text = await res.text();
-    if (text.length > MAX_BYTES) return "invalid";
+    if (res.status === 204) {
+      await res.body?.cancel().catch(() => {});
+      return "unchanged";
+    }
+    if (!res.ok) {
+      await res.body?.cancel().catch(() => {});
+      return "unreachable";
+    }
+    const text = await readCappedText(res, MAX_BYTES);
+    if (text === null) return "invalid";
     signed = JSON.parse(text);
   } catch (error) {
     return error instanceof SyntaxError ? "invalid" : "unreachable";

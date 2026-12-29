@@ -47,16 +47,17 @@ export async function setCliSession(
   change: { on?: boolean; access?: CliAccess },
 ): Promise<CliSessionSwitch> {
   await requireAgentManager(db, actorId, orgId, agentId);
-  await db.transaction(async (tx) => {
+  const next = await db.transaction(async (tx): Promise<CliSessionSwitch | null> => {
     const [before] = await tx
       .select({ on: schema.agents.cliSession, access: schema.agents.cliAccess })
       .from(schema.agents)
       .where(and(eq(schema.agents.orgId, orgId), eq(schema.agents.id, agentId), isNull(schema.agents.deletedAt)))
       .for("update");
-    if (!before) return;
+    if (!before) return null;
     const on = change.on ?? before.on;
     const access = change.access ?? before.access;
-    if (on === before.on && access === before.access) return;
+    const view: CliSessionSwitch = { on: on === true, access: access ?? "full" };
+    if (on === before.on && access === before.access) return view;
     await tx
       .update(schema.agents)
       .set({ cliSession: on, cliAccess: access, updatedAt: new Date() })
@@ -68,8 +69,9 @@ export async function setCliSession(
       target: { type: "agent", id: agentId },
       details: { on, access },
     });
+    return view;
   });
   caches.agents.delete(`${orgId}:${agentId}`);
   markOrgResource(orgId, "cliSessionAgents");
-  return read(db, orgId, agentId);
+  return next ?? read(db, orgId, agentId);
 }

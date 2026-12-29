@@ -1,4 +1,5 @@
-import { type BlobStoreResolver, MAX_INLINE_FILE_BYTES } from "@dougbot/adapters";
+import type { BlobStoreResolver } from "@dougbot/adapters";
+import { MAX_INLINE_FILE_BYTES } from "@dougbot/adapters/machine-protocol";
 import { and, type Database, eq, gt, lt, or, schema } from "@dougbot/db";
 import { NotFoundError } from "./errors";
 import type { ComputerHandle } from "./sandbox";

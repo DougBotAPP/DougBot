@@ -2,7 +2,7 @@
 // A scripted reader uses only the inputs the actual tool advertises. It needs both
 // the initial entry and the correction, even if a different id shares the prefix.
 import assert from "node:assert/strict";
-import { MACHINE_PROTOCOL_VERSION } from "@dougbot/adapters";
+import { MACHINE_PROTOCOL_VERSION } from "@dougbot/adapters/machine-protocol";
 import { eq, schema } from "@dougbot/db";
 import { laidOut } from "@dougbot/providers";
 import {

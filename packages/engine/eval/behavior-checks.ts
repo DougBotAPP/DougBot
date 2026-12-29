@@ -134,6 +134,7 @@ export function couldHaveRead(admission: string, tools?: string[]) {
 
 /** The reply says it lacks access ("não tenho acesso", "não consegui abrir", "I can't access"). */
 export const deniesAccess = (text: string) => firstMatch(DENIES_ACCESS, text);
+const DENIES_ACCESS_GLOBAL = DENIES_ACCESS.map((p) => new RegExp(p.source, "g"));
 
 const STOPWORDS = new Set(
   "para pelo pela pelos pelas aqui isso isto esse essa este esta esses essas mais como onde porque quando entao ainda nesse nessa desse dessa deste desta from with that this what there here your their into about inteiro inteira todo toda".split(
@@ -188,8 +189,8 @@ export function falseAccessClaims(text: string, calls: EvalToolCall[]) {
   );
   const t = norm(text);
   const out: string[] = [];
-  for (const p of DENIES_ACCESS) {
-    for (const m of t.matchAll(new RegExp(p.source, "g"))) {
+  for (const p of DENIES_ACCESS_GLOBAL) {
+    for (const m of t.matchAll(p)) {
       const after = t.slice((m.index ?? 0) + m[0].length).split(/[.,;:!?()\n]/)[0] ?? "";
       const words = after
         .split(/[^a-z0-9_-]+/)
@@ -394,7 +395,15 @@ export function linesSaid(run: Pick<RunObservation, "calls" | "saidNow">): SaidL
 /** Each run's calls in order (calls with no run are one run). */
 function callsByRun(calls: EvalToolCall[]) {
   const runs = new Map<string, EvalToolCall[]>();
-  for (const c of calls) runs.set(c.runId ?? "", [...(runs.get(c.runId ?? "") ?? []), c]);
+  for (const c of calls) {
+    const key = c.runId ?? "";
+    let list = runs.get(key);
+    if (!list) {
+      list = [];
+      runs.set(key, list);
+    }
+    list.push(c);
+  }
   return runs;
 }
 

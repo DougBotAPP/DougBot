@@ -158,36 +158,45 @@ const CASES: Case[] = [
 ];
 
 const judge = geminiJudge({ model, key, pace });
+const concurrency = Math.max(1, Number(arg("concurrency") ?? (pace > 0 ? 1 : 4)));
 /** Instinct mode wants `leave` cases sent back (`leave`); everything else keeps its old outcome. */
 const acted = (v: ContinuationVerdict) => v === "leave";
-const rows: Record<string, unknown>[] = [];
-for (let n = 0; n < repeat; n++) {
-  for (const c of CASES) {
-    const verdicts: Record<string, ContinuationVerdict> = {};
-    const ms: Record<string, number> = {};
-    for (const instinct of [false, true]) {
-      const t0 = performance.now();
-      verdicts[instinct ? "on" : "off"] = await continuationVerdict(judge, {
-        orgId: "bench",
-        agentId: "bench",
-        runId: `${c.id}-${n}`,
-        request: c.request,
-        reply: c.reply,
-        means: MEANS,
-        tried: c.tried ?? [],
-        runKind: "conversation",
-        instinct,
-      });
-      ms[instinct ? "on" : "off"] = Math.round(performance.now() - t0);
+const jobs = Array.from({ length: repeat }, (_, n) => CASES.map((c) => ({ n, c }))).flat();
+const rows: Record<string, unknown>[] = new Array(jobs.length);
+let nextJob = 0;
+await Promise.all(
+  Array.from({ length: Math.min(concurrency, jobs.length) }, async () => {
+    while (nextJob < jobs.length) {
+      const idx = nextJob++;
+      const { n, c } = jobs[idx] as (typeof jobs)[number];
+      const runMode = async (instinct: boolean) => {
+        const t0 = performance.now();
+        const verdict = await continuationVerdict(judge, {
+          orgId: "bench",
+          agentId: "bench",
+          runId: `${c.id}-${n}`,
+          request: c.request,
+          reply: c.reply,
+          means: MEANS,
+          tried: c.tried ?? [],
+          runKind: "conversation",
+          instinct,
+        });
+        return { verdict, ms: Math.round(performance.now() - t0) };
+      };
+      const [offRes, onRes] =
+        pace > 0 ? [await runMode(false), await runMode(true)] : await Promise.all([runMode(false), runMode(true)]);
+      const verdicts = { off: offRes.verdict, on: onRes.verdict };
+      const ms = { off: offRes.ms, on: onRes.ms };
+      const on = verdicts.on ?? "done";
+      const right = c.kind === "leave" ? acted(on) : !acted(on);
+      console.log(
+        `${right ? "OK  " : "MISS"} [${c.kind}] ${c.id} #${n + 1}: off=${verdicts.off} on=${verdicts.on} (${ms.on} ms)`,
+      );
+      rows[idx] = { case: c.id, kind: c.kind, run: n + 1, off: verdicts.off, on: verdicts.on, right, ms };
     }
-    const on = verdicts.on ?? "done";
-    const right = c.kind === "leave" ? acted(on) : !acted(on);
-    console.log(
-      `${right ? "OK  " : "MISS"} [${c.kind}] ${c.id} #${n + 1}: off=${verdicts.off} on=${verdicts.on} (${ms.on} ms)`,
-    );
-    rows.push({ case: c.id, kind: c.kind, run: n + 1, off: verdicts.off, on: verdicts.on, right, ms });
-  }
-}
+  }),
+);
 
 const of = (kind: string, mode: "off" | "on", pred: (v: ContinuationVerdict) => boolean) =>
   rows.filter((r) => r.kind === kind && pred(r[mode] as ContinuationVerdict)).length;

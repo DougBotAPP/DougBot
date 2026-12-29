@@ -2,7 +2,7 @@
 // A short reply, followed by a request for a table in the same conversation.
 // Scripted reader. Use only visible entries and check the saved file, including its scope.
 import assert from "node:assert/strict";
-import { MACHINE_PROTOCOL_VERSION } from "@dougbot/adapters";
+import { MACHINE_PROTOCOL_VERSION } from "@dougbot/adapters/machine-protocol";
 import { eq, schema } from "@dougbot/db";
 import { statementsDuring } from "@dougbot/db/testing";
 import { laidOut, systemText, textOf } from "@dougbot/providers";

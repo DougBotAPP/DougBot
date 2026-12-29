@@ -255,26 +255,28 @@ export async function turnsWorld(
     ],
     ...options,
   });
-  await grantScopes(f.db, f.org.id, f.agent.id, [
-    { connectionId: null, scope: "sandbox:run" },
-    { connectionId: null, scope: "issues:write" },
-    { connectionId: null, scope: "deploys:read" },
-    { connectionId: null, scope: "deploys:run" },
+  const [, , dm] = await Promise.all([
+    grantScopes(f.db, f.org.id, f.agent.id, [
+      { connectionId: null, scope: "sandbox:run" },
+      { connectionId: null, scope: "issues:write" },
+      { connectionId: null, scope: "deploys:read" },
+      { connectionId: null, scope: "deploys:run" },
+    ]),
+    createAgent(
+      f.db,
+      f.owner.id,
+      f.org.id,
+      {
+        name: "Ops",
+        handle: "ops",
+        role: "DevOps",
+        instructions: "Keeps the services running.",
+        credentialId: f.credential.id,
+      },
+      { model: "claude-sonnet-5-5" },
+    ),
+    openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id }),
   ]);
-  await createAgent(
-    f.db,
-    f.owner.id,
-    f.org.id,
-    {
-      name: "Ops",
-      handle: "ops",
-      role: "DevOps",
-      instructions: "Keeps the services running.",
-      credentialId: f.credential.id,
-    },
-    { model: "claude-sonnet-5-5" },
-  );
-  const dm = await openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id });
   return { ...f, dm };
 }
 

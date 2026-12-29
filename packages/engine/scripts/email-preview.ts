@@ -16,7 +16,6 @@
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
-import { createMillionSendSender, createSmtpEmailSender } from "@dougbot/adapters";
 import { defaultEmailFrom, emailArtFor, renderEmail } from "../src/email";
 import { EMAIL_SAMPLES, PERSONAL_EMAIL_SAMPLES } from "../test/email-samples";
 
@@ -25,6 +24,7 @@ const args = process.argv.slice(2);
 const to = args.includes("--send") ? args[args.indexOf("--send") + 1] : undefined;
 
 if (to) {
+  const { createMillionSendSender, createSmtpEmailSender } = await import("@dougbot/adapters");
   const env = process.env;
   const publicUrl = env.PUBLIC_URL ?? "http://localhost:3000";
   const from = env.EMAIL_FROM ?? defaultEmailFrom(publicUrl);

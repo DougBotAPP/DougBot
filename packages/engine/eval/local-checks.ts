@@ -2,7 +2,7 @@
 // The machine is simulated. A reader must request the named test once,
 // then identify the failing test and its diagnostic from the actual output.
 import assert from "node:assert/strict";
-import { MACHINE_PROTOCOL_VERSION } from "@dougbot/adapters";
+import { MACHINE_PROTOCOL_VERSION } from "@dougbot/adapters/machine-protocol";
 import { eq, schema } from "@dougbot/db";
 import { laidOut, systemText, textOf } from "@dougbot/providers";
 import type { FakeReply } from "@dougbot/providers/testing";

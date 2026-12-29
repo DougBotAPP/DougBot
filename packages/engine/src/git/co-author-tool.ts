@@ -39,9 +39,11 @@ export function createCoAuthorToolSource(): ToolSource {
       if (action !== "on" && action !== "off" && action !== "status") {
         return { content: "action must be on, off or status.", isError: true };
       }
-      const now = await agentCoAuthorOn(ctx.db, ctx.orgId);
+      const [now, person] = await Promise.all([
+        agentCoAuthorOn(ctx.db, ctx.orgId),
+        action !== "status" ? personBehindCall(ctx) : Promise.resolve(null),
+      ]);
       if (action === "status") return { content: now ? STATE.on : STATE.off, data: { on: now } };
-      const person = await personBehindCall(ctx);
       if (!person || !(await getMembership(ctx.db, person, ctx.orgId))) {
         return {
           content: "Only a person here can ask for this, and nobody is behind this run: nothing changed.",

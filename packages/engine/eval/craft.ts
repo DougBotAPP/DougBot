@@ -11,7 +11,7 @@
  * would send its answer: each rubric line met or not, read only from what the agent posted and wrote to files.
  */
 import "../test/doug-team-texts";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { eq, schema } from "@dougbot/db";
@@ -87,10 +87,15 @@ Responda só o JSON, com um item em "lines" por critério, na ordem.`;
         "--json-schema",
         JSON.stringify(VERDICT_SCHEMA),
       ],
-      { cwd, stdout: "pipe", stderr: "pipe", stdin: new Blob([prompt]) },
+      { cwd, stdout: "pipe", stderr: "ignore", stdin: new Blob([prompt]) },
     );
-    const raw = await new Response(proc.stdout as ReadableStream).text();
-    await proc.exited;
+    const timer = setTimeout(() => proc.kill(), 180_000);
+    let raw: string;
+    try {
+      [raw] = await Promise.all([new Response(proc.stdout as ReadableStream).text(), proc.exited]);
+    } finally {
+      clearTimeout(timer);
+    }
     try {
       const d = JSON.parse(raw) as { structured_output?: unknown; result?: string };
       const v = (d.structured_output ?? JSON.parse(String(d.result ?? "{}"))) as {
@@ -110,11 +115,13 @@ async function runCraftCase(c: CraftCase, agent: (r: ModelRequest) => Promise<Mo
     { conductJudges: false, toolsOnDemand: false },
   );
   try {
-    await w.db.update(schema.organizations).set({ context: c.context }).where(eq(schema.organizations.id, w.org.id));
-    await w.db
-      .update(schema.agents)
-      .set({ name: c.agent.name, role: c.agent.role, instructions: c.agent.instructions })
-      .where(eq(schema.agents.id, w.agent.id));
+    await Promise.all([
+      w.db.update(schema.organizations).set({ context: c.context }).where(eq(schema.organizations.id, w.org.id)),
+      w.db
+        .update(schema.agents)
+        .set({ name: c.agent.name, role: c.agent.role, instructions: c.agent.instructions })
+        .where(eq(schema.agents.id, w.agent.id)),
+    ]);
     Object.assign(w.agent, { name: c.agent.name, role: c.agent.role, instructions: c.agent.instructions });
     const fallback = w.provider.stream.bind(w.provider);
     const trace = await runConductCase(
@@ -158,72 +165,81 @@ async function main() {
     for (let i = list.length - 1; i >= 0; i--) if (list[i]?.standing) list.splice(i, 1);
   }
   const cwd = mkdtempSync(join(tmpdir(), "craft-"));
-  const stats: CliStats = {
-    calls: 0,
-    nativeAttempts: 0,
-    nativeRetries: 0,
-    harnessErrors: [],
-    failures: 0,
-    ms: 0,
-    input: 0,
-    cacheRead: 0,
-    cacheWrite: 0,
-    output: 0,
-  };
-  const agent = claudeAgent(model, stats, cwd);
-  const jobs = Array.from({ length: repeat }, (_, rep) => cases.map((c) => ({ c, rep: rep + 1 }))).flat();
-  const results = await pool(jobs, Math.max(1, Number(arg("concurrency") ?? 4)), async ({ c, rep }) => {
-    try {
-      const { trace, answer } = await runCraftCase(c, agent);
-      const v = await judge(judgeModel, c, answer, cwd);
-      const met = v.lines.filter((l) => l.met).length;
-      process.stdout.write(`${c.id} #${rep} ${met}/${c.rubric.length} pro ${v.pro} [${trace.called.join(",")}]\n`);
-      return {
-        id: c.id,
-        business: c.business,
-        rep,
-        met,
-        of: c.rubric.length,
-        pro: v.pro,
-        verdict: v,
-        called: trace.called,
-        answer,
-      };
-    } catch (e) {
-      process.stdout.write(`ERROR ${c.id} #${rep}: ${(e as Error).message.slice(0, 200)}\n`);
-      return { id: c.id, business: c.business, rep, error: (e as Error).message.slice(0, 300) };
-    }
-  });
-  const graded = results.filter((r) => !("error" in r)) as { met: number; of: number; pro: number; business: string }[];
-  const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
-  const byBusiness = Object.fromEntries(
-    [...new Set(graded.map((r) => r.business))].map((b) => {
-      const rs = graded.filter((r) => r.business === b);
-      return [
-        b,
-        {
-          rubric: `${sum(rs.map((r) => r.met))}/${sum(rs.map((r) => r.of))}`,
-          pro: sum(rs.map((r) => r.pro)) / rs.length,
-        },
-      ];
-    }),
-  );
-  const report = {
-    label: arg("label") ?? "",
-    model,
-    judge: judgeModel,
-    repeat,
-    at: new Date().toISOString(),
-    rubric: `${sum(graded.map((r) => r.met))}/${sum(graded.map((r) => r.of))}`,
-    pro: graded.length ? sum(graded.map((r) => r.pro)) / graded.length : 0,
-    errors: results.length - graded.length,
-    byBusiness,
-    stats,
-    results,
-  };
-  const out = arg("out") ?? join(tmpdir(), `craft-${model}-${Date.now()}.json`);
-  writeFileSync(out, JSON.stringify(report, null, 2));
-  console.log(JSON.stringify({ ...report, results: undefined, stats: undefined, out }, null, 2));
+  try {
+    const stats: CliStats = {
+      calls: 0,
+      nativeAttempts: 0,
+      nativeRetries: 0,
+      harnessErrors: [],
+      failures: 0,
+      ms: 0,
+      input: 0,
+      cacheRead: 0,
+      cacheWrite: 0,
+      output: 0,
+    };
+    const agent = claudeAgent(model, stats, cwd);
+    const jobs = Array.from({ length: repeat }, (_, rep) => cases.map((c) => ({ c, rep: rep + 1 }))).flat();
+    const results = await pool(jobs, Math.max(1, Number(arg("concurrency") ?? 4)), async ({ c, rep }) => {
+      try {
+        const { trace, answer } = await runCraftCase(c, agent);
+        const v = await judge(judgeModel, c, answer, cwd);
+        const met = v.lines.filter((l) => l.met).length;
+        process.stdout.write(`${c.id} #${rep} ${met}/${c.rubric.length} pro ${v.pro} [${trace.called.join(",")}]\n`);
+        return {
+          id: c.id,
+          business: c.business,
+          rep,
+          met,
+          of: c.rubric.length,
+          pro: v.pro,
+          verdict: v,
+          called: trace.called,
+          answer,
+        };
+      } catch (e) {
+        process.stdout.write(`ERROR ${c.id} #${rep}: ${(e as Error).message.slice(0, 200)}\n`);
+        return { id: c.id, business: c.business, rep, error: (e as Error).message.slice(0, 300) };
+      }
+    });
+    const graded = results.filter((r) => !("error" in r)) as {
+      met: number;
+      of: number;
+      pro: number;
+      business: string;
+    }[];
+    const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
+    const byBusiness = Object.fromEntries(
+      [...new Set(graded.map((r) => r.business))].map((b) => {
+        const rs = graded.filter((r) => r.business === b);
+        return [
+          b,
+          {
+            rubric: `${sum(rs.map((r) => r.met))}/${sum(rs.map((r) => r.of))}`,
+            pro: sum(rs.map((r) => r.pro)) / rs.length,
+          },
+        ];
+      }),
+    );
+    const report = {
+      label: arg("label") ?? "",
+      model,
+      judge: judgeModel,
+      repeat,
+      at: new Date().toISOString(),
+      rubric: `${sum(graded.map((r) => r.met))}/${sum(graded.map((r) => r.of))}`,
+      pro: graded.length ? sum(graded.map((r) => r.pro)) / graded.length : 0,
+      errors: results.length - graded.length,
+      byBusiness,
+      stats,
+      results,
+    };
+    const out = arg("out") ?? join(tmpdir(), `craft-${model}-${Date.now()}.json`);
+    writeFileSync(out, JSON.stringify(report, null, 2));
+    console.log(JSON.stringify({ ...report, results: undefined, stats: undefined, out }, null, 2));
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
 }
 
 await main();

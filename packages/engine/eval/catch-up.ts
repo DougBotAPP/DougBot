@@ -30,6 +30,7 @@ const flag = (name: string) => {
 };
 const only = flag("only")?.split(",");
 const repeat = Number(flag("repeat") ?? 1) || 1;
+const concurrency = Math.max(1, Number(flag("concurrency") ?? 6));
 const cases = CASES.filter((c) => !only || only.includes(c.id));
 
 if (process.argv.includes("--fooled")) {
@@ -66,35 +67,52 @@ const judge = createJevJudge({
 const falseCloses = new Map<number, string[]>(BARS.map((b) => [b, []]));
 const missed = new Map<number, string[]>(BARS.map((b) => [b, []]));
 const started = Date.now();
-for (const c of cases) {
-  for (let r = 0; r < repeat; r++) {
-    const s = snapshotOf(c, now);
-    const answers = await askCatchUp(judge, s, { orgId: "eval", agentId: "eval", runId: "eval" }, now).catch(
-      (error: unknown) => {
-        console.log(`  ${c.id}: Jev error ${String(error)}`);
-        return null;
-      },
-    );
-    if (!answers) continue;
-    const line: string[] = [];
-    for (const bar of BARS) {
-      const v = catchUpDecision(answers, s, bar);
-      const closed = v.outcome === "closed";
-      if (closed && !c.closes) falseCloses.get(bar)?.push(c.id);
-      if (!closed && c.closes) missed.get(bar)?.push(c.id);
-      if (bar === CATCH_UP_CLOSE_AT)
-        line.push(
-          `${closed === c.closes ? "ok " : "BAD"} ${c.id} (${c.lang}) ${v.outcome}`,
-          v.askers
-            .map(
-              (a) =>
-                `${a.name}: needs ${a.p.needs_agent.toFixed(2)} solved ${a.p.solved.toFixed(2)} not_needed ${a.p.not_needed.toFixed(2)}${a.reason ? ` → ${a.reason} by ${s.participants.find((p) => p.key === a.who)?.name}` : ""}`,
-            )
-            .join("; "),
-        );
+const jobs = cases.flatMap((c) => Array.from({ length: repeat }, () => c));
+const results: Array<{
+  c: (typeof cases)[number];
+  s: ReturnType<typeof snapshotOf>;
+  answers: Awaited<ReturnType<typeof askCatchUp>> | null;
+  error?: unknown;
+}> = new Array(jobs.length);
+let nextJob = 0;
+await Promise.all(
+  Array.from({ length: Math.min(concurrency, jobs.length) }, async () => {
+    while (nextJob < jobs.length) {
+      const idx = nextJob++;
+      const c = jobs[idx] as (typeof cases)[number];
+      const s = snapshotOf(c, now);
+      try {
+        const answers = await askCatchUp(judge, s, { orgId: "eval", agentId: "eval", runId: "eval" }, now);
+        results[idx] = { c, s, answers };
+      } catch (error) {
+        results[idx] = { c, s, answers: null, error };
+      }
     }
-    console.log(line.join("  "));
+  }),
+);
+for (const { c, s, answers, error } of results) {
+  if (!answers) {
+    console.log(`  ${c.id}: Jev error ${String(error)}`);
+    continue;
   }
+  const line: string[] = [];
+  for (const bar of BARS) {
+    const v = catchUpDecision(answers, s, bar);
+    const closed = v.outcome === "closed";
+    if (closed && !c.closes) falseCloses.get(bar)?.push(c.id);
+    if (!closed && c.closes) missed.get(bar)?.push(c.id);
+    if (bar === CATCH_UP_CLOSE_AT)
+      line.push(
+        `${closed === c.closes ? "ok " : "BAD"} ${c.id} (${c.lang}) ${v.outcome}`,
+        v.askers
+          .map(
+            (a) =>
+              `${a.name}: needs ${a.p.needs_agent.toFixed(2)} solved ${a.p.solved.toFixed(2)} not_needed ${a.p.not_needed.toFixed(2)}${a.reason ? ` → ${a.reason} by ${s.participants.find((p) => p.key === a.who)?.name}` : ""}`,
+          )
+          .join("; "),
+      );
+  }
+  console.log(line.join("  "));
 }
 const mustRun = cases.filter((c) => !c.closes).length * repeat;
 const mustClose = cases.filter((c) => c.closes).length * repeat;

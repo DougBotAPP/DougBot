@@ -2,7 +2,7 @@
 // A scripted client asks for totals only if the actual directory advertises them.
 // Otherwise it reads the rows. Count the whole model input and the results separately.
 import assert from "node:assert/strict";
-import { MACHINE_PROTOCOL_VERSION } from "@dougbot/adapters";
+import { MACHINE_PROTOCOL_VERSION } from "@dougbot/adapters/machine-protocol";
 import { eq, schema } from "@dougbot/db";
 import { laidOut, systemText } from "@dougbot/providers";
 import {

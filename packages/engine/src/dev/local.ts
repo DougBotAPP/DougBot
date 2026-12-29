@@ -52,8 +52,10 @@ export interface DevLocalProjects {
 
 async function agentComputer(deps: DevDeps, userId: string, orgId: string, agentId: string) {
   const { db, hub } = deps.missions;
-  const membership = await requirePermission(db, userId, orgId, "read");
-  const agent = await getAgentCached(db, orgId, agentId);
+  const [membership, agent] = await Promise.all([
+    requirePermission(db, userId, orgId, "read"),
+    getAgentCached(db, orgId, agentId),
+  ]);
   if (!agent || agent.archivedAt) throw new NotFoundError("Agent not found");
   const machine = agent.machineId ? await getMachine(db, orgId, agent.machineId) : null;
   const status = machine && hub ? await hub.status(machine.id).catch(() => null) : null;
@@ -141,8 +143,10 @@ async function landing(deps: DevDeps, userId: string, orgId: string, missionId: 
   if (!localProject(mission) || !mission.branch) {
     throw new ConflictError("This project isn't a folder of the computer", "dev.not_local");
   }
-  const membership = await requirePermission(deps.missions.db, userId, orgId, "read");
-  const machine = mission.machineId ? await getMachine(deps.missions.db, orgId, mission.machineId) : null;
+  const [membership, machine] = await Promise.all([
+    requirePermission(deps.missions.db, userId, orgId, "read"),
+    mission.machineId ? getMachine(deps.missions.db, orgId, mission.machineId) : Promise.resolve(null),
+  ]);
   if (!machine) throw new ConflictError("The mission has no computer", "dev.no_computer");
   if (machine.pairedByUserId !== userId && !can(membership, "configure")) {
     throw new ForbiddenError("Only who connected this computer can change its folders", "dev.not_your_computer");
@@ -177,8 +181,10 @@ export async function landDevBranch(
     }
     if (before.changes.files.some((f) => f.loose)) {
       await commitWith(deps, mission, userId, mission.title);
-      await auditDev(db, mission, userId, "dev.committed", { branch: mission.branch });
-      await recordMissionEvent(db, mission, "dev_committed", { by: userId });
+      await Promise.all([
+        auditDev(db, mission, userId, "dev.committed", { branch: mission.branch }),
+        recordMissionEvent(db, mission, "dev_committed", { by: userId }),
+      ]);
     }
   }
   const { land: reply } = await missionGitCall(
@@ -189,10 +195,15 @@ export async function landDevBranch(
   );
   const land = parseMissionLand({ land: reply });
   if (!land) throw new ConflictError("The computer didn't say how it went", "dev.folder", { why: "" });
-  if (land.state === "landed") {
-    await auditDev(db, mission, userId, "dev.landed", { branch: mission.branch, into: land.branch });
-    await recordMissionEvent(db, mission, "dev_landed", { by: userId, into: land.branch });
-  }
-  await codeChanged(deps, mission);
-  return { ...(await readChanges(deps, mission)), land };
+  const [, , , changes] = await Promise.all([
+    land.state === "landed"
+      ? auditDev(db, mission, userId, "dev.landed", { branch: mission.branch, into: land.branch })
+      : Promise.resolve(),
+    land.state === "landed"
+      ? recordMissionEvent(db, mission, "dev_landed", { by: userId, into: land.branch })
+      : Promise.resolve(),
+    codeChanged(deps, mission),
+    readChanges(deps, mission),
+  ]);
+  return { ...changes, land };
 }

@@ -24,9 +24,8 @@ const wholeConnection: GrantValidator = (db, orgId, grant) =>
 
 /** The workspace's GitHub given whole to the agent, by who manages it, as its page does. */
 async function giveGitHub(db: Database, userId: string, orgId: string, agentId: string) {
-  const connection = await githubConnection(db, orgId);
+  const [connection, held] = await Promise.all([githubConnection(db, orgId), listAgentScopes(db, orgId, agentId)]);
   if (!connection) throw new DevGitHubError("not_connected", "GitHub isn't connected to this workspace");
-  const held = await listAgentScopes(db, orgId, agentId);
   const grant = { connectionId: connection.id, scope: CONNECTOR_ALL };
   await setAgentScopes(db, userId, orgId, agentId, [...held, grant], wholeConnection);
   await recordAudit(db, {
@@ -50,9 +49,12 @@ export async function devProject(
   const agent = await getAgentCached(db, orgId, input.agentId);
   if (!agent || agent.archivedAt) throw new NotFoundError("Agent not found");
   const reach = async () => {
-    const github = await devGitHub(deps.github, at, input.repo, "read");
-    const connection = await githubConnection(db, orgId);
-    if (!connection || !gitAccess(await freshGrantedKeys(db, orgId, input.agentId), connection.id).read) {
+    const [github, connection, granted] = await Promise.all([
+      devGitHub(deps.github, at, input.repo, "read"),
+      githubConnection(db, orgId),
+      freshGrantedKeys(db, orgId, input.agentId),
+    ]);
+    if (!connection || !gitAccess(granted, connection.id).read) {
       throw new DevGitHubError("no_access", "This agent can't download code from GitHub");
     }
     return github;

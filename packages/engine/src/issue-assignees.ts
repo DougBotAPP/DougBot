@@ -61,21 +61,20 @@ export const assigneesOfIssue = async (db: Executor, issueId: string) =>
  * gets the task at the end of theirs (ADR doug-0022, addendum 2026-11-20).
  */
 export async function setAssignees(tx: Executor, issue: { id: string; orgId: string }, list: readonly Assignee[]) {
-  const had = await tx
-    .select({
-      type: issueAssignees.assigneeType,
-      id: issueAssignees.assigneeId,
-      queue: issueAssignees.queuePosition,
-      planDay: issueAssignees.planDay,
-      planAt: issueAssignees.planAt,
-      planMinutes: issueAssignees.planMinutes,
-      planRemindedAt: issueAssignees.planRemindedAt,
-    })
-    .from(issueAssignees)
-    .where(eq(issueAssignees.issueId, issue.id));
+  if (list.length === 0) {
+    await tx.delete(issueAssignees).where(eq(issueAssignees.issueId, issue.id));
+    return;
+  }
+  const had = await tx.delete(issueAssignees).where(eq(issueAssignees.issueId, issue.id)).returning({
+    type: issueAssignees.assigneeType,
+    id: issueAssignees.assigneeId,
+    queue: issueAssignees.queuePosition,
+    planDay: issueAssignees.planDay,
+    planAt: issueAssignees.planAt,
+    planMinutes: issueAssignees.planMinutes,
+    planRemindedAt: issueAssignees.planRemindedAt,
+  });
   const placeOf = new Map(had.map((r) => [`${r.type}:${r.id}`, r]));
-  await tx.delete(issueAssignees).where(eq(issueAssignees.issueId, issue.id));
-  if (list.length === 0) return;
   await tx.insert(issueAssignees).values(
     list.map((a, position) => {
       const kept = placeOf.get(keyOf(a));
@@ -105,7 +104,8 @@ export async function isAssigned(db: Executor, issueId: string, a: Assignee) {
         eq(issueAssignees.assigneeType, a.type),
         eq(issueAssignees.assigneeId, a.id),
       ),
-    );
+    )
+    .limit(1);
   return Boolean(row);
 }
 

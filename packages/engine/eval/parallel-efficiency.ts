@@ -1,7 +1,7 @@
 // bun packages/engine/eval/parallel-efficiency.ts
 // The client can report a result and a pending colleague only if the engine actually
 // delivers both. Measure the stored reply as well as the prompt and consultation receipts.
-import { MACHINE_PROTOCOL_VERSION } from "@dougbot/adapters";
+import { MACHINE_PROTOCOL_VERSION } from "@dougbot/adapters/machine-protocol";
 import { eq, schema } from "@dougbot/db";
 import { laidOut, systemText } from "@dougbot/providers";
 import {
@@ -107,13 +107,14 @@ export async function parallelEfficiency(kind: (typeof BRAIN_KINDS)[number], res
       await db.insert(schema.agentConsultations).values(consultation);
       if (busy && !ready) {
         // More than the summary can show, all newer than the completed reply.
-        for (let i = 0; i < 8; i++)
-          await db.insert(schema.agentConsultations).values({
+        await db.insert(schema.agentConsultations).values(
+          Array.from({ length: 8 }, (_, i) => ({
             ...consultation,
             messageId: crypto.randomUUID(),
             waitId: crypto.randomUUID(),
             question: `Confira o lote ${i}`,
-          });
+          })),
+        );
       }
     }
     if (reset) await startSession(db, owner.id, org.id, channel.id);
@@ -159,11 +160,10 @@ export async function parallelEfficiency(kind: (typeof BRAIN_KINDS)[number], res
     const [run] = await db.select().from(schema.agentRuns).where(eq(schema.agentRuns.triggerMessageId, msg.id));
     if (run?.status !== "done" || !run.replyMessageId || !prompts.length)
       throw Error(`Incomplete ${kind}: ${run?.status}`);
-    const [message] = await db.select().from(schema.messages).where(eq(schema.messages.id, run.replyMessageId));
-    const [receipt] = await db
-      .select()
-      .from(schema.agentConsultations)
-      .where(eq(schema.agentConsultations.status, "answered"));
+    const [[message], [receipt]] = await Promise.all([
+      db.select().from(schema.messages).where(eq(schema.messages.id, run.replyMessageId)),
+      db.select().from(schema.agentConsultations).where(eq(schema.agentConsultations.status, "answered")),
+    ]);
     const first = prompts[0] ?? "";
     return {
       kind,

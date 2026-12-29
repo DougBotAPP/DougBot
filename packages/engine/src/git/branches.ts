@@ -102,35 +102,59 @@ export async function branchFacts(
   const get = (path: string) =>
     http.fetch(`${base}${path}`, { headers: githubHeaders(token), redirect: "manual" }).catch(() => null);
   const json = (res: Response) => res.json().catch(() => null) as Promise<unknown>;
+  const drain = (res: Response | null | undefined) => {
+    if (res && !res.bodyUsed) void res.body?.cancel().catch(() => {});
+  };
   const fact = async (name: string): Promise<BranchFact | null> => {
     const [branch, rules] = await Promise.all([
       get(`/branches/${branchPath(name)}`),
       get(`/rules/branches/${branchPath(name)}`),
     ]);
-    if (!branch || !rules) return null;
-    // A renamed branch answers with a redirect to its new name.
-    if (branch.status === 404 || (branch.status >= 300 && branch.status < 400)) return { exists: false };
-    if (!branch.ok) return null;
-    const body = (await json(branch)) as { name?: unknown; protected?: unknown } | null;
-    if (!body) return null;
-    if (body.name !== name) return { exists: false };
-    let types: string[];
-    if (rules.ok) {
-      const list = await json(rules);
-      if (!Array.isArray(list)) return null;
-      types = list.map((r) => String((r as { type?: unknown } | null)?.type ?? ""));
-    } else if ((rules.status === 403 || rules.status === 404) && !limited(rules)) types = [];
-    else return null;
-    return { exists: true, protected: body.protected === true, rules: types };
+    try {
+      if (!branch || !rules) return null;
+      // A renamed branch answers with a redirect to its new name.
+      if (branch.status === 404 || (branch.status >= 300 && branch.status < 400)) return { exists: false };
+      if (!branch.ok) return null;
+      const body = (await json(branch)) as { name?: unknown; protected?: unknown } | null;
+      if (!body) return null;
+      if (body.name !== name) return { exists: false };
+      let types: string[];
+      if (rules.ok) {
+        const list = await json(rules);
+        if (!Array.isArray(list)) return null;
+        types = list.map((r) => String((r as { type?: unknown } | null)?.type ?? ""));
+      } else if ((rules.status === 403 || rules.status === 404) && !limited(rules)) types = [];
+      else return null;
+      return { exists: true, protected: body.protected === true, rules: types };
+    } finally {
+      drain(branch);
+      drain(rules);
+    }
   };
-  const info = get("").then(async (res) => (res?.ok ? ((await json(res)) as { default_branch?: unknown }) : null));
+  let cancelled = false;
+  const info = get("").then(async (res) => {
+    if (!res) return null;
+    if (cancelled || !res.ok) {
+      drain(res);
+      return null;
+    }
+    try {
+      return (await json(res)) as { default_branch?: unknown } | null;
+    } finally {
+      drain(res);
+    }
+  });
   const branches = new Map<string, BranchFact>();
   // Ten branches at a time: GitHub limits how many requests run at once.
   for (let i = 0; i < names.length; i += 10) {
     const chunk = names.slice(i, i + 10);
     const answers = await Promise.all(chunk.map(fact));
     for (const [j, answer] of answers.entries()) {
-      if (!answer) return null;
+      if (!answer) {
+        cancelled = true;
+        await info;
+        return null;
+      }
       branches.set(chunk[j] as string, answer);
     }
   }

@@ -2,7 +2,7 @@
 // A fresh channel per lookup. With a local llama-server, give one model each engine's
 // text (without any tool schemas or a tool loop) and check what reaches the person.
 // Without it, inspect the first request only. No account or network service is needed.
-import { MACHINE_PROTOCOL_VERSION } from "@dougbot/adapters";
+import { MACHINE_PROTOCOL_VERSION } from "@dougbot/adapters/machine-protocol";
 import { eq, schema } from "@dougbot/db";
 import { laidOut, systemText, textOf } from "@dougbot/providers";
 import {
@@ -242,8 +242,10 @@ export async function evaluateLookup(kind: Kind, index: number, scenario: Scenar
     const [row] = await db.select().from(schema.agentRuns).where(eq(schema.agentRuns.triggerMessageId, asked.id));
     if (row?.status !== "done" || !row.replyMessageId || !prompt)
       throw Error(`Incomplete ${kind} ${index} ${row?.status}`);
-    const [reply] = await db.select().from(schema.messages).where(eq(schema.messages.id, row.replyMessageId));
-    const [source] = await db.select().from(schema.messages).where(eq(schema.messages.id, report.id));
+    const [[reply], [source]] = await Promise.all([
+      db.select().from(schema.messages).where(eq(schema.messages.id, row.replyMessageId)),
+      db.select().from(schema.messages).where(eq(schema.messages.id, report.id)),
+    ]);
     // Outside the timed turn, check the exact reference with the regular history reader.
     const ctx = {
       db,
@@ -308,7 +310,10 @@ function localReader(socket: string, maxTokens: number): Reader {
         chat_template_kwargs: { enable_thinking: false },
       }),
     });
-    if (!response.ok) throw Error(`local model HTTP ${response.status}`);
+    if (!response.ok) {
+      await response.body?.cancel().catch(() => {});
+      throw Error(`local model HTTP ${response.status}`);
+    }
     const r = (await response.json()) as {
       choices: { message: { content: string } }[];
       usage: { prompt_tokens: number; completion_tokens: number };

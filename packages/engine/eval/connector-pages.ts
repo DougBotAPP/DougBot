@@ -2,7 +2,7 @@
 // Ask for a shipment near the end of one page. Retry incomplete reads in
 // smaller pages and reconstruct every field, including the shared project.
 import assert from "node:assert/strict";
-import { MACHINE_PROTOCOL_VERSION } from "@dougbot/adapters";
+import { MACHINE_PROTOCOL_VERSION } from "@dougbot/adapters/machine-protocol";
 import { eq, schema } from "@dougbot/db";
 import { statementsDuring } from "@dougbot/db/testing";
 import { laidOut } from "@dougbot/providers";

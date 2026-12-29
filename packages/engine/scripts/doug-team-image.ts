@@ -121,7 +121,10 @@ export function refusalOf(raw: string, roster = ROSTER, rules = IMAGE_RULES): st
       if (!isTexts(files)) return "the file is not a bundle of the texts ({ agents, skills, cleaned })";
       for (const [path, text] of Object.entries(files)) {
         if (!safeSkillFilePath(path)) return `skills/${slug}/${path} has an unsafe path`;
-        if (text.split("\n").some((line) => rules.lineHashes.has(hashOf(line))))
+        if (
+          rules.lineHashes.size > 0 &&
+          text.split("\n").some((line) => line.trim() && rules.lineHashes.has(hashOf(line)))
+        )
           return `skills/${slug}/${path} holds a line the cleaning replaces`;
       }
       validSkillFiles[slug] = files;
@@ -132,9 +135,14 @@ export function refusalOf(raw: string, roster = ROSTER, rules = IMAGE_RULES): st
   if (held.length) return `it holds skills kept out of the public image: ${held.join(", ")}`;
   for (const [kind, texts] of Object.entries(bundle))
     for (const [name, text] of Object.entries(texts)) {
-      const body = textsOfBundle({ agents: { it: text }, skills: {} }).agents.it ?? "";
-      if (rules.textHashes.has(hashOf(body))) return `${kind}/${name} is a text kept out of the public image`;
-      if (text.split("\n").some((line) => rules.lineHashes.has(hashOf(line))))
+      if (rules.textHashes.size > 0) {
+        const body = textsOfBundle({ agents: { it: text }, skills: {} }).agents.it ?? "";
+        if (rules.textHashes.has(hashOf(body))) return `${kind}/${name} is a text kept out of the public image`;
+      }
+      if (
+        rules.lineHashes.size > 0 &&
+        text.split("\n").some((line) => line.trim() && rules.lineHashes.has(hashOf(line)))
+      )
         return `${kind}/${name} holds a line the cleaning replaces`;
     }
   const mark = cleaned as { version?: unknown; sha256?: unknown } | undefined;

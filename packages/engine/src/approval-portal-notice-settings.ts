@@ -49,21 +49,24 @@ export async function portalNoticeSettingsOf(
   orgId: string,
   actor: PortalNoticeActor,
 ): Promise<PortalNoticeSettings> {
-  const rows = await db
-    .select({
-      id: whatsappAccounts.id,
-      label: whatsappAccounts.label,
-      phone: whatsappAccounts.phone,
-      people: whatsappAccounts.people,
-    })
-    .from(whatsappAccounts)
-    .where(and(eq(whatsappAccounts.orgId, orgId), eq(whatsappAccounts.status, "connected")));
+  const [rows, [choice]] = await Promise.all([
+    db
+      .select({
+        id: whatsappAccounts.id,
+        label: whatsappAccounts.label,
+        phone: whatsappAccounts.phone,
+        people: whatsappAccounts.people,
+      })
+      .from(whatsappAccounts)
+      .where(and(eq(whatsappAccounts.orgId, orgId), eq(whatsappAccounts.status, "connected"))),
+    db
+      .select({ id: organizationSettings.portalNoticeNumber })
+      .from(organizationSettings)
+      .where(eq(organizationSettings.orgId, orgId))
+      .limit(1),
+  ]);
   const usable = usableBy(actor);
   const numbers = rows.filter(usable).map(({ people: _people, ...number }) => number);
-  const [choice] = await db
-    .select({ id: organizationSettings.portalNoticeNumber })
-    .from(organizationSettings)
-    .where(eq(organizationSettings.orgId, orgId));
   const chosen = numbers.find((n) => n.id === choice?.id)?.id ?? null;
   return { number: chosen, numbers };
 }
@@ -90,7 +93,8 @@ export async function setPortalNoticeNumber(
           eq(whatsappAccounts.id, number),
           eq(whatsappAccounts.status, "connected"),
         ),
-      );
+      )
+      .limit(1);
     if (!row || !usableBy(actor)(row)) {
       throw new NotFoundError("That number isn't a connected one you may use", "whatsapp.number_not_found");
     }
