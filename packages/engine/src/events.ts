@@ -9,7 +9,7 @@ import type { ArtifactView } from "./artifacts";
 import type { BlockStateView } from "./block-state";
 import type { ChoicesView, PollView } from "./blocks";
 import type { BrowserHandoffView } from "./browser/handoff";
-import { invalidateRecentMessageByChannel, markOrgResource } from "./cache";
+import { evictLatestWithout, invalidateRecentMessageByChannel, markOrgResource } from "./cache";
 import type { CalendarEventView, CalendarProposalView } from "./calendar";
 import type { FeedbackOfferView } from "./feedback-offers";
 import type { IssueActivityView, IssueView } from "./issues";
@@ -900,6 +900,7 @@ export async function publishMessageCreated(
   message: MessageView,
   options: { activity?: boolean; orgId?: string } = {},
 ) {
+  evictLatestWithout(message.channelId, message.id);
   const inline = Buffer.byteLength(JSON.stringify(message)) <= INLINE_LIMIT;
   const authorUserId = message.author.type === "person" ? message.author.id : null;
   await publishChannelEvent(pubsub, {

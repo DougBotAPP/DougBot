@@ -12,6 +12,7 @@ import { getChannelCached } from "./context";
 import { schedulesOf } from "./context/summaries";
 import { ForbiddenError, NotFoundError } from "./errors";
 import { cutText, stringsOf } from "./format";
+import { LASTING_GOAL_SCHEMA, lastingGoalOf } from "./lasting-goal";
 import { watchesFor } from "./mail/watches";
 import {
   ONCE_DELIVERIES,
@@ -1158,13 +1159,14 @@ export function createScheduleToolSource(deps: Omit<RoutineDeps, "db">): ToolSou
     {
       name: "create_routine",
       description:
-        'Create a routine: work you do on your own, in the background, on a schedule ("toda segunda às 9h", "dias úteis às 18h", "every hour") or when something happens (`trigger`). Each run gets `prompt` as its instructions and nobody watches it: it reports by handing its findings off to the conversation it reports to, where you then tell the people. It can do what you can (search the web, use your computer and browser, tell or ask other agents, post where the person can); in connected apps its ordinary writes run without asking, and a send, a delete, a payment or an invite asks a person first, except the ones its job needs that you list in `own_actions` (the person asked for them, so setting it up approves them). That is this conversation by default; set `channel` (its name, with or without #) when the person wants it in a channel ("manda no #general"). `report` says when it speaks. Choose who performs it: when the person wants a specific other agent to do the work ("faz o @theo postar…", "have @theo send…"), set `agent` to that agent, so the routine is its own work, never yours relaying the ask each run. When the person says "when a new email arrives" or "when a new error comes in", use `trigger` (an email filter or an event), never a schedule that checks again and again; "when another service calls it" or "by webhook" is a webhook trigger. A routine runs at most every 15 minutes. For a finite goal ("tell me when PR #42 merges", "watch this status until it changes, then stop"), write the goal and when to stop into `prompt` (like "… once it is merged, tell me and finish this routine"): its run then turns the routine off by itself; write that it should be deleted only if the person asked for that. For a single moment give the date in words, never a cron (a cron repeats every year). `cooldown_minutes` spaces the runs of a `trigger` routine. Only admins or your owner can create routines; the person sees it with Undo.',
+        'Create a routine: work you do on your own, in the background, until a result that takes days is reached (`goal`), on a schedule ("toda segunda às 9h", "dias úteis às 18h", "every hour") or when something happens (`trigger`). Each run gets `prompt` as its instructions and nobody watches it: it reports by handing its findings off to the conversation it reports to, where you then tell the people. It can do what you can (search the web, use your computer and browser, tell or ask other agents, post where the person can); in connected apps its ordinary writes run without asking, and a send, a delete, a payment or an invite asks a person first, except the ones its job needs that you list in `own_actions` (the person asked for them, so setting it up approves them). That is this conversation by default; set `channel` (its name, with or without #) when the person wants it in a channel ("manda no #general"). `report` says when it speaks. Choose who performs it: when the person wants a specific other agent to do the work ("faz o @theo postar…", "have @theo send…"), set `agent` to that agent, so the routine is its own work, never yours relaying the ask each run. When the person says "when a new email arrives" or "when a new error comes in", use `trigger` (an email filter or an event), never a schedule that checks again and again; "when another service calls it" or "by webhook" is a webhook trigger. A routine runs at most every 15 minutes. For a finite goal ("tell me when PR #42 merges", "watch this status until it changes, then stop"), write the goal and when to stop into `prompt` (like "… once it is merged, tell me and finish this routine"): its run then turns the routine off by itself; write that it should be deleted only if the person asked for that. For a single moment give the date in words, never a cron (a cron repeats every year). `cooldown_minutes` spaces the runs of a `trigger` routine. Only admins or your owner can create routines; the person sees it with Undo.',
       scope: SCHEDULE_SCOPE,
       inputSchema: {
         type: "object",
         properties: {
           schedule: SCHEDULE_INPUT,
           trigger: TRIGGER_SCHEMA,
+          goal: LASTING_GOAL_SCHEMA,
           prompt: { type: "string", minLength: 1, maxLength: 10_000 },
           title: ROUTINE_TITLE_SCHEMA,
           channel: { type: "string", maxLength: 100, description: "Report in this channel instead of here" },
@@ -1191,15 +1193,24 @@ export function createScheduleToolSource(deps: Omit<RoutineDeps, "db">): ToolSou
           if (await relayedRequest(ctx)) return relayedRefusal();
           const hasSchedule = Boolean(str(input.schedule).trim());
           const rawTrigger = input.trigger as Record<string, unknown> | undefined;
-          if (hasSchedule === Boolean(rawTrigger)) {
+          if ([hasSchedule, Boolean(rawTrigger), Boolean(input.goal)].filter(Boolean).length !== 1) {
             return {
-              content: "Give either `schedule` (when it runs) or `trigger` (what starts it), not both.",
+              content:
+                "Give either `schedule` (when it runs), `trigger` (what starts it) or `goal` (a result that takes days), only one of them.",
               isError: true,
             };
           }
-          const trigger: RoutineTriggerInput = rawTrigger
-            ? await triggerOf(ctx, rawTrigger)
-            : { type: "schedule", phrase: str(input.schedule) };
+          const zone = input.goal ? await routineTimezone(ctx.db, requester, ctx.orgId) : null;
+          const lasting = zone
+            ? lastingGoalOf(input.goal, str(input.prompt), localDateTimeOf(new Date(), zone).slice(0, 10))
+            : null;
+          if (lasting && "error" in lasting) return { content: lasting.error, isError: true };
+          const prompt = lasting?.prompt ?? str(input.prompt);
+          const trigger: RoutineTriggerInput = lasting
+            ? lasting.trigger
+            : rawTrigger
+              ? await triggerOf(ctx, rawTrigger)
+              : { type: "schedule", phrase: str(input.schedule) };
           const never = await neverFires(ctx, trigger, "Not created");
           if (never) return never;
           const performer = await performerOf(ctx, input.agent);
@@ -1211,7 +1222,7 @@ export function createScheduleToolSource(deps: Omit<RoutineDeps, "db">): ToolSou
               : await conversationOf(ctx);
           // Another agent that isn't in this conversation reports to the person directly.
           const direct = !channel && performer.handle && !(await inConversation(ctx, performer.id, conv.channelId));
-          const existing = await sameRoutine(ctx, performer.id, conv, str(input.prompt), direct ? requester : null);
+          const existing = await sameRoutine(ctx, performer.id, conv, prompt, direct ? requester : null);
           if (existing) {
             const next = existing.nextRunAt ? describeWhen(existing.nextRunAt, existing.timezone ?? "UTC") : "";
             return {
@@ -1222,7 +1233,7 @@ export function createScheduleToolSource(deps: Omit<RoutineDeps, "db">): ToolSou
           const routine = await createRoutine(routineDeps(ctx), requester, ctx.orgId, {
             name: str(input.title) || undefined,
             agentId: performer.id,
-            prompt: str(input.prompt),
+            prompt,
             target: direct
               ? { type: "dm" }
               : channel && channel.target.channelId !== ctx.channelId

@@ -378,6 +378,47 @@ describe("schedule tools: routines", () => {
     expect((await getRoutineView(f.db, f.owner.id, f.org.id, id)).state).toBe("paused");
   });
 
+  test("a goal that takes days is a weekday routine that ends on its last day, once however often it is asked", async () => {
+    f = await setup();
+    const ctx = await runContext(f);
+    const call = await tools(f, ctx);
+    const until = new Date(Date.now() + 10 * 86_400_000).toISOString().slice(0, 10);
+    const goal = { result: "As três aprovações do vídeo", done_when: ["Marta aprovou", "Os três no Drive"], until };
+    const out = await call("create_routine", { prompt: "Marta responde no WhatsApp.", goal });
+    expect(out.isError).toBeFalsy();
+    const id = (out.data?.routine as { id: string } | undefined)?.id ?? "";
+    const routine = await routineOf(id);
+    expect(routine).toMatchObject({ triggerType: "schedule", active: true, report: "when_new" });
+    expect(routine.rule).toMatchObject({
+      freq: "weekly",
+      byWeekday: ["MO", "TU", "WE", "TH", "FR"],
+      until,
+      times: ["09:00"],
+    });
+    for (const words of [goal.result, ...goal.done_when, until, "Marta responde no WhatsApp."])
+      expect(routine.prompt).toContain(words);
+    expect((await call("create_routine", { prompt: "Marta responde no WhatsApp.", goal })).data).toMatchObject({
+      routine: { id },
+      existing: true,
+    });
+  });
+
+  test("a goal needs an end one can check and a last day within reach, and is no schedule of its own", async () => {
+    f = await setup();
+    const call = await tools(f, await runContext(f));
+    const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+    const goal = { result: "Site no ar", done_when: ["O endereço abre"], until: day(5) };
+    for (const bad of [
+      { goal: { ...goal, done_when: [] } },
+      { goal: { ...goal, until: day(-1) } },
+      { goal: { ...goal, until: day(90) } },
+      { goal: { ...goal, until: "amanhã" } },
+      { goal, schedule: "toda segunda às 9h" },
+    ])
+      expect((await call("create_routine", { prompt: "x", ...bad })).isError).toBe(true);
+    expect(await f.db.select().from(schema.routines)).toEqual([]);
+  });
+
   test("create_routine needs a schedule or a trigger, not both; an email trigger needs a mailbox the agent reads", async () => {
     f = await setup();
     const call = await tools(f, await runContext(f));
