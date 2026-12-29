@@ -6,7 +6,7 @@ import { brandOf } from "@dougbot/client/lib/plan-usage";
 import { STAND_IN_ORDER_MAX } from "@dougbot/client/lib/plans";
 import { planState, usageForModel } from "@dougbot/ui/plan-state";
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -36,13 +36,20 @@ export function BackupAccountsScreen() {
     void api.machines.refreshAccountUsage(orgId).catch(() => undefined);
   }, [api, orgId]);
   const [busy, setBusy] = useState(false);
-  const mine = (ai.data?.accounts ?? []).filter((a) => a.mine);
-  const order = mine
-    .filter((a) => typeof a.useOrder === "number")
-    .sort((a, b) => (a.useOrder ?? 0) - (b.useOrder ?? 0));
-  const rest = mine.filter(
-    (a) => !order.includes(a) && a.status === "active" && (a.accountRole ?? "queue") === "queue",
-  );
+  const { order, rest } = useMemo(() => {
+    const nextOrder: Account[] = [];
+    const nextRest: Account[] = [];
+    for (const a of ai.data?.accounts ?? []) {
+      if (!a.mine) continue;
+      if (typeof a.useOrder === "number") {
+        nextOrder.push(a);
+      } else if (a.status === "active" && (a.accountRole ?? "queue") === "queue") {
+        nextRest.push(a);
+      }
+    }
+    nextOrder.sort((a, b) => (a.useOrder ?? 0) - (b.useOrder ?? 0));
+    return { order: nextOrder, rest: nextRest };
+  }, [ai.data?.accounts]);
   const full = order.length >= STAND_IN_ORDER_MAX;
 
   const save = async (next: Account[], efforts?: Record<string, BrainEffort | null>) => {
@@ -71,16 +78,20 @@ export function BackupAccountsScreen() {
     next.splice(i + by, 0, row);
     void save(next);
   };
-  const line = (a: Account) =>
-    [
-      accountLogin(t, a) ?? brandOf(a),
-      a.computer,
-      a.usage ? `${planState(usageForModel(a.usage, a.kind, a.standInModel)).used}%` : null,
-      a.status === "signed_out" ? t("aiCockpit.signInNeeded") : null,
-      a.kind === "antigravity" ? t("aiCockpit.antigravityQuota") : null,
-    ]
-      .filter(Boolean)
-      .join(" · ");
+  const line = useCallback(
+    (a: Account) =>
+      [
+        accountLogin(t, a) ?? brandOf(a),
+        a.computer,
+        a.usage ? `${planState(usageForModel(a.usage, a.kind, a.standInModel)).used}%` : null,
+        a.status === "signed_out" ? t("aiCockpit.signInNeeded") : null,
+        a.kind === "antigravity" ? t("aiCockpit.antigravityQuota") : null,
+      ]
+        .filter(Boolean)
+        .join(" · "),
+    [t],
+  );
+  const orderLines = useMemo(() => order.map((a) => line(a)), [order, line]);
   const add = async () => {
     const picked = await pickOne({
       title: t("usageViews.standIn.add"),
@@ -146,7 +157,7 @@ export function BackupAccountsScreen() {
                 leading={<ProviderLogo id={a.provider ?? a.kind} size="sm" />}
                 label={`${i + 1}. ${accountTitle(a)}`}
                 labelLines={2}
-                sub={line(a)}
+                sub={orderLines[i] ?? ""}
                 subLines={3}
                 disabled={busy}
                 remove={{

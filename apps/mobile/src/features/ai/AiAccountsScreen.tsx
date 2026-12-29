@@ -20,7 +20,7 @@ import {
   stuckAtLimit,
 } from "@dougbot/client/lib/ai-accounts";
 import { canAssignAccount } from "@dougbot/client/lib/ai-cockpit";
-import { accountCards, accountCardTitle } from "@dougbot/client/lib/ai-panel";
+import { type AccountCard, accountCards, accountCardTitle } from "@dougbot/client/lib/ai-panel";
 import { mayPickModel } from "@dougbot/client/lib/brain-picker";
 import { computerNameOf } from "@dougbot/client/lib/computer";
 import { errorText, keyRefusal } from "@dougbot/client/lib/errors";
@@ -33,7 +33,7 @@ import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
 import { useQueryClient } from "@tanstack/react-query";
 import { useLocalSearchParams } from "expo-router";
-import { useEffect, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Alert, Platform, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -65,6 +65,22 @@ import { alertKeyRefused, PlanHoldNote, usePlanHold } from "./parts";
  */
 
 type Account = AiAccountsView["accounts"][number];
+
+const AccountCardItem = memo(function AccountCardItem({
+  card,
+  where,
+  onActions,
+}: {
+  card: AccountCard;
+  where?: string | undefined;
+  onActions: (account: Account) => void;
+}) {
+  const account = card.account as Account | undefined;
+  const onPress = useCallback(() => {
+    if (account) onActions(account);
+  }, [account, onActions]);
+  return <AccountCardView card={card} where={where} {...(account ? { onPress } : {})} />;
+});
 
 /**
  * An account's actions (the web's row buttons): the system's action sheet on iOS, the app's sheet on Android, which
@@ -105,9 +121,21 @@ export function AiAccountsScreen() {
   useEffect(() => {
     void api.machines.refreshAccountUsage(orgId).catch(() => undefined);
   }, [api, orgId]);
-  const rows = ai.data?.accounts ?? [];
-  const own = ownSignIns(ai.data);
-  const several = onSeveralComputers(rows);
+  const rows = useMemo(() => ai.data?.accounts ?? [], [ai.data?.accounts]);
+  const own = useMemo(() => ownSignIns(ai.data), [ai.data]);
+  const several = useMemo(() => onSeveralComputers(rows), [rows]);
+  const hasMultipleMine = useMemo(() => {
+    let count = 0;
+    for (const a of rows) {
+      if (a.mine && ++count > 1) return true;
+    }
+    return false;
+  }, [rows]);
+  const machineById = useMemo(() => new Map((machines.data ?? []).map((m) => [m.id, m])), [machines.data]);
+  const computerByMachineId = useMemo(
+    () => new Map((ai.data?.computers ?? []).map((x) => [x.machineId, x])),
+    [ai.data?.computers],
+  );
   const refetch = () => void qc.invalidateQueries({ queryKey: keys.aiAccounts(orgId) });
   const failed = () => {
     errorHaptic();
@@ -139,7 +167,7 @@ export function AiAccountsScreen() {
     );
   };
   const names = (list: string[]) => joinNames(list, t);
-  const machineOf = (a: Account) => machines.data?.find((m) => m.id === a.machineId);
+  const machineOf = useCallback((a: Account) => machineById.get(a.machineId), [machineById]);
   const remove = (a: Account) =>
     Alert.alert(
       t("aiAccounts.page.disconnectTitle", { label: a.label }),
@@ -207,17 +235,25 @@ export function AiAccountsScreen() {
     );
   };
 
+  const actionsRef = useRef(actions);
+  actionsRef.current = actions;
+  const handleAccountActions = useCallback((a: Account) => actionsRef.current(a), []);
+
   // Under a hold its note says what comes first: an invitation to connect a plan would contradict it.
   const none = !hold && ai.isSuccess && rows.length === 0 && own.length === 0;
   const connectAccount = () => openConnectAi({ addAccount: "1" });
   // A computer's own sign-in by its CLI's plan ("Claude Max"), as its account would be named.
-  const cards = accountCards(
-    ai.data,
-    (kind, plan) => accountCardTitle({ label: t(`aiAccounts.connect.${kind}`), plan }),
-    Date.now(),
-    (a) => accountLogin(t, a),
+  const cards = useMemo(
+    () =>
+      accountCards(
+        ai.data,
+        (kind, plan) => accountCardTitle({ label: t(`aiAccounts.connect.${kind}`), plan }),
+        Date.now(),
+        (a) => accountLogin(t, a),
+      ),
+    [ai.data, t],
   );
-  const team = dir.agents.filter((a) => !a.former && a.seesDetails !== false);
+  const team = useMemo(() => dir.agents.filter((a) => !a.former && a.seesDetails !== false), [dir.agents]);
   const admin = can(org, "manage_agents");
   const onAgent = (a: Agent) =>
     isRightHand(a) ? openRightHandSettings : mayPickModel(a, meId, admin) ? () => openChangeAi(a.id) : null;
@@ -249,7 +285,7 @@ export function AiAccountsScreen() {
             <PanelHeading>{t("mobile.aiPanel.accounts")}</PanelHeading>
             <View style={styles.cards}>
               {cards.map((card) => (
-                <AccountCardView
+                <AccountCardItem
                   key={card.key}
                   card={card}
                   where={
@@ -257,14 +293,14 @@ export function AiAccountsScreen() {
                       ? t("aiAccounts.page.on", { computer: computerOf(card.account.computer) })
                       : undefined
                   }
-                  {...(card.account ? { onPress: () => actions(card.account as Account) } : {})}
+                  onActions={handleAccountActions}
                 />
               ))}
             </View>
           </View>
         ) : null}
         {/* "Contas reserva": whose order it is and how hard each thinks while it stands in, on its own screen. */}
-        {rows.filter((a) => a.mine).length > 1 ? (
+        {hasMultipleMine ? (
           <GroupedList>
             <GroupedRow
               icon="repeat"
@@ -292,7 +328,7 @@ export function AiAccountsScreen() {
                 computer={again.computer}
                 again={again.id}
                 email={again.email}
-                local={ai.data?.computers.find((x) => x.machineId === again.machineId)?.mine}
+                local={computerByMachineId.get(again.machineId)?.mine}
                 {...(signInProviderOf(again.provider) ? { provider: signInProviderOf(again.provider) } : {})}
                 startNow={startNow}
                 onAdded={() => {
@@ -357,8 +393,8 @@ function KeysSection({ locale }: { locale: string }) {
   const credentials = useCredentials(orgId);
   const settings = useSettings(orgId);
   const update = useUpdateSettings(orgId);
-  const all = (credentials.data ?? []).filter((k) => !k.revokedAt);
-  const live = shownKeys(credentials.data ?? []);
+  const all = useMemo(() => (credentials.data ?? []).filter((k) => !k.revokedAt), [credentials.data]);
+  const live = useMemo(() => shownKeys(credentials.data ?? []), [credentials.data]);
   const refetch = () => void qc.invalidateQueries({ queryKey: keys.credentials(orgId) });
   const failed = (error: unknown) => {
     errorHaptic();

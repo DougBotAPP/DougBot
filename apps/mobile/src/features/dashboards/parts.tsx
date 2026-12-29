@@ -3,13 +3,14 @@ import {
   type DashboardSummary,
   editorsSummary,
   editorsText,
+  type OrgRole,
   useDecideDashboardProposal,
   type WidgetFormat,
   type WidgetSchedule,
   withEditRoles,
 } from "@dougbot/client";
 import { WIDGET_SCHEDULES, WIDGET_SIZES, type WidgetSize } from "@dougbot/ui/widgets/spec";
-import { type ReactNode, useEffect } from "react";
+import { memo, type ReactNode, useCallback, useEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, StyleSheet, View } from "react-native";
 import Svg, { Path, Rect } from "react-native-svg";
@@ -250,6 +251,35 @@ export function SizeChoice({ value, onChange }: { value: WidgetSize; onChange: (
   );
 }
 
+const RoleChip = memo(function RoleChip({
+  role,
+  on,
+  onToggle,
+}: {
+  role: OrgRole;
+  on: boolean;
+  onToggle: (roleId: string) => void;
+}) {
+  const { colors: c } = useTheme();
+  const onPress = useCallback(() => onToggle(role.id), [onToggle, role.id]);
+  return (
+    <PressScale
+      onPress={onPress}
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked: on }}
+      fill={false}
+      contentStyle={[styles.roleChip, { backgroundColor: on ? c.ink : c.chip }]}
+    >
+      <View style={on ? null : styles.faded}>
+        <RoleMark color={role.color} icon={role.icon} size={18} />
+      </View>
+      <Text variant="subhead" style={[styles.semibold, { color: on ? c.bg : c.ink2 }]}>
+        {role.name}
+      </Text>
+    </PressScale>
+  );
+});
+
 /**
  * Who sees and who edits a board (Share and New dashboard): the whole workspace, some roles (picked as chips), or only
  * you; then, unless it's only yours, who edits it: a row saying who that opens a pick menu (whoever sees it, only you
@@ -266,9 +296,16 @@ export function AudienceFields({
   members: number;
 }) {
   const { t } = useTranslation();
-  const { colors: c } = useTheme();
   const roles = useCustomRoles();
   const pickMenu = usePickMenu();
+  const selectedRoleIds = useMemo(() => new Set(draft.roleIds), [draft.roleIds]);
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
+  const handleToggleRole = useCallback((roleId: string) => {
+    onChangeRef.current(toggleRole(draftRef.current, roleId));
+  }, []);
   const pick = (audience: AudienceDraft["audience"]) => onChange(withAudience(draft, audience));
   // The roles' screen writes back here while it is open; leaving the form ends it.
   useEffect(() => () => closeEditRoles(), []);
@@ -318,26 +355,9 @@ export function AudienceFields({
                 {t("dashboards.audience.noRoles")}
               </Text>
             ) : (
-              roles.map((r) => {
-                const on = draft.roleIds.includes(r.id);
-                return (
-                  <PressScale
-                    key={r.id}
-                    onPress={() => onChange(toggleRole(draft, r.id))}
-                    accessibilityRole="checkbox"
-                    accessibilityState={{ checked: on }}
-                    fill={false}
-                    contentStyle={[styles.roleChip, { backgroundColor: on ? c.ink : c.chip }]}
-                  >
-                    <View style={on ? null : styles.faded}>
-                      <RoleMark color={r.color} icon={r.icon} size={18} />
-                    </View>
-                    <Text variant="subhead" style={[styles.semibold, { color: on ? c.bg : c.ink2 }]}>
-                      {r.name}
-                    </Text>
-                  </PressScale>
-                );
-              })
+              roles.map((r) => (
+                <RoleChip key={r.id} role={r} on={selectedRoleIds.has(r.id)} onToggle={handleToggleRole} />
+              ))
             )}
           </View>
         ) : null}

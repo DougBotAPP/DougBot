@@ -3,11 +3,20 @@ import { textOrMedia } from "@dougbot/client/lib/media";
 import { can } from "@dougbot/client/lib/permissions";
 import { pinsIn } from "@dougbot/client/lib/pins";
 import { useQueryClient } from "@tanstack/react-query";
-import { useMemo } from "react";
+import { memo, useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
+import {
+  ActivityIndicator,
+  FlatList,
+  type ListRenderItemInfo,
+  Platform,
+  Pressable,
+  StyleSheet,
+  View,
+} from "react-native";
 import { useOrg } from "@/providers/org";
 import { Card, Count, Icon, IconButton, Row, Text, useToast, weights } from "@/ui";
+import { usePane } from "@/ui/pane";
 import { Face } from "../shared/Face";
 import { useColors, useDirectory, useOrgId, useWhen } from "../shared/hooks";
 import { previewOf } from "../shared/logic";
@@ -78,6 +87,54 @@ export function PinnedLines({
   );
 }
 
+interface PinRowItem {
+  pin: MessagePin;
+  messageId: string;
+  name: string;
+  subtitle: string;
+  time: string;
+}
+
+const pinKey = (item: PinRowItem) => item.messageId;
+
+const PinRow = memo(function PinRow({
+  item,
+  divider,
+  mayUnpin,
+  onPick,
+  onUnpin,
+}: {
+  item: PinRowItem;
+  divider: boolean;
+  mayUnpin: boolean;
+  onPick: (pin: MessagePin) => void;
+  onUnpin: (pin: MessagePin) => void;
+}) {
+  const { t } = useTranslation();
+  const handlePick = useCallback(() => onPick(item.pin), [onPick, item.pin]);
+  const handleUnpin = useCallback(() => onUnpin(item.pin), [onUnpin, item.pin]);
+  return (
+    <Row
+      leading={<Face who={item.pin.message.author} size={30} live={false} />}
+      title={item.name}
+      // A pinned GIF or sticker says which (ADR 0091).
+      subtitle={item.subtitle}
+      divider={divider}
+      meta={
+        <View style={styles.meta}>
+          <Text variant="caption" tone="faint">
+            {item.time}
+          </Text>
+          {mayUnpin ? (
+            <IconButton icon="x" label={t("mobile.pins.unpinOf", { name: item.name })} onPress={handleUnpin} />
+          ) : null}
+        </View>
+      }
+      onPress={handlePick}
+    />
+  );
+});
+
 /** "Fixadas": a conversation's pinned messages, the latest pin first; tap goes to the message, × unpins it. */
 export function PinsSheet({
   channelId,
@@ -96,21 +153,46 @@ export function PinsSheet({
   const dir = useDirectory();
   const c = useColors();
   const when = useWhen();
+  const { height } = usePane();
   const qc = useQueryClient();
-  const pin = usePinMessage(orgId);
+  const { mutate: mutatePin } = usePinMessage(orgId);
   const { pins, list } = usePinsHere(channelId, threadId);
-  const unpin = (p: MessagePin) => {
-    cachePinned(qc, orgId, channelId, p.messageId, false);
-    pin.mutate(
-      { channelId, messageId: p.messageId, pinned: false },
-      {
-        onError: () => {
-          cachePinned(qc, orgId, channelId, p.messageId, true);
-          toast({ title: t("mobile.app.failed"), icon: "x" });
+  const unpin = useCallback(
+    (p: MessagePin) => {
+      cachePinned(qc, orgId, channelId, p.messageId, false);
+      mutatePin(
+        { channelId, messageId: p.messageId, pinned: false },
+        {
+          onError: () => {
+            cachePinned(qc, orgId, channelId, p.messageId, true);
+            toast({ title: t("mobile.app.failed"), icon: "x" });
+          },
         },
-      },
-    );
-  };
+      );
+    },
+    [qc, orgId, channelId, mutatePin, toast, t],
+  );
+  const rows = useMemo<PinRowItem[]>(
+    () =>
+      list.map((p) => {
+        const name = dir.nameOf(p.message.author) || t("mobile.chat.someone");
+        return {
+          pin: p,
+          messageId: p.messageId,
+          name,
+          subtitle: previewOf(textOrMedia(t, p.message.body, p.message.meta)) || t("mobile.chat.approvalPreview"),
+          time: when.short(p.message.createdAt),
+        };
+      }),
+    [list, dir, t, when],
+  );
+  const listStyle = useMemo(() => ({ maxHeight: height * 0.6 }), [height]);
+  const renderPin = useCallback(
+    ({ item, index }: ListRenderItemInfo<PinRowItem>) => (
+      <PinRow item={item} divider={index > 0} mayUnpin={mayUnpin} onPick={onPick} onUnpin={unpin} />
+    ),
+    [mayUnpin, onPick, unpin],
+  );
   return (
     <>
       <SheetTitle leading={<Tile icon="pin" />} title={t("mobile.pins.title")} />
@@ -118,35 +200,24 @@ export function PinsSheet({
         <ActivityIndicator color={c.muted} />
       ) : pins.isError ? (
         <Text tone="muted">{t("mobile.app.failed")}</Text>
-      ) : list.length === 0 ? (
+      ) : rows.length === 0 ? (
         <Text variant="body" tone="muted" style={styles.empty}>
           {t("mobile.pins.empty")}
         </Text>
       ) : (
         <Card>
-          {list.map((p) => {
-            const name = dir.nameOf(p.message.author) || t("mobile.chat.someone");
-            return (
-              <Row
-                key={p.messageId}
-                leading={<Face who={p.message.author} size={30} live={false} />}
-                title={name}
-                // A pinned GIF or sticker says which (ADR 0091).
-                subtitle={previewOf(textOrMedia(t, p.message.body, p.message.meta)) || t("mobile.chat.approvalPreview")}
-                meta={
-                  <View style={styles.meta}>
-                    <Text variant="caption" tone="faint">
-                      {when.short(p.message.createdAt)}
-                    </Text>
-                    {mayUnpin ? (
-                      <IconButton icon="x" label={t("mobile.pins.unpinOf", { name })} onPress={() => unpin(p)} />
-                    ) : null}
-                  </View>
-                }
-                onPress={() => onPick(p)}
-              />
-            );
-          })}
+          <FlatList
+            data={rows}
+            keyExtractor={pinKey}
+            renderItem={renderPin}
+            style={listStyle}
+            nestedScrollEnabled
+            showsVerticalScrollIndicator={false}
+            initialNumToRender={12}
+            maxToRenderPerBatch={10}
+            windowSize={5}
+            removeClippedSubviews={Platform.OS === "android"}
+          />
         </Card>
       )}
     </>

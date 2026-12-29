@@ -1,13 +1,52 @@
-import { useMemo, useState } from "react";
+import { memo, useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { FlatList, type ListRenderItemInfo, Platform, Pressable, StyleSheet, View } from "react-native";
 import { Button, haptics, Icon, Text } from "@/ui";
 import { usePane } from "@/ui/pane";
 import { useColors } from "../shared/hooks";
 import { SheetTitle } from "../shared/PromptForm";
 import { MONO } from "../shared/parts";
 import { useSheet } from "../shared/SheetHost";
-import { passagePieces, pickedPassages } from "./passages";
+import { type Piece, passagePieces, pickedPassages } from "./passages";
+
+const passageKey = (_piece: Piece, index: number) => String(index);
+
+const PassageRow = memo(function PassageRow({
+  piece,
+  index,
+  on,
+  onToggle,
+}: {
+  piece: Piece;
+  index: number;
+  on: boolean;
+  onToggle: (index: number) => void;
+}) {
+  const c = useColors();
+  const onPress = useCallback(() => onToggle(index), [onToggle, index]);
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked: on }}
+      accessibilityLabel={piece.text}
+      style={({ pressed }) => [
+        styles.piece,
+        index > 0 && piece.join === "\n\n" ? styles.block : null,
+        { backgroundColor: on ? c.chip : pressed ? c.sunken : "transparent" },
+      ]}
+    >
+      <View
+        style={[styles.box, { borderColor: on ? c.ink : c.lineStrong, backgroundColor: on ? c.ink : "transparent" }]}
+      >
+        {on ? <Icon name="check" size={14} color={c.raised} /> : null}
+      </View>
+      <Text variant="body" tone={on ? "ink" : "ink2"} style={[styles.words, piece.code && styles.code]}>
+        {`${piece.mark ?? ""}${piece.text}`}
+      </Text>
+    </Pressable>
+  );
+});
 
 /**
  * "Citar trecho" on a message (docs/adr/doug-0232-quote-a-passage.md): its text in sentences, items and lines, each one
@@ -15,60 +54,47 @@ import { passagePieces, pickedPassages } from "./passages";
  */
 export function PassageSheet({ body, onQuote }: { body: string; onQuote: (passages: string[]) => void }) {
   const { t } = useTranslation();
-  const c = useColors();
   const sheet = useSheet();
   const { height } = usePane();
   const pieces = useMemo(() => passagePieces(body), [body]);
   const [picked, setPicked] = useState<ReadonlySet<number>>(() => new Set(pieces.length === 1 ? [0] : []));
-  const toggle = (i: number) => {
+  const toggle = useCallback((i: number) => {
     haptics.selection();
     setPicked((now) => {
       const next = new Set(now);
       if (!next.delete(i)) next.add(i);
       return next;
     });
-  };
-  const quote = () => {
+  }, []);
+  const quote = useCallback(() => {
     const passages = pickedPassages(pieces, picked);
     // Once the sheet is gone: the keyboard comes up for the field, not for a sheet on its way out.
     sheet.close(() => onQuote(passages));
-  };
+  }, [pieces, picked, sheet, onQuote]);
+  const listStyle = useMemo(() => ({ maxHeight: height * 0.5 }), [height]);
+  const renderPiece = useCallback(
+    ({ item, index }: ListRenderItemInfo<Piece>) => (
+      <PassageRow piece={item} index={index} on={picked.has(index)} onToggle={toggle} />
+    ),
+    [picked, toggle],
+  );
   return (
     <>
       <SheetTitle title={t("channel.passage.title")} subtitle={t("channel.passage.hint")} />
       {/* A long message scrolls here, the button under it always in reach. */}
-      <ScrollView style={{ maxHeight: height * 0.5 }} nestedScrollEnabled showsVerticalScrollIndicator={false}>
-        {pieces.map((piece, i) => {
-          const on = picked.has(i);
-          return (
-            <Pressable
-              // biome-ignore lint/suspicious/noArrayIndexKey: the pieces of one text, in order
-              key={i}
-              onPress={() => toggle(i)}
-              accessibilityRole="checkbox"
-              accessibilityState={{ checked: on }}
-              accessibilityLabel={piece.text}
-              style={({ pressed }) => [
-                styles.piece,
-                i > 0 && piece.join === "\n\n" ? styles.block : null,
-                { backgroundColor: on ? c.chip : pressed ? c.sunken : "transparent" },
-              ]}
-            >
-              <View
-                style={[
-                  styles.box,
-                  { borderColor: on ? c.ink : c.lineStrong, backgroundColor: on ? c.ink : "transparent" },
-                ]}
-              >
-                {on ? <Icon name="check" size={14} color={c.raised} /> : null}
-              </View>
-              <Text variant="body" tone={on ? "ink" : "ink2"} style={[styles.words, piece.code && styles.code]}>
-                {`${piece.mark ?? ""}${piece.text}`}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </ScrollView>
+      <FlatList
+        data={pieces}
+        extraData={picked}
+        keyExtractor={passageKey}
+        renderItem={renderPiece}
+        style={listStyle}
+        nestedScrollEnabled
+        showsVerticalScrollIndicator={false}
+        initialNumToRender={16}
+        maxToRenderPerBatch={12}
+        windowSize={5}
+        removeClippedSubviews={Platform.OS === "android"}
+      />
       <Button variant="primary" wide label={t("channel.passage.quote")} disabled={picked.size === 0} onPress={quote} />
     </>
   );
