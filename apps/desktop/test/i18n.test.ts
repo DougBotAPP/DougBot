@@ -204,13 +204,13 @@ describe("desktop strings", () => {
       expect(art).toContain(`build/installer/${picture}`);
   });
 
-  test("a window loads only its language and English, and the next one when picked", async () => {
+  test("a window loads only its ready language, and the next one when picked", async () => {
     const i18n = await loadDesktopI18n("pt-BR", "windows");
     expect(i18n.t("desktop.place.goHere")).toBe("Preparar este PC");
-    expect(Object.keys(i18n.store.data).sort()).toEqual(["en", "pt-BR"]);
+    expect(Object.keys(i18n.store.data).sort()).toEqual(["pt-BR"]);
     switchDesktopLocale(i18n, "ja", "windows");
     await new Promise<void>((done) => i18n.on("languageChanged", () => done()));
-    expect(Object.keys(i18n.store.data).sort()).toEqual(["en", "ja", "pt-BR"]);
+    expect(Object.keys(i18n.store.data).sort()).toEqual(["ja", "pt-BR"]);
     expect(i18n.t("desktop.tray.now")).toBe("現在");
   });
 

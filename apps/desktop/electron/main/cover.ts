@@ -312,6 +312,7 @@ export class CoverView {
         nodeIntegration: false,
         webSecurity: true,
         devTools: inspectorBuild(),
+        spellcheck: false,
         v8CacheOptions: "bypassHeatCheck",
         backgroundThrottling: false,
       },
