@@ -34,8 +34,9 @@ export type UploadRow = typeof artifactUploads.$inferSelect;
 
 /** A pending upload expires this long after it was created. */
 export const UPLOAD_TTL_MS = 10 * 60_000;
-/** `waitForUpload` reads the row this often (the pub/sub signal usually comes first). */
+/** `waitForUpload` reads the row this often initially (backing off when pub/sub is active). */
 export const UPLOAD_POLL_MS = 1000;
+const UPLOAD_POLL_MAX_MS = 5000;
 
 export interface UploadDeps {
   db: Database;
@@ -151,17 +152,20 @@ export async function completeUpload(
     await failUpload(deps, row.id, `the file is too large (max ${maxMb} MB)`);
     throw new ValidationError(`the file is too large (max ${maxMb} MB)`, "artifact.file_too_large", { maxMb });
   }
-  const sha = new Bun.CryptoHasher("sha256").update(input.bytes).digest("hex");
-  if (input.sha256 && input.sha256.toLowerCase() !== sha) {
-    await failUpload(deps, row.id, "the file arrived damaged (SHA-256 mismatch)");
-    throw new ValidationError("The file arrived damaged (SHA-256 mismatch)", "upload.sha_mismatch");
+  let sha = "";
+  if (input.sha256) {
+    sha = new Bun.CryptoHasher("sha256").update(input.bytes).digest("hex");
+    if (input.sha256.toLowerCase() !== sha) {
+      await failUpload(deps, row.id, "the file arrived damaged (SHA-256 mismatch)");
+      throw new ValidationError("The file arrived damaged (SHA-256 mismatch)", "upload.sha_mismatch");
+    }
   }
   // Claim it: one completion only, even with two requests at once.
   const [claimed] = await db
     .update(artifactUploads)
     .set({ status: "storing" })
     .where(and(eq(artifactUploads.id, row.id), eq(artifactUploads.status, "pending")))
-    .returning();
+    .returning({ id: artifactUploads.id });
   if (!claimed) throw new ConflictError("This upload already finished", "upload.not_pending");
   const actor: ArtifactActor = {
     type: "agent",
@@ -196,22 +200,25 @@ export async function completeUpload(
     .set({ status: "done", artifactId: artifact.id, version: artifact.shownVersion, completedAt: clock(deps) })
     .where(eq(artifactUploads.id, row.id))
     .returning();
-  await recordAudit(db, {
-    orgId: row.orgId,
-    actor: { type: "agent", id: row.agentId },
-    action: "artifact.uploaded",
-    target: { type: "artifact", id: artifact.id },
-    details: {
-      uploadId: row.id,
-      version: artifact.shownVersion,
-      path: row.path,
-      size: input.bytes.byteLength,
-      sha256: sha,
-      computer: row.computer,
-    },
-  });
   const upload = done ?? { ...row, status: "done", artifactId: artifact.id, version: artifact.shownVersion };
-  await signal(deps.pubsub, upload);
+  const auditSha = sha || (artifact.content.kind === "file" ? artifact.content.sha256 : "");
+  await Promise.all([
+    recordAudit(db, {
+      orgId: row.orgId,
+      actor: { type: "agent", id: row.agentId },
+      action: "artifact.uploaded",
+      target: { type: "artifact", id: artifact.id },
+      details: {
+        uploadId: row.id,
+        version: artifact.shownVersion,
+        path: row.path,
+        size: input.bytes.byteLength,
+        sha256: auditSha,
+        computer: row.computer,
+      },
+    }),
+    signal(deps.pubsub, upload),
+  ]);
   return { upload, artifact };
 }
 
@@ -254,7 +261,8 @@ export async function waitForUpload(
   timeoutMs: number,
   options: { pollMs?: number } = {},
 ): Promise<UploadRow> {
-  const pollMs = options.pollMs ?? UPLOAD_POLL_MS;
+  let pollMs = options.pollMs ?? UPLOAD_POLL_MS;
+  const backoff = Boolean(deps.pubsub) && options.pollMs === undefined;
   let wake: (() => void) | null = null;
   const unsubscribe = deps.pubsub?.subscribe(uploadTopic(uploadId), () => wake?.());
   const deadline = Date.now() + timeoutMs;
@@ -271,8 +279,10 @@ export async function waitForUpload(
         if (last?.status === "done") return last;
         throw new UploadTimeoutError(row.path, Math.round(timeoutMs / 1000));
       }
+      const delay = Math.min(pollMs, Math.max(0, deadline - Date.now()));
+      if (backoff) pollMs = Math.min(UPLOAD_POLL_MAX_MS, pollMs * 2);
       await new Promise<void>((resolve) => {
-        const timer = setTimeout(done, Math.min(pollMs, Math.max(0, deadline - Date.now())));
+        const timer = setTimeout(done, delay);
         function done() {
           clearTimeout(timer);
           wake = null;
@@ -292,6 +302,7 @@ export async function uploadedFile(db: Database, row: UploadRow) {
   const [found] = await db
     .select({
       title: artifacts.title,
+      channelId: artifacts.channelId,
       name: artifactVersions.fileName,
       size: artifactVersions.size,
       width: artifactVersions.width,
@@ -305,6 +316,7 @@ export async function uploadedFile(db: Database, row: UploadRow) {
     id: row.artifactId,
     version: row.version,
     title: found.title,
+    channelId: found.channelId,
     name: found.name ?? "file",
     size: found.size,
     // A picture's size: its card in the conversation has its box before it loads.
@@ -406,13 +418,9 @@ export async function shareSavedFile(
     );
     const done = await uploadedFile(ctx.db, row);
     if (!done) throw new Error(row.error ?? "the upload did not finish");
-    const [landed] = await ctx.db
-      .select({ channelId: artifacts.channelId })
-      .from(artifacts)
-      .where(eq(artifacts.id, done.id));
     return {
       content:
-        landed?.channelId === ctx.channelId
+        done.channelId === ctx.channelId
           ? `${saved.content} It is shown in this conversation: its card goes with your reply ("${done.title}" in the Drive, ${formatBytes(done.size)}, artifact ${done.id}). ${fileLinkLine(ctx.orgId, done.id)}`
           : `${saved.content} Saved as "${done.title}" (${formatBytes(done.size)}), artifact ${done.id}. ${await fileReach(ctx.db, ctx.orgId, done.id)}`,
       data: {

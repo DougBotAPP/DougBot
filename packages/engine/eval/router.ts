@@ -673,16 +673,23 @@ export async function routerEval() {
   const handleOf = new Map([...ids].map(([handle, id]) => [id, handle]));
   if (dougId) handleOf.set(dougId, "doug");
   let n = 0;
+  let currentLeadMode: NonNullable<RouterCase["leadMode"]> | null = null;
 
   async function run(c: RouterCase, strategy: RouterStrategy): Promise<RouterCaseResult> {
     n += 1;
-    await setChannelLeadMode(f.db, f.owner.id, f.org.id, c.leadMode ?? "off");
+    const mode = c.leadMode ?? "off";
+    if (currentLeadMode !== mode) {
+      await setChannelLeadMode(f.db, f.owner.id, f.org.id, mode);
+      currentLeadMode = mode;
+    }
     const channel = await createChannel(f.db, f.owner.id, f.org.id, {
       name: `team-${n}`,
       visibility: c.private ? "private" : "public",
     });
-    await addChannelMember(f.db, f.owner.id, f.org.id, channel.id, { userId: walter.id });
-    for (const id of ids.values()) await addChannelMember(f.db, f.owner.id, f.org.id, channel.id, { agentId: id });
+    await Promise.all([
+      addChannelMember(f.db, f.owner.id, f.org.id, channel.id, { userId: walter.id }),
+      ...[...ids.values()].map((id) => addChannelMember(f.db, f.owner.id, f.org.id, channel.id, { agentId: id })),
+    ]);
     const now = Date.now();
     const lines = c.before ?? [];
     const posted: string[] = [];
@@ -731,6 +738,7 @@ if (import.meta.main) {
     process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : undefined;
   const step = arg("--step") ?? "jev";
   const only = arg("--only")?.split(",");
+  const concurrency = Math.max(1, Number(arg("--concurrency") ?? 6) || 6);
   let strategy: RouterStrategy;
   if (step === "jev") {
     const key = process.env.TYPESAFE_API_KEY;
@@ -750,19 +758,40 @@ if (import.meta.main) {
   }
   const cases = ROUTER_CASES.filter((c) => !only || only.includes(c.id));
   const evaluation = await routerEval();
+  const byMode = new Map<NonNullable<RouterCase["leadMode"]>, { index: number; c: RouterCase }[]>();
+  for (const [index, c] of cases.entries()) {
+    const mode = c.leadMode ?? "off";
+    const group = byMode.get(mode) ?? [];
+    group.push({ index, c });
+    byMode.set(mode, group);
+  }
+  const results = new Array<RouterCaseResult>(cases.length);
+  for (const group of byMode.values()) {
+    // Prime the first case so the org-wide `channelLeadMode` is set once before parallel workers share this mode.
+    const [first, ...rest] = group;
+    if (first) results[first.index] = await evaluation.run(first.c, strategy);
+    let next = 0;
+    const workers = Array.from({ length: Math.min(concurrency, rest.length) }, async () => {
+      while (next < rest.length) {
+        const item = rest[next++];
+        if (!item) break;
+        results[item.index] = await evaluation.run(item.c, strategy);
+      }
+    });
+    await Promise.all(workers);
+  }
   let right = 0;
-  for (const c of cases) {
-    const r = await evaluation.run(c, strategy);
+  for (const r of results) {
     if (r.ok) right++;
     const scores = Object.entries(r.scores)
       .map(([h, s]) => `${h} ${s.toFixed(2)}`)
       .join(" · ");
-    const want = c.answers.join(", ") || "nobody";
+    const want = r.c.answers.join(", ") || "nobody";
     console.log(
-      `${r.ok ? "PASS" : "FAIL"}  ${c.lang}  ${c.kind.padEnd(9)} ${c.id.padEnd(26)} → ${r.picked.join(", ") || "nobody"} (want ${want})  ${scores}  ${r.reason ?? ""}`,
+      `${r.ok ? "PASS" : "FAIL"}  ${r.c.lang}  ${r.c.kind.padEnd(9)} ${r.c.id.padEnd(26)} → ${r.picked.join(", ") || "nobody"} (want ${want})  ${scores}  ${r.reason ?? ""}`,
     );
   }
   await evaluation.close();
-  console.log(`\n${right}/${cases.length} right (${step})`);
+  console.log(`\n${right}/${cases.length} right (${step}, concurrency=${concurrency})`);
   process.exit(right === cases.length ? 0 : 1);
 }

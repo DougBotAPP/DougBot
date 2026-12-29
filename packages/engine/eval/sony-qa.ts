@@ -531,12 +531,14 @@ function fixturesExist(dir: string): SonyQaFixtureSpec[] | null {
   }));
 }
 
+const MEDIA_MEASURE_CONCURRENCY = 4;
+
 async function runMediaEval(opts: {
   fixturesDir: string;
   regenFixtures: boolean;
   localReview?: string;
   localRef?: string;
-}): Promise<MediaFixtureEvalRow[]> {
+}): Promise<{ rows: MediaFixtureEvalRow[]; calmBlueprint: ReturnType<typeof buildReferenceBlueprint> }> {
   if (opts.localReview !== undefined) {
     const trimmed = opts.localReview.trim();
     if (!trimmed) throw new Error("--local-review requires a non-empty file path");
@@ -556,12 +558,34 @@ async function runMediaEval(opts: {
   const protoRefSpec = specs.find((s) => s.id === "clean_protocolar_ref");
   if (!calmRefSpec || !protoRefSpec) throw new Error("Missing reference fixture specs");
 
-  const calmBlueprint = buildReferenceBlueprint(await measurer(calmRefSpec.path, { evidence: false }));
-  const protoBlueprint = buildReferenceBlueprint(await measurer(protoRefSpec.path, { evidence: false }));
+  type VideoMeasurement = Awaited<ReturnType<typeof measurer>>;
+  const [calmRefMeasure, protoRefMeasure] = await Promise.all([
+    measurer(calmRefSpec.path, { evidence: false }),
+    measurer(protoRefSpec.path, { evidence: false }),
+  ]);
+  const measuredById = new Map<string, VideoMeasurement>([
+    [calmRefSpec.id, calmRefMeasure],
+    [protoRefSpec.id, protoRefMeasure],
+  ]);
+  const calmBlueprint = buildReferenceBlueprint(calmRefMeasure);
+  const protoBlueprint = buildReferenceBlueprint(protoRefMeasure);
+
+  const remaining = specs.filter((s) => !measuredById.has(s.id));
+  let nextSpec = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(MEDIA_MEASURE_CONCURRENCY, remaining.length) }, async () => {
+      while (nextSpec < remaining.length) {
+        const spec = remaining[nextSpec++];
+        if (!spec) break;
+        measuredById.set(spec.id, await measurer(spec.path, { evidence: false }));
+      }
+    }),
+  );
 
   const rows: MediaFixtureEvalRow[] = [];
   for (const spec of specs) {
-    const measure = await measurer(spec.path, { evidence: false });
+    const measure = measuredById.get(spec.id);
+    if (!measure) throw new Error(`Missing measurement for ${spec.id}`);
     const reference = spec.id === "clean_protocolar_ref" ? protoBlueprint : calmBlueprint;
     const verdict = checkVideoEdit({ measure, reference });
     const fixCodes = [...new Set(verdict.findings.filter((f) => f.level === "fix").map((f) => f.code))];
@@ -590,12 +614,15 @@ async function runMediaEval(opts: {
     if (!existsSync(opts.localReview)) {
       throw new Error(`--local-review file not found: ${opts.localReview}`);
     }
+    if (opts.localRef && !existsSync(opts.localRef)) {
+      throw new Error(`--local-ref file not found: ${opts.localRef}`);
+    }
+    const [refMeasure, reviewMeasure] = await Promise.all([
+      opts.localRef ? measurer(opts.localRef, { evidence: false }) : Promise.resolve(null),
+      measurer(opts.localReview, { evidence: false }),
+    ]);
     let localRefBp = calmBlueprint;
-    if (opts.localRef) {
-      if (!existsSync(opts.localRef)) {
-        throw new Error(`--local-ref file not found: ${opts.localRef}`);
-      }
-      const refMeasure = await measurer(opts.localRef, { evidence: false });
+    if (refMeasure) {
       const refGaps = incompleteMeasureGaps(refMeasure);
       if (
         refMeasure.coverage === "unavailable" ||
@@ -609,7 +636,6 @@ async function runMediaEval(opts: {
       }
       localRefBp = buildReferenceBlueprint(refMeasure);
     }
-    const reviewMeasure = await measurer(opts.localReview, { evidence: false });
     const reviewGaps = incompleteMeasureGaps(reviewMeasure);
     if (
       reviewMeasure.coverage === "unavailable" ||
@@ -632,7 +658,7 @@ async function runMediaEval(opts: {
     });
   }
 
-  return rows;
+  return { rows, calmBlueprint };
 }
 
 function buildSeedBadDraft(): { timeline: SonyQaTimelineDraft; media: SonyQaMediaProbeDraft } {
@@ -760,7 +786,10 @@ function isCodexLoggedIn(): boolean {
   return res.exitCode === 0 && !/not logged in/i.test(text);
 }
 
-async function runModelsEval(fixturesDir: string): Promise<ModelConvergenceRow[]> {
+async function runModelsEval(
+  fixturesDir: string,
+  cachedCalmBlueprint?: ReturnType<typeof buildReferenceBlueprint>,
+): Promise<ModelConvergenceRow[]> {
   const calmRef: SonyQaReferenceDraft = {
     mood: "calm_steady",
     allowPunchInZoom: false,
@@ -783,11 +812,14 @@ async function runModelsEval(fixturesDir: string): Promise<ModelConvergenceRow[]
   const measurer = createFfmpegVideoMeasurer();
 
   try {
-    const existingSpecs = fixturesExist(fixturesDir);
-    const refSpecs = existingSpecs ?? generateSonyQaMediaFixtures(join(renderDir, "ref"));
-    const cleanRefPath = refSpecs.find((s) => s.id === "clean_reference")?.path;
-    if (!cleanRefPath) throw new Error("Missing clean_reference.mp4 for model eval");
-    const calmBlueprint = buildReferenceBlueprint(await measurer(cleanRefPath, { evidence: false }));
+    let calmBlueprint = cachedCalmBlueprint;
+    if (!calmBlueprint) {
+      const existingSpecs = fixturesExist(fixturesDir);
+      const refSpecs = existingSpecs ?? generateSonyQaMediaFixtures(join(renderDir, "ref"));
+      const cleanRefPath = refSpecs.find((s) => s.id === "clean_reference")?.path;
+      if (!cleanRefPath) throw new Error("Missing clean_reference.mp4 for model eval");
+      calmBlueprint = buildReferenceBlueprint(await measurer(cleanRefPath, { evidence: false }));
+    }
 
     const badDraft = buildSeedBadDraft();
     const badMp4 = join(renderDir, "seed_bad_draft.mp4");
@@ -808,74 +840,76 @@ async function runModelsEval(fixturesDir: string): Promise<ModelConvergenceRow[]
         : { id: "gpt-6-luna", family: "opencode", model: "opencode-go/gpt-6-luna" },
     ];
 
-    const rows: ModelConvergenceRow[] = [];
-    for (const target of targets) {
-      const started = performance.now();
-      let previousFailures = [...seedFindings];
-      let converged = false;
-      let attempts = 0;
-      let lastError: string | undefined;
+    const resolvedBlueprint = calmBlueprint;
+    const rows = await Promise.all(
+      targets.map(async (target): Promise<ModelConvergenceRow> => {
+        const started = performance.now();
+        let previousFailures = [...seedFindings];
+        let converged = false;
+        let attempts = 0;
+        let lastError: string | undefined;
 
-      for (let attempt = 1; attempt <= 4; attempt++) {
-        attempts = attempt;
-        const prompt = buildEditPlanPrompt(calmRef, assets, previousFailures);
-        const res = await runHeadlessModelJson<unknown>(target, prompt, 120_000);
-        if (!res.ok || !res.data) {
-          lastError = res.error ?? "Empty model response";
-          previousFailures = [...previousFailures, `Response parse error: ${lastError}`];
-          continue;
-        }
-        const parsed = parseTimelineDraftFromModel(res.data, "calm_steady", 4, assets);
-        if (!parsed) {
-          lastError =
-            "Rejected invalid plan (missing/unknown asset, caption coverage <60%, gaps >250ms, or incomplete audioPlan)";
-          previousFailures = [lastError];
-          continue;
+        for (let attempt = 1; attempt <= 4; attempt++) {
+          attempts = attempt;
+          const prompt = buildEditPlanPrompt(calmRef, assets, previousFailures);
+          const res = await runHeadlessModelJson<unknown>(target, prompt, 120_000);
+          if (!res.ok || !res.data) {
+            lastError = res.error ?? "Empty model response";
+            previousFailures = [...previousFailures, `Response parse error: ${lastError}`];
+            continue;
+          }
+          const parsed = parseTimelineDraftFromModel(res.data, "calm_steady", 4, assets);
+          if (!parsed) {
+            lastError =
+              "Rejected invalid plan (missing/unknown asset, caption coverage <60%, gaps >250ms, or incomplete audioPlan)";
+            previousFailures = [lastError];
+            continue;
+          }
+
+          const candidateMp4 = join(renderDir, `${target.id}_attempt_${attempt}.mp4`);
+          renderPlanToMp4(parsed, candidateMp4);
+          const renderedMeasure = await measurer(candidateMp4, { evidence: false });
+          const timeline = draftToVideoCheckInput(calmRef, parsed.timeline, {
+            ...parsed.mediaTargets,
+            durationMs: parsed.timeline.totalDurationMs,
+            fps: 30,
+            width: 540,
+            height: 960,
+            wavAacCorrelationSamplesErr: 0,
+            blackFrames: 0,
+            whiteFrames: 0,
+            maxFreezeMs: 0,
+            allAssetsVerified: true,
+          }).timeline;
+          const verdict = checkVideoEdit({ measure: renderedMeasure, reference: resolvedBlueprint, timeline });
+          if (verdict.passed) {
+            converged = true;
+            lastError = undefined;
+            break;
+          }
+          const fixes = verdict.findings.filter((f) => f.level === "fix");
+          previousFailures = fixes.map((f) => `[${f.code}] ${f.message} Fix: ${f.fixHint}`);
+          if (fixes.some((f) => f.code === "unmotivated_punch_in") && !calmRef.allowPunchInZoom) {
+            previousFailures.push(
+              "CRITICAL: The reference is calm/steady (allowPunchInZoom=false). Set scale=1.0 on EVERY clip (never > 1.0) and never duplicate any broll assetId.",
+            );
+          }
+          lastError = fixes.map((f) => f.code).join(", ");
         }
 
-        const candidateMp4 = join(renderDir, `${target.id}_attempt_${attempt}.mp4`);
-        renderPlanToMp4(parsed, candidateMp4);
-        const renderedMeasure = await measurer(candidateMp4, { evidence: false });
-        const timeline = draftToVideoCheckInput(calmRef, parsed.timeline, {
-          ...parsed.mediaTargets,
-          durationMs: parsed.timeline.totalDurationMs,
-          fps: 30,
-          width: 540,
-          height: 960,
-          wavAacCorrelationSamplesErr: 0,
-          blackFrames: 0,
-          whiteFrames: 0,
-          maxFreezeMs: 0,
-          allAssetsVerified: true,
-        }).timeline;
-        const verdict = checkVideoEdit({ measure: renderedMeasure, reference: calmBlueprint, timeline });
-        if (verdict.passed) {
-          converged = true;
-          lastError = undefined;
-          break;
-        }
-        const fixes = verdict.findings.filter((f) => f.level === "fix");
-        previousFailures = fixes.map((f) => `[${f.code}] ${f.message} Fix: ${f.fixHint}`);
-        if (fixes.some((f) => f.code === "unmotivated_punch_in") && !calmRef.allowPunchInZoom) {
-          previousFailures.push(
-            "CRITICAL: The reference is calm/steady (allowPunchInZoom=false). Set scale=1.0 on EVERY clip (never > 1.0) and never duplicate any broll assetId.",
-          );
-        }
-        lastError = fixes.map((f) => f.code).join(", ");
-      }
-
-      rows.push({
-        targetId: target.id,
-        family: target.family,
-        model: target.model,
-        badDraftRejected: !badVerdict.passed,
-        badDraftCodes,
-        attemptsToConverge: attempts,
-        convergedPass: converged,
-        durationMs: Math.round(performance.now() - started),
-        ...(lastError && !converged ? { error: lastError } : {}),
-      });
-    }
+        return {
+          targetId: target.id,
+          family: target.family,
+          model: target.model,
+          badDraftRejected: !badVerdict.passed,
+          badDraftCodes,
+          attemptsToConverge: attempts,
+          convergedPass: converged,
+          durationMs: Math.round(performance.now() - started),
+          ...(lastError && !converged ? { error: lastError } : {}),
+        };
+      }),
+    );
 
     return rows;
   } finally {
@@ -917,7 +951,7 @@ async function main() {
   const runDet = Boolean(values.deterministic || (!values.media && !values.models));
   const deterministic = runDet ? runDeterministicEval() : undefined;
   const fixturesDir = values["fixtures-dir"] ?? "/tmp/sony-qa-fixtures";
-  const media = values.media
+  const mediaRun = values.media
     ? await runMediaEval({
         fixturesDir,
         regenFixtures: Boolean(values["regen-fixtures"]),
@@ -925,7 +959,8 @@ async function main() {
         localRef: localRef?.trim(),
       })
     : undefined;
-  const models = values.models ? await runModelsEval(fixturesDir) : undefined;
+  const media = mediaRun?.rows;
+  const models = values.models ? await runModelsEval(fixturesDir, mediaRun?.calmBlueprint) : undefined;
 
   const markdown = formatSonyQaMarkdown({ deterministic, media, models });
   console.log(markdown);

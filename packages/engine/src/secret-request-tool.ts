@@ -46,7 +46,7 @@ export function secretSite(raw: string): string | null {
 
 /** Asking again under a held name is how a refused key gets replaced: the newest delivery wins on the computer. */
 const AGAIN =
-  "On 401 or invalid/expired key 403, check header, prefix and test/live URL against API docs. If correct, ask once for a new one under the same `name` to replace it. Explain the failure in one line in their language in `purpose`. If refused again, report and stop.";
+  "On 401/403 bad key, verify header/prefix/URL vs docs; if right, ask once for a new one under the same `name` with 1-line `purpose`, else report and stop.";
 
 const failed = (error: unknown): ToolOutput => ({
   content: `Failed: ${error instanceof Error ? error.message : String(error)}`,
@@ -71,39 +71,38 @@ export function requestSecretTool(opts: {
   const site = {
     type: "string",
     maxLength: 300,
-    description:
-      "Sign-in URL (e.g. https://example.com/login). Only browser_type_secret here may use the password. Never in commands. Omit for command secrets.",
+    description: "Login URL; browser_type_secret only, never commands.",
   } as const;
   // ADR 0144: what the card shows besides the field, and what it lets the person save to the Vault.
   const username = {
     type: "string",
     maxLength: MAX_SECRET_USERNAME,
-    description: "With site, give known username or email. Shown and stored with password.",
+    description: "With site: username/email shown & saved.",
   } as const;
   const code = {
     type: "object",
     properties: { digits: { type: "integer", minimum: CODE_DIGITS.min, maximum: CODE_DIGITS.max } },
     required: ["digits"],
     additionalProperties: false,
-    description: "With site, one-time SMS/email code, one box per digit. Never saved. Type immediately.",
+    description: "With site: one-time code (never saved; type now).",
   } as const;
   const label = {
     type: "string",
     maxLength: MAX_SECRET_LABEL,
-    description: "What the person reads, in their language (`Senha da Conta Google`).",
+    description: "Card label in user's language.",
   } as const;
   const purpose = {
     type: "string",
     minLength: 1,
     maxLength: 300,
-    description: "Why you need it, one sentence shown to the person",
+    description: "1-line reason shown on card.",
   } as const;
   return {
     name: REQUEST_SECRET_TOOL,
     description: [
       opts.browserOnly
-        ? "Ask the person who asked you for a password or code to sign in on a site in your browser, and whenever they ask to send one privately. They type it in a private card, encrypted to your computer, never through the chat or you, and typed only on that one site (`site`). Never ask for passwords or codes in a normal message. `name` is UPPER_SNAKE_CASE. Your run pauses until they answer, 15 minutes at most (the card stays open and you are told later), and learns only whether it arrived. Type it with `browser_type_secret`. Not for an account you make yourself: `browser_make_password`."
-        : "Check vault_list first if available. Generate new passwords via browser_make_password or vault_make_password when possible. For needed keys without a connector, sign-ins or .env values, ask the requester only via this private card encrypted to your computer. Never request secrets in chat or print them. Use UPPER_SNAKE_CASE name, target env (variable) or file (workspace path, mode 600), site for browser login. Wait up to 15 min. Card stays open, only delivery status reaches you.",
+        ? "Ask requester for a site password/code via private encrypted card (never in chat), and whenever they ask to send one privately, typed only on `site` via `browser_type_secret`. UPPER_SNAKE_CASE `name`. Pauses ≤15m; only status returns. New accounts: `browser_make_password`."
+        : "Check `vault_list` first; generate new passwords via `browser_make_password`/`vault_make_password`. Request keys/logins via private encrypted card (never chat/stdout). UPPER_SNAKE_CASE `name`, `target` env|file (600), `site` for browser login. Waits ≤15m; only status returns.",
       AGAIN,
     ].join(" "),
     scope: opts.scope,
@@ -128,7 +127,7 @@ export function requestSecretTool(opts: {
             label,
             purpose,
             target: { enum: ["env", "file"], description: "env (default) or file" },
-            path: { type: "string", maxLength: 300, description: "target file: where in your workspace" },
+            path: { type: "string", maxLength: 300, description: "Workspace path (target file)." },
             site,
             username,
             code,
@@ -183,10 +182,24 @@ export function requestSecretTool(opts: {
         // card for the same key, answered twice. The open one is waited on again; one this run was already given
         // isn't asked for until it was tried (a refused key's replacement goes on below).
         const mine = await ctx.db
-          .select()
+          .select({
+            id: schema.secretRequests.id,
+            status: schema.secretRequests.status,
+            name: schema.secretRequests.name,
+            targetKind: schema.secretRequests.targetKind,
+            targetPath: schema.secretRequests.targetPath,
+            site: schema.secretRequests.site,
+            replaces: schema.secretRequests.replaces,
+            createdAt: schema.secretRequests.createdAt,
+            expiresAt: schema.secretRequests.expiresAt,
+            deliveredAt: schema.secretRequests.deliveredAt,
+            removedAt: schema.secretRequests.removedAt,
+          })
           .from(schema.secretRequests)
           .where(
             and(
+              eq(schema.secretRequests.orgId, ctx.orgId),
+              eq(schema.secretRequests.agentId, ctx.agentId),
               eq(schema.secretRequests.runId, ctx.runId),
               eq(schema.secretRequests.name, name),
               sql`${schema.secretRequests.site} is not distinct from ${origin}`,
@@ -204,7 +217,9 @@ export function requestSecretTool(opts: {
           );
         const pending = mine.find((r) => r.status === "pending");
         // It stopped waiting on that one already (`releaseSecretWaits`): the answer reaches it by itself.
-        if (pending && Date.now() - pending.createdAt.getTime() >= SECRET_HOLD_MS) return secretResult(pending);
+        if (pending && Date.now() - pending.createdAt.getTime() >= SECRET_HOLD_MS) {
+          return secretResult(pending as Parameters<typeof secretResult>[0]);
+        }
         if (pending) {
           return {
             content: `This is the same request for ${name} that is still open: waiting for the person's answer to it.`,
@@ -218,21 +233,31 @@ export function requestSecretTool(opts: {
           };
         }
         // Check the Vault before opening a new card so saved keys and logins are never re-requested unless tried and rejected.
-        const guard = await holdForVaultSecret(ctx.db, ctx, {
-          name,
-          label: friendlyLabel(input.label),
-          purpose: str(input.purpose),
-          origin,
-          username: user || null,
-          codeDigits: digits,
-        });
+        const [guard, open] = await Promise.all([
+          holdForVaultSecret(ctx.db, ctx, {
+            name,
+            label: friendlyLabel(input.label),
+            purpose: str(input.purpose),
+            origin,
+            username: user || null,
+            codeDigits: digits,
+          }),
+          ctx.db
+            .select({ id: schema.secretRequests.id })
+            .from(schema.secretRequests)
+            .where(
+              and(
+                eq(schema.secretRequests.orgId, ctx.orgId),
+                eq(schema.secretRequests.agentId, ctx.agentId),
+                eq(schema.secretRequests.runId, ctx.runId),
+                eq(schema.secretRequests.status, "pending"),
+              ),
+            )
+            .limit(MAX_PENDING_SECRETS),
+        ]);
         if (guard) {
           return { content: guard.content, isError: true, data: { code: guard.code } };
         }
-        const open = await ctx.db
-          .select({ id: schema.secretRequests.id })
-          .from(schema.secretRequests)
-          .where(and(eq(schema.secretRequests.runId, ctx.runId), eq(schema.secretRequests.status, "pending")));
         if (open.length >= MAX_PENDING_SECRETS) {
           return { content: `At most ${MAX_PENDING_SECRETS} secret requests at a time.`, isError: true };
         }
@@ -350,6 +375,7 @@ async function triedSince(ctx: ToolContext, since: Date) {
     .from(steps)
     .where(
       and(
+        eq(steps.orgId, ctx.orgId),
         eq(steps.runId, ctx.runId),
         eq(steps.kind, "tool_call"),
         gt(steps.createdAt, since),

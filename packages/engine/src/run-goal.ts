@@ -65,16 +65,14 @@ export const AGENT_GOAL_PROPERTIES = {
     type: "string",
     minLength: 1,
     maxLength: GOAL_MAX,
-    description:
-      "The result the person wants from this agent, one line in their language (the customer booked and confirmed; not the steps, like sending an email). Infer it from what they already said: never ask them for it.",
+    description: "1-line desired outcome in user's language (not steps). Infer; never ask.",
   },
   done_when: {
     type: "array",
     minItems: 1,
     maxItems: CHECKS_MAX,
     items: { type: "string", minLength: 1, maxLength: CHECK_MAX },
-    description:
-      "1 to 3 things one can check on the result that say its work is done (saved in the booking system and the customer got the confirmation), inferred the same way.",
+    description: "1–3 verifiable completion checks, inferred the same way.",
   },
 } as const;
 
@@ -87,10 +85,10 @@ export function agentGoalBlock(g: RunGoal | null): string {
   if (!g) return "";
   return [
     "# Your goal",
-    `What you are here for: ${g.goal}`,
-    "Your work counts as done when:",
+    `Purpose: ${g.goal}`,
+    "Done when:",
     ...g.doneWhen.map((c) => `- ${c}`),
-    "When a request is this job's work of more than two steps, start it with set_goal carrying these checks, fitted to the request, and check each one before you say it's done. A person who asks for something else here comes first.",
+    "For multi-step work on this job, call set_goal with adapted checks and verify each before finishing. Explicit user requests come first.",
   ].join("\n");
 }
 
@@ -102,7 +100,7 @@ export const goalForJudge = (g: RunGoal) => ({ goal: g.goal, done_when: g.doneWh
  * open instead of the last thing it did.
  */
 export function goalReminder(g: RunGoal): string {
-  return `Your goal here: ${g.goal}. You said it is done when:\n${g.doneWhen.map((c) => `- ${c}`).join("\n")}\nWork toward the check still open, and in your answer show each one met (what you opened, ran or compared), or say plainly which one couldn't be and why.`;
+  return `Your goal here: ${g.goal}. Done when:\n${g.doneWhen.map((c) => `- ${c}`).join("\n")}\nFinish the open check and cite proof for each (opened/ran/compared), or state plainly what failed and why.`;
 }
 
 /**
@@ -114,18 +112,18 @@ export function createGoalToolSource(): ToolSource {
   const tool: ToolDefinition = {
     name: SET_GOAL_TOOL,
     description:
-      "Writes down, before work of more than two steps, what the person wants and 1–3 concrete verifiable `done_when` checks (results, not steps). Send it with your first work calls, never alone in a turn. Never for a quick answer; update only if the request changes.",
+      "Set before work of more than two steps: goal + 1–3 verifiable `done_when` checks. Batch with first work calls. Never for a quick answer; update only if scope changes.",
     scope: "",
     inputSchema: {
       type: "object",
       properties: {
-        goal: { type: "string", minLength: 1, maxLength: GOAL_MAX, description: "What the person wants, in one line." },
+        goal: { type: "string", minLength: 1, maxLength: GOAL_MAX, description: "1-line desired outcome." },
         done_when: {
           type: "array",
           minItems: 1,
           maxItems: CHECKS_MAX,
           items: { type: "string", minLength: 1, maxLength: CHECK_MAX },
-          description: "Things one can check on the result that say it's done.",
+          description: "Verifiable result checks.",
         },
       },
       required: ["goal", "done_when"],

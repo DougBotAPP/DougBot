@@ -24,7 +24,7 @@ export const CHECKS_PROPERTY = {
   maxItems: LIMIT,
   minItems: 1,
   description:
-    "Rondas only. Private updates by key. Give verify, future ISO at with zone, optional match. Close with resolved evidence. Omitted keys stay open.",
+    "Rondas only. Keyed checks: verify, future ISO at (tz), optional match; close with resolved. Omitted keys stay open.",
   items: {
     type: "object",
     required: ["key"],
@@ -150,14 +150,27 @@ export function reviewChecks(raw: unknown, now: Date, evidence: string, states?:
   const hits: string[] = [];
   const due: string[] = [];
   const lines: string[] = [];
-  const source = evidence.split("\n").filter((l) => l.trimStart().startsWith("- "));
+  const rawLines = evidence ? evidence.split("\n") : [];
+  const source: string[] = [];
+  const needMatch = checks.some((c) => c.match);
+  const lowerRaw = needMatch && evidence ? evidence.toLowerCase().split("\n") : [];
+  const lower: string[] = [];
+  for (let i = 0; i < rawLines.length; i++) {
+    const line = rawLines[i] as string;
+    if (line.trimStart().startsWith("- ")) {
+      source.push(line);
+      if (needMatch) lower.push(lowerRaw[i] as string);
+    }
+  }
+  const nowMs = now.getTime();
   for (const c of checks.sort((a, b) => a.at.localeCompare(b.at))) {
     const status = c.initiativeId && states?.get(c.initiativeId);
     if (status === "paused" || status === "snoozed") continue;
     const needle = c.match?.toLowerCase();
-    const found = needle && source.find((l) => l.toLowerCase().includes(needle));
+    const foundIndex = needle ? lower.findIndex((l) => l.includes(needle)) : -1;
+    const found = foundIndex >= 0 ? source[foundIndex] : undefined;
     if (found) hits.push(`[${c.key}] Possible new evidence: ${cutText(found.trim(), 480)}`);
-    const ready = Date.parse(c.at) <= now.getTime();
+    const ready = Date.parse(c.at) <= nowMs;
     const retry = RETRY_HOURS[c.attempts];
     lines.push(
       `[${c.key}] ${ready ? (retry === undefined ? "needs escalation" : "DUE") : "watch"} ${c.at} · ${c.verify}${c.match ? ` (reference: ${c.match})` : ""}`,
@@ -165,7 +178,7 @@ export function reviewChecks(raw: unknown, now: Date, evidence: string, states?:
     if (ready && retry !== undefined) {
       due.push(c.key);
       // Back off only if the run succeeds without an explicit resolution or new checkpoint.
-      c.at = new Date(now.getTime() + retry * HOUR).toISOString();
+      c.at = new Date(nowMs + retry * HOUR).toISOString();
       c.attempts++;
     }
   }
@@ -175,7 +188,7 @@ export function reviewChecks(raw: unknown, now: Date, evidence: string, states?:
 export function checkBrief(event: Record<string, unknown>) {
   const context = [event.review, event.commitments].filter((s): s is string => typeof s === "string" && !!s);
   return [
-    "Manage dependencies across rounds. Verify due checks and possible matches at the source first. A match is a lead only. For each unresolved dependency, use hand_off.checks with a stable key, owner, expected proof, source and deadline in verify, next useful check time in at, optionally a distinctive reference in match. Only the next scheduled ronda at or after that time checks it. Close by key with resolved evidence, or reschedule after progress. If stuck, change tactics or escalate once. No secrets. Use checks alone for silent progress, or include them with the one message. No separate follow_up or reminder.",
+    "Track dependencies across rounds: verify due checks/matches at source first (match = lead only). Use hand_off.checks (key, verify: owner/proof/source/deadline, future ISO at for next ronda ≥ at, optional match). Close with resolved or reschedule; if stuck, switch tactics or escalate once. No secrets or separate follow_up/reminder; checks alone = silent.",
     ...(context.length ? [untrustedBlock("ronda follow-ups and memory", context.join("\n"), 9000)] : []),
   ].join("\n");
 }
