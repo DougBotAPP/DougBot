@@ -1,5 +1,5 @@
 import { contentWords } from "@dougbot/adapters";
-import { and, type Database, desc, eq, inArray, isNull, schema, sql } from "@dougbot/db";
+import { and, type Database, desc, eq, inArray, isNull, type SQL, schema, sql } from "@dougbot/db";
 import { cachesEnabled, hasOrgResource } from "../cache";
 import { cutText } from "../format";
 import { normalSql, numberedNamePattern } from "../search-normalization";
@@ -320,6 +320,19 @@ export function referenceMatch(refs: string[]) {
   return refs.length === 1
     ? sql`case when strpos(${referenceText}, ${refs[0]}) > 0 then ${exact} else false end`
     : exact;
+}
+
+/** Normalized reference matched in a row (for `compare` ordering inside a narrow CTE without carrying title/content). */
+export function referenceKey(text: string): { count: number; expr: SQL<string | null> } {
+  const { refs } = memoryTerms(text, QUESTION_REFERENCE);
+  if (!refs.length) return { count: 0, expr: sql<string | null>`null::text` };
+  const numbers = [...new Set(refs.map((ref) => ref.replace(/^\D+/, "")))];
+  const candidate = sql.join(
+    numbers.map((n) => sql`strpos(${referenceSource}, ${n}) > 0`),
+    sql` or `,
+  );
+  const ref = sql`case when ${candidate} then substring(${referenceSource} from ${numberedNamePattern(refs)}) end`;
+  return { count: refs.length, expr: sql<string | null>`${normalSql(ref)}` };
 }
 
 export function referenceOrder(text: string, options: { compare?: boolean } = {}) {

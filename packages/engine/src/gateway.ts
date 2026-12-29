@@ -726,8 +726,8 @@ export function createModelGateway(deps: ModelGatewayDeps) {
     longCache: boolean,
     personWaiting: boolean,
     enforce = true,
+    promptTokens = Math.ceil(promptChars(request) / 3),
   ) {
-    const promptTokens = Math.ceil(promptChars(request) / 3);
     return holdUsageCap(db, orgId, {
       agentId,
       personWaiting,
@@ -1131,7 +1131,17 @@ export function createModelGateway(deps: ModelGatewayDeps) {
       const enforceCaps = !call.runId || call.checkUsageCap === true;
       // A prompt only being cached (`prewarm`, no output) holds nothing: the turn that follows does.
       if (enforceCaps || (call.personWaiting !== undefined && call.maxTokens > 0)) {
-        keep(await holdCaps(agent.orgId, agent.id, request, longCache, call.personWaiting ?? false, enforceCaps));
+        keep(
+          await holdCaps(
+            agent.orgId,
+            agent.id,
+            request,
+            longCache,
+            call.personWaiting ?? false,
+            enforceCaps,
+            promptTokens,
+          ),
+        );
       }
       const { reservation, maxTokens } = await reserve(
         agent,
@@ -1548,8 +1558,10 @@ export function createModelGateway(deps: ModelGatewayDeps) {
         ...(call.outputSchema ? { outputSchema: call.outputSchema } : {}),
         signal: call.signal,
       };
-      keep(await holdCaps(call.orgId, effectiveAgent.id, request, false, call.personWaiting ?? false));
       const promptTokens = Math.ceil(promptChars(request) / 3);
+      keep(
+        await holdCaps(call.orgId, effectiveAgent.id, request, false, call.personWaiting ?? false, true, promptTokens),
+      );
       const { reservation, maxTokens } = await reserve(
         effectiveAgent,
         call.model,
