@@ -8,6 +8,8 @@
  * A page names nothing back but the request: the version and the download are the app's to know.
  */
 
+import { takeChars } from "./ids";
+
 /** What the card says of the release: the version and its notes, short. */
 export interface AppUpdate {
   version: string;
@@ -25,7 +27,7 @@ let kept: AppUpdate | null = null;
 /** The update the popover found, checked: a version the app reads and short plain notes; null for anything else. */
 export function updateOf(version: unknown, notes: unknown): AppUpdate | null {
   if (typeof version !== "string" || !VERSION.test(version)) return null;
-  const text = typeof notes === "string" ? Array.from(notes).slice(0, NOTES_MAX).join("") : "";
+  const text = typeof notes === "string" ? takeChars(notes, NOTES_MAX) : "";
   return { version, notes: text };
 }
 

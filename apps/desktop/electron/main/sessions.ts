@@ -31,17 +31,29 @@ export function setIsHereForSessions(check: (origin: string) => boolean): void {
   isHere = check;
 }
 
+const PARTITION_CACHE_MAX = 128;
+const partitionCache = new Map<string, { origin: string; loopback: boolean; partition: string }>();
+
 /** The session partition the pages of `origin` load in: `""` for the default session. */
 export function partitionFor(origin: string, here: (origin: string) => boolean = isHere): string {
-  let url: URL;
-  try {
-    url = new URL(origin);
-  } catch {
-    return DEFAULT_PARTITION;
+  let entry = partitionCache.get(origin);
+  if (!entry) {
+    let url: URL;
+    try {
+      url = new URL(origin);
+    } catch {
+      return DEFAULT_PARTITION;
+    }
+    const loopback = isLoopbackHost(url.hostname);
+    const partition = loopback
+      ? `${SERVER_PARTITION_PREFIX}${createHash("sha256").update(url.origin).digest("hex").slice(0, 16)}`
+      : DEFAULT_PARTITION;
+    entry = { origin: url.origin, loopback, partition };
+    if (partitionCache.size >= PARTITION_CACHE_MAX) partitionCache.clear();
+    partitionCache.set(origin, entry);
   }
-  if (!isLoopbackHost(url.hostname) || here(url.origin)) return DEFAULT_PARTITION;
-  const hash = createHash("sha256").update(url.origin).digest("hex").slice(0, 16);
-  return `${SERVER_PARTITION_PREFIX}${hash}`;
+  if (!entry.loopback || here(entry.origin)) return DEFAULT_PARTITION;
+  return entry.partition;
 }
 
 /** Whether `partition` is one this module names (the default one, or a server's own). */
@@ -90,6 +102,7 @@ export function preparedPartitions(): string[] {
 /** For tests. */
 export function resetSessions(): void {
   prepared.clear();
+  partitionCache.clear();
   preparer = null;
   isHere = () => false;
 }

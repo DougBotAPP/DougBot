@@ -120,12 +120,46 @@ export function load(): Saved {
   return copy(loaded);
 }
 
-const copy = (saved: Saved): Saved => ({
-  ...saved,
-  ...(saved.byServer
-    ? { byServer: Object.fromEntries(Object.entries(saved.byServer).map(([k, v]) => [k, { ...v }])) }
-    : {}),
-});
+function copy(saved: Saved): Saved {
+  if (!saved.byServer) return { ...saved };
+  const byServer: Record<string, WindowBounds> = {};
+  for (const key in saved.byServer) {
+    const bounds = saved.byServer[key];
+    if (bounds) byServer[key] = { ...bounds };
+  }
+  return { ...saved, byServer };
+}
+
+function sameBounds(a: WindowBounds | undefined, b: WindowBounds | undefined): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height && a.maximized === b.maximized;
+}
+
+function sameSaved(a: Saved, b: Saved): boolean {
+  if (
+    a.x !== b.x ||
+    a.y !== b.y ||
+    a.width !== b.width ||
+    a.height !== b.height ||
+    a.maximized !== b.maximized ||
+    a.zoom !== b.zoom
+  ) {
+    return false;
+  }
+  const am = a.byServer;
+  const bm = b.byServer;
+  if (am === bm) return true;
+  if (!am || !bm) return false;
+  const ak = Object.keys(am);
+  const bk = Object.keys(bm);
+  if (ak.length !== bk.length) return false;
+  for (let i = 0; i < ak.length; i += 1) {
+    const k = ak[i];
+    if (k === undefined || k !== bk[i] || !sameBounds(am[k], bm[k])) return false;
+  }
+  return true;
+}
 
 /** What was kept, with `origin`'s own frame in place of the last one moved when that server has one. */
 export function forServer(saved: Saved, origin: string | null): Saved {
@@ -148,7 +182,7 @@ export function update(change: (saved: Saved) => void): void {
   const before = cached ?? load();
   const next: Saved = copy(before);
   change(next);
-  if (JSON.stringify(next) === JSON.stringify(before)) return;
+  if (sameSaved(next, before)) return;
   cached = next;
   const path = file();
   pendingWrite = { path, saved: next };

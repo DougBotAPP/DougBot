@@ -15,7 +15,7 @@ import { readFileSync } from "node:fs";
 import type { LinkInfo } from "../shared/types";
 import { hooks } from "./hooks";
 import { computerName } from "./host-sync";
-import { hasControl } from "./ids";
+import { hasControl, takeChars } from "./ids";
 import { buildLocalAppPageUrl, parseLocalAppLink } from "./local-apps/link";
 import { isHere } from "./local-server";
 import { agentsHere, originOf } from "./servers";
@@ -33,7 +33,7 @@ export const LEGACY_SCHEME = "agenteschat";
 /** A connect link is short (a server and a token or a claim); anything longer isn't one. */
 const MAX_LINK = 2048;
 /** A connect link's code: 8 of these, shown as `ABCD-EFGH`. */
-const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+const CODE_RE = /^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{8}$/;
 const INFO_TIMEOUT_MS = 10_000;
 const INFO_BODY_MAX = 64 * 1024;
 
@@ -91,10 +91,10 @@ export function linkCode(raw: string): string | null {
   const trimmed = raw.trim();
   let bare: string;
   if (trimmed.length === 8) bare = trimmed;
-  else if (trimmed.length === 9 && trimmed[4] === "-") bare = trimmed.replace("-", "");
+  else if (trimmed.length === 9 && trimmed.charCodeAt(4) === 45) bare = trimmed.slice(0, 4) + trimmed.slice(5);
   else return null;
   bare = bare.toUpperCase();
-  return bare.length === 8 && [...bare].every((c) => CODE_ALPHABET.includes(c)) ? bare : null;
+  return CODE_RE.test(bare) ? bare : null;
 }
 
 /**
@@ -238,7 +238,7 @@ export async function receive(urls: readonly string[]): Promise<void> {
 /** What the welcome window gets about a live connect link (`GET /api/machines/connect-links/{code}`, no session). */
 function shownName(value: unknown): string | null {
   if (typeof value !== "string") return null;
-  const name = Array.from(value.trim()).slice(0, 80).join("");
+  const name = takeChars(value.trim(), 80);
   return name && !hasControl(name) ? name : null;
 }
 
@@ -276,7 +276,7 @@ async function ownComputerName(): Promise<string | null> {
   ];
   for (const candidate of candidates) {
     const name = candidate?.trim();
-    if (name && Array.from(name).length <= 64) return name;
+    if (name && takeChars(name, 64) === name) return name;
   }
   return null;
 }

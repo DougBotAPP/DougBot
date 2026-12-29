@@ -21,4 +21,18 @@ export const hasControl = (text: string): boolean => {
 export const hasControlOrSpace = (text: string): boolean => hasControl(text) || /\s/.test(text);
 
 /** The first `max` characters (code points, as Rust's `chars().take(n)`). */
-export const takeChars = (text: string, max: number): string => Array.from(text).slice(0, max).join("");
+export function takeChars(text: string, max: number): string {
+  if (!(max > 0)) return "";
+  if (text.length <= max) return text;
+  let end = 0;
+  let count = 0;
+  while (end < text.length && count < max) {
+    const code = text.charCodeAt(end);
+    end +=
+      code >= 0xd800 && code <= 0xdbff && end + 1 < text.length && (text.charCodeAt(end + 1) & 0xfc00) === 0xdc00
+        ? 2
+        : 1;
+    count += 1;
+  }
+  return end === text.length ? text : text.slice(0, end);
+}
