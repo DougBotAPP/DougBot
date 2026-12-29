@@ -6,7 +6,12 @@ import { isHelpSlug } from "@dougbot/i18n/help";
 import type { ClientOverrides, DougBotModule, Edition, ModuleContext } from "@dougbot/modules";
 import { OpenAPIHono } from "@hono/zod-openapi";
 import { Scalar } from "@scalar/hono-api-reference";
+import type { MiddlewareHandler } from "hono";
 import { requestId } from "hono/request-id";
+import { type ParamIndexMap, type Params, type Result, type Router, UnsupportedPathError } from "hono/router";
+import { RegExpRouter } from "hono/router/reg-exp-router";
+import { SmartRouter } from "hono/router/smart-router";
+import { TrieRouter } from "hono/router/trie-router";
 import updaterScript from "../../../deploy/update/doug-update.sh" with { type: "text" };
 import composeFile from "../../../docker-compose.yml" with { type: "text" };
 import installScript from "../../../install.sh" with { type: "text" };
@@ -271,6 +276,473 @@ export function extensionFrameCsp(ids: readonly string[] | undefined, developmen
   return ancestors.length > 0 ? `frame-ancestors ${ancestors.join(" ")}; ${APP_CSP_REST}` : null;
 }
 
+const REGEXP_META = new Set(".\\+*[^]$()");
+const ORG_PREFIX = "/api/app/organizations/";
+const ORG_PREFIX_LEN = ORG_PREFIX.length;
+const ORG_ROUTE_PREFIX = "/api/app/organizations/:orgId/";
+const ORG_ROUTE_PREFIX_LEN = ORG_ROUTE_PREFIX.length;
+
+interface ShadowNode {
+  index?: boolean;
+  children: Record<string, ShadowNode>;
+}
+
+const makeShadowNode = (): ShadowNode => ({ children: Object.create(null) as Record<string, ShadowNode> });
+
+function expandOptionalParams(path: string): string[] {
+  if (path.charCodeAt(path.length - 1) !== 63 || !path.includes(":")) return [path];
+  const segments = path.split("/");
+  const results: string[] = [];
+  let basePath = "";
+  for (const segment of segments) {
+    if (segment !== "" && !segment.includes(":")) {
+      basePath += `/${segment}`;
+    } else if (segment.includes(":")) {
+      if (segment.charCodeAt(segment.length - 1) === 63) {
+        results.push(results.length === 0 && basePath === "" ? "/" : basePath);
+        basePath += `/${segment.slice(0, -1)}`;
+        results.push(basePath);
+      } else {
+        basePath += `/${segment}`;
+      }
+    }
+  }
+  return results.filter((v, i, a) => a.indexOf(v) === i);
+}
+
+function tokenizeForRegExp(path: string): { tokens: string[]; isStatic: boolean } {
+  const isStatic = !/\*|\/:/.test(path);
+  if (isStatic) return { tokens: path.split(""), isStatic: true };
+  const groups: Array<[string, string]> = [];
+  let marked = path;
+  for (let i = 0; ; ) {
+    let replaced = false;
+    marked = marked.replace(/\{[^}]+\}/g, (m) => {
+      const mark = `@\\${i}`;
+      groups[i] = [mark, m];
+      i++;
+      replaced = true;
+      return mark;
+    });
+    if (!replaced) break;
+  }
+  const tokens = marked.match(/(?::[^/]+)|(?:\/\*$)|./g) ?? [];
+  for (let i = groups.length - 1; i >= 0; i--) {
+    const group = groups[i];
+    if (!group) continue;
+    const [mark, raw] = group;
+    for (let j = tokens.length - 1; j >= 0; j--) {
+      const tok = tokens[j];
+      if (tok?.includes(mark)) {
+        tokens[j] = tok.replace(mark, raw);
+        break;
+      }
+    }
+  }
+  return { tokens, isStatic: false };
+}
+
+function tokenKey(token: string, isLast: boolean): string | null {
+  if (token.length === 1) return token === "*" ? (isLast ? ".*" : "[^/]+") : token;
+  if (token === "/*") return "(?:|/.*)";
+  const match = token.match(/^:([^{}]+)(?:\{(.+)\})?$/);
+  if (!match) return token;
+  let regexpStr = match[2] || "[^/]+";
+  if (match[1] && match[2]) {
+    if (regexpStr === ".*") return null;
+    regexpStr = regexpStr.replace(/^\((?!\?:)(?=[^)]+\)$)/, "(?:");
+    if (/\((?!\?:)/.test(regexpStr)) return null;
+    if (regexpStr.length === 1 && REGEXP_META.has(regexpStr)) return null;
+  }
+  return regexpStr;
+}
+
+function canInsertShadow(root: ShadowNode, path: string): string[] | null {
+  const tok = tokenizeForRegExp(path);
+  const keys: string[] = [];
+  let node: ShadowNode | undefined = root;
+  const len = tok.tokens.length;
+  for (let i = 0; i < len; i++) {
+    const raw = tok.tokens[i];
+    if (raw === undefined) return null;
+    const k = tok.isStatic ? raw : tokenKey(raw, i === len - 1);
+    if (k === null) return null;
+    keys.push(k);
+    if (node) {
+      const next: ShadowNode | undefined = node.children[k];
+      if (!next) {
+        if (k.length > 1) {
+          if (k !== ".*" && k !== "(?:|/.*)") {
+            for (const existing in node.children) {
+              if (existing !== ".*" && existing !== "(?:|/.*)") return null;
+            }
+          }
+        } else {
+          for (const existing in node.children) {
+            if (existing.length > 1 && existing !== ".*" && existing !== "(?:|/.*)") return null;
+          }
+        }
+      }
+      node = next;
+    }
+  }
+  if (node?.index) return null;
+  return keys;
+}
+
+function commitShadow(root: ShadowNode, keys: string[]) {
+  let node = root;
+  for (const k of keys) {
+    node = node.children[k] ??= makeShadowNode();
+  }
+  node.index = true;
+}
+
+function validatePathForRegExp(rawPath: string): void {
+  const normPath = rawPath === "/*" ? "*" : rawPath;
+  const expanded = /\*$/.test(normPath) ? [normPath] : expandOptionalParams(normPath);
+  const shadow = makeShadowNode();
+  for (const ep of expanded) {
+    const keys = canInsertShadow(shadow, ep);
+    if (!keys) throw new UnsupportedPathError(rawPath);
+    commitShadow(shadow, keys);
+  }
+}
+
+type CompiledLayer<T> = { router: RegExpRouter<T>; orders: Map<T, number> };
+
+function compileLayeredGroup<T>(method: string, items: Array<[string, T, number]>): CompiledLayer<T>[] {
+  type Layer = { router: RegExpRouter<T>; shadow: ShadowNode; paths: Set<string>; orders: Map<T, number> };
+  const layers: Layer[] = [];
+  const pathToLayer = new Map<string, number>();
+
+  for (const [rawPath, handler, order] of items) {
+    const normPath = rawPath === "/*" ? "*" : rawPath;
+    const expanded = /\*$/.test(normPath) ? [normPath] : expandOptionalParams(normPath);
+
+    let layerIdx = pathToLayer.get(normPath);
+    if (layerIdx === undefined) {
+      for (let i = 0; i < layers.length; i++) {
+        const layer = layers[i];
+        if (!layer) continue;
+        const allKeys: string[][] = [];
+        let ok = true;
+        for (const ep of expanded) {
+          if (layer.paths.has(ep)) {
+            allKeys.push([]);
+            continue;
+          }
+          const keys = canInsertShadow(layer.shadow, ep);
+          if (!keys) {
+            ok = false;
+            break;
+          }
+          allKeys.push(keys);
+        }
+        if (ok) {
+          for (let j = 0; j < expanded.length; j++) {
+            const keys = allKeys[j];
+            const ep = expanded[j];
+            if (keys && keys.length > 0 && ep !== undefined) {
+              commitShadow(layer.shadow, keys);
+              layer.paths.add(ep);
+            }
+          }
+          layerIdx = i;
+          break;
+        }
+      }
+      if (layerIdx === undefined) {
+        const shadow = makeShadowNode();
+        const paths = new Set<string>();
+        for (const ep of expanded) {
+          const keys = canInsertShadow(shadow, ep);
+          if (!keys) throw new UnsupportedPathError(rawPath);
+          commitShadow(shadow, keys);
+          paths.add(ep);
+        }
+        layerIdx = layers.length;
+        layers.push({ router: new RegExpRouter<T>(), shadow, paths, orders: new Map() });
+      }
+      pathToLayer.set(normPath, layerIdx);
+    }
+    const target = layers[layerIdx];
+    if (!target) continue;
+    target.router.add(method, rawPath, handler);
+    target.orders.set(handler, order);
+  }
+
+  return layers.map(({ router, orders }) => {
+    router.match(method, "/");
+    return { router, orders };
+  });
+}
+
+function resolveLayerEntry<T>(entry: [T, ParamIndexMap | Params], stash: string[] | undefined): [T, Params] {
+  const map = entry[1];
+  const resolved: Params = Object.create(null) as Params;
+  if (stash) {
+    for (const k in map) {
+      const idx = (map as ParamIndexMap)[k];
+      if (idx !== undefined) {
+        const value = stash[idx];
+        if (value !== undefined) resolved[k] = value;
+      }
+    }
+  } else {
+    for (const k in map) {
+      const value = (map as Params)[k];
+      if (value !== undefined) resolved[k] = value;
+    }
+  }
+  return [entry[0], resolved];
+}
+
+function matchLayers<T>(layers: CompiledLayer<T>[], method: string, path: string): Result<T> {
+  const firstLayer = layers[0];
+  if (!firstLayer) return [[]];
+  const len = layers.length;
+  if (len === 1) return firstLayer.router.match(method, path);
+
+  const m0 = firstLayer.router.match(method, path);
+  const secondLayer = layers[1];
+  if (len === 2 && secondLayer) {
+    const m1 = secondLayer.router.match(method, path);
+    if (m1[0].length === 0) return m0;
+    if (m0[0].length === 0) return m1;
+    const listA = m0[0];
+    const listB = m1[0];
+    const stashA = m0[1];
+    const stashB = m1[1];
+    const ordersA = firstLayer.orders;
+    const ordersB = secondLayer.orders;
+    const out: [T, Params][] = [];
+    let ia = 0;
+    let ib = 0;
+    while (ia < listA.length && ib < listB.length) {
+      const a = listA[ia];
+      const b = listB[ib];
+      if (!a || !b) break;
+      if ((ordersA.get(a[0]) ?? 0) <= (ordersB.get(b[0]) ?? 0)) {
+        out.push(resolveLayerEntry(a, stashA));
+        ia++;
+      } else {
+        out.push(resolveLayerEntry(b, stashB));
+        ib++;
+      }
+    }
+    while (ia < listA.length) {
+      const a = listA[ia++];
+      if (a) out.push(resolveLayerEntry(a, stashA));
+    }
+    while (ib < listB.length) {
+      const b = listB[ib++];
+      if (b) out.push(resolveLayerEntry(b, stashB));
+    }
+    return [out];
+  }
+
+  const all: Array<{ order: number; item: [T, Params] }> = [];
+  let nonEmptyCount = 0;
+  let singleRes: Result<T> | undefined;
+  for (let i = 0; i < len; i++) {
+    const layer = layers[i];
+    if (!layer) continue;
+    const mi = i === 0 ? m0 : layer.router.match(method, path);
+    if (mi[0].length === 0) continue;
+    nonEmptyCount++;
+    singleRes = mi;
+    const orders = layer.orders;
+    const list = mi[0];
+    const stash = mi[1];
+    for (let j = 0; j < list.length; j++) {
+      const item = list[j];
+      if (item) all.push({ order: orders.get(item[0]) ?? 0, item: resolveLayerEntry(item, stash) });
+    }
+  }
+  if (nonEmptyCount === 0) return [[]];
+  if (nonEmptyCount === 1 && singleRes) return singleRes;
+  all.sort((x, y) => x.order - y.order);
+  return [all.map((x) => x.item)];
+}
+
+function isStaticResourceSegment(seg: string): boolean {
+  return seg.length > 0 && !seg.startsWith(":") && !seg.includes("*") && !seg.includes("?") && !seg.includes("{");
+}
+
+function classifyOrgRoute(
+  path: string,
+): { kind: "resource"; resource: string } | { kind: "shared" } | { kind: "base" } {
+  if (
+    path === "*" ||
+    path === "/*" ||
+    path === "/api/*" ||
+    path === "/api/app/*" ||
+    path === "/api/app/organizations/*"
+  ) {
+    return { kind: "shared" };
+  }
+  if (path.startsWith(ORG_ROUTE_PREFIX)) {
+    const rest = path.slice(ORG_ROUTE_PREFIX_LEN);
+    const slash = rest.indexOf("/");
+    const seg = slash === -1 ? rest : rest.slice(0, slash);
+    return isStaticResourceSegment(seg) ? { kind: "resource", resource: seg } : { kind: "shared" };
+  }
+  const segs = path.split("/").filter(Boolean);
+  const target = ["api", "app", "organizations"];
+  for (let i = 0; i < segs.length && i < 4; i++) {
+    const s = segs[i];
+    if (!s) continue;
+    if (s === "*") return { kind: "shared" };
+    if (i < 3) {
+      if (s !== target[i] && !s.startsWith(":") && !s.includes("*")) return { kind: "base" };
+    } else {
+      const next = segs[4];
+      if (next === undefined) return { kind: "base" };
+      return isStaticResourceSegment(next) ? { kind: "resource", resource: next } : { kind: "shared" };
+    }
+  }
+  return { kind: "base" };
+}
+
+interface MethodDispatch<T> {
+  base: CompiledLayer<T>[];
+  shared: Array<[string, T, number]>;
+  resourceItems: Record<string, Array<[string, T, number]>>;
+  resourceCompiled: Record<string, CompiledLayer<T>[]>;
+}
+
+/**
+ * Hono `RegExpRouter`-backed router that avoids falling back to `TrieRouter` when static and parameterized
+ * sibling routes share a prefix (such as `/artifacts/week` and `/artifacts/:artifactId`). Organization API routes
+ * are sharded by their static resource segment into small, lazily compiled `RegExpRouter` buckets, and any
+ * remaining sibling conflicts within a bucket are placed in secondary `RegExpRouter` layers merged in exact
+ * registration order.
+ */
+export class ShardedRegExpRouter<T> implements Router<T> {
+  name = "ShardedRegExpRouter";
+  #entries: Array<[string, string, T, number]> = [];
+  #knownMethods = new Set<string>(["ALL"]);
+  #order = 0;
+  #byMethod: Record<string, MethodDispatch<T>> = Object.create(null) as Record<string, MethodDispatch<T>>;
+
+  add(method: string, path: string, handler: T): void {
+    validatePathForRegExp(path);
+    this.#knownMethods.add(method);
+    this.#entries.push([method, path, handler, this.#order++]);
+  }
+
+  #buildMethod(method: string): MethodDispatch<T> {
+    const baseItems: Array<[string, T, number]> = [];
+    const shared: Array<[string, T, number]> = [];
+    const resourceItems: Record<string, Array<[string, T, number]>> = Object.create(null) as Record<
+      string,
+      Array<[string, T, number]>
+    >;
+
+    for (const [m, path, handler, order] of this.#entries) {
+      if (m !== "ALL" && m !== method) continue;
+      const cls = classifyOrgRoute(path);
+      if (cls.kind === "shared") {
+        shared.push([path, handler, order]);
+        baseItems.push([path, handler, order]);
+      } else if (cls.kind === "resource") {
+        const list = resourceItems[cls.resource];
+        if (list) list.push([path, handler, order]);
+        else resourceItems[cls.resource] = [[path, handler, order]];
+      } else {
+        baseItems.push([path, handler, order]);
+      }
+    }
+
+    const dispatch: MethodDispatch<T> = {
+      base: compileLayeredGroup(method, baseItems),
+      shared,
+      resourceItems,
+      resourceCompiled: Object.create(null) as Record<string, CompiledLayer<T>[]>,
+    };
+    this.#byMethod[method] = dispatch;
+    return dispatch;
+  }
+
+  #compileResource(dispatch: MethodDispatch<T>, method: string, resource: string): CompiledLayer<T>[] {
+    const own = dispatch.resourceItems[resource] ?? [];
+    const shared = dispatch.shared;
+    const combined: Array<[string, T, number]> = [];
+    let is = 0;
+    let io = 0;
+    while (is < shared.length && io < own.length) {
+      const s = shared[is];
+      const o = own[io];
+      if (!s || !o) break;
+      if (s[2] <= o[2]) {
+        combined.push(s);
+        is++;
+      } else {
+        combined.push(o);
+        io++;
+      }
+    }
+    while (is < shared.length) {
+      const s = shared[is++];
+      if (s) combined.push(s);
+    }
+    while (io < own.length) {
+      const o = own[io++];
+      if (o) combined.push(o);
+    }
+    const compiled = compileLayeredGroup(method, combined);
+    dispatch.resourceCompiled[resource] = compiled;
+    return compiled;
+  }
+
+  match(method: string, path: string): Result<T> {
+    const key = this.#knownMethods.has(method) ? method : "ALL";
+    const dispatch = this.#byMethod[key] ?? this.#buildMethod(key);
+    if (path.length > ORG_PREFIX_LEN && path.startsWith(ORG_PREFIX)) {
+      const orgEnd = path.indexOf("/", ORG_PREFIX_LEN);
+      if (orgEnd > ORG_PREFIX_LEN) {
+        const resStart = orgEnd + 1;
+        const resEnd = path.indexOf("/", resStart);
+        const resource = resEnd === -1 ? path.slice(resStart) : path.slice(resStart, resEnd);
+        if (resource.length > 0) {
+          let layers = dispatch.resourceCompiled[resource];
+          if (!layers) {
+            if (dispatch.resourceItems[resource]) {
+              layers = this.#compileResource(dispatch, key, resource);
+            } else {
+              return matchLayers(dispatch.base, key, path);
+            }
+          }
+          return matchLayers(layers, key, path);
+        }
+      }
+    }
+    return matchLayers(dispatch.base, key, path);
+  }
+}
+
+/** Composes consecutive validators and the route handler registered on the same `(method, path)` into one entry. */
+function composeRouteHandlers(handlers: MiddlewareHandler[]): MiddlewareHandler {
+  const single = handlers[0];
+  if (handlers.length === 1 && single) return single;
+  return async (c, next) => {
+    let index = -1;
+    const dispatch = async (i: number): Promise<void> => {
+      if (i <= index) throw new Error("next() called multiple times");
+      index = i;
+      const fn = handlers[i];
+      if (!fn) {
+        await next();
+        return;
+      }
+      const res = await fn(c, () => dispatch(i + 1));
+      if (res && !c.finalized) c.res = res;
+    };
+    await dispatch(0);
+  };
+}
+
 export function createApp(options: AppOptions) {
   const log = options.log ?? createLogger("warn");
   const version = options.services ? releaseOf(options.services.config, options.version) : options.version;
@@ -325,21 +797,59 @@ export function createApp(options: AppOptions) {
     registerFeedbackFiles(api, deps);
     registerFeedbackInbox(api, deps);
     // Mount shared `/app/*` CSRF and `/app/organizations/*` session middlewares once instead of repeating them on every
-    // mounted sub-router (~174 duplicated middleware hops per request and ~2,400 per `GET /boot`). Each sub-router
-    // still registers them for standalone use; `mountApp` strips those redundant duplicates on mount.
+    // mounted sub-router. Hono normalizes `app.use("*", ...)` to `r.path === "/*"` inside `sub.routes`, so both `"*"`
+    // and `"/*"` are stripped on mount while each sub-router keeps them for standalone use.
     api.use("/app/*", appCsrf(deps.config));
     api.use("/app/organizations/*", requireSession(deps.auth));
     api.use("/app/organizations/:orgId/agents/:agentId/:part", agentDetailsGate(deps));
     api.use("/app/organizations/:orgId/*", readOnlyWhileDeleting(deps));
+    const seenSessionPaths = new Set<string>();
     const mountApp = (sub: OpenAPIHono<AppEnv>) => {
-      const kept = sub.routes.filter((r) => {
-        if (r.method !== "ALL") return true;
-        if (r.path === "*" && isAppMiddleware(r.handler, "csrf")) return false;
-        if (r.path.startsWith("/organizations/") && isAppMiddleware(r.handler, "session")) return false;
-        return true;
-      });
+      const kept: typeof sub.routes = [];
+      for (const r of sub.routes) {
+        if (r.method === "ALL") {
+          if ((r.path === "*" || r.path === "/*") && isAppMiddleware(r.handler, "csrf")) continue;
+          if (isAppMiddleware(r.handler, "session")) {
+            if (r.path.startsWith("/organizations/") || seenSessionPaths.has(r.path)) continue;
+            seenSessionPaths.add(r.path);
+          }
+        }
+        kept.push(r);
+      }
+      // Collapse consecutive OpenAPI validator + handler entries on the same `(method, path, basePath)` into one route
+      // entry so the router table stays bounded to ~1 entry per endpoint.
+      const coalesced: typeof sub.routes = [];
+      for (let i = 0; i < kept.length; ) {
+        const first = kept[i];
+        if (!first) break;
+        if (first.method === "ALL") {
+          coalesced.push(first);
+          i++;
+          continue;
+        }
+        let end = i + 1;
+        while (end < kept.length) {
+          const nextRoute = kept[end];
+          if (
+            !nextRoute ||
+            nextRoute.method !== first.method ||
+            nextRoute.path !== first.path ||
+            nextRoute.basePath !== first.basePath
+          ) {
+            break;
+          }
+          end++;
+        }
+        if (end === i + 1) {
+          coalesced.push(first);
+        } else {
+          const chain = kept.slice(i, end).map((entry) => entry.handler as MiddlewareHandler);
+          coalesced.push({ ...first, handler: composeRouteHandlers(chain) });
+        }
+        i = end;
+      }
       sub.routes.length = 0;
-      sub.routes.push(...kept);
+      sub.routes.push(...coalesced);
       api.route("/app", sub);
     };
     mountApp(accountRoutes(deps));
@@ -648,7 +1158,9 @@ export function createApp(options: AppOptions) {
     api.get("/reference", Scalar({ url: "/api/openapi.json", pageTitle: "DougBot API" }));
   }
 
-  const app = new OpenAPIHono();
+  const app = new OpenAPIHono({
+    router: new SmartRouter({ routers: [new ShardedRegExpRouter(), new TrieRouter()] }),
+  });
   app.onError((error, c) => {
     const mapped = domainErrorResponse(error, c);
     if (mapped) return mapped;
