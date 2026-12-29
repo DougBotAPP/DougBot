@@ -139,8 +139,20 @@ export async function loadStored(db: Database, orgId: string, fileId: string) {
 /** A document from its compacted state and the changes after it, applied with `origin`. */
 export function docOf(state: Uint8Array, changes: readonly { update: Uint8Array }[], origin?: unknown): Y.Doc {
   const doc = new Y.Doc();
-  if (state.byteLength > 0) Y.applyUpdate(doc, state, origin);
-  for (const change of changes) Y.applyUpdate(doc, change.update, origin);
+  const parts: Uint8Array[] = [];
+  if (state.byteLength > 0) parts.push(state);
+  for (const change of changes) {
+    if (change.update.byteLength > 0) parts.push(change.update);
+  }
+  if (parts.length === 1) {
+    Y.applyUpdate(doc, parts[0] as Uint8Array, origin);
+  } else if (parts.length > 1) {
+    // Applying every update inside one transaction runs Yjs GC, delete-set merging and cleanup once instead of
+    // per-update, without hitting `Y.mergeUpdates`'s O(N²) multi-decoder merge cost on thousands of updates.
+    doc.transact(() => {
+      for (const part of parts) Y.applyUpdate(doc, part, origin);
+    }, origin);
+  }
   return doc;
 }
 

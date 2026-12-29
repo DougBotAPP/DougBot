@@ -18,6 +18,54 @@ test("crc32 matches the standard check value", () => {
   expect(crc32(new TextEncoder().encode("123456789"))).toBe(0xcbf43926);
 });
 
+test("crc32 matches reference IEEE-802.3 across empty, 1-byte, odd, subarray, and multi-MB buffers", () => {
+  const refTable = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    refTable[n] = c >>> 0;
+  }
+  const refCrc32 = (data: Uint8Array) => {
+    let c = 0xffffffff;
+    for (let i = 0; i < data.length; i++) c = (refTable[(c ^ (data[i] as number)) & 0xff] as number) ^ (c >>> 8);
+    return (c ^ 0xffffffff) >>> 0;
+  };
+
+  // Empty buffer
+  expect(crc32(new Uint8Array(0))).toBe(0);
+  // Every single byte 0..255 (verifies unsigned 32-bit parity including high-bit results like 0xff000000)
+  for (let b = 0; b < 256; b++) {
+    const buf = new Uint8Array([b]);
+    const got = crc32(buf);
+    expect(got).toBe(refCrc32(buf));
+    expect(got).toBeGreaterThanOrEqual(0);
+    expect(got).toBeLessThanOrEqual(0xffffffff);
+  }
+  // Odd and boundary lengths
+  for (const len of [1, 2, 3, 7, 13, 63, 64, 65, 257, 1023, 65_537]) {
+    const buf = new Uint8Array(len);
+    for (let i = 0; i < len; i++) buf[i] = (i * 131 + 17) & 255;
+    expect(crc32(buf)).toBe(refCrc32(buf));
+  }
+  // Non-zero byteOffset subarrays surrounded by non-zero sentinel bytes
+  const backing = new Uint8Array(4096);
+  for (let i = 0; i < backing.length; i++) backing[i] = (i * 73 + 29) & 255;
+  for (const [start, end] of [
+    [1, 1],
+    [1, 2],
+    [3, 12],
+    [7, 1031],
+    [255, 4095],
+  ] as const) {
+    const sub = backing.subarray(start, end);
+    expect(crc32(sub)).toBe(refCrc32(sub));
+  }
+  // Multi-MB buffer
+  const big = new Uint8Array(2 * 1024 * 1024 + 13);
+  for (let i = 0; i < big.length; i++) big[i] = (i * 37 + (i >> 8)) & 255;
+  expect(crc32(big)).toBe(refCrc32(big));
+});
+
 test("markdown becomes a Word document: headings, inline styles, links, lists, quotes, code, tables, rules", () => {
   const docx = markdownToDocx(
     [

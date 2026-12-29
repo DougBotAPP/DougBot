@@ -44,7 +44,8 @@ function width(fonts: Fonts, text: string, font: FontKey, size: number): number 
   }
   const table = font === "F2" ? HELVETICA_BOLD : HELVETICA;
   for (const ch of text) {
-    const code = ch.normalize("NFD").charCodeAt(0);
+    const raw = ch.charCodeAt(0);
+    const code = raw < 128 ? raw : ch.normalize("NFD").charCodeAt(0);
     w += (code >= 32 && code <= 126 ? (table[code - 32] ?? 556) : 556) / 1000;
   }
   return w * size;
@@ -354,16 +355,31 @@ function layoutParagraph(fonts: Fonts, p: RichParagraph, look: TextLook, max: nu
           add(token, w);
           continue;
         }
-        // A word wider than the line: as many characters as fit on each line.
+        // A word wider than the line: as many characters as fit on each line (cumulative O(L) width).
+        const brandFace = fonts.brand?.[font] ?? null;
+        const table = font === "F2" ? HELVETICA_BOLD : HELVETICA;
         let chunk = "";
+        let chunkUnits = 0;
         for (const ch of token) {
-          if (chunk && line.width + width(fonts, chunk + ch, font, size) > max) {
-            add(chunk, width(fonts, chunk, font, size));
+          let cu: number;
+          if (brandFace) {
+            cu = brandFace.advance(brandFace.glyphOf(ch.codePointAt(0) ?? 63)) / brandFace.unitsPerEm;
+          } else {
+            const raw = ch.charCodeAt(0);
+            const code = raw < 128 ? raw : ch.normalize("NFD").charCodeAt(0);
+            cu = (code >= 32 && code <= 126 ? (table[code - 32] ?? 556) : 556) / 1000;
+          }
+          if (chunk && line.width + (chunkUnits + cu) * size > max) {
+            add(chunk, chunkUnits * size);
             push(true);
             chunk = ch;
-          } else chunk += ch;
+            chunkUnits = cu;
+          } else {
+            chunk += ch;
+            chunkUnits += cu;
+          }
         }
-        if (chunk) add(chunk, width(fonts, chunk, font, size));
+        if (chunk) add(chunk, chunkUnits * size);
       }
     });
   }
