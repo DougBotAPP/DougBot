@@ -100,24 +100,37 @@ function clawOf(files: ImportFile[]) {
   return { file, pkg: declared ? pkg : undefined, ...fm };
 }
 
-const has = (files: ImportFile[], dir: string, name: string) =>
-  files.some((f) => f.name === (dir ? `${dir}/${name}` : name));
-const looksLikeWorkspace = (files: ImportFile[], dir: string) =>
-  has(files, dir, "SOUL.md") &&
-  (["IDENTITY.md", "USER.md", "MEMORY.md"].some((n) => has(files, dir, n)) ||
-    files.some((f) => f.name.startsWith(dir ? `${dir}/memory/` : "memory/")));
+const WORKSPACE_DIR = /^workspace(-|$)/;
 
 /** The workspace folders: the root, and `workspace`/`workspace-<agent>` beside a config. */
 function workspaceDirs(files: ImportFile[], stateFolder: boolean): string[] {
-  const tops = [...new Set(files.filter((f) => f.name.includes("/")).map((f) => f.name.split("/")[0] as string))];
-  const nested = tops.filter(
-    (t) =>
-      (stateFolder &&
-        /^workspace(-|$)/.test(t) &&
-        ["SOUL.md", "AGENTS.md", "IDENTITY.md"].some((n) => has(files, t, n))) ||
-      looksLikeWorkspace(files, t),
-  );
-  return looksLikeWorkspace(files, "") ? ["", ...nested] : nested;
+  const names = new Set<string>();
+  const tops = new Set<string>();
+  const withMemory = new Set<string>();
+  for (const f of files) {
+    const name = f.name;
+    names.add(name);
+    const slash = name.indexOf("/");
+    if (slash < 0) continue;
+    const top = name.slice(0, slash);
+    tops.add(top);
+    if (top === "memory") withMemory.add("");
+    if (name.startsWith("memory/", slash + 1)) withMemory.add(top);
+  }
+  const has = (dir: string, file: string) => names.has(dir ? `${dir}/${file}` : file);
+  const looksLikeWorkspace = (dir: string) =>
+    has(dir, "SOUL.md") &&
+    (has(dir, "IDENTITY.md") || has(dir, "USER.md") || has(dir, "MEMORY.md") || withMemory.has(dir));
+  const nested: string[] = [];
+  for (const t of tops) {
+    if (
+      (stateFolder && WORKSPACE_DIR.test(t) && (has(t, "SOUL.md") || has(t, "AGENTS.md") || has(t, "IDENTITY.md"))) ||
+      looksLikeWorkspace(t)
+    ) {
+      nested.push(t);
+    }
+  }
+  return looksLikeWorkspace("") ? ["", ...nested] : nested;
 }
 
 export const detect = (files: ImportFile[]) =>
@@ -141,18 +154,22 @@ export function parse(files: ImportFile[], d: Draft) {
   ].filter((x) => x.id);
   const main = entries.find((x) => x.e.default === true)?.id ?? "main";
   const dirs = workspaceDirs(files, config !== undefined);
+  const byName = new Map<string, ImportFile>();
+  for (const f of files) {
+    if (!byName.has(f.name)) byName.set(f.name, f);
+  }
   const taken = new Set<string>();
   for (const { id, e } of entries) {
     const wanted = [baseName(str(e.workspace)), id === main ? "workspace" : `workspace-${id}`, id];
     let dir = wanted.find((w) => w && dirs.includes(w) && !taken.has(w));
     if (dir === undefined && id === main && dirs.includes("") && !taken.has("")) dir = "";
     if (dir !== undefined) taken.add(dir);
-    workspaceAgent(id, e, dir ?? null, defaults, d);
+    workspaceAgent(id, e, dir ?? null, defaults, d, byName);
   }
   for (const dir of dirs) {
     if (taken.has(dir)) continue;
     const id = dir === "workspace" ? main : dir.startsWith("workspace-") ? dir.slice("workspace-".length) : dir;
-    workspaceAgent(id || null, {}, dir, defaults, d);
+    workspaceAgent(id || null, {}, dir, defaults, d, byName);
   }
 
   // Skills in the state folder (~/.openclaw/skills) are every agent's.
@@ -177,16 +194,25 @@ function workspaceAgent(
   dir: string | null,
   defaults: Record<string, unknown>,
   d: Draft,
+  byName: ReadonlyMap<string, ImportFile>,
 ) {
   const path = (name: string) => (dir === null ? null : dir ? `${dir}/${name}` : name);
-  const own = (name: string) => ownText(d.file(path(name))?.text ?? "");
+  const readFile = (name: string) => {
+    const target = path(name);
+    if (target === null) return undefined;
+    const file = byName.get(target);
+    if (file) d.used.add(file.name);
+    return file;
+  };
+  const own = (name: string) => ownText(readFile(name)?.text ?? "");
   const identity = identityOf(own("IDENTITY.md"));
   const configured = obj(entry.identity);
   const name = identity.name || str(configured.name) || str(entry.name) || id || "OpenClaw";
   // A workspace without a config is OpenClaw's single agent, `main`, unless it named itself.
   const key = id ?? (slug(identity.name ?? "") || "main");
   for (const seed of ["BOOTSTRAP.md", "BOOT.md"]) {
-    const file = d.files.find((f) => f.name === path(seed));
+    const target = path(seed);
+    const file = target ? byName.get(target) : undefined;
     if (file && !ownText(file.text)) d.used.add(file.name);
   }
   const model = entry.model ?? defaults.model;

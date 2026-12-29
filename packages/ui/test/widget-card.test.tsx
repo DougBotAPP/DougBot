@@ -1,4 +1,6 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { setupDom } from "../testing/dom";
 
 setupDom();
@@ -346,5 +348,51 @@ describe("the agent's tones", () => {
       expect(svg?.children.length).toBeGreaterThan(0);
       cleanup();
     }
+  });
+
+  test("useFlash memoizes spec serialization by identity and idle sweep runs no permanent CSS animation", async () => {
+    const spec: WidgetSpec = { kind: "kpi", value: 42, spark: [1, 2, 3, 4] };
+    const spy = spyOn(JSON, "stringify");
+    try {
+      const view = card(spec, { status: "ok", footer: <span>1 min</span> });
+      const initialCalls = spy.mock.calls.length;
+      expect(initialCalls).toBe(1);
+      // Same spec ref re-renders skip JSON.stringify completely.
+      for (let i = 2; i <= 6; i++) {
+        view.rerender(
+          <WidgetCard
+            title="Vendas hoje"
+            spec={spec}
+            status="ok"
+            color="amber"
+            size={{ w: 2, h: 1 }}
+            locale="pt-BR"
+            footer={<span>{i} min</span>}
+          />,
+        );
+      }
+      expect(spy.mock.calls.length).toBe(initialCalls);
+      // New object with identical content serializes once and does not flash.
+      view.rerender(
+        <WidgetCard
+          title="Vendas hoje"
+          spec={{ kind: "kpi", value: 42, spark: [1, 2, 3, 4] }}
+          status="ok"
+          color="amber"
+          size={{ w: 2, h: 1 }}
+          locale="pt-BR"
+          footer={<span>7 min</span>}
+        />,
+      );
+      await act(async () => {});
+      expect(view.container.querySelector(".wg__body")?.classList.contains("wg__flash")).toBe(false);
+    } finally {
+      spy.mockRestore();
+    }
+
+    const css = readFileSync(join(import.meta.dir, "../src/styles/widgets.css"), "utf8");
+    const baseSweep = /(?:^|\n)\.wg__sweep::before\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
+    expect(baseSweep).not.toContain("animation");
+    expect(css).toMatch(/updating[\s\S]*building[\s\S]*\.wg__sweep::before\s*\{[^}]*animation:\s*wg-sweep/);
   });
 });

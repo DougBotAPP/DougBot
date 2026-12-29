@@ -1,4 +1,13 @@
-import { type KeyboardEvent, type PointerEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import {
+  type KeyboardEvent,
+  type PointerEvent,
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { cx } from "../cx";
 import { Icon } from "../icons/Icon";
 import { nextVideoSpeed } from "../video-speed";
@@ -67,6 +76,8 @@ function Rail({
   onChange,
   onStep,
   tip,
+  filledRef,
+  knobRef,
   className,
 }: {
   value: number;
@@ -78,6 +89,8 @@ function Rail({
   onChange: (value: number, final: boolean) => void;
   onStep: (direction: 1 | -1) => void;
   tip?: (at: number) => string;
+  filledRef?: RefObject<HTMLSpanElement | null>;
+  knobRef?: RefObject<HTMLSpanElement | null>;
   className?: string;
 }) {
   const [hover, setHover] = useState<number | null>(null);
@@ -139,8 +152,8 @@ function Rail({
     >
       <span className="ac-video__line">
         {buffered !== undefined && <span className="ac-video__buffered" style={{ width: `${buffered * 100}%` }} />}
-        <span className="ac-video__filled" style={{ width: `${value * 100}%` }} />
-        <span className="ac-video__knob" style={{ left: `${value * 100}%` }} />
+        <span ref={filledRef} className="ac-video__filled" style={{ width: `${value * 100}%` }} />
+        <span ref={knobRef} className="ac-video__knob" style={{ left: `${value * 100}%` }} />
       </span>
       {tip && shown !== null && (
         <span className="ac-video__tip" style={{ left: `${shown * 100}%` }} aria-hidden="true">
@@ -170,9 +183,14 @@ export function VideoPlayer({
 }: VideoPlayerProps) {
   const root = useRef<HTMLDivElement>(null);
   const video = useRef<HTMLVideoElement>(null);
+  const seekFilled = useRef<HTMLSpanElement>(null);
+  const seekKnob = useRef<HTMLSpanElement>(null);
   const frame = useRef(0);
   const hideTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const lastTouch = useRef(false);
+  const hiddenRef = useRef(false);
+  const playingRef = useRef(false);
+  const lastTime = useRef(0);
   const [phase, setPhase] = useState<Phase>("idle");
   const [waiting, setWaiting] = useState(false);
   const [hidden, setHidden] = useState(false);
@@ -185,14 +203,31 @@ export function VideoPlayer({
   const [full, setFull] = useState(false);
 
   const pause = useCallback(() => video.current?.pause(), []);
+  const stopTick = useCallback(() => {
+    cancelAnimationFrame(frame.current);
+    frame.current = 0;
+  }, []);
+  const paintSeek = useCallback((v: HTMLVideoElement) => {
+    const pct = Number.isFinite(v.duration) && v.duration > 0 ? clamp(v.currentTime / v.duration) * 100 : 0;
+    const pos = `${pct}%`;
+    if (seekFilled.current) seekFilled.current.style.width = pos;
+    if (seekKnob.current) seekKnob.current.style.left = pos;
+  }, []);
+  const syncTime = useCallback((next: number) => {
+    if (lastTime.current !== next) {
+      lastTime.current = next;
+      setTime(next);
+    }
+  }, []);
   useEffect(
     () => () => {
-      cancelAnimationFrame(frame.current);
+      playingRef.current = false;
+      stopTick();
       clearTimeout(hideTimer.current);
       video.current?.pause();
       releasePlayback(pause);
     },
-    [pause],
+    [pause, stopTick],
   );
   useEffect(() => {
     const changed = () => setFull(document.fullscreenElement === root.current);
@@ -200,24 +235,39 @@ export function VideoPlayer({
     return () => document.removeEventListener("fullscreenchange", changed);
   }, []);
 
+  const hide = useCallback(() => {
+    clearTimeout(hideTimer.current);
+    hiddenRef.current = true;
+    setHidden(true);
+    stopTick();
+  }, [stopTick]);
+
+  const tick = useCallback(() => {
+    frame.current = 0;
+    const v = video.current;
+    if (!v || !playingRef.current || hiddenRef.current) return;
+    paintSeek(v);
+    syncTime(Math.max(0, Math.floor(Number.isFinite(v.currentTime) ? v.currentTime : 0)));
+    frame.current = requestAnimationFrame(tick);
+  }, [paintSeek, syncTime]);
+
   /** Shows the bar; while it plays, hides it again after the pointer rests. */
   const wake = useCallback(() => {
+    hiddenRef.current = false;
     setHidden(false);
     clearTimeout(hideTimer.current);
     const v = video.current;
-    if (v && !v.paused) {
-      hideTimer.current = setTimeout(() => {
-        if (!root.current?.querySelector("[data-drag]")) setHidden(true);
-      }, IDLE_MS);
+    if (v && (playingRef.current || !v.paused)) {
+      paintSeek(v);
+      syncTime(Math.max(0, Math.floor(Number.isFinite(v.currentTime) ? v.currentTime : 0)));
+      if (!frame.current) frame.current = requestAnimationFrame(tick);
+      if (!v.paused) {
+        hideTimer.current = setTimeout(() => {
+          if (!root.current?.querySelector("[data-drag]")) hide();
+        }, IDLE_MS);
+      }
     }
-  }, []);
-
-  const tick = useCallback(() => {
-    const v = video.current;
-    if (!v) return;
-    setTime(v.currentTime);
-    frame.current = requestAnimationFrame(tick);
-  }, []);
+  }, [hide, paintSeek, syncTime, tick]);
 
   const toggle = () => {
     const v = video.current;
@@ -230,7 +280,8 @@ export function VideoPlayer({
     const v = video.current;
     if (!v || !Number.isFinite(v.duration)) return;
     v.currentTime = Math.max(0, Math.min(v.duration, seconds));
-    setTime(v.currentTime);
+    paintSeek(v);
+    syncTime(v.currentTime);
     if (phase === "idle" || phase === "ended") setPhase("paused");
   };
   const toggleFull = () => {
@@ -278,7 +329,8 @@ export function VideoPlayer({
   const tile = variant === "tile";
   const playLabel = phase === "ended" ? labels.replay : phase === "playing" ? labels.pause : labels.play;
   const lengthText = duration > 0 ? clock(duration) : "";
-  const progress = duration > 0 ? clamp(time / duration) : 0;
+  const progress =
+    duration > 0 ? clamp((phase === "playing" && video.current ? video.current.currentTime : time) / duration) : 0;
   const silent = muted || volume === 0;
 
   return (
@@ -299,7 +351,7 @@ export function VideoPlayer({
         lastTouch.current = e.pointerType !== "mouse";
       }}
       onPointerLeave={() => {
-        if (phase === "playing") setHidden(true);
+        if (phase === "playing") hide();
       }}
     >
       {/* biome-ignore lint/a11y/useMediaCaption: people's own uploads carry no captions track */}
@@ -313,27 +365,40 @@ export function VideoPlayer({
         onLoadedMetadata={(e) => setDuration(e.currentTarget.duration)}
         onDurationChange={(e) => Number.isFinite(e.currentTarget.duration) && setDuration(e.currentTarget.duration)}
         onPlay={() => {
+          playingRef.current = true;
           claimPlayback(pause);
           setPhase("playing");
-          cancelAnimationFrame(frame.current);
-          frame.current = requestAnimationFrame(tick);
+          stopTick();
           wake();
         }}
         onPause={(e) => {
-          cancelAnimationFrame(frame.current);
+          playingRef.current = false;
+          clearTimeout(hideTimer.current);
+          stopTick();
           releasePlayback(pause);
-          setTime(e.currentTarget.currentTime);
+          paintSeek(e.currentTarget);
+          syncTime(e.currentTarget.currentTime);
           setPhase(e.currentTarget.ended ? "ended" : "paused");
+          hiddenRef.current = false;
           setHidden(false);
         }}
-        onEnded={() => {
+        onEnded={(e) => {
+          playingRef.current = false;
+          clearTimeout(hideTimer.current);
+          stopTick();
+          paintSeek(e.currentTarget);
+          syncTime(e.currentTarget.currentTime);
           setPhase("ended");
+          hiddenRef.current = false;
           setHidden(false);
         }}
         onWaiting={() => setWaiting(true)}
         onPlaying={() => setWaiting(false)}
         onCanPlay={() => setWaiting(false)}
-        onSeeked={(e) => setTime(e.currentTarget.currentTime)}
+        onSeeked={(e) => {
+          paintSeek(e.currentTarget);
+          syncTime(e.currentTarget.currentTime);
+        }}
         onProgress={(e) => {
           const v = e.currentTarget;
           let end = 0;
@@ -421,8 +486,10 @@ export function VideoPlayer({
           max={duration}
           now={time}
           onChange={(v) => seekTo(v * duration)}
-          onStep={(d) => seekTo(time + d * STEP_S)}
+          onStep={(d) => seekTo((video.current?.currentTime ?? time) + d * STEP_S)}
           tip={(at) => clock(at * duration)}
+          filledRef={seekFilled}
+          knobRef={seekKnob}
         />
         <span className="ac-video__time tabular">
           {clock(time)}

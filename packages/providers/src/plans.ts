@@ -298,17 +298,35 @@ export const isPlanId = (v: unknown): v is PlanId => typeof v === "string" && Ob
 
 /** Each plan as its `modelsUrl` last said: per process, and empty until the list is read (always on a computer). */
 const learned = new Map<PlanId, CodingPlan>();
+let modelsById: Map<string, PlanModel> | null = null;
+
+function getModelsById(): Map<string, PlanModel> {
+  if (modelsById) return modelsById;
+  const map = new Map<string, PlanModel>();
+  for (const p of PLAN_IDS) {
+    const list = planOf(p)?.claudeCode.models;
+    if (!list) continue;
+    for (const m of list) {
+      if (!map.has(m.id)) map.set(m.id, m);
+    }
+  }
+  modelsById = map;
+  return map;
+}
 
 export const planOf = (id: unknown): CodingPlan | undefined =>
   isPlanId(id) ? (learned.get(id) ?? CODING_PLANS[id]) : undefined;
 
 /** Keeps the models a plan's list gave: on the server from `readPlanModels`, in the apps as the server sends them. */
 export function learnPlanModels(lists: Partial<Record<string, readonly PlanModel[]>>) {
+  let changed = false;
   for (const [id, models] of Object.entries(lists)) {
     if (!isPlanId(id) || !models?.length || learned.get(id)?.claudeCode.models === models) continue;
     const plan: CodingPlan = CODING_PLANS[id];
     learned.set(id, { ...plan, claudeCode: { ...plan.claudeCode, models } });
+    changed = true;
   }
+  if (changed) modelsById = null;
 }
 
 /** What `learnPlanModels` holds, for the server to send on. */
@@ -340,9 +358,18 @@ const LISTED_MAKERS = new Map([
   ["zhipuai", "zai"],
 ]);
 
+const LISTED_MAKER_PREFIX = /^[a-z][a-z0-9-]{0,39}$/i;
+const CONTRIBUTOR_ID = /contributor/i;
+const IMAGE_MODALITY = /^image(?:\/|$)/;
+const CONTROL_CHAR = /\p{C}/u;
+
 function listedMaker(canonicalId: unknown, plan: CodingPlan) {
-  const prefix = typeof canonicalId === "string" ? (canonicalId.split("/")[0] ?? "") : "";
-  if (!/^[a-z][a-z0-9-]{0,39}$/i.test(prefix)) return plan.maker;
+  let prefix = "";
+  if (typeof canonicalId === "string") {
+    const slash = canonicalId.indexOf("/");
+    prefix = slash < 0 ? canonicalId : canonicalId.slice(0, slash);
+  }
+  if (!LISTED_MAKER_PREFIX.test(prefix)) return plan.maker;
   return LISTED_MAKERS.get(prefix) ?? prefix.charAt(0).toUpperCase() + prefix.slice(1);
 }
 
@@ -358,26 +385,28 @@ export function readPlanModels(plan: CodingPlan, body: unknown): PlanModel[] {
   const data = (body as { data?: unknown } | null)?.data;
   if (!Array.isArray(data) || data.length > MAX_LISTED_MODELS) return [];
   const table = plan.claudeCode.models;
+  const tableById = new Map<string, PlanModel>();
+  for (const m of table) tableById.set(m.id, m);
   const listed = new Map<string, PlanModel>();
   for (const raw of data as ListedModel[]) {
     const id = raw?.id;
     if (!isListedModelId(id)) continue;
     if (raw.type !== "chat" || raw.capabilities?.tools?.supported === false) continue;
-    const known = table.find((m) => m.id === id);
+    const known = tableById.get(id);
     const maker = listedMaker(raw.canonical_id, plan);
     const free = raw.cost?.text?.input?.price === 0 && raw.cost.text.output?.price === 0;
-    const trains = /contributor/i.test(id) ? (free ? "freeTraining" : "paidTraining") : undefined;
+    const trains = CONTRIBUTOR_ID.test(id) ? (free ? "freeTraining" : "paidTraining") : undefined;
     const needs = known?.needs ?? (maker === "deepseek" ? "globalRegion" : trains);
     const inputs = raw.modalities?.input;
     const textOnly = Array.isArray(inputs)
-      ? !inputs.some((m) => typeof m === "string" && /^image(?:\/|$)/.test(m))
+      ? !inputs.some((m) => typeof m === "string" && IMAGE_MODALITY.test(m))
       : known
         ? known.images === false
         : maker === "deepseek";
     const name = typeof raw.name === "string" ? raw.name.trim() : "";
     listed.set(id, {
       id,
-      label: name && !/\p{C}/u.test(name) ? name.slice(0, 80) : id,
+      label: name && !CONTROL_CHAR.test(name) ? name.slice(0, 80) : id,
       maker,
       ...(known?.alias ? { alias: known.alias } : {}),
       ...(known?.tag ? { tag: known.tag } : {}),
@@ -387,11 +416,23 @@ export function readPlanModels(plan: CodingPlan, body: unknown): PlanModel[] {
     });
   }
   if (listed.size === 0) return [];
-  const models = [
-    ...table.flatMap((m) => listed.get(m.id) ?? (m.alias ? [m] : [])),
-    ...[...listed.values()].filter((m) => !table.some((t) => t.id === m.id)),
-  ];
-  return [...new Set(models.map((m) => m.maker))].flatMap((maker) => models.filter((m) => m.maker === maker));
+  const byMaker = new Map<string | undefined, PlanModel[]>();
+  const add = (m: PlanModel) => {
+    const group = byMaker.get(m.maker);
+    if (group) group.push(m);
+    else byMaker.set(m.maker, [m]);
+  };
+  for (const m of table) {
+    const hit = listed.get(m.id);
+    if (hit) add(hit);
+    else if (m.alias) add(m);
+  }
+  for (const m of listed.values()) {
+    if (!tableById.has(m.id)) add(m);
+  }
+  const out: PlanModel[] = [];
+  for (const group of byMaker.values()) out.push(...group);
+  return out;
 }
 
 /** The fields of a model in a `modelsUrl` answer that `readPlanModels` reads. */
@@ -517,11 +558,10 @@ export function autoPlanModel(
 }
 
 /** A coding plan's model by its id, whichever plan has it. */
-export const planModelById = (id: string): PlanModel | undefined =>
-  PLAN_IDS.flatMap((p) => planOf(p)?.claudeCode.models ?? []).find((m) => m.id === id);
+export const planModelById = (id: string): PlanModel | undefined => getModelsById().get(id);
 
 /** Every coding plan's model ids: what an agent on Claude Code may store besides Claude's own. */
-export const isPlanModelId = (v: string) => planModelById(v) !== undefined;
+export const isPlanModelId = (v: string) => getModelsById().has(v);
 
 /**
  * The `--model` of a Claude Code turn for a stored value: an alias as is (on a plan, the plan names its model);
@@ -550,8 +590,21 @@ export function droppedPlanModel(provider: unknown, value: unknown): PlanModel |
   return table.find((m) => m.id === value) ?? { id: value, label: value };
 }
 
+const keyPatterns = new Map<string, RegExp>();
+
 /** A pasted key that fits the plan: one line, the plan's shape. */
-export const planKeyFits = (plan: Pick<CodingPlan, "keyPattern">, key: string) => new RegExp(plan.keyPattern).test(key);
+export function planKeyFits(plan: Pick<CodingPlan, "keyPattern">, key: string): boolean {
+  let re = keyPatterns.get(plan.keyPattern);
+  if (!re) {
+    re = new RegExp(plan.keyPattern);
+    if (keyPatterns.size >= 64) {
+      const oldest = keyPatterns.keys().next().value;
+      if (oldest !== undefined) keyPatterns.delete(oldest);
+    }
+    keyPatterns.set(plan.keyPattern, re);
+  }
+  return re.test(key);
+}
 
 /**
  * The accounts that may have one login per agent, the same account signed in again for each, where a login thinks

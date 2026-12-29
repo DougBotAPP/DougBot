@@ -48,72 +48,81 @@ type Token =
   | { k: "op"; v: string; at: number }
   | { k: "end"; at: number };
 
-const OPS = ["=>", "**", "==", "!=", "<=", ">=", "&&", "||", "===", "!=="];
-const SINGLE = "+-*/%^<>!?:()[]{},.";
+const RE_WS = /\s+/y;
+const RE_NUM = /(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/y;
+const RE_ID = /[A-Za-z_À-ɏ][\wÀ-ɏ]*/y;
+const RE_OP = /===|!==|=>|\*\*|==|!=|<=|>=|&&|\|\||[+\-*/%^<>!?:()[\]{},.]/y;
+const MAX_CACHE = 1024;
+const EXPR_CACHE = new Map<string, Expr>();
 
 function tokenize(src: string): Token[] {
   const out: Token[] = [];
+  const len = src.length;
   let i = 0;
-  while (i < src.length) {
-    const c = src[i] as string;
-    if (/\s/.test(c)) {
-      i++;
-      continue;
+  while (i < len) {
+    const code = src.charCodeAt(i);
+    if (code === 32 || code === 9 || code === 10 || code === 13 || code >= 0xa0) {
+      RE_WS.lastIndex = i;
+      if (RE_WS.test(src)) {
+        i = RE_WS.lastIndex;
+        continue;
+      }
     }
-    if (/[0-9]/.test(c) || (c === "." && /[0-9]/.test(src[i + 1] ?? ""))) {
-      const m = /^(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/.exec(src.slice(i));
-      const text = m?.[0] ?? c;
+    if (
+      (code >= 48 && code <= 57) ||
+      (code === 46 && i + 1 < len && src.charCodeAt(i + 1) >= 48 && src.charCodeAt(i + 1) <= 57)
+    ) {
+      RE_NUM.lastIndex = i;
+      const m = RE_NUM.exec(src);
+      const text = m ? m[0] : (src[i] as string);
       out.push({ k: "num", v: Number(text), at: i });
       i += text.length;
       continue;
     }
-    if (c === "'" || c === '"') {
-      let s = "";
+    if (code === 39 || code === 34) {
       let j = i + 1;
+      let s = "";
+      let chunkStart = j;
       for (;;) {
-        const d = src[j];
-        if (d === undefined) throw new ExprError(`Text started at ${i + 1} never ends`);
-        if (d === c) break;
-        if (d === "\\") {
+        if (j >= len) throw new ExprError(`Text started at ${i + 1} never ends`);
+        const dc = src.charCodeAt(j);
+        if (dc === code) {
+          s = chunkStart === i + 1 ? src.slice(chunkStart, j) : s + src.slice(chunkStart, j);
+          break;
+        }
+        if (dc === 92 /* '\\' */) {
+          s += src.slice(chunkStart, j);
           const e = src[j + 1];
           s += e === "n" ? "\n" : e === "t" ? "\t" : (e ?? "");
           j += 2;
+          chunkStart = j;
           continue;
         }
-        s += d;
         j++;
       }
       out.push({ k: "str", v: s, at: i });
       i = j + 1;
       continue;
     }
-    if (/[A-Za-z_À-ɏ]/.test(c)) {
-      const m = /^[A-Za-z_À-ɏ][\wÀ-ɏ]*/.exec(src.slice(i));
-      const text = m?.[0] ?? c;
+    if ((code >= 65 && code <= 90) || (code >= 97 && code <= 122) || code === 95 || (code >= 0xc0 && code <= 0x24f)) {
+      RE_ID.lastIndex = i;
+      const m = RE_ID.exec(src);
+      const text = m ? m[0] : (src[i] as string);
       out.push({ k: "id", v: text, at: i });
       i += text.length;
       continue;
     }
-    const three = src.slice(i, i + 3);
-    const two = src.slice(i, i + 2);
-    if (three === "===" || three === "!==") {
-      out.push({ k: "op", v: three.slice(0, 2), at: i });
-      i += 3;
+    RE_OP.lastIndex = i;
+    const m = RE_OP.exec(src);
+    if (m) {
+      const op = m[0];
+      out.push({ k: "op", v: op.length === 3 ? op.slice(0, 2) : op, at: i });
+      i += op.length;
       continue;
     }
-    if (OPS.includes(two)) {
-      out.push({ k: "op", v: two, at: i });
-      i += 2;
-      continue;
-    }
-    if (SINGLE.includes(c)) {
-      out.push({ k: "op", v: c, at: i });
-      i++;
-      continue;
-    }
-    throw new ExprError(`Unexpected "${c}" at ${i + 1}`);
+    throw new ExprError(`Unexpected "${src[i]}" at ${i + 1}`);
   }
-  out.push({ k: "end", at: src.length });
+  out.push({ k: "end", at: len });
   return out;
 }
 
@@ -124,6 +133,8 @@ const LEVELS: string[][] = [["||"], ["&&"], ["==", "!="], ["<", "<=", ">", ">="]
 export function parseExpr(src: string): Expr {
   if (typeof src !== "string") throw new ExprError("A formula must be text");
   if (src.length > EXPR_LIMITS.chars) throw new ExprError("This formula is too long");
+  const cached = EXPR_CACHE.get(src);
+  if (cached !== undefined) return cached;
   const toks = tokenize(src);
   let p = 0;
   let depth = 0;
@@ -318,6 +329,11 @@ export function parseExpr(src: string): Expr {
 
   const tree = expression();
   if (peek().k !== "end") throw new ExprError(`Unexpected ${show(peek())} at ${peek().at + 1}`);
+  if (EXPR_CACHE.size >= MAX_CACHE) {
+    const oldest = EXPR_CACHE.keys().next().value;
+    if (oldest !== undefined) EXPR_CACHE.delete(oldest);
+  }
+  EXPR_CACHE.set(src, tree);
   return tree;
 }
 
@@ -409,6 +425,38 @@ export function toText(v: Value | undefined): string {
 const numberLike = (v: Value | undefined) =>
   typeof v === "number" || (typeof v === "string" && v.trim() !== "" && !Number.isNaN(Number(v)));
 
+function deepEqual(a: Value, b: Value): boolean {
+  if (a === b) return true;
+  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
+  const aArr = Array.isArray(a);
+  if (aArr !== Array.isArray(b)) return false;
+  if (aArr) {
+    const lb = b as Value[];
+    if (a.length !== lb.length) return false;
+    for (let i = 0; i < a.length; i++) {
+      if (!deepEqual(a[i] as Value, lb[i] as Value)) return false;
+    }
+    return true;
+  }
+  const ra = a as { [key: string]: Value };
+  const rb = b as { [key: string]: Value };
+  let countA = 0;
+  for (const k in ra) {
+    if (!Object.hasOwn(ra, k)) continue;
+    const va = ra[k];
+    if (va === undefined) continue;
+    countA++;
+    if (!Object.hasOwn(rb, k)) return false;
+    const vb = rb[k];
+    if (vb === undefined || !deepEqual(va, vb)) return false;
+  }
+  let countB = 0;
+  for (const k in rb) {
+    if (Object.hasOwn(rb, k) && rb[k] !== undefined) countB++;
+  }
+  return countA === countB;
+}
+
 function equal(a: Value | undefined, b: Value | undefined): boolean {
   if (a === undefined) a = null;
   if (b === undefined) b = null;
@@ -417,7 +465,7 @@ function equal(a: Value | undefined, b: Value | undefined): boolean {
     return false;
   }
   if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return a === b;
-  return JSON.stringify(a) === JSON.stringify(b);
+  return deepEqual(a, b);
 }
 
 function compare(a: Value, b: Value): number {

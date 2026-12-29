@@ -98,12 +98,59 @@ type Exchangeable = Pick<
   "id" | "runId" | "agentId" | "consultedAgentId" | "status" | "createdAt" | "answeredAt"
 >;
 
+function isFixedUtcIso(s: string, len: number): boolean {
+  if (s.length !== len) return false;
+  if (
+    s.charCodeAt(len - 1) !== 90 ||
+    s.charCodeAt(4) !== 45 ||
+    s.charCodeAt(7) !== 45 ||
+    s.charCodeAt(10) !== 84 ||
+    s.charCodeAt(13) !== 58 ||
+    s.charCodeAt(16) !== 58
+  ) {
+    return false;
+  }
+  if (len === 24 && s.charCodeAt(19) !== 46) return false;
+  for (let i = 0; i < len - 1; i++) {
+    if (i === 4 || i === 7 || i === 10 || i === 13 || i === 16 || i === 19) continue;
+    const c = s.charCodeAt(i);
+    if (c < 48 || c > 57) return false;
+  }
+  return true;
+}
+
+/** Sorts by `createdAt` ascending: zero-Date.parse lexicographical fast path for uniform ISO UTC, safe fallback otherwise. */
+function sortInPlaceByCreatedAt<T extends { createdAt: string }>(arr: T[]): T[] {
+  const n = arr.length;
+  if (n <= 1) return arr;
+  const first = (arr[0] as T).createdAt;
+  const expectedLen = typeof first === "string" ? first.length : 0;
+  let uniformUtc = expectedLen === 20 || expectedLen === 24;
+  if (uniformUtc) {
+    for (let i = 0; i < n; i++) {
+      const v = (arr[i] as T).createdAt;
+      if (typeof v !== "string" || !isFixedUtcIso(v, expectedLen)) {
+        uniformUtc = false;
+        break;
+      }
+    }
+  }
+  if (uniformUtc) {
+    return arr.sort((a, b) => (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0));
+  }
+  const decorated = arr.map((item) => ({ item, ts: Date.parse(item.createdAt) }));
+  decorated.sort((a, b) => a.ts - b.ts);
+  for (let i = 0; i < n; i++) arr[i] = (decorated[i] as { item: T }).item;
+  return arr;
+}
+
 /** Each question's exchange, by question id: the exchange's first question. */
 function exchangeRoots(list: readonly Exchangeable[]): Map<string, Exchangeable> {
   const out = new Map<string, Exchangeable>();
   const current = new Map<string, { root: Exchangeable; end: number }>();
-  for (const c of [...list].sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))) {
-    const pair = [c.agentId, c.consultedAgentId].sort().join(" ");
+  for (const c of sortInPlaceByCreatedAt([...list])) {
+    const pair =
+      c.agentId <= c.consultedAgentId ? `${c.agentId} ${c.consultedAgentId}` : `${c.consultedAgentId} ${c.agentId}`;
     const at = Date.parse(c.createdAt);
     const end = c.answeredAt ? Date.parse(c.answeredAt) : c.status === "open" ? Number.POSITIVE_INFINITY : at;
     const open = current.get(pair);
@@ -140,10 +187,7 @@ export function exchangeIds(list: readonly Exchangeable[], id: string): string[]
   const roots = exchangeRoots(list);
   const root = roots.get(id);
   if (!root) return [id];
-  return list
-    .filter((c) => roots.get(c.id) === root)
-    .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))
-    .map((c) => c.id);
+  return sortInPlaceByCreatedAt(list.filter((c) => roots.get(c.id) === root)).map((c) => c.id);
 }
 
 /** The conversation's questions by the run that asked them, each run's oldest first. */
@@ -154,7 +198,7 @@ export function groupsByRun(list: readonly RunConsultation[]): Map<string, RunCo
     if (group) group.push(c);
     else out.set(c.runId, [c]);
   }
-  for (const group of out.values()) group.sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
+  for (const group of out.values()) sortInPlaceByCreatedAt(group);
   return out;
 }
 
@@ -668,7 +712,7 @@ export interface ConsultationTreeNode {
  */
 export function buildConsultationTree(list: readonly RunConsultation[]): ConsultationTreeNode[] {
   if (list.length === 0) return [];
-  const sorted = [...list].sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
+  const sorted = sortInPlaceByCreatedAt([...list]);
   const byId = new Map(sorted.map((c) => [c.id, c]));
   const byTargetRun = new Map<string, string>();
   for (const c of sorted) {
@@ -706,15 +750,38 @@ export function subtreeConsultations(
   roots: readonly Pick<RunConsultation, "id">[],
   all: readonly RunConsultation[],
 ): RunConsultation[] {
-  const rootIds = new Set(roots.map((r) => r.id));
-  const included = new Set<string>(rootIds);
-  let grew = true;
-  while (grew) {
-    grew = false;
-    for (const c of all) {
-      if (!included.has(c.id) && c.parentConsultationId && included.has(c.parentConsultationId)) {
-        included.add(c.id);
-        grew = true;
+  if (roots.length === 0 || all.length === 0) return [];
+  const byParent = new Map<string, string | string[]>();
+  for (const c of all) {
+    const parent = c.parentConsultationId;
+    if (!parent) continue;
+    const prev = byParent.get(parent);
+    if (prev === undefined) byParent.set(parent, c.id);
+    else if (typeof prev === "string") byParent.set(parent, [prev, c.id]);
+    else prev.push(c.id);
+  }
+  const included = new Set<string>();
+  const queue: string[] = [];
+  for (const r of roots) {
+    if (!included.has(r.id)) {
+      included.add(r.id);
+      queue.push(r.id);
+    }
+  }
+  for (let head = 0; head < queue.length; head++) {
+    const kids = byParent.get(queue[head] as string);
+    if (kids === undefined) continue;
+    if (typeof kids === "string") {
+      if (!included.has(kids)) {
+        included.add(kids);
+        queue.push(kids);
+      }
+    } else {
+      for (const kid of kids) {
+        if (!included.has(kid)) {
+          included.add(kid);
+          queue.push(kid);
+        }
       }
     }
   }

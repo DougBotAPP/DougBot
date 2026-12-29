@@ -331,27 +331,58 @@ export interface DevPatchFile {
   from: string | null;
 }
 
+const UTF8_ENCODER = new TextEncoder();
+const UTF8_DECODER = new TextDecoder();
+const CRLF_RE = /\r\n?/g;
+const HEADER_TAB_RE = /\t.*$/;
+const AB_PREFIX_RE = /^[ab]\//;
+const DIFF_GIT_B_RE = /^diff --git .+ ("?b\/.+)$/m;
+
+const isOctalDigit = (code: number) => code >= 48 && code <= 55;
+
 /** A path as git writes it in a header: quoted when it has odd characters, after its `a/` or `b/`. */
 function headerPath(raw: string): string | null {
-  let path = raw.replace(/\t.*$/, "").trim();
+  let path = raw.replace(HEADER_TAB_RE, "").trim();
   if (path === "/dev/null") return null;
   if (path.startsWith('"') && path.endsWith('"')) {
     const bytes: number[] = [];
     const inner = path.slice(1, -1);
     for (let i = 0; i < inner.length; i++) {
-      const octal = /^\\([0-7]{3})/.exec(inner.slice(i, i + 4));
-      if (octal) {
-        bytes.push(Number.parseInt(octal[1] as string, 8));
-        i += 3;
-      } else if (inner[i] === "\\" && i + 1 < inner.length) {
-        i += 1;
-        const c = inner[i] as string;
-        bytes.push(...new TextEncoder().encode(c === "t" ? "\t" : c === "n" ? "\n" : c));
-      } else bytes.push(...new TextEncoder().encode(inner[i] as string));
+      const code = inner.charCodeAt(i);
+      if (code === 92 /* '\\' */) {
+        if (
+          i + 3 < inner.length &&
+          isOctalDigit(inner.charCodeAt(i + 1)) &&
+          isOctalDigit(inner.charCodeAt(i + 2)) &&
+          isOctalDigit(inner.charCodeAt(i + 3))
+        ) {
+          bytes.push(
+            ((inner.charCodeAt(i + 1) - 48) << 6) |
+              ((inner.charCodeAt(i + 2) - 48) << 3) |
+              (inner.charCodeAt(i + 3) - 48),
+          );
+          i += 3;
+        } else if (i + 1 < inner.length) {
+          i += 1;
+          const esc = inner.charCodeAt(i);
+          if (esc === 116 /* 't' */) bytes.push(9);
+          else if (esc === 110 /* 'n' */) bytes.push(10);
+          else if (esc < 128) bytes.push(esc);
+          else {
+            for (const b of UTF8_ENCODER.encode(inner[i] as string)) bytes.push(b);
+          }
+        } else {
+          bytes.push(92);
+        }
+      } else if (code < 128) {
+        bytes.push(code);
+      } else {
+        for (const b of UTF8_ENCODER.encode(inner[i] as string)) bytes.push(b);
+      }
     }
-    path = new TextDecoder().decode(new Uint8Array(bytes));
+    path = UTF8_DECODER.decode(new Uint8Array(bytes));
   }
-  return path.replace(/^[ab]\//, "");
+  return path.replace(AB_PREFIX_RE, "");
 }
 
 export function splitPath(path: string): { dir: string; name: string } {
@@ -362,39 +393,84 @@ export function splitPath(path: string): { dir: string; name: string } {
 /** Git's patch of many files, one by one. */
 export function patchFiles(patch: string): DevPatchFile[] {
   const out: DevPatchFile[] = [];
-  for (const block of patch.replace(/\r\n?/g, "\n").split(/^(?=diff --git )/m)) {
-    if (!block.startsWith("diff --git ")) continue;
-    const hunks = block.search(/^@@ /m);
-    const head = hunks < 0 ? block : block.slice(0, hunks);
-    const named = (line: string) => {
-      const found = new RegExp(`^${line.replaceAll("+", "\\+")} (.+)$`, "m").exec(head)?.[1];
-      return found ? headerPath(found) : null;
-    };
+  if (!patch) return out;
+  const text = patch.includes("\r") ? patch.replace(CRLF_RE, "\n") : patch;
+  let blockStart: number;
+  if (text.startsWith("diff --git ")) {
+    blockStart = 0;
+  } else {
+    const idx = text.indexOf("\ndiff --git ");
+    blockStart = idx < 0 ? -1 : idx + 1;
+  }
+  while (blockStart >= 0) {
+    const nextBlock = text.indexOf("\ndiff --git ", blockStart + 11);
+    const blockEnd = nextBlock < 0 ? text.length : nextBlock + 1;
+    let hunksStart = -1;
+    let plusRaw: string | null = null;
+    let renameToRaw: string | null = null;
+    let minusRaw: string | null = null;
+    let renameFromRaw: string | null = null;
+    let binary = false;
+    let isNew = false;
+    let isDeleted = false;
+    let lineStart = blockStart;
+    while (lineStart < blockEnd) {
+      if (text.startsWith("@@ ", lineStart)) {
+        hunksStart = lineStart;
+        break;
+      }
+      const nl = text.indexOf("\n", lineStart);
+      const lineEnd = nl < 0 || nl >= blockEnd ? blockEnd : nl;
+      const lineLen = lineEnd - lineStart;
+      if (plusRaw === null && lineLen > 4 && text.startsWith("+++ ", lineStart)) {
+        plusRaw = text.slice(lineStart + 4, lineEnd);
+      } else if (minusRaw === null && lineLen > 4 && text.startsWith("--- ", lineStart)) {
+        minusRaw = text.slice(lineStart + 4, lineEnd);
+      } else if (renameToRaw === null && lineLen > 10 && text.startsWith("rename to ", lineStart)) {
+        renameToRaw = text.slice(lineStart + 10, lineEnd);
+      } else if (renameFromRaw === null && lineLen > 12 && text.startsWith("rename from ", lineStart)) {
+        renameFromRaw = text.slice(lineStart + 12, lineEnd);
+      } else if (
+        !binary &&
+        (text.startsWith("Binary files ", lineStart) || text.startsWith("GIT binary patch", lineStart))
+      ) {
+        binary = true;
+      } else if (!isNew && text.startsWith("new file mode ", lineStart)) {
+        isNew = true;
+      } else if (!isDeleted && text.startsWith("deleted file mode ", lineStart)) {
+        isDeleted = true;
+      }
+      if (nl < 0 || nl >= blockEnd) break;
+      lineStart = nl + 1;
+    }
+    const headEnd = hunksStart < 0 ? blockEnd : hunksStart;
     const path =
-      named("+++") ??
-      named("rename to") ??
-      named("---") ??
-      headerPath(/^diff --git .+ ("?b\/.+)$/m.exec(head)?.[1] ?? "") ??
+      (plusRaw !== null ? headerPath(plusRaw) : null) ??
+      (renameToRaw !== null ? headerPath(renameToRaw) : null) ??
+      (minusRaw !== null ? headerPath(minusRaw) : null) ??
+      headerPath(DIFF_GIT_B_RE.exec(text.slice(blockStart, headEnd))?.[1] ?? "") ??
       "";
-    if (!path) continue;
-    const lines = hunks < 0 ? [] : parsePatch(block.slice(hunks));
-    const from = named("rename from");
-    out.push({
-      path,
-      ...splitPath(path),
-      lines,
-      added: lines.filter((l) => l.kind === "add").length,
-      removed: lines.filter((l) => l.kind === "del").length,
-      binary: /^(Binary files |GIT binary patch)/m.test(head),
-      fate: from
-        ? "renamed"
-        : /^new file mode /m.test(head)
-          ? "added"
-          : /^deleted file mode /m.test(head)
-            ? "deleted"
-            : null,
-      from,
-    });
+    if (path) {
+      const lines = hunksStart < 0 ? [] : parsePatch(text.slice(hunksStart, blockEnd));
+      const from = renameFromRaw !== null ? headerPath(renameFromRaw) : null;
+      let added = 0;
+      let removed = 0;
+      for (const l of lines) {
+        if (l.kind === "add") added++;
+        else if (l.kind === "del") removed++;
+      }
+      out.push({
+        path,
+        ...splitPath(path),
+        lines,
+        added,
+        removed,
+        binary,
+        fate: from ? "renamed" : isNew ? "added" : isDeleted ? "deleted" : null,
+        from,
+      });
+    }
+    blockStart = nextBlock < 0 ? -1 : nextBlock + 1;
   }
   return out;
 }

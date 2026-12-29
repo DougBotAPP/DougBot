@@ -189,8 +189,28 @@ export function placeAmong(order: readonly string[], shown: readonly string[], k
  * them there, and whenever.
  */
 export function splitPinned<T>(items: readonly T[], pins: readonly string[], idOf: (item: T) => string) {
-  const top = pins.flatMap((id) => items.filter((item) => idOf(item) === id));
-  return { top, rest: items.filter((item) => !top.includes(item)) };
+  if (pins.length === 0) return { top: [] as T[], rest: [...items] };
+  const pinSet = new Set(pins);
+  const buckets = new Map<string, T[]>();
+  const rest: T[] = [];
+  for (const item of items) {
+    const id = idOf(item);
+    if (pinSet.has(id)) {
+      const bucket = buckets.get(id);
+      if (bucket) bucket.push(item);
+      else buckets.set(id, [item]);
+    } else {
+      rest.push(item);
+    }
+  }
+  const top: T[] = [];
+  for (const id of pins) {
+    const bucket = buckets.get(id);
+    if (bucket) {
+      for (const item of bucket) top.push(item);
+    }
+  }
+  return { top, rest };
 }
 
 /**

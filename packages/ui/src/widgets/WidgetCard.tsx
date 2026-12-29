@@ -4,6 +4,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -228,7 +229,7 @@ export function WidgetBleed({
 
 /** True for a moment after the data changed (not on the first draw). */
 function useFlash(spec: WidgetSpec | null): boolean {
-  const key = spec ? JSON.stringify(spec) : "";
+  const key = useMemo(() => (spec ? JSON.stringify(spec) : ""), [spec]);
   const before = useRef(key);
   const [on, setOn] = useState(false);
   useEffect(() => {

@@ -19,18 +19,31 @@ export function sameJson(a: unknown, b: unknown): boolean {
   }
   if (a instanceof Uint8Array || b instanceof Uint8Array) {
     if (!(a instanceof Uint8Array && b instanceof Uint8Array) || a.length !== b.length) return false;
-    return a.every((byte, i) => byte === b[i]);
+    for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+    return true;
   }
   if (Array.isArray(a) !== Array.isArray(b)) return false;
   if (Array.isArray(a)) {
     const list = b as unknown[];
-    return a.length === list.length && a.every((item, i) => sameJson(item, list[i]));
+    if (a.length !== list.length) return false;
+    for (let i = 0; i < a.length; i++) if (!sameJson(a[i], list[i])) return false;
+    return true;
   }
   const left = a as Record<string, unknown>;
   const right = b as Record<string, unknown>;
-  const keys = Object.keys(left).filter((key) => left[key] !== undefined);
-  if (keys.length !== Object.keys(right).filter((key) => right[key] !== undefined).length) return false;
-  return keys.every((key) => sameJson(left[key], right[key]));
+  let leftCount = 0;
+  for (const key in left) {
+    if (!Object.hasOwn(left, key)) continue;
+    const lv = left[key];
+    if (lv === undefined) continue;
+    leftCount++;
+    if (!Object.hasOwn(right, key) || !sameJson(lv, right[key])) return false;
+  }
+  let rightCount = 0;
+  for (const key in right) {
+    if (Object.hasOwn(right, key) && right[key] !== undefined) rightCount++;
+  }
+  return leftCount === rightCount;
 }
 
 /**
@@ -55,7 +68,54 @@ export function dumpValue(value: unknown): unknown {
 
 /** Whether two values (plain or nested types, from any documents) hold the same content. */
 export function sameValue(a: unknown, b: unknown): boolean {
-  if (!(a instanceof Y.AbstractType) && !(b instanceof Y.AbstractType)) return sameJson(a, b);
+  if (a === b) return true;
+  const aType = a instanceof Y.AbstractType;
+  const bType = b instanceof Y.AbstractType;
+  if (!aType && !bType) return sameJson(a, b);
+  if (!aType || !bType) return false;
+  if (a instanceof Y.Text) {
+    if (!(b instanceof Y.Text) || a.length !== b.length) return false;
+    return sameJson(a.toDelta(), b.toDelta());
+  }
+  if (a instanceof Y.XmlElement) {
+    if (!(b instanceof Y.XmlElement) || a.nodeName !== b.nodeName || a.length !== b.length) return false;
+    if (!sameJson(a.getAttributes(), b.getAttributes())) return false;
+    const ca = a.toArray();
+    const cb = b.toArray();
+    if (ca.length !== cb.length) return false;
+    for (let i = 0; i < ca.length; i++) if (!sameValue(ca[i], cb[i])) return false;
+    return true;
+  }
+  if (a instanceof Y.XmlFragment) {
+    if (!(b instanceof Y.XmlFragment) || b instanceof Y.XmlElement || a.length !== b.length) return false;
+    const ca = a.toArray();
+    const cb = b.toArray();
+    if (ca.length !== cb.length) return false;
+    for (let i = 0; i < ca.length; i++) if (!sameValue(ca[i], cb[i])) return false;
+    return true;
+  }
+  if (a instanceof Y.Map) {
+    if (!(b instanceof Y.Map)) return false;
+    let countA = 0;
+    for (const [key, val] of a.entries()) {
+      if (val === undefined) continue;
+      countA++;
+      if (!b.has(key) || !sameValue(val, b.get(key))) return false;
+    }
+    let countB = 0;
+    for (const [, val] of b.entries()) {
+      if (val !== undefined) countB++;
+    }
+    return countA === countB;
+  }
+  if (a instanceof Y.Array) {
+    if (!(b instanceof Y.Array) || a.length !== b.length) return false;
+    const la = a.toArray();
+    const lb = b.toArray();
+    if (la.length !== lb.length) return false;
+    for (let i = 0; i < la.length; i++) if (!sameValue(la[i], lb[i])) return false;
+    return true;
+  }
   return sameJson(dumpValue(a), dumpValue(b));
 }
 
@@ -97,9 +157,11 @@ export function overwriteMap<T>(into: Y.Map<T>, from: Y.Map<T>): void {
     if (!source.has(key)) target.delete(key);
   }
   for (const [key, value] of source.entries()) {
-    const current = target.get(key);
-    if (target.has(key) && sameValue(current, value)) continue;
-    if (target.has(key) && overwriteType(current, value)) continue;
+    if (target.has(key)) {
+      const current = target.get(key);
+      if (overwriteType(current, value)) continue;
+      if (sameValue(current, value)) continue;
+    }
     target.set(key, cloneValue(value));
   }
 }
@@ -183,9 +245,18 @@ function isLow(code: number): boolean {
 /** Formatted text (with marks) set to another's: unchanged when equal, else its content written again. */
 function overwriteFormatted(target: Y.Text, source: Y.Text): void {
   const delta = source.toDelta() as { insert?: unknown; attributes?: Record<string, unknown> }[];
-  if (sameValue(target, source)) return;
+  if (target.length === source.length && sameJson(target.toDelta(), delta)) return;
   if (target.length) target.delete(0, target.length);
-  const copy = delta.map((op) => (op.insert instanceof Y.AbstractType ? { ...op, insert: op.insert.clone() } : op));
+  let needsClone = false;
+  for (let i = 0; i < delta.length; i++) {
+    if (delta[i]?.insert instanceof Y.AbstractType) {
+      needsClone = true;
+      break;
+    }
+  }
+  const copy = needsClone
+    ? delta.map((op) => (op.insert instanceof Y.AbstractType ? { ...op, insert: op.insert.clone() } : op))
+    : delta;
   target.applyDelta(copy);
 }
 

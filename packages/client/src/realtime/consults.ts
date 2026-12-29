@@ -63,32 +63,20 @@ export const CONSULT_ASKING_MAX_MS = 20 * 60_000;
 /** "Infra respondeu. Dev está escrevendo…" until the first words; gone if nothing came for this long. */
 export const CONSULT_BACK_MAX_MS = 3 * 60_000;
 
-const drop = (state: ConsultsState, key: string) => {
-  if (!state[key]) return state;
-  const { [key]: _gone, ...rest } = state;
-  return rest;
-};
-
-/** Drops entries for `runId` once their question is back (the run moved on: it writes, calls another tool, waits). */
-const dropIfBack = (state: ConsultsState, runId: string) => {
-  let next = state;
-  for (const [key, c] of Object.entries(state)) {
-    if (c.runId === runId && c.status !== "asking") next = drop(next, key);
+/** Drops entries once their question is back: by `runId`, and optionally by asker (`agentId` + `channelId`). */
+const dropBack = (state: ConsultsState, runId: string, agentId?: unknown, channelId?: unknown): ConsultsState => {
+  const byAgent = typeof agentId === "string" && typeof channelId === "string";
+  let next: ConsultsState | null = null;
+  for (const key in state) {
+    if (!Object.hasOwn(state, key)) continue;
+    const c = state[key];
+    if (!c || c.status === "asking") continue;
+    if (c.runId === runId || (byAgent && c.agentId === agentId && c.channelId === channelId)) {
+      if (!next) next = { ...state };
+      delete next[key];
+    }
   }
-  return next;
-};
-
-/**
- * The answer came back as a notice that woke another run of the asker (the asking run had ended):
- * that run writing (or posting) is the asker writing, so the "respondeu" line of the agent there goes.
- */
-const dropBackOf = (state: ConsultsState, agentId: unknown, channelId: unknown) => {
-  if (typeof agentId !== "string" || typeof channelId !== "string") return state;
-  let next = state;
-  for (const [key, c] of Object.entries(state)) {
-    if (c.status !== "asking" && c.agentId === agentId && c.channelId === channelId) next = drop(next, key);
-  }
-  return next;
+  return next ?? state;
 };
 
 export function applyConsultEvent(
@@ -149,34 +137,37 @@ export function applyConsultEvent(
     // Still out, and its colleague still at it: the line stays.
     case "agent.consultation": {
       if (typeof e.runId !== "string") return state;
-      let changed = false;
-      const next: ConsultsState = { ...state };
-      for (const [key, before] of Object.entries(state)) {
+      let next: ConsultsState | null = null;
+      for (const key in state) {
+        if (!Object.hasOwn(state, key)) continue;
+        const before = state[key];
+        if (before?.status !== "asking") continue;
         const match =
           typeof e.consultationId === "string" && before.consultationId
             ? before.consultationId === e.consultationId
             : before.runId === e.runId;
-        if (match && before.status === "asking") {
+        if (match) {
+          if (!next) next = { ...state };
           next[key] = { ...before, at: now };
-          changed = true;
         }
       }
-      return changed ? next : state;
+      return next ?? state;
     }
     // A person wrote and the asking run reads it now: the question is still out, but its agent is at work.
     case "agent.run.wait_message": {
       if (typeof e.runId !== "string") return state;
       const woke = (event as { outcome?: unknown }).outcome === "woke";
       if (!woke) return state;
-      let changed = false;
-      const next: ConsultsState = { ...state };
-      for (const [key, before] of Object.entries(state)) {
-        if (before.runId === e.runId && before.status === "asking" && !before.woke) {
+      let next: ConsultsState | null = null;
+      for (const key in state) {
+        if (!Object.hasOwn(state, key)) continue;
+        const before = state[key];
+        if (before && before.runId === e.runId && before.status === "asking" && !before.woke) {
+          if (!next) next = { ...state };
           next[key] = { ...before, woke: true };
-          changed = true;
         }
       }
-      return changed ? next : state;
+      return next ?? state;
     }
     case "message.created": {
       const message = (event as Extract<ChannelEvent, { type: "message.created" }>).message;
@@ -184,27 +175,28 @@ export function applyConsultEvent(
       // An agent's sticker after its reply (ADR 0091) is no answer: what its run still asks stays out.
       if (!runId || isMediaAfterReply(message?.meta)) return state;
       // "I asked; I'll tell you when the answer comes": the question is still out.
-      const next = dropIfBack(state, runId);
-      return message.author.type === "agent" ? dropBackOf(next, message.author.id, message.channelId) : next;
+      return message.author.type === "agent"
+        ? dropBack(state, runId, message.author.id, message.channelId)
+        : dropBack(state, runId);
     }
     // It writes its reply now: the line says that instead.
     case "agent.delta":
     case "agent.typing":
-      return typeof e.runId === "string" ? dropBackOf(dropIfBack(state, e.runId), e.agentId, e.channelId) : state;
+      return typeof e.runId === "string" ? dropBack(state, e.runId, e.agentId, e.channelId) : state;
     case "agent.tool":
       // Another tool after the answer: the line says that tool now.
       return typeof e.runId === "string" && e.tool && e.tool !== "ask_agent"
-        ? dropBackOf(dropIfBack(state, e.runId), e.agentId, e.channelId)
+        ? dropBack(state, e.runId, e.agentId, e.channelId)
         : state;
     // The asking turn ended (or paused): a question still out stays on the line until its answer
     // (`agent.consulted`), which wakes the agent even after its turn ended.
     case "run.canceled":
-      return typeof e.runId === "string" ? dropIfBack(state, e.runId) : state;
+      return typeof e.runId === "string" ? dropBack(state, e.runId) : state;
     case "agent.run":
     case "run.finished": {
       if (typeof e.runId !== "string") return state;
       if (["failed", "done", "canceled", "waiting_input", "waiting_approval"].includes(String(e.status)))
-        return dropIfBack(state, e.runId);
+        return dropBack(state, e.runId);
       return state;
     }
     default:

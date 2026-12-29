@@ -15,15 +15,19 @@ export interface SameUploadRef {
   title: string;
 }
 
+/** Files up to this size hash with native Web Crypto (off main thread, hardware-accelerated). */
+const STREAM_ABOVE = 32 * 1024 * 1024;
+/** Slice size when streaming larger files, keeping memory use independent of video length. */
+const CHUNK_BYTES = 1024 * 1024;
+
 /** Hash large browser files one slice at a time, keeping memory use independent of video length. */
 export async function fileDigest(file: Pick<Blob, "size" | "slice" | "arrayBuffer">): Promise<string | null> {
-  const chunk = 1024 * 1024;
-  if (file.size <= chunk && globalThis.crypto?.subtle) return sha256Hex(await file.arrayBuffer());
+  if (file.size <= STREAM_ABOVE && globalThis.crypto?.subtle) return sha256Hex(await file.arrayBuffer());
   const { sha256 } = await import("@noble/hashes/sha2.js");
   const hash = sha256.create();
-  for (let at = 0; at < file.size; at += chunk) {
-    const bytes = await file.slice(at, at + chunk).arrayBuffer();
-    if (bytes.byteLength !== Math.min(chunk, file.size - at)) return null;
+  for (let at = 0; at < file.size; at += CHUNK_BYTES) {
+    const bytes = await file.slice(at, at + CHUNK_BYTES).arrayBuffer();
+    if (bytes.byteLength !== Math.min(CHUNK_BYTES, file.size - at)) return null;
     hash.update(new Uint8Array(bytes));
   }
   return hexOf(hash.digest());

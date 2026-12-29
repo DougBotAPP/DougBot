@@ -4,7 +4,7 @@ import { setupDom } from "../testing/dom";
 setupDom();
 
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { useState } from "react";
+import { Profiler, useState } from "react";
 import { VoicePlayer, type VoicePlayerProps } from "../src/components/VoicePlayer";
 import { peaksOf } from "../src/components/voice-recorder";
 import { drawVoiceWave, waveAt } from "../src/components/voice-wave";
@@ -117,6 +117,49 @@ describe("VoicePlayer", () => {
     player();
     fireEvent.click(screen.getByRole("button", { name: "Velocidade 1" }));
     expect(screen.getByRole("button", { name: "Velocidade 1.5" }).textContent).toBe("1.5×");
+  });
+
+  test("playback quantizes React commits to displayed seconds while keeping paused >0 state distinct from 0", () => {
+    const made = fakeAudio();
+    let rafQueue: Array<{ id: number; cb: FrameRequestCallback }> = [];
+    let nextId = 1;
+    const origRaf = globalThis.requestAnimationFrame;
+    const origCaf = globalThis.cancelAnimationFrame;
+    globalThis.requestAnimationFrame = (cb: FrameRequestCallback) => {
+      const id = nextId++;
+      rafQueue.push({ id, cb });
+      return id;
+    };
+    globalThis.cancelAnimationFrame = (id: number) => {
+      rafQueue = rafQueue.filter((q) => q.id !== id);
+    };
+    try {
+      let commits = 0;
+      const { container } = render(
+        <Profiler id="voice" onRender={() => commits++}>
+          <VoicePlayer src="/a" peaks={[0.2, 0.8]} durationMs={12_000} labels={labels} />
+        </Profiler>,
+      );
+      expect(container.querySelector(".ac-voice__time")?.textContent).toBe("0:12");
+      commits = 0;
+      act(() => {
+        fireEvent.click(screen.getByRole("button", { name: "Ouvir" }));
+      });
+      const el = made[0]?.el as unknown as { currentTime: number };
+      for (let f = 1; f <= 180; f++) {
+        el.currentTime = f / 60;
+        const batch = rafQueue.splice(0);
+        act(() => {
+          for (const item of batch) item.cb(f * 16.67);
+        });
+      }
+      // 3 seconds of 60fps playback produces at most ~5 React commits (not 180).
+      expect(commits).toBeLessThanOrEqual(6);
+      expect(container.querySelector(".ac-voice__time")?.textContent).toBe("0:03");
+    } finally {
+      globalThis.requestAnimationFrame = origRaf;
+      globalThis.cancelAnimationFrame = origCaf;
+    }
   });
 });
 

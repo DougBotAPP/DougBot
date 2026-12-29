@@ -117,6 +117,8 @@ const DETECTION: ImportSource[] = [
 const LIMITS = { agents: 200, skills: 300, channels: 300, routines: 1000, notes: 5000 };
 /** The longest to-do or left-out label the server takes (`Bundle` in apps/server/src/routes/app/agent-imports.ts). */
 const LABEL_MAX = 500;
+const UTF8_ENCODER = new TextEncoder();
+
 /** Files about a package rather than in it: never listed as left behind. */
 const NOISE = /(^|\/)(\.[^/]*|__MACOSX\/.*|(README|LICEN[CS]E|NOTICE|CHANGELOG|CONTRIBUTING)(\.[a-z]+)?)$/i;
 
@@ -158,7 +160,12 @@ export function parsePackage(
   const all = prepare(files);
   for (const f of all) {
     const max = importFileCap(f.name);
-    const have = f.text.length > max ? f.text.length : new TextEncoder().encode(f.text).byteLength;
+    const have =
+      f.text.length > max
+        ? f.text.length
+        : f.text.length * 3 > max
+          ? UTF8_ENCODER.encode(f.text).byteLength
+          : f.text.length;
     if (have > max)
       throw new ImportError("tooLarge", { kind: f.name === PASTED ? "text" : "file", have, max, name: f.name });
   }
@@ -204,7 +211,7 @@ function ownerOf(d: Draft, path: string): { agent: string; path: string } | null
  * reader peeked at), has no bytes we can read, or is over what an import carries (`MAX_IMPORT_FILE_BYTES`).
  */
 function agentFile(agent: string, path: string, f: ImportFile): AgentFile {
-  const size = f.size ?? new TextEncoder().encode(f.text).byteLength;
+  const size = f.size ?? UTF8_ENCODER.encode(f.text).byteLength;
   const read = f.read ?? (f.text ? async () => new Blob([f.text]) : undefined);
   const skip: AgentFileSkip | undefined =
     isSecretFile(path) || holdsKey(f.text || f.peek || "")
@@ -256,12 +263,21 @@ function finish(d: Draft, app: ImportSource, files: ImportFile[]): { bundle: Mig
     key: s.key,
     markdown: clean(s.markdown, s.key),
   }));
-  const channels = capped(d.channels, LIMITS.channels, "other", (c) => c.name).map((c) => ({
-    ...c,
-    name: clean(c.name, c.name),
-    topic: clean(c.topic, c.name),
-    agents: c.agents.filter((m, i, all) => agentKeys.has(m.key) && all.findIndex((x) => x.key === m.key) === i),
-  }));
+  const channels = capped(d.channels, LIMITS.channels, "other", (c) => c.name).map((c) => {
+    const seenMembers = new Set<string>();
+    const members: typeof c.agents = [];
+    for (const m of c.agents) {
+      if (!agentKeys.has(m.key) || seenMembers.has(m.key)) continue;
+      seenMembers.add(m.key);
+      members.push(m);
+    }
+    return {
+      ...c,
+      name: clean(c.name, c.name),
+      topic: clean(c.topic, c.name),
+      agents: members,
+    };
+  });
   const channelKeys = new Set(channels.map((c) => c.key));
   const routines = capped(
     d.routines.filter((r) => {

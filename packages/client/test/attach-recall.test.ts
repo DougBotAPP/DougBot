@@ -165,6 +165,38 @@ test("videos past the old 64 MiB cut-off are hashed without reading them whole",
   expect(digest).toBe(expected.digest("hex"));
 });
 
+test("1–32 MiB files hash via native Web Crypto without streaming while >32 MiB files stream in 1 MiB slices", async () => {
+  const twoMib = new Uint8Array(2 * 1024 * 1024);
+  for (let i = 0; i < twoMib.length; i += 997) twoMib[i] = i & 255;
+  const expectedTwo = new Bun.CryptoHasher("sha256").update(twoMib).digest("hex");
+  const twoBlob = new Blob([twoMib]);
+  let sliceCalled = false;
+  const twoDigest = await fileDigest({
+    size: twoBlob.size,
+    slice: (...args) => {
+      sliceCalled = true;
+      return twoBlob.slice(...args);
+    },
+    arrayBuffer: twoBlob.arrayBuffer.bind(twoBlob),
+  });
+  expect(twoDigest).toBe(expectedTwo);
+  expect(sliceCalled).toBe(false);
+
+  const part = new Uint8Array(1024 * 1024).fill(7);
+  const thirtyThree = new Blob([...Array(33).fill(part), "tail"]);
+  const expected33 = new Bun.CryptoHasher("sha256");
+  for (let i = 0; i < 33; i++) expected33.update(part);
+  expected33.update("tail");
+  const streamed = await fileDigest({
+    size: thirtyThree.size,
+    slice: thirtyThree.slice.bind(thirtyThree),
+    arrayBuffer: () => {
+      throw new Error("should stream above 32 MiB");
+    },
+  });
+  expect(streamed).toBe(expected33.digest("hex"));
+});
+
 test("batch only new uploads, keeping each approved file with its own result", async () => {
   const calls: string[][] = [];
   const ref = (file: File) => ({ id: file.name, version: 1, title: file.name });
