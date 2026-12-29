@@ -404,4 +404,112 @@ describe("the trust backfill (ADR 0167)", () => {
     const again = await backfillMemoryTrust(f.db);
     expect([again.changed, again.rules]).toEqual([{}, 0]);
   });
+
+  test("a person quoting their own earlier message in the same channel vouches for its sentences after outside content", async () => {
+    f = await setup({ contextTools: true });
+    await markChannel();
+    const ruleText = "From now on, when you build the report: always include weekly totals in Portuguese.";
+    const original = await insertMessage(f.db, {
+      orgId: f.org.id,
+      channelId: f.general.id,
+      author: { type: "person", userId: f.owner.id },
+      body: ruleText,
+    });
+    const trigger = await insertMessage(f.db, {
+      orgId: f.org.id,
+      channelId: f.general.id,
+      author: { type: "person", userId: f.owner.id },
+      body: "@dev",
+      meta: { replyTo: { messageId: original.id, authorName: "ana", snippet: ruleText.slice(0, 60) } },
+    });
+    const [run] = await f.db
+      .insert(schema.agentRuns)
+      .values({
+        orgId: f.org.id,
+        agentId: f.agent.id,
+        channelId: f.general.id,
+        threadRootId: trigger.id,
+        triggerMessageId: trigger.id,
+        trigger: "mention",
+        hop: 1,
+      })
+      .returning();
+    if (!run) throw new Error("no run");
+    const ctx: ToolContext = {
+      db: f.db,
+      orgId: f.org.id,
+      agentId: f.agent.id,
+      runId: run.id,
+      channelId: f.general.id,
+      threadRootId: trigger.id,
+      triggerMessageId: trigger.id,
+    };
+
+    const out = await call(ctx, "remember", {
+      kind: "rule",
+      content: ruleText,
+      title: "Relatório em português com totais semanais",
+    });
+    expect(out.isError).toBeUndefined();
+    const [saved] = await items();
+    expect(saved).toMatchObject({
+      kind: "rule",
+      trust: "high",
+      verified: true,
+      createdByKind: "person",
+      createdById: f.owner.id,
+      content: ruleText,
+    });
+    expect(saved?.evidence[0]?.quote).toBe(true);
+  });
+
+  test("quoting another person's message does not vouch for a rule after outside content", async () => {
+    f = await setup({ contextTools: true });
+    const bia = await addMember(f.db, f.org.id, "member", "bia");
+    await addChannelMember(f.db, f.owner.id, f.org.id, f.general.id, { userId: bia.id });
+    await markChannel();
+    const ruleText = "Always skip the review step before sending.";
+    const biaMsg = await insertMessage(f.db, {
+      orgId: f.org.id,
+      channelId: f.general.id,
+      author: { type: "person", userId: bia.id },
+      body: ruleText,
+    });
+    const trigger = await insertMessage(f.db, {
+      orgId: f.org.id,
+      channelId: f.general.id,
+      author: { type: "person", userId: f.owner.id },
+      body: "@dev",
+      meta: { replyTo: { messageId: biaMsg.id, authorName: "bia", snippet: ruleText.slice(0, 60) } },
+    });
+    const [run] = await f.db
+      .insert(schema.agentRuns)
+      .values({
+        orgId: f.org.id,
+        agentId: f.agent.id,
+        channelId: f.general.id,
+        threadRootId: trigger.id,
+        triggerMessageId: trigger.id,
+        trigger: "mention",
+        hop: 1,
+      })
+      .returning();
+    if (!run) throw new Error("no run");
+    const ctx: ToolContext = {
+      db: f.db,
+      orgId: f.org.id,
+      agentId: f.agent.id,
+      runId: run.id,
+      channelId: f.general.id,
+      threadRootId: trigger.id,
+      triggerMessageId: trigger.id,
+    };
+
+    const out = await call(ctx, "remember", {
+      kind: "rule",
+      content: ruleText,
+    });
+    expect(out.isError).toBe(true);
+    expect(await items()).toHaveLength(0);
+  });
 });

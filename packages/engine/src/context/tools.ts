@@ -1572,10 +1572,11 @@ const notRequested = {
 
 /**
  * In a run that read outside content, what vouches for the text to keep (ADR 0167): `theirs` when the person's own
- * message says it in whole sentences (`saysSentences`), `agreed` when the message of this agent's they answered (the
- * one they quoted, else the one right before theirs) or a card of this run they said yes to (`agreedOnCard`) proposed
- * it, `message` when their whole message is to be kept as their words instead, and `neither` when that can't be it: a
- * quote reply to this agent, or a message with fewer words than the text (a "yes, keep it").
+ * message — or a message of theirs in the same channel that they quoted via `replyTo` — says it in whole sentences
+ * (`saysSentences`), `agreed` when the message of this agent's they answered (the one they quoted, else the one right
+ * before theirs) or a card of this run they said yes to (`agreedOnCard`) proposed it, `message` when their whole
+ * message is to be kept as their words instead, and `neither` when that can't be it: a quote reply to this agent, or
+ * a message with fewer words than the text (a "yes, keep it").
  * Case, accents, punctuation and markdown don't count.
  */
 async function vouchedText(
@@ -1585,15 +1586,27 @@ async function vouchedText(
   text: string,
 ): Promise<"theirs" | "agreed" | "message" | "neither"> {
   if (saysSentences(words, text)) return "theirs";
-  const answered = await answeredProposal(ctx);
+  const answered = await answeredProposal(ctx, person);
+  if (
+    answered.ownQuoted &&
+    (saysSentences(answered.ownQuoted, text) || saysSentences(`${answered.ownQuoted}\n${words}`, text))
+  ) {
+    return "theirs";
+  }
   if (saysWords(answered.body, text)) return "agreed";
   if (await agreedOnCard(ctx, person, text)) return "agreed";
   // ponytail: word count tells a confirmation from a statement; a model judging the reply would catch more.
   return answered.quoted || wordList(words).length < wordList(text).length ? "neither" : "message";
 }
 
-/** This agent's message that the person's message answers (`body` "" when none), and whether they quoted it. */
-async function answeredProposal(ctx: ToolContext): Promise<{ body: string; quoted: boolean }> {
+/**
+ * The message the person's trigger message answers in the same channel: this agent's message (quoted, else the one
+ * right before theirs) or a message the same person typed and quoted via `replyTo` (`ownQuoted`).
+ */
+async function answeredProposal(
+  ctx: ToolContext,
+  person: string,
+): Promise<{ body: string; quoted: boolean; ownQuoted: string }> {
   const [m] = await ctx.db
     .select({
       channelId: messages.channelId,
@@ -1603,10 +1616,17 @@ async function answeredProposal(ctx: ToolContext): Promise<{ body: string; quote
     })
     .from(messages)
     .where(and(eq(messages.orgId, ctx.orgId), eq(messages.id, ctx.triggerMessageId)));
-  if (!m) return { body: "", quoted: false };
+  if (!m) return { body: "", quoted: false, ownQuoted: "" };
   const quoted = (m.meta.replyTo as ReplyRef | undefined)?.messageId;
   const [answered] = await ctx.db
-    .select({ body: messages.body, agentId: messages.authorAgentId })
+    .select({
+      body: messages.body,
+      agentId: messages.authorAgentId,
+      authorType: messages.authorType,
+      authorUserId: messages.authorUserId,
+      meta: messages.meta,
+      origin: messages.origin,
+    })
     .from(messages)
     .where(
       and(
@@ -1626,9 +1646,12 @@ async function answeredProposal(ctx: ToolContext): Promise<{ body: string; quote
     )
     .orderBy(desc(messages.createdAt), desc(messages.id))
     .limit(1);
+  if (quoted && answered && ownTyped(answered) && answered.authorUserId === person) {
+    return { body: "", quoted: false, ownQuoted: answered.body };
+  }
   return answered?.agentId === ctx.agentId
-    ? { body: answered.body, quoted: Boolean(quoted) }
-    : { body: "", quoted: false };
+    ? { body: answered.body, quoted: Boolean(quoted), ownQuoted: "" }
+    : { body: "", quoted: false, ownQuoted: "" };
 }
 
 /**
