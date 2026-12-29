@@ -1,11 +1,6 @@
 import type { ArtifactRef } from "../../../packages/client/src/api/types";
-import { kitSvg, stillFaceSpec } from "../../../packages/ui/src/brand/bot-still";
-import { DOUG_LOGO_SVG } from "../../../packages/ui/src/brand/doug-logo.gen";
 import { DOUG_OUTLINE_PATH } from "../../../packages/ui/src/brand/doug-outline";
-import { botDoAgente } from "../../../packages/ui/src/brand/dougbot-time";
-import { markOf, PROVIDER_MARKS } from "../../../packages/ui/src/brand/marks";
 import { callOf, createAgents } from "./agents";
-import { installAnnotator } from "./annotate-script";
 import {
   type Agent,
   type AgentBrain,
@@ -95,10 +90,17 @@ let orgId: string | null = null;
 let agent: Agent | null = null;
 /** The workspace's agents, as the picker lists them. */
 let agentList: Agent[] = [];
+/** Cached lowercased handles for `@mention` highlighting without per-keystroke allocations. */
+let agentHandles = new Set<string>();
 let channelId: string | null = null;
 let live: Live | null = null;
 let beat: ReturnType<typeof setInterval> | undefined;
 let startSeq = 0;
+
+function setAgentList(next: Agent[]) {
+  agentList = next;
+  agentHandles = new Set(next.map((a) => a.handle.toLowerCase()));
+}
 
 const agents = createAgents({
   bar: () => root.querySelector<HTMLElement>(".bar--agent"),
@@ -310,22 +312,50 @@ function photoOf(a: Agent): string | null {
 
 /**
  * An agent with no photo is its DougBot, drawn as the app draws it (`BotFace`): the avatar kit's still face, its form
- * from its trade or the look picked for it. Kept per agent and theme.
+ * from its trade or the look picked for it. Kept per agent and theme; the avatar renderer is loaded lazily so opening
+ * a panel on Doug or photo-backed agents pays zero parse/init cost for the bot-figure artwork tables.
  */
+type BotArtMod = {
+  kitSvg: typeof import("../../../packages/ui/src/brand/bot-still").kitSvg;
+  stillFaceSpec: typeof import("../../../packages/ui/src/brand/bot-still").stillFaceSpec;
+  botDoAgente: typeof import("../../../packages/ui/src/brand/dougbot-time").botDoAgente;
+};
+let botArtMod: BotArtMod | null = null;
+let botArtPromise: Promise<BotArtMod> | null = null;
+function loadBotArt(): Promise<BotArtMod> {
+  if (botArtMod) return Promise.resolve(botArtMod);
+  botArtPromise ??= Promise.all([
+    import("../../../packages/ui/src/brand/bot-still"),
+    import("../../../packages/ui/src/brand/dougbot-time"),
+  ]).then(([still, time]) => {
+    botArtMod = { kitSvg: still.kitSvg, stillFaceSpec: still.stillFaceSpec, botDoAgente: time.botDoAgente };
+    return botArtMod;
+  });
+  return botArtPromise;
+}
+
 const botPictures = new Map<string, string>();
-function botPicture(a: Agent): string {
+function botPictureKey(a: Agent): { key: string; light: boolean } {
   const light = document.documentElement.dataset.theme === "light";
-  const key = `${a.id}|${light ? 1 : 0}|${JSON.stringify(a.appearance ?? {})}`;
+  return { key: `${a.id}|${light ? 1 : 0}|${JSON.stringify(a.appearance ?? {})}`, light };
+}
+function botPicture(a: Agent, art: BotArtMod): string {
+  const { key, light } = botPictureKey(a);
   let url = botPictures.get(key);
   if (!url) {
-    const bot = botDoAgente({
+    const bot = art.botDoAgente({
       name: a.name,
       handle: a.handle,
       role: a.role ?? null,
       builtin: typeof a.builtin === "string" ? a.builtin : null,
-      look: (a.appearance ?? null) as Parameters<typeof botDoAgente>[0]["look"],
+      look: (a.appearance ?? null) as Parameters<BotArtMod["botDoAgente"]>[0]["look"],
     });
-    const svg = kitSvg(stillFaceSpec(bot), { estado: "ok", size: 112, claro: light, id: `b${botPictures.size}` });
+    const svg = art.kitSvg(art.stillFaceSpec(bot), {
+      estado: "ok",
+      size: 112,
+      claro: light,
+      id: `b${botPictures.size}`,
+    });
     url = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
     botPictures.set(key, url);
   }
@@ -342,16 +372,37 @@ function face(a: Agent, size: "s" | "m" | "l"): HTMLElement {
   else node.classList.add("face--brand");
   const photo = photoOf(a) ?? (isDoug(a) ? chrome.runtime.getURL("icons/icon-128.png") : null);
   if (!photo) {
-    let drawn = "";
-    try {
-      drawn = botPicture(a);
-    } catch {}
-    if (!drawn) {
-      node.textContent = initial;
+    const cached = botPictures.get(botPictureKey(a).key);
+    const drawNow = (src: string) => {
+      node.classList.add("face--bot");
+      node.replaceChildren(el("img", { className: "face__img", src, alt: "", decoding: "async" }));
+    };
+    if (cached) {
+      drawNow(cached);
+      return node;
+    }
+    if (botArtMod) {
+      let drawn = "";
+      try {
+        drawn = botPicture(a, botArtMod);
+      } catch {}
+      if (!drawn) {
+        node.textContent = initial;
+        return node;
+      }
+      drawNow(drawn);
       return node;
     }
     node.classList.add("face--bot");
-    node.append(el("img", { className: "face__img", src: drawn, alt: "", decoding: "async" }));
+    void loadBotArt()
+      .then((art) => {
+        const drawn = botPicture(a, art);
+        if (drawn) drawNow(drawn);
+        else node.textContent = initial;
+      })
+      .catch(() => {
+        node.textContent = initial;
+      });
     return node;
   }
   const img = el("img", { className: "face__img", src: photo, alt: "", decoding: "async" });
@@ -441,7 +492,7 @@ async function openConversation(next: Api, seq: number) {
   const chosen = (wanted ? list.find((a) => a.id === wanted) : undefined) ?? firstAgent(list, p.agentId?.[org.id]);
   if (!chosen) return showNote(t("panelNoAgents"));
   agent = chosen;
-  agentList = list;
+  setAgentList(list);
   setRoot((opening?.root ?? kept?.root) || null);
   drawShell(orgs, org, list);
   const linked = startLink();
@@ -792,6 +843,8 @@ async function drawModelPick() {
   }
   const models = await modelsOf(api, orgId).catch(() => [] as ModelChoice[]);
   if (agent !== a) return;
+  if (driver !== "doug" && !marksMod) await loadMarks().catch(() => null);
+  if (agent !== a) return;
   const words =
     driver === "doug" ? { model: t("panelDougAuto"), effort: null, maker: null } : aiWords(brain, a, models);
   button.replaceChildren(
@@ -810,7 +863,15 @@ async function drawModelPick() {
   button.setAttribute("aria-label", button.title);
   button.setAttribute("aria-haspopup", "menu");
   button.setAttribute("aria-expanded", "false");
-  button.onclick = () => showMenu(button, aiMenu(a, brain, models, mayChange), "right");
+  button.onclick = () => {
+    if (shown?.anchor === button) return closeMenu();
+    if (marksMod) return showMenu(button, aiMenu(a, brain, models, mayChange), "right");
+    void loadMarks()
+      .catch(() => null)
+      .then(() => {
+        if (agent === a && button.isConnected) showMenu(button, aiMenu(a, brain, models, mayChange), "right");
+      });
+  };
   button.hidden = false;
 }
 
@@ -870,10 +931,23 @@ function aiWords(
   return { model: label, effort, maker: brain.brain };
 }
 
+type MarksMod = typeof import("../../../packages/ui/src/brand/marks");
+let marksMod: MarksMod | null = null;
+let marksPromise: Promise<MarksMod> | null = null;
+function loadMarks(): Promise<MarksMod> {
+  if (marksMod) return Promise.resolve(marksMod);
+  marksPromise ??= import("../../../packages/ui/src/brand/marks").then((m) => {
+    marksMod = m;
+    return m;
+  });
+  return marksPromise;
+}
+
 /** The maker's official mark (packages/ui `PROVIDER_MARKS`), drawn as provided; nothing when there is none. */
 function logo(id: string | null | undefined): Node {
-  const key = markOf(id);
-  const mark = key ? PROVIDER_MARKS[key] : null;
+  if (!marksMod) return document.createTextNode("");
+  const key = marksMod.markOf(id);
+  const mark = key ? marksMod.PROVIDER_MARKS[key] : null;
   if (!mark || !("path" in mark)) return document.createTextNode("");
   const ns = "http://www.w3.org/2000/svg";
   const svg = document.createElementNS(ns, "svg");
@@ -1395,18 +1469,37 @@ function mentionPicker(input: HTMLTextAreaElement, box: HTMLElement) {
   return { update, key, close };
 }
 
+/** Cached mirror & height state so rapid typing coalesces layout reads into one rAF and skips redundant DOM rebuilds. */
+let fitInputFrame: number | null = null;
+let lastMirrorEl: HTMLElement | null = null;
+let lastMirrorText: string | null = null;
+let lastMirrorHandles: Set<string> | null = null;
+let lastMeasuredEl: HTMLTextAreaElement | null = null;
+let lastMeasuredText: string | null = null;
+
 /** The field's words with each teammate's @handle marked, drawn behind the field (its own letters stay on top). */
 function drawMentions() {
   const input = ui.input;
   const mirror = ui.mirror;
   if (!input || !mirror) return;
-  const handles = new Set(agentList.map((a) => a.handle.toLowerCase()));
   const text = input.value;
+  if (mirror === lastMirrorEl && text === lastMirrorText && agentHandles === lastMirrorHandles) {
+    mirror.scrollTop = input.scrollTop;
+    return;
+  }
+  lastMirrorEl = mirror;
+  lastMirrorText = text;
+  lastMirrorHandles = agentHandles;
+  if (!text.includes("@") || agentHandles.size === 0) {
+    mirror.textContent = `${text}\u200b`;
+    mirror.scrollTop = input.scrollTop;
+    return;
+  }
   const parts: Node[] = [];
   let at = 0;
   for (const m of text.matchAll(/(^|\s)@([\p{L}\p{N}._-]+)/gu)) {
     const handle = m[2] ?? "";
-    if (!handles.has(handle.toLowerCase())) continue;
+    if (!agentHandles.has(handle.toLowerCase())) continue;
     const start = (m.index ?? 0) + (m[1]?.length ?? 0);
     parts.push(document.createTextNode(text.slice(at, start)));
     parts.push(el("mark", { className: "input-mention" }, `@${handle}`));
@@ -1418,12 +1511,27 @@ function drawMentions() {
   mirror.scrollTop = input.scrollTop;
 }
 
-function fitInput() {
+function applyFitInput() {
+  fitInputFrame = null;
   const input = ui.input;
   if (!input) return;
   drawMentions();
+  const text = input.value;
+  if (input === lastMeasuredEl && text === lastMeasuredText) return;
+  lastMeasuredEl = input;
+  lastMeasuredText = text;
   input.style.height = "auto";
   input.style.height = `${Math.min(input.scrollHeight, 160)}px`;
+}
+
+function fitInput() {
+  if (!ui.input) return;
+  if (typeof requestAnimationFrame !== "function") {
+    applyFitInput();
+    return;
+  }
+  if (fitInputFrame !== null) return;
+  fitInputFrame = requestAnimationFrame(applyFitInput);
 }
 
 /** Each opening of a conversation: a later one (another agent, another session) wins over one still on its way. */
@@ -2281,7 +2389,11 @@ function drawSendButton() {
   if (ui.mic) ui.mic.disabled = !channelId || Boolean(draft || ui.files?.count);
   if (ui.qaButton) ui.qaButton.disabled = busy;
   if (ui.markButton) ui.markButton.disabled = busy;
-  b.replaceChildren(icon(stop ? "stop" : "send", stop ? 16 : 18));
+  const nextIcon = stop ? "stop" : "send";
+  if (b.dataset.icon !== nextIcon) {
+    b.dataset.icon = nextIcon;
+    b.replaceChildren(icon(nextIcon, stop ? 16 : 18));
+  }
   b.title = take.rec ? t("voiceSend") : stop ? t("panelStop") : busy ? t("filesSending") : t("panelSend");
   b.setAttribute("aria-label", b.title);
   b.dataset.stop = stop ? "1" : "";
@@ -2477,13 +2589,31 @@ async function sendMessage(
 async function sendLink() {
   if (!api || !orgId) return;
   const tab = tabId !== undefined ? await chrome.tabs.get(tabId).catch(() => undefined) : undefined;
+  const front = tab?.active === true;
+  if (tabId !== undefined && tab?.windowId !== undefined) {
+    void chrome.runtime
+      .sendMessage({
+        __dougbotWorkerRpc: 1,
+        op: "tab-link-sync",
+        tabId,
+        windowId: tab.windowId,
+        origin: api.origin,
+        orgId,
+        linkId,
+        allowed: agents.allowed,
+        mode: agents.mode,
+        driver,
+        front,
+      })
+      .catch(() => undefined);
+  }
   await api
     .send("PUT", `/organizations/${orgId}/tab-link`, {
       linkId,
       allowed: agents.allowed,
       mode: agents.mode,
       driver,
-      front: tab?.active === true,
+      front,
     })
     .catch(() => undefined);
 }
@@ -2496,6 +2626,9 @@ function startLink(): Promise<void> {
 }
 
 function dropLink() {
+  if (tabId !== undefined) {
+    void chrome.runtime.sendMessage({ __dougbotWorkerRpc: 1, op: "tab-link-drop", tabId }).catch(() => undefined);
+  }
   // A panel with no tab of its own frees its colour as it closes; a tab's stays with the tab (freed when it closes).
   if (tabId === undefined)
     void chrome.runtime
@@ -2513,6 +2646,18 @@ function dropLink() {
 
 function stopSession() {
   ++chatSeq;
+  if (fitInputFrame !== null && typeof cancelAnimationFrame === "function") {
+    cancelAnimationFrame(fitInputFrame);
+    fitInputFrame = null;
+  }
+  lastMirrorEl = null;
+  lastMirrorText = null;
+  lastMirrorHandles = null;
+  lastMeasuredEl = null;
+  lastMeasuredText = null;
+  if (tabId !== undefined) {
+    void chrome.runtime.sendMessage({ __dougbotWorkerRpc: 1, op: "tab-link-drop", tabId }).catch(() => undefined);
+  }
   ui.chat?.disconnect();
   ui.files?.clear();
   root.ondragover = root.ondragleave = root.ondrop = null;
@@ -2583,18 +2728,34 @@ function annotatorLabels() {
   };
 }
 
+type AnnotatorBundle = {
+  installAnnotator: typeof import("./annotate-script").installAnnotator;
+  logoSvg: string;
+};
+let annotatorPromise: Promise<AnnotatorBundle> | null = null;
+function loadAnnotator(): Promise<AnnotatorBundle> {
+  annotatorPromise ??= Promise.all([
+    import("./annotate-script"),
+    import("../../../packages/ui/src/brand/doug-logo.gen"),
+  ]).then(([script, logoMod]) => ({
+    installAnnotator: script.installAnnotator,
+    logoSvg: logoMod.DOUG_LOGO_SVG,
+  }));
+  return annotatorPromise;
+}
+
 async function toggleMarking() {
   if (tabId === undefined) return;
   if (marking.on) return finishMarking();
-  const tab = await chrome.tabs.get(tabId).catch(() => undefined);
+  const [tab, annotator] = await Promise.all([chrome.tabs.get(tabId).catch(() => undefined), loadAnnotator()]);
   const info = tabInfo(tab);
   if (!info) return;
   const run = () =>
     chrome.scripting.executeScript({
       target: { tabId: tabId as number },
       world: "ISOLATED",
-      func: installAnnotator,
-      args: [{ maxPins: PAGE_MAX.maxAnnotations, labels: annotatorLabels(), logoSvg: DOUG_LOGO_SVG }],
+      func: annotator.installAnnotator,
+      args: [{ maxPins: PAGE_MAX.maxAnnotations, labels: annotatorLabels(), logoSvg: annotator.logoSvg }],
     });
   try {
     await run();
@@ -2757,20 +2918,8 @@ function showXNote(text: string) {
 }
 
 // ── The tab ──────────────────────────────────────────────────────────────────────────────────────────────────────────
-
-chrome.tabs.onActivated.addListener((info) => {
-  // This panel's tab came to the front, or left it for another in its window: the server knows which panel is in
-  // front, the one a run from elsewhere (the app, a phone) acts in.
-  if (info.tabId === tabId) return void sendLink();
-  if (tabId !== undefined) {
-    void chrome.tabs.get(tabId).then(
-      (mine) => {
-        if (mine.windowId === info.windowId) void sendLink();
-      },
-      () => undefined,
-    );
-  }
-});
+// Front-tab `PUT /tab-link` transitions on tab switches and window focus changes are coordinated centrally in
+// `background.ts` (`createTabLinkFrontTracker`), avoiding O(N) HTTP bursts across all open panels.
 
 chrome.tabs.onRemoved.addListener((closed) => {
   if (closed === tabId) {

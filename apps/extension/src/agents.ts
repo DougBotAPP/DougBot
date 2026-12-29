@@ -109,9 +109,6 @@ async function workerRpc<T = { ok: boolean; error?: string }>(
   return res as T;
 }
 
-/** The glide's length, as `.c`'s transition in content/page-status.ts: quick, the click landing as it arrives. */
-const CURSOR_GLIDE_MS = 160;
-
 const PRESSES = new Set<TabAction["kind"]>(["click", "double_click", "right_click", "check", "uncheck"]);
 
 /** The words beside the agent's cursor on the page, by what it is about to do there. */
@@ -127,9 +124,15 @@ const CURSOR_WORDS: Partial<Record<TabAction["kind"], string>> = {
 };
 
 export function createAgents(deps: Deps) {
-  // The agent's cursor glides to each point before the click lands there, so the person sees where it goes.
-  onPoint(async (tabId, at, kind) => {
-    await workerRpc("page-status", {
+  /** Tracks whether each controlled tab is currently active/visible so background tabs skip cursor IPC. */
+  const tabActive = new Map<number, boolean>();
+  const tabWindow = new Map<number, number>();
+
+  // Visual cursor feedback is fire-and-forget on active tabs and skipped on background tabs so clicks never stall
+  // waiting on SW/content-script IPC or a cosmetic glide timer before dispatching input.
+  onPoint((tabId, at, kind) => {
+    if (tabActive.get(tabId) === false) return;
+    void workerRpc("page-status", {
       tabId,
       payload: {
         mode: "cursor",
@@ -138,8 +141,7 @@ export function createAgents(deps: Deps) {
         label: t(CURSOR_WORDS[kind] ?? "cursorClick"),
         press: PRESSES.has(kind),
       },
-    });
-    await new Promise((r) => setTimeout(r, CURSOR_GLIDE_MS));
+    }).catch(() => undefined);
   });
 
   let allowed = false;
@@ -377,6 +379,8 @@ export function createAgents(deps: Deps) {
     for (const tabId of attached) forgetTab(tabId);
     attached.clear();
     tabs.clear();
+    tabActive.clear();
+    tabWindow.clear();
     resting = null;
     hide();
     postToWorker({ type: "approval-state", waiting: null });
@@ -449,9 +453,10 @@ export function createAgents(deps: Deps) {
    * The panel's own tab, for every agent and every call (docs/adr/doug-0079-person-browser.md, addendum 2026-12-07):
    * the person opened the panel there to have the work done there, in front of them. An `open` step navigates it.
    */
-  async function tabFor(agent: AgentCall["agent"]): Promise<number> {
+  async function tabFor(agent: AgentCall["agent"]): Promise<{ tabId: number; tab: chrome.tabs.Tab }> {
     const tabId = deps.tabId();
-    if (tabId === undefined || !(await chrome.tabs.get(tabId).catch(() => null))) {
+    const tab = tabId !== undefined ? await chrome.tabs.get(tabId).catch(() => null) : null;
+    if (tabId === undefined || !tab) {
       throw Object.assign(
         new Error("The tab of the person's DougBot panel is gone: ask them to open the panel again."),
         {
@@ -459,13 +464,14 @@ export function createAgents(deps: Deps) {
         },
       );
     }
+    tabActive.set(tabId, tab.active === true);
+    if (typeof tab.windowId === "number") tabWindow.set(tabId, tab.windowId);
     tabs.set(agent.id, tabId);
-    return tabId;
+    return { tabId, tab };
   }
 
-  async function isWebTab(tabId: number): Promise<boolean> {
-    const tab = await chrome.tabs.get(tabId).catch(() => null);
-    return /^https?:\/\//.test(tab?.url ?? tab?.pendingUrl ?? "");
+  function isWebTab(tab: chrome.tabs.Tab): boolean {
+    return /^https?:\/\//.test(tab.url ?? tab.pendingUrl ?? "");
   }
 
   /** Navigates without the debugger and waits for the load (at most 20 s). */
@@ -512,8 +518,21 @@ export function createAgents(deps: Deps) {
 
   chrome.tabs.onRemoved.addListener((tabId) => {
     attached.delete(tabId);
+    tabActive.delete(tabId);
+    tabWindow.delete(tabId);
     forgetTab(tabId);
     for (const [agent, id] of tabs) if (id === tabId) tabs.delete(agent);
+  });
+
+  chrome.tabs.onActivated?.addListener((info) => {
+    const mine = deps.tabId();
+    if (mine === undefined) return;
+    if (info.tabId === mine) {
+      tabActive.set(mine, true);
+      tabWindow.set(mine, info.windowId);
+    } else if (tabWindow.get(mine) === info.windowId || !tabWindow.has(mine)) {
+      if (tabActive.has(mine)) tabActive.set(mine, false);
+    }
   });
 
   // Stay in sync when the user changes approval mode from the Settings tab.
@@ -529,9 +548,9 @@ export function createAgents(deps: Deps) {
   async function handle(call: AgentCall): Promise<CallReply> {
     if (call.op === "ask") return ask(call.agent.name);
     if (!allowed) return { ok: false, error: "the person stopped agents in this window", code: "stopped" };
-    const tabId = await tabFor(call.agent);
+    const { tabId, tab } = await tabFor(call.agent);
     const action0 = call.op === "act" ? (call.action as TabAction) : null;
-    if (action0?.kind === "open" && !(await isWebTab(tabId))) {
+    if (action0?.kind === "open" && !isWebTab(tab)) {
       // The tab is a Chrome or extension page (the panel opened on the setup page, a new tab): Chrome lets no
       // debugger in there, so the first address goes in through the tabs API and the work goes on from the site.
       const url = webUrl(action0.url);
