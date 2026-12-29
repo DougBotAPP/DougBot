@@ -379,7 +379,11 @@ describe("Memória e propostas", () => {
     await type(text, "Programa em branches, nunca direto na main.");
     await click(within(detail).getByRole("button", { name: "Aceitar com ajustes" }));
     await settle(4);
-    // How it ended: the first of its cards, as a request's outcome is.
+    // How it ended, back on it: the first of its cards, as a request's outcome is.
+    const decided = within(screen().getByRole("navigation", { name: "Propostas" }))
+      .getAllByRole("button")
+      .find((b) => b.textContent?.includes("Aceita por você"));
+    await click(decided as HTMLElement);
     expect(screen().getByRole("article").querySelector(".ap-outcome--done h2")?.textContent).toBe(
       "Aceita por você · agora",
     );
@@ -404,6 +408,61 @@ describe("Memória e propostas (fase 5)", () => {
     await click(within(row).getByRole("button", { name: "Fixar" }));
     await settle(4);
     expect(state.calls.find((c) => c.method === "memory.patch")?.args).toEqual([ORG_ID, "mem-5", { pinned: true }]);
+  });
+
+  const waitingOnMe = () => {
+    const state = seedState();
+    const [first] = state.proposals;
+    if (!first) throw new Error("a proposal expected");
+    // Newest first in the list: Primeira, Segunda, Terceira.
+    state.proposals = ["Primeira", "Segunda", "Terceira"].map((after, i) => ({
+      ...first,
+      id: `prop-${i + 1}`,
+      after,
+      canDecide: true,
+      createdAt: `2026-11-0${5 - i}T10:00:00.000Z`,
+    }));
+    return state;
+  };
+  const opened = () =>
+    screen()
+      .getByRole("article")
+      .textContent?.match(/Primeira|Segunda|Terceira/)?.[0];
+
+  test("a decided proposal gives way to the next one waiting, then to the first above; the last one stays", async () => {
+    const state = waitingOnMe();
+    await go("proposals", state);
+    const rows = within(screen().getByRole("navigation", { name: "Propostas" })).getAllByRole("button");
+    await click(rows[1] as HTMLElement);
+    expect(opened()).toBe("Segunda");
+    await click(screen().getByRole("button", { name: "Aceitar mudança" }));
+    await settle(4);
+    expect(opened()).toBe("Terceira");
+    // The last of the list: the first one still waiting above it.
+    await click(screen().getByRole("button", { name: "Recusar" }));
+    await settle(4);
+    expect(opened()).toBe("Primeira");
+    await click(screen().getByRole("button", { name: "Editar antes de aceitar" }));
+    await type(screen().getByLabelText("Texto final de como ele trabalha"), "Outro texto.");
+    await click(screen().getByRole("button", { name: "Aceitar com ajustes" }));
+    await settle(4);
+    expect(document.querySelector(".ap-outcome--done")).not.toBeNull();
+    expect(state.calls.filter((c) => c.method.startsWith("proposals.")).map((c) => c.args[1])).toEqual([
+      "prop-2",
+      "prop-3",
+      "prop-1",
+    ]);
+  });
+
+  test("a decision that fails stays on its proposal, with others waiting", async () => {
+    const state = waitingOnMe();
+    await go("proposals", state);
+    const first = state.proposals[0];
+    if (first) first.stale = true;
+    await click(screen().getByRole("button", { name: "Aceitar mudança" }));
+    await settle(6);
+    expect(opened()).toBe("Primeira");
+    expect(document.body.textContent).toContain("Esta proposta ficou velha");
   });
 
   test("a stale proposal: accepting returns 409, the page explains and refreshes", async () => {

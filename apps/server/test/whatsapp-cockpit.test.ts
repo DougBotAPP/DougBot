@@ -1204,6 +1204,128 @@ describe("WhatsApp sales funnel", () => {
     expect((await f.api(url, { method: "PUT", json: draft })).status).toBe(404);
   }, 30000);
 
+  test("a number's own stages: renamed, reordered, removed with their contacts moved, and the first reply's stage", async () => {
+    const f = await start();
+    const n = await number(f);
+    await n.hears("oi");
+    const id = (await n.chats())[0]?.id ?? "";
+    const db = f.server.db;
+    type Stages = { version: string | null; stages: { id: string; name: string | null; kind: string }[] };
+    const page = (query = "") =>
+      f.read<{ matched: number; funnel: Stages; leads: { stage: string; deal: { version: string } | null }[] }>(
+        `${n.base}/funnel${query}`,
+      );
+    const first = (await page()).funnel;
+    expect(first.version).toBeNull();
+    expect(first.stages.map((s) => s.id)).toEqual(["new", "contacted", "proposal", "negotiation", "won", "lost"]);
+    const deal = (json: object) => f.api(`${n.base}/chats/${id}/deal`, { method: "PUT", json: { ...draft, ...json } });
+    const save = (json: object) => f.api(`${n.base}/funnel/stages`, { method: "PUT", json });
+    const closing = [
+      { id: "won", name: "Pago", kind: "won" },
+      { id: "lost", name: null, kind: "lost" },
+    ];
+    const next = {
+      version: null,
+      stages: [
+        { id: "s1", name: "Prévia enviada", kind: "open" },
+        { id: "new", name: "Chegou", kind: "open" },
+        ...closing,
+      ],
+      entry: "new",
+      replied: "s1",
+    };
+    // An untouched contact follows the stages by itself; one a person placed needs somewhere to go.
+    expect((await deal({})).status).toBe(200);
+    const refused = await save(next);
+    expect(refused.status).toBe(400);
+    expect(JSON.stringify(await refused.json())).toContain("whatsapp.funnel_stage_in_use");
+    // Refused whole: nothing changed.
+    expect((await page()).funnel.version).toBeNull();
+    // Never into a closing stage: a win needs its amount.
+    expect((await save({ ...next, moves: { proposal: "won" } })).status).toBe(400);
+    const saved = await save({ ...next, moves: { proposal: "s1" } });
+    expect(saved.status).toBe(200);
+    const { version } = (await saved.json()) as Stages;
+    expect((await page("?stage=s1")).matched).toBe(1);
+    expect((await save({ ...next, moves: {} })).status).toBe(409);
+    // A stage that is gone, or was never there, takes no deal; the win still asks for its amount.
+    const at = (await page()).leads[0]?.deal?.version;
+    expect((await deal({ version: at, stage: "negotiation" })).status).toBe(409);
+    expect((await deal({ version: at, stage: "won", amountCents: null })).status).toBe(400);
+    for (const bad of [
+      { stages: next.stages.slice(0, 3) },
+      { stages: [...next.stages, { id: "won2", name: "Outra", kind: "won" }] },
+      { stages: [{ id: "due", name: "Hoje", kind: "open" }, ...next.stages] },
+      { stages: [{ id: "s2", name: "chegou", kind: "open" }, ...next.stages] },
+      { stages: [{ id: "s2", name: " ", kind: "open" }, ...next.stages] },
+      { entry: "won" },
+      { replied: "gone" },
+    ])
+      expect({ bad, status: (await save({ ...next, version, ...bad })).status }).toEqual({ bad, status: 400 });
+    // An untouched contact enters where the number says, and moves there on the first reply.
+    await db.update(schema.whatsappChats).set({ deal: null }).where(eq(schema.whatsappChats.id, id));
+    expect((await page()).leads[0]?.stage).toBe("new");
+    await n.post("Message", {
+      Info: {
+        Chat: `${PHONE}@s.whatsapp.net`,
+        Sender: "5511911112222@s.whatsapp.net",
+        IsFromMe: true,
+        ID: "OUT9",
+        Timestamp: new Date().toISOString(),
+      },
+      Message: { conversation: "Olá" },
+    });
+    expect((await page()).leads[0]?.stage).toBe("s1");
+    expect(n.sends()).toEqual([]);
+  }, 30000);
+
+  test("a board's lists as stages bring its linked conversations; people without the settings can't change them", async () => {
+    const f = await start();
+    const n = await number(f);
+    await n.hears("oi");
+    await n.hears("oi", "5521999988888", "Bia");
+    const ids = (await n.chats()).map((chat) => chat.id);
+    const [linked = "", other = ""] = ids;
+    const org = `/api/app/organizations/${f.orgId}`;
+    const board = (await (
+      await f.owner(`${org}/kanban`, {
+        json: { name: "Vendas", lists: ["Prévia enviada", "Onboarding"] },
+      })
+    ).json()) as { id: string; lists: { id: string }[] };
+    const [preview = "", onboarding = ""] = board.lists.map((list) => list.id);
+    await f.owner(`${org}/kanban/${board.id}/cards`, {
+      method: "POST",
+      json: { title: "Bia", listId: onboarding, links: [{ kind: "whatsapp", id: linked }] },
+    });
+    const made = await f.api(`${n.base}/chats/${other}/kanban-card`, {
+      json: { boardId: board.id, listId: preview },
+    });
+    expect(made.ok).toBe(true);
+    const input = {
+      version: null,
+      stages: [
+        { id: preview, name: "Prévia enviada", kind: "open" },
+        { id: onboarding, name: "Onboarding", kind: "open" },
+        { id: "won", name: null, kind: "won" },
+        { id: "lost", name: null, kind: "lost" },
+      ],
+      entry: preview,
+      replied: preview,
+      boardId: board.id,
+    };
+    const member = await joinByInvitation(f.server, f.owner, f.orgId, "visitor@example.com");
+    expect(
+      (await member(`${org}/whatsapp${n.base}/funnel/stages`, { method: "PUT", json: input })).status,
+    ).toBeGreaterThanOrEqual(403);
+    expect((await f.api(`${n.base}/funnel/stages`, { method: "PUT", json: input })).status).toBe(200);
+    const { leads } = await f.read<{ leads: { chatId: string; stage: string; deal: object | null }[] }>(
+      `${n.base}/funnel`,
+    );
+    const stageOf = (id: string) => leads.find((lead) => lead.chatId === id);
+    expect(stageOf(linked)).toMatchObject({ stage: onboarding, deal: { stage: onboarding, amountCents: null } });
+    expect(stageOf(other)).toMatchObject({ stage: preview, deal: { stage: preview } });
+  }, 30000);
+
   test("pages past the first forty contacts, excludes team members and keeps totals independent of pagination", async () => {
     const f = await start();
     const n = await number(f);

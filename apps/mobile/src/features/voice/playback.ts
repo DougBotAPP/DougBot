@@ -1,5 +1,6 @@
 import { type AudioPlayer, type AudioSource, createAudioPlayer, setAudioModeAsync } from "expo-audio";
-import { loadOutcome } from "./playback-rules";
+import { claimSound, releaseSound } from "./one-sound";
+import { isOver, loadOutcome } from "./playback-rules";
 
 /**
  * One voice plays at a time, in the whole app: a single player that rows take turns on, so a list scrolling past
@@ -11,7 +12,8 @@ export interface PlayRequest {
   durationMs: number;
   from: number;
   speed: number;
-  onProgress: (fraction: number) => void;
+  /** Where it is, 0 to 1, and the source's own length in seconds (0 while unknown). */
+  onProgress: (fraction: number, totalSeconds: number) => void;
   onEnd: () => void;
   /** It didn't load or play: playback stopped, and the row says so. */
   onError: () => void;
@@ -46,13 +48,11 @@ export const subscribePlayback = (listener: () => void) => {
 };
 export const playingId = () => now?.id ?? null;
 
-const fraction = (p: AudioPlayer, durationMs: number) => {
-  const total = p.duration > 0 ? p.duration : durationMs / 1000;
-  return total > 0 ? Math.min(1, p.currentTime / total) : 0;
-};
+const totalOf = (p: AudioPlayer, durationMs: number) => (p.duration > 0 ? p.duration : durationMs / 1000);
 
 export function stopPlayback() {
   turn++;
+  releaseSound(stopPlayback);
   if (timer) clearInterval(timer);
   timer = null;
   player?.pause();
@@ -103,6 +103,7 @@ async function loaded(p: AudioPlayer, mine: number): Promise<"loaded" | "failed"
 
 export async function startPlayback(request: PlayRequest) {
   stopPlayback();
+  claimSound(stopPlayback);
   const mine = turn;
   // Goes on with the screen locked or the app behind another (iOS's `audio` background mode, in app.config.ts; on
   // Android for a few minutes, which a voice message is), and never under another app's sound.
@@ -124,7 +125,7 @@ export async function startPlayback(request: PlayRequest) {
     request.onError();
     return;
   }
-  const total = p.duration > 0 ? p.duration : request.durationMs / 1000;
+  const total = totalOf(p, request.durationMs);
   if (request.from > 0 && total > 0) await p.seekTo(request.from * total);
   if (mine !== turn) return;
   p.play();
@@ -138,23 +139,53 @@ export async function startPlayback(request: PlayRequest) {
   timer = setInterval(() => {
     if (!now) return;
     const done = p.currentStatus.didJustFinish;
-    const at = fraction(p, now.durationMs);
-    if (done || at >= 0.998) {
+    const total = totalOf(p, now.durationMs);
+    const at = total > 0 ? Math.min(1, p.currentTime / total) : 0;
+    if (isOver({ fraction: at, leftSeconds: total - p.currentTime, finished: done })) {
       const { onEnd } = now;
       stopPlayback();
       onEnd();
       return;
     }
-    now.onProgress(at);
+    now.onProgress(at, p.duration);
   }, TICK_MS);
 }
 
 export function seekPlayback(id: string, at: number) {
   if (now?.id !== id || !player) return;
-  const total = player.duration > 0 ? player.duration : now.durationMs / 1000;
+  const total = totalOf(player, now.durationMs);
   void player.seekTo(at * total);
 }
 
 export function setPlaybackSpeed(id: string, speed: number) {
   if (now?.id === id) player?.setPlaybackRate(speed);
+}
+
+/** Lengths are read one file at a time: a conversation full of sounds opens no more than one extra player. */
+let reading: Promise<unknown> = Promise.resolve();
+
+/** A sound file's length in seconds before it plays (its header, not the whole file); 0 when it can't be read. */
+export function soundLength(source: AudioSource): Promise<number> {
+  const read = async () => {
+    const p = createAudioPlayer(source);
+    let error = false;
+    const heard = p.addListener("playbackStatusUpdate", (status) => {
+      if (status.error) error = true;
+    });
+    const started = Date.now();
+    try {
+      for (;;) {
+        const waitedMs = Date.now() - started;
+        const outcome = loadOutcome({ loaded: p.isLoaded && p.duration > 0, error, overtaken: false, waitedMs });
+        if (outcome !== "waiting") return outcome === "loaded" ? p.duration : 0;
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+    } finally {
+      heard.remove();
+      p.remove();
+    }
+  };
+  const mine = reading.then(read).catch(() => 0);
+  reading = mine;
+  return mine;
 }

@@ -13,7 +13,7 @@ describe("a file's preview gives way to the file's row", () => {
   test("a message's file tile: tappable while it loads, the file's row past the wait or on a failure", () => {
     const tile = src("features/files/AttachmentTile.tsx");
     expect(tile).toContain("const gaveWay = usePreviewGivesWay(!detail, failed, PREVIEW_WAIT_MS, `tile:");
-    expect(tile).toContain("if ((detail && !covered) || (!detail && gaveWay))");
+    expect(tile).toContain("if (player || (detail && !covered) || (!detail && gaveWay))");
     // Opening needs no details: the file screen and the picture viewer load the file by its id.
     expect(tile).not.toContain("if (!detail) return;");
     expect(tile).not.toContain("disabled={!detail}");

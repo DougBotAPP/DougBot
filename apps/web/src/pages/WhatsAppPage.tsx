@@ -2574,6 +2574,7 @@ function WhatsAppNumbers({ accountId, chatId, onPick, onConnect }: WhatsAppPlace
             orgId={org.id}
             accountId={account.id}
             label={account.label}
+            manage={manage}
             onClose={() => setFunnelOpen(false)}
             onOpen={(chat) => {
               setFunnelOpen(false);

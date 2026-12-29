@@ -17,9 +17,27 @@ export type WhatsAppChatFilter =
   | "groups"
   | "clients";
 
-export type WhatsAppDealStage = "new" | "contacted" | "proposal" | "negotiation" | "won" | "lost";
+/** `name` null: one of the first six stages, named in the reader's language. */
+export interface WhatsAppFunnelStage {
+  id: string;
+  name: string | null;
+  kind: "open" | "won" | "lost";
+}
+/** A number's stages (docs/adr/doug-0246-whatsapp-funnel.md): the open ones in order, then the win and the loss. */
+export interface WhatsAppFunnelStages {
+  version: string | null;
+  stages: WhatsAppFunnelStage[];
+  entry: string;
+  replied: string;
+}
+export interface WhatsAppFunnelStagesEdit extends WhatsAppFunnelStages {
+  /** A removed stage's id to the open stage its contacts go to. */
+  moves: Record<string, string>;
+  /** The board whose lists these stages are: its linked conversations go to their card's stage. */
+  boardId?: string | null;
+}
 export interface WhatsAppDealEdit {
-  stage: WhatsAppDealStage;
+  stage: string;
   version: string | null;
   amountCents: number | null;
   proposal: string;
@@ -34,7 +52,7 @@ export interface WhatsAppLead {
   chatId: string;
   name: string;
   phone: string | null;
-  stage: WhatsAppDealStage;
+  stage: string;
   firstAt: string;
   deal: WhatsAppDeal | null;
   adOrigin: {
@@ -47,12 +65,15 @@ export interface WhatsAppLead {
 export type WhatsAppFunnelQuery = {
   chatId?: string;
   q?: string;
-  stage?: WhatsAppDealStage | "due" | "ads";
+  /** A stage's id, `due` or `ads`. */
+  stage?: string;
   offset?: number;
 };
 export interface WhatsAppFunnelPage {
+  funnel: WhatsAppFunnelStages;
   leads: WhatsAppLead[];
-  totals: { stage: WhatsAppDealStage; count: number; cents: number }[];
+  /** `saved`: the contacts a person put in the stage. */
+  totals: { stage: string; count: number; saved: number; cents: number }[];
   due: number;
   matched: number;
   next: number | null;

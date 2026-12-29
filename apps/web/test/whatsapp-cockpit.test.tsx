@@ -1632,6 +1632,16 @@ describe("with what breaks it", () => {
 });
 
 describe("WhatsApp sales funnel", () => {
+  const funnel = {
+    version: null,
+    stages: [
+      ...["new", "contacted", "proposal", "negotiation"].map((id) => ({ id, name: null, kind: "open" })),
+      { id: "won", name: null, kind: "won" },
+      { id: "lost", name: null, kind: "lost" },
+    ],
+    entry: "new",
+    replied: "contacted",
+  };
   test("opens the right CRM from a lead, shows its ad and saves a proposal and local reminder without sending", async () => {
     const saved: unknown[] = [];
     const campaign = "912345678901234567";
@@ -1648,8 +1658,9 @@ describe("WhatsApp sales funnel", () => {
       open: false,
       over: {
         funnel: async () => ({
+          funnel,
           leads: [lead],
-          totals: [{ stage: "new", count: 1, cents: 0 }],
+          totals: [{ stage: "new", count: 1, saved: 0, cents: 0 }],
           due: 0,
           matched: 1,
           next: null,
@@ -1688,6 +1699,88 @@ describe("WhatsApp sales funnel", () => {
       ],
     ]);
     expect(f.of("send")).toHaveLength(0);
+  });
+  test("editing the stages: rename, add, reorder, and a removed stage asks where its contacts go", async () => {
+    const saved: unknown[] = [];
+    const page = {
+      funnel,
+      leads: [],
+      totals: [{ stage: "proposal", count: 2, saved: 2, cents: 0 }],
+      due: 0,
+      matched: 0,
+      next: null,
+    };
+    await go({
+      open: false,
+      over: {
+        funnel: async () => page,
+        saveFunnelStages: async (...args: unknown[]) => {
+          saved.push(args);
+          return funnel;
+        },
+      },
+    });
+    await click(button("Funil de vendas"));
+    await click(button("Editar etapas", dialog("Funil de vendas")));
+    const form = dialog("Editar etapas");
+    const save = () => button("Salvar etapas", form) as HTMLButtonElement;
+    expect((form.getByRole("textbox", { name: "Etapa 1" }) as HTMLInputElement).value).toBe("Novo contato");
+    await type(form.getByRole("textbox", { name: "Etapa 2" }), "Prévia enviada");
+    await click(button("Adicionar etapa", form));
+    // A new stage waits for its name, and two stages never share one.
+    expect(save().disabled).toBe(true);
+    await type(form.getByRole("textbox", { name: "Etapa 5" }), "prévia enviada");
+    expect(form.getAllByText("Já existe uma etapa com este nome.").length).toBeGreaterThan(0);
+    await type(form.getByRole("textbox", { name: "Etapa 5" }), "Onboarding");
+    await click(button("Subir Onboarding", form));
+    await click(button("Remover Proposta", form));
+    expect(save().disabled).toBe(true);
+    // Asked where the stage stood: under the one before it, never past the end of the form.
+    const labels = form.getAllByText(/^(Etapa \d|Mover 2 contatos)/).map((el) => el.textContent);
+    expect(labels.findIndex((label) => label?.startsWith("Mover"))).toBeLessThan(labels.indexOf("Etapa 4"));
+    await choose(form.getByRole("combobox", { name: "Mover 2 contatos de “Proposta” para" }), "Onboarding");
+    await click(save());
+    expect(saved).toEqual([
+      [
+        ORG_ID,
+        ACCOUNT_ID,
+        {
+          version: null,
+          stages: [
+            { id: "new", name: null, kind: "open" },
+            { id: "contacted", name: "Prévia enviada", kind: "open" },
+            { id: "s1", name: "Onboarding", kind: "open" },
+            { id: "negotiation", name: null, kind: "open" },
+            { id: "won", name: null, kind: "won" },
+            { id: "lost", name: null, kind: "lost" },
+          ],
+          entry: "new",
+          replied: "contacted",
+          moves: { proposal: "s1" },
+          boardId: null,
+        },
+      ],
+    ]);
+  });
+  test("a board's lists become the stages", async () => {
+    const saved: { stages: { name: string | null }[]; boardId: string | null }[] = [];
+    await go({
+      open: false,
+      over: {
+        funnel: async () => ({ funnel, leads: [], totals: [], due: 0, matched: 0, next: null }),
+        saveFunnelStages: async (_org: string, _account: string, input: (typeof saved)[number]) => {
+          saved.push(input);
+          return funnel;
+        },
+      },
+    });
+    await click(button("Funil de vendas"));
+    await click(button("Editar etapas", dialog("Funil de vendas")));
+    const form = dialog("Editar etapas");
+    await choose(form.getByRole("combobox", { name: "Copiar etapas de um quadro" }), "Vendas");
+    await click(button("Salvar etapas", form));
+    expect(saved[0]?.stages.map((stage) => stage.name)).toEqual(["Novo", "Fechando", null, null]);
+    expect(saved[0]?.boardId).toBeTruthy();
   });
   test("the funnel stays off shared numbers", async () => {
     await go({ open: false, account: { shared: true } });
