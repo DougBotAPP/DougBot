@@ -8,7 +8,7 @@ import { useTranslation } from "react-i18next";
 import { ChannelSkeleton } from "@/chat/ChannelSkeleton";
 import { useOrg } from "@/components/org-context";
 import { ThreadLineBody } from "@/components/threads/ThreadLines";
-import { useStreams } from "@/realtime/context";
+import { useStreamsStructural } from "@/realtime/context";
 import "@/components/threads/threads.css";
 
 const LazyThreadPage = lazy(() => import("@/pages/ThreadPage").then((m) => ({ default: m.ThreadPage })));
@@ -23,7 +23,7 @@ export function useTaskLive(issue: Pick<Issue, "conversation">) {
   const channelId = issue.conversation?.channelId;
   const rootId = issue.conversation?.rootId;
   // Its thread's runs: a channel may hold several tasks' threads (ADR doug-0018).
-  const live = useStreams((s) =>
+  const live = useStreamsStructural((s) =>
     channelId ? runsAtWork(s, channelId).some((r) => !rootId || r.threadId === rootId) : false,
   );
   return Boolean(issue.conversation?.working) || live;

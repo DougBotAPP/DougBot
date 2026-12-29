@@ -24,6 +24,7 @@ import {
   shownCauses,
   taskHelping,
   taskPlace,
+  taskSince,
   taskState,
   tasksByConversation,
   tasksOf,
@@ -146,7 +147,6 @@ export function TaskManagerPage({
   const dir = useDirectory(org.id);
   const look = useRightHandLook();
   const view = useTaskManager(org.id, { since: todayStart(), doneToday: true });
-  const now = useNow(1_000);
   const programText = useProgramText();
   const { stop, stopping, said } = useTaskStop();
   const [q, setQState] = useState(() => initialQ ?? "");
@@ -276,7 +276,6 @@ export function TaskManagerPage({
     <TaskRow
       key={task.runId}
       task={task}
-      now={now}
       look={look}
       meId={me.user.id}
       agentName={nameOf(task.agentId)}
@@ -370,7 +369,6 @@ export function TaskManagerPage({
             key={r.messageId}
             item={r}
             agentName={nameOf(r.agentId)}
-            now={now}
             canceling={canceling.has(r.messageId)}
             onOpen={() => openReturn(r)}
             onCancel={() => cancel(r)}
@@ -623,7 +621,6 @@ export function TaskManagerPage({
                       <AgentRow
                         group={g}
                         name={nameOf(g.agentId)}
-                        now={now}
                         open={isOpen(g.agentId)}
                         onToggle={() => toggle(g.agentId)}
                         stopAll={
@@ -656,7 +653,6 @@ export function TaskManagerPage({
                       <AgentRow
                         group={g}
                         name={nameOf(g.agentId)}
-                        now={now}
                         open={isOpen(`by:${g.agentId}`)}
                         onToggle={() => toggle(`by:${g.agentId}`)}
                         stopAll={
@@ -719,7 +715,6 @@ export function TaskManagerPage({
             ended={view.data?.ended.find((e) => e.runId === panel)}
             stopping={stopping.has(panel)}
             said={said.get(panel)}
-            now={now}
             onStop={() => stop([panel], undefined, Boolean(all.find((task) => task.runId === panel)?.helpers))}
             onClose={() => {
               setPanel(null);
@@ -869,7 +864,6 @@ function TaskSection({
  */
 function TaskRow({
   task,
-  now,
   look,
   meId,
   agentName,
@@ -883,7 +877,6 @@ function TaskRow({
   onStop,
 }: {
   task: ManagedTask;
-  now: number;
   look: "grouped" | "flat" | "agent" | "conversation";
   meId: string;
   agentName: string;
@@ -953,7 +946,7 @@ function TaskRow({
       <span className="tm-cell tm-cell--use">
         <UsingNow task={task} line />
       </span>
-      <TaskTime task={task} now={now} />
+      <TaskTime task={task} />
       <span className="tm-cell tm-cell--act">
         <Button
           size="sm"
@@ -981,12 +974,15 @@ function TaskRow({
 }
 
 /** "Tempo": the task's time (`taskTime`), warming as its work goes on; a wait never warms, it isn't stuck. */
-function TaskTime({ task, now }: { task: ManagedTask; now: number }) {
+function TaskTime({ task }: { task: ManagedTask }) {
   const { t } = useTranslation();
+  const waiting = taskState(task) === "waiting";
+  const since = waiting && task.wait?.since ? Date.parse(task.wait.since) : taskSince(task);
+  const now = useNow(waiting ? (at) => (at - since < 60_000 ? 1_000 : 30_000) : 1_000);
   return (
     <span
       className="tm-cell tm-cell--time ac-num"
-      style={{ "--h": taskState(task) === "waiting" ? 0 : heatOf(taskAge(task, now)) } as CSSProperties}
+      style={{ "--h": waiting ? 0 : heatOf(taskAge(task, now)) } as CSSProperties}
     >
       {taskTime(t, task, now)}
     </span>
@@ -1001,14 +997,12 @@ function TaskTime({ task, now }: { task: ManagedTask; now: number }) {
 function AgentRow({
   group,
   name,
-  now,
   open,
   onToggle,
   stopAll,
 }: {
   group: AgentTasks;
   name: string;
-  now: number;
   open: boolean;
   onToggle: () => void;
   stopAll: ReactNode;
@@ -1058,7 +1052,7 @@ function AgentRow({
       <span className="tm-cell tm-cell--use">
         <ProgramStack tasks={group.tasks} />
       </span>
-      <TaskTime task={lead} now={now} />
+      <TaskTime task={lead} />
       <span className="tm-cell tm-cell--act">{stopAll}</span>
     </li>
   );
@@ -1196,19 +1190,19 @@ function EndedRow({
 function ReturnRow({
   item,
   agentName,
-  now,
   canceling,
   onOpen,
   onCancel,
 }: {
   item: PendingReturn;
   agentName: string;
-  now: number;
   canceling: boolean;
   onOpen: () => void;
   onCancel: () => void;
 }) {
   const { t, i18n } = useTranslation();
+  const atMs = Date.parse(item.at);
+  const now = useNow(item.held ? false : (at) => (atMs - at < 60_000 ? 1_000 : 30_000));
   const sub = [agentName, returnPlace(t, item)].filter(Boolean).join(" · ");
   const state = item.held ? t("threads.status.input") : returnWhen(t, i18n.language, item.at, now, true);
   const soon = item.held

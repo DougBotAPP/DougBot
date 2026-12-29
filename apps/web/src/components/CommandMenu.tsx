@@ -51,8 +51,8 @@ export function CommandMenu({ initialOpen = false }: { initialOpen?: boolean } =
   const homeWidgetsOn = useHomeWidgetsOn();
   const reviewsQuery = useVideoReviews(org.id);
   const reviewsOn = reviewsQuery.isSuccess && !hiddenTools.includes("review");
-  const reviewWords = useReviewWords();
-  const marketplace = useMarketplaceWords();
+  const reviewTitle = useReviewWords().title;
+  const marketplaceTitle = useMarketplaceWords().title;
   const navigate = useNavigate();
   const invite = useInviteDialog();
   const newAgent = useNewAgent();
@@ -148,9 +148,7 @@ export function CommandMenu({ initialOpen = false }: { initialOpen?: boolean } =
       ...(toolAllowed("kanban")
         ? [{ key: "kanban", to: "/org/$orgId/kanban", icon: "table" as const, label: t("shell.kanban") }]
         : []),
-      ...(reviewsOn
-        ? [{ key: "review", to: "/org/$orgId/review", icon: "video" as const, label: reviewWords.title }]
-        : []),
+      ...(reviewsOn ? [{ key: "review", to: "/org/$orgId/review", icon: "video" as const, label: reviewTitle }] : []),
       ...(mediaOn && toolAllowed("media")
         ? [{ key: "media", to: "/org/$orgId/media", icon: "image" as const, label: t("shell.media") }]
         : []),
@@ -217,7 +215,7 @@ export function CommandMenu({ initialOpen = false }: { initialOpen?: boolean } =
       list.push({
         key: "g:marketplace",
         group: goTo,
-        label: marketplace.title,
+        label: marketplaceTitle,
         sub: t("palette.page"),
         keywords: "marketplace bots skills",
         mark: <Icon name="store" size={16} />,
@@ -454,8 +452,8 @@ export function CommandMenu({ initialOpen = false }: { initialOpen?: boolean } =
     mediaOn,
     homeWidgetsOn,
     reviewsOn,
-    reviewWords.title,
-    marketplace.title,
+    reviewTitle,
+    marketplaceTitle,
     navigate,
     t,
     goTo,

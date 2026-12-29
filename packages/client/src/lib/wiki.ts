@@ -134,6 +134,9 @@ export interface Placed {
   y: number;
 }
 
+/** Above this size, repulsion uses a deterministic spatial grid cutoff instead of all-pairs O(N^2). */
+const SPATIAL_GRID_MIN_NODES = 100;
+
 /**
  * A small force-directed layout (no library): nodes repel, links pull,
  * everything drifts to the center. Deterministic (starts on a circle), so
@@ -147,67 +150,257 @@ export function layoutGraph(
 ): Placed[] {
   const n = graph.nodes.length;
   if (n === 0) return [];
-  const pos = graph.nodes.map((node, i) => {
-    const a = (2 * Math.PI * i) / n;
-    return {
-      slug: node.slug,
-      x: width / 2 + Math.cos(a) * width * 0.3,
-      y: height / 2 + Math.sin(a) * height * 0.3,
-      vx: 0,
-      vy: 0,
-    };
-  });
-  const index = new Map(pos.map((p, i) => [p.slug, i]));
-  const edges = graph.edges
-    .map((e) => [index.get(e.from), index.get(e.to)] as const)
-    .filter((e): e is readonly [number, number] => e[0] !== undefined && e[1] !== undefined && e[0] !== e[1]);
   const k = Math.sqrt((width * height) / n) * 0.6;
-  for (let step = 0; step < steps; step++) {
-    const cool = 1 - step / steps;
-    for (let i = 0; i < n; i++) {
-      const a = pos[i] as (typeof pos)[number];
-      for (let j = i + 1; j < n; j++) {
-        const b = pos[j] as (typeof pos)[number];
-        let dx = a.x - b.x;
-        let dy = a.y - b.y;
-        let d2 = dx * dx + dy * dy;
-        if (d2 < 0.01) {
-          dx = 0.1 * (i - j);
-          dy = 0.1;
-          d2 = dx * dx + dy * dy;
+  if (n <= SPATIAL_GRID_MIN_NODES) {
+    const pos = graph.nodes.map((node, i) => {
+      const a = (2 * Math.PI * i) / n;
+      return {
+        slug: node.slug,
+        x: width / 2 + Math.cos(a) * width * 0.3,
+        y: height / 2 + Math.sin(a) * height * 0.3,
+        vx: 0,
+        vy: 0,
+      };
+    });
+    const index = new Map(pos.map((p, i) => [p.slug, i]));
+    const edges = graph.edges
+      .map((e) => [index.get(e.from), index.get(e.to)] as const)
+      .filter((e): e is readonly [number, number] => e[0] !== undefined && e[1] !== undefined && e[0] !== e[1]);
+    for (let step = 0; step < steps; step++) {
+      const cool = 1 - step / steps;
+      for (let i = 0; i < n; i++) {
+        const a = pos[i] as (typeof pos)[number];
+        for (let j = i + 1; j < n; j++) {
+          const b = pos[j] as (typeof pos)[number];
+          let dx = a.x - b.x;
+          let dy = a.y - b.y;
+          let d2 = dx * dx + dy * dy;
+          if (d2 < 0.01) {
+            dx = 0.1 * (i - j);
+            dy = 0.1;
+            d2 = dx * dx + dy * dy;
+          }
+          const f = (k * k) / d2;
+          a.vx += dx * f * 0.02;
+          a.vy += dy * f * 0.02;
+          b.vx -= dx * f * 0.02;
+          b.vy -= dy * f * 0.02;
         }
-        const f = (k * k) / d2;
-        a.vx += dx * f * 0.02;
-        a.vy += dy * f * 0.02;
-        b.vx -= dx * f * 0.02;
-        b.vy -= dy * f * 0.02;
+      }
+      for (const [i, j] of edges) {
+        const a = pos[i] as (typeof pos)[number];
+        const b = pos[j] as (typeof pos)[number];
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const d = Math.sqrt(dx * dx + dy * dy) || 1;
+        const f = ((d - k) / d) * 0.06;
+        a.vx += dx * f;
+        a.vy += dy * f;
+        b.vx -= dx * f;
+        b.vy -= dy * f;
+      }
+      for (const p of pos) {
+        p.vx += (width / 2 - p.x) * 0.004;
+        p.vy += (height / 2 - p.y) * 0.004;
+        const max = 12 * cool + 1;
+        p.x += Math.max(-max, Math.min(max, p.vx));
+        p.y += Math.max(-max, Math.min(max, p.vy));
+        p.vx *= 0.6;
+        p.vy *= 0.6;
+        p.x = Math.max(24, Math.min(width - 24, p.x));
+        p.y = Math.max(24, Math.min(height - 24, p.y));
       }
     }
-    for (const [i, j] of edges) {
-      const a = pos[i] as (typeof pos)[number];
-      const b = pos[j] as (typeof pos)[number];
-      const dx = b.x - a.x;
-      const dy = b.y - a.y;
-      const d = Math.sqrt(dx * dx + dy * dy) || 1;
-      const f = ((d - k) / d) * 0.06;
-      a.vx += dx * f;
-      a.vy += dy * f;
-      b.vx -= dx * f;
-      b.vy -= dy * f;
-    }
-    for (const p of pos) {
-      p.vx += (width / 2 - p.x) * 0.004;
-      p.vy += (height / 2 - p.y) * 0.004;
-      const max = 12 * cool + 1;
-      p.x += Math.max(-max, Math.min(max, p.vx));
-      p.y += Math.max(-max, Math.min(max, p.vy));
-      p.vx *= 0.6;
-      p.vy *= 0.6;
-      p.x = Math.max(24, Math.min(width - 24, p.x));
-      p.y = Math.max(24, Math.min(height - 24, p.y));
+    return pos.map(({ slug, x, y }) => ({ slug, x: Math.round(x), y: Math.round(y) }));
+  }
+
+  // Large graphs (N > 100): deterministic uniform spatial grid with cutoff radius 3*k.
+  const xs = new Float64Array(n);
+  const ys = new Float64Array(n);
+  const vxs = new Float64Array(n);
+  const vys = new Float64Array(n);
+  const index = new Map<string, number>();
+  const halfW = width / 2;
+  const halfH = height / 2;
+  const rx = width * 0.3;
+  const ry = height * 0.3;
+  const twoPiOverN = (2 * Math.PI) / n;
+  for (let i = 0; i < n; i++) {
+    const a = twoPiOverN * i;
+    xs[i] = halfW + Math.cos(a) * rx;
+    ys[i] = halfH + Math.sin(a) * ry;
+    index.set((graph.nodes[i] as { slug: string }).slug, i);
+  }
+  const edgeFromArr: number[] = [];
+  const edgeToArr: number[] = [];
+  for (const e of graph.edges) {
+    const a = index.get(e.from);
+    const b = index.get(e.to);
+    if (a !== undefined && b !== undefined && a !== b) {
+      edgeFromArr.push(a);
+      edgeToArr.push(b);
     }
   }
-  return pos.map(({ slug, x, y }) => ({ slug, x: Math.round(x), y: Math.round(y) }));
+  const edgeCount = edgeFromArr.length;
+  const edgeFrom = Int32Array.from(edgeFromArr);
+  const edgeTo = Int32Array.from(edgeToArr);
+
+  const repulseK = k * k * 0.02;
+  const cutoff = Math.max(k * 3, 24);
+  const cutoff2 = cutoff * cutoff;
+  const invCell = 1 / cutoff;
+  const cols = Math.max(1, Math.ceil(width * invCell));
+  const rows = Math.max(1, Math.ceil(height * invCell));
+  const head = new Int32Array(cols * rows);
+  const next = new Int32Array(n);
+  const minX = 24;
+  const maxX = width - 24;
+  const minY = 24;
+  const maxY = height - 24;
+  // Preallocated neighbor cell list (4 forward cells per cell) avoids repeating pair logic.
+  const neighbors = new Int32Array(4);
+
+  for (let step = 0; step < steps; step++) {
+    const cool = 1 - step / steps;
+    head.fill(-1);
+    for (let i = n - 1; i >= 0; i--) {
+      let cx = ((xs[i] as number) * invCell) | 0;
+      if (cx < 0) cx = 0;
+      else if (cx >= cols) cx = cols - 1;
+      let cy = ((ys[i] as number) * invCell) | 0;
+      if (cy < 0) cy = 0;
+      else if (cy >= rows) cy = rows - 1;
+      const c = cy * cols + cx;
+      next[i] = head[c] as number;
+      head[c] = i;
+    }
+
+    for (let cy = 0; cy < rows; cy++) {
+      const rowOffset = cy * cols;
+      const nextRowOffset = rowOffset + cols;
+      const hasNextRow = cy + 1 < rows;
+      for (let cx = 0; cx < cols; cx++) {
+        const c = rowOffset + cx;
+        const first = head[c] as number;
+        if (first === -1) continue;
+
+        // Same-cell pairs (ascending index order).
+        for (let i = first; i !== -1; i = next[i] as number) {
+          const xi = xs[i] as number;
+          const yi = ys[i] as number;
+          let vxi = vxs[i] as number;
+          let vyi = vys[i] as number;
+          for (let j = next[i] as number; j !== -1; j = next[j] as number) {
+            let dx = xi - (xs[j] as number);
+            let dy = yi - (ys[j] as number);
+            let d2 = dx * dx + dy * dy;
+            if (d2 >= cutoff2) continue;
+            if (d2 < 0.01) {
+              dx = 0.1 * (i - j);
+              dy = 0.1;
+              d2 = dx * dx + dy * dy;
+            }
+            const f = repulseK / d2;
+            const fx = dx * f;
+            const fy = dy * f;
+            vxi += fx;
+            vyi += fy;
+            vxs[j] = (vxs[j] as number) - fx;
+            vys[j] = (vys[j] as number) - fy;
+          }
+          vxs[i] = vxi;
+          vys[i] = vyi;
+        }
+
+        // Gather up to 4 non-empty forward neighbor cells: right, bottom-left, bottom, bottom-right.
+        let nCount = 0;
+        if (cx + 1 < cols) {
+          const h = head[c + 1] as number;
+          if (h !== -1) neighbors[nCount++] = h;
+        }
+        if (hasNextRow) {
+          if (cx > 0) {
+            const h = head[nextRowOffset + cx - 1] as number;
+            if (h !== -1) neighbors[nCount++] = h;
+          }
+          const hb = head[nextRowOffset + cx] as number;
+          if (hb !== -1) neighbors[nCount++] = hb;
+          if (cx + 1 < cols) {
+            const h = head[nextRowOffset + cx + 1] as number;
+            if (h !== -1) neighbors[nCount++] = h;
+          }
+        }
+        if (nCount === 0) continue;
+
+        for (let i = first; i !== -1; i = next[i] as number) {
+          const xi = xs[i] as number;
+          const yi = ys[i] as number;
+          let vxi = vxs[i] as number;
+          let vyi = vys[i] as number;
+          for (let nb = 0; nb < nCount; nb++) {
+            for (let j = neighbors[nb] as number; j !== -1; j = next[j] as number) {
+              let dx = xi - (xs[j] as number);
+              let dy = yi - (ys[j] as number);
+              let d2 = dx * dx + dy * dy;
+              if (d2 >= cutoff2) continue;
+              if (d2 < 0.01) {
+                dx = 0.1 * (i - j);
+                dy = 0.1;
+                d2 = dx * dx + dy * dy;
+              }
+              const f = repulseK / d2;
+              const fx = dx * f;
+              const fy = dy * f;
+              vxi += fx;
+              vyi += fy;
+              vxs[j] = (vxs[j] as number) - fx;
+              vys[j] = (vys[j] as number) - fy;
+            }
+          }
+          vxs[i] = vxi;
+          vys[i] = vyi;
+        }
+      }
+    }
+
+    for (let e = 0; e < edgeCount; e++) {
+      const i = edgeFrom[e] as number;
+      const j = edgeTo[e] as number;
+      const dx = (xs[j] as number) - (xs[i] as number);
+      const dy = (ys[j] as number) - (ys[i] as number);
+      const d = Math.sqrt(dx * dx + dy * dy) || 1;
+      const f = ((d - k) / d) * 0.06;
+      const fx = dx * f;
+      const fy = dy * f;
+      vxs[i] = (vxs[i] as number) + fx;
+      vys[i] = (vys[i] as number) + fy;
+      vxs[j] = (vxs[j] as number) - fx;
+      vys[j] = (vys[j] as number) - fy;
+    }
+
+    const max = 12 * cool + 1;
+    const negMax = -max;
+    for (let i = 0; i < n; i++) {
+      let x = xs[i] as number;
+      let y = ys[i] as number;
+      let vx = (vxs[i] as number) + (halfW - x) * 0.004;
+      let vy = (vys[i] as number) + (halfH - y) * 0.004;
+      x += vx < negMax ? negMax : vx > max ? max : vx;
+      y += vy < negMax ? negMax : vy > max ? max : vy;
+      vx *= 0.6;
+      vy *= 0.6;
+      xs[i] = x < minX ? minX : x > maxX ? maxX : x;
+      ys[i] = y < minY ? minY : y > maxY ? maxY : y;
+      vxs[i] = vx;
+      vys[i] = vy;
+    }
+  }
+
+  return graph.nodes.map((node, i) => ({
+    slug: node.slug,
+    x: Math.round(xs[i] as number),
+    y: Math.round(ys[i] as number),
+  }));
 }
 
 /** What someone may do with a wiki page or folder. */
